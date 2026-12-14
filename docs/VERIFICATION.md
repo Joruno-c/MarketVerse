@@ -1,5 +1,13 @@
 # MarketVerse 验证记录
 
+[查看主分支最新跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。下文按验证日期保留当时的本地结果。托管检查使用临时用户目录，无法覆盖真实桌面的首次下载和签名提示。
+
+## GitHub 首轮验证
+
+2026 年 12 月 14 日，匿名克隆 [351096c](https://github.com/Joruno-c/MarketVerse/commit/351096cca9607c776c7d5fa06381a24fefe9fdf9) 的 648 个文件。安装锁定依赖后重建 48 个生产文件，摘要与本地版本逐一相同。源码打包、离线试玩生成、类型检查、ESLint、1,217 项 Vitest 和 17 项 Node 测试均通过。
+
+[首次托管检查](https://github.com/Joruno-c/MarketVerse/actions/runs/49293029836)的 macOS 任务在本机公司资料测试中出现 3 处失败。把系统临时目录指向目录链接后，在 Windows 复现相同的 3 处失败。改为仅在创建测试文件前解析临时目录的真实路径后，5 项文件测试全部通过。产品仍拒绝含符号链接的资料路径，测试仍显式创建并检查被拒绝的目录链接。
+
 ## v2.0.0-rc.7 桌面、社区与预计除息
 
 2026 年 12 月 14 日在 Windows x64 本机与隔离的 Debian 13 虚拟机验证，使用 Node.js 24.24.0 和 pnpm 11.25.0。本次验证在源码上传 GitHub 前完成，未部署公共服务。正式发布前仍须完成[平台复核](RELEASE.md)。

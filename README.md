@@ -2,7 +2,7 @@
 
 **v2.0.0-rc.7 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
 
-[本地启动](docs/START.md) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [平台验证](docs/VERIFICATION.md) · [贡献指南](CONTRIBUTING.md)
+[本地启动](docs/START.md) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [平台验证](docs/VERIFICATION.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 从源码启动
 
@@ -18,7 +18,7 @@ pnpm start
 
 **只想离线试玩？** 安装依赖后执行 `pnpm package:demo`，把生成的 `artifacts/MarketVerse-v2.0.0-rc.7-demo.html` 复制到任意电脑，用浏览器打开。内置四个模拟街区，可以切换日夜、天气和市场，拖动价格滑块调整楼高，还能查看隐藏规模和高度后的访客视角。关闭页面便丢弃调整。
 
-**当前范围**　仓库提供源码和打包工具。真实行情需另行启用，报价可能延迟或缺失。社区默认只在本机运行。Windows x64 与 Debian 13 虚拟机已做本机验证，macOS 包仍待原生测试。
+**当前范围**　仓库提供源码和打包工具。真实行情需另行启用，报价可能延迟或缺失。社区默认只在本机运行。Windows x64 和 Debian 13 虚拟机已做本地验证。Windows、Linux 和 Apple 芯片 Mac 的最新自动化结果见[跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。签名、公证和真实桌面体验仍需单独核对。
 
 ![离线互动城市，拖动价格调节楼高](docs/screenshots/rc5-demo.png)
 

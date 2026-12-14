@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, rm, symlink, utimes, stat, readFile } from 'node:fs/promises'
+import { mkdtemp, realpath, writeFile, rm, symlink, utimes, stat, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
@@ -6,6 +6,10 @@ import type { Instrument } from '@marketverse/shared'
 import { automaticTurnover, quotes } from '@marketverse/market-engine'
 import { CorporateFile, parseCorporateFile } from './corporateFile'
 import { Corporate } from './corporate'
+
+// macOS can expose its temporary directory through /var -> /private/var.
+// Canonicalize only the fixture parent. Links inside it must still be rejected.
+const fixtureRoot = async (prefix: string) => mkdtemp(join(await realpath(tmpdir()), prefix))
 
 const header =
   'assetId,type,day,unit,currency,total,float,volume,basis,announced,exDate,recordDate,payDate,perUnit,source'
@@ -58,7 +62,7 @@ describe('选填本机公司数据', () => {
     const request = vi.fn<typeof fetch>(async () => Response.json({}))
     const absent = await new Corporate({ eastmoney: true }, request).read(q, true)
     expect(absent.localFile).toBe('disabled')
-    const root = await mkdtemp(join(tmpdir(), 'mv-corporate-offline-'))
+    const root = await fixtureRoot('mv-corporate-offline-')
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(now)
     try {
@@ -173,7 +177,7 @@ describe('选填本机公司数据', () => {
     expect(() => parseCorporateFile(Buffer.from([255, 254, 253]), now)).toThrow()
   })
   it('从文件重读覆盖缓存，原路径、未选择资产和本机资料不发送到网络', async () => {
-    const path = await mkdtemp(join(tmpdir(), 'mv-corporate-'))
+    const path = await fixtureRoot('mv-corporate-')
     const file = join(path, 'company.csv')
     const request = vi.fn<typeof fetch>(async () => Response.json({}))
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -247,8 +251,8 @@ describe('选填本机公司数据', () => {
       'a'.repeat(1200) + '.csv',
     ])
       expect((await new CorporateFile(path).select(q, now)).state).toBe('invalid')
-    const root = await mkdtemp(join(tmpdir(), 'mv-local-'))
-    const place = await mkdtemp(join(tmpdir(), 'mv-mirror-'))
+    const root = await fixtureRoot('mv-local-')
+    const place = await fixtureRoot('mv-mirror-')
     try {
       await writeFile(join(root, 'ok.csv'), csv(fields))
       await symlink(root, join(place, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
