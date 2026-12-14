@@ -1,7 +1,10 @@
+# 依赖、打包结果与测试记录
 node_modules/
 dist/
 coverage/
 .vite/
+
+# 仅提交空白配置模板，实际密钥和个人路径留在本机
 .env
 .env.*
 !.env.example
@@ -15,7 +18,7 @@ test-results/
 Thumbs.db
 *.marketverse.json
 artifacts/
-# Private local data files. Ship only the reviewed public templates.
+# 私人数据和行情文件只在本机使用，仅保留下列两份已校验的 CSV 模板。
 *.csv
 !examples/quotes.example.csv
 !examples/corporate.example.csv
@@ -23,7 +26,7 @@ artifacts/
 *.parquet
 
 
-# Local community, recovery data and private signing material
+# 社区作品副本、数据库、备份和私有签名材料
 *.city.json
 *.db
 *.db-*
