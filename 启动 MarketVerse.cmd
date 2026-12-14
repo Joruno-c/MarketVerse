@@ -1,6 +1,7 @@
 @echo off
 setlocal DisableDelayedExpansion
 chcp 65001 >nul
+rem 默认启动本机服务并打开浏览器。源码版需先执行 pnpm build，便携版需完整解压。
 title MarketVerse
 pushd "%~dp0" || exit /b 1
 set "nodejs=.\runtime\node.exe"
