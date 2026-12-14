@@ -2,7 +2,7 @@
 
 **v2.0.0-rc.7 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
 
-[本地启动](docs/START.md) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [平台验证](docs/VERIFICATION.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
+[本地启动](docs/START.md) · [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [平台验证](docs/VERIFICATION.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 从源码启动
 
@@ -207,15 +207,40 @@ pnpm start
 
 开发服务与构建后的预览共用 5173 端口，请选用其中一个。Windows 浏览器测试优先使用 Chrome 或 Edge，其余环境使用 Playwright Chromium。集成测试与基准测试需串行运行。默认浏览器自动选择轻量模式，WebGL 专项基准显式使用 SwiftShader。Windows 下在 PowerShell 设置 `$env:MARKETVERSE_GPU='1'` 后运行 `pnpm benchmark`，可请求 Direct3D 11 硬件加速，实际渲染设备以报告为准。设置 `MARKETVERSE_CAPTURE=1` 再运行集成测试可刷新文档截图。
 
-## 代码结构
+## 仓库文件索引
 
-- `apps/web` 包含 React 界面、图表、城市操作和组合管理。
-- `apps/gateway` 提供本机只读行情接口、缓存、社区接口和静态文件服务。
-- `packages/city-engine` 实现程序化几何体、着色器、街景、镜头和点选。
-- `packages/market-engine` 维护行情契约、服务端适配器、标准化和模拟数据。
-- `packages/portfolio-engine` 实现十进制账本与估值。
-- `packages/storage` 提供 Dexie 存储、版本化备份和校验。
-- `packages/shared` 维护资产与报价类型，`tests` 存放浏览器测试。
+### 主要目录
+
+| 目录 | 能找到什么 |
+| --- | --- |
+| [apps](apps/README.md) | 网页入口、市场街区、组合管理、社区界面和本机网关 |
+| [packages](packages/README.md) | 三维渲染、行情适配、账本计算、数据类型和浏览器存储 |
+| [docs](docs/README.md) | 按任务查找启动、行情、记账、隐私与验证文档 |
+| [examples](examples/README.md) | 本机行情表头、公司股本和分红示例 |
+| [tests](tests/README.md) | 浏览器操作场景、轻量模式和性能测试 |
+| [tools](tools/README.md) | 启动器、离线试玩生成器、源码归档和桌面打包脚本 |
+| [.github/workflows](.github/workflows/ci.yml) | Windows、macOS、Linux 的自动化检查流程 |
+
+### 启动与开发配置
+
+| 文件 | 用途 |
+| --- | --- |
+| [启动 MarketVerse.cmd](启动%20MarketVerse.cmd) | Windows 默认入口。源码版要先构建，便携版要先完整解压 |
+| [启动轻量版.cmd](启动轻量版.cmd) | 打开同一个服务的 CPU 渲染视图 |
+| [.env.example](.env.example) | 可选行情密钥、本机 CSV 路径和社区地址的空白模板 |
+| [package.json](package.json) | 版本、开发依赖和可用的 pnpm 命令 |
+| [pnpm-workspace.yaml](pnpm-workspace.yaml) | 声明应用、共享包和允许执行构建脚本的依赖 |
+| [pnpm-lock.yaml](pnpm-lock.yaml) | 固定实际安装的依赖版本，便于复现构建 |
+| [tsconfig.json](tsconfig.json) | 指定 TypeScript 严格检查的范围和规则 |
+| [eslint.config.js](eslint.config.js) | 检查 JavaScript、TypeScript 和 React Hooks 用法 |
+| [.prettierrc.json](.prettierrc.json) | 统一引号、分号和建议行宽 |
+| [vitest.config.ts](vitest.config.ts) | 在应用和共享包中查找单元测试 |
+| [playwright.config.ts](playwright.config.ts) | 选择测试浏览器、渲染方式和失败截图策略 |
+| [playwright.bench.ts](playwright.bench.ts) | 单独指定性能测试的视口和服务地址 |
+| [.gitattributes](.gitattributes) | 确保 Windows 启动脚本使用 CRLF 换行 |
+| [.gitignore](.gitignore) | 阻止未跟踪的本机配置、私人数据和构建产物被常规提交收录 |
+
+本页 [README.md](README.md) 提供项目介绍和启动步骤。参与开发前请看[贡献流程](CONTRIBUTING.md)和[自动化助手协作约定](AGENTS.md)。代码的使用与分发条件见 [MIT 许可证](LICENSE)。
 
 ## 边界与后续路线
 
