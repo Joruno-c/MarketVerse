@@ -9,7 +9,7 @@
 ## 先选择安装方式
 
 - Windows x64 可用 [桌面安装版](WINDOWS.md) 或下方的便携版。
-- Apple 芯片和 Intel Mac、Linux x64 各有独立的[安装与卸载说明](UNIX.md)。Mac 版本待原生验证。Windows 安装程序未签名，Mac 应用未进行开发者签名和公证。
+- Apple 芯片和 Intel Mac、Linux x64 各有独立的[安装与卸载说明](UNIX.md)。Apple 芯片版本已在 macOS 15 托管环境测试临时安装和启动，Intel 版本仍待原生验证。Windows 安装程序未签名，Mac 应用未进行开发者签名和公证。
 - 本机服务启动后打开[城市社区](http://127.0.0.1:5173/#community)。先试示例，再到「我的帝国」生成自己的匿名预览。见[公开外观、离线副本与撤回](COMMUNITY.md)。
 - 若要看独立的加密交易所数据，可打开 [Kraken 美元现货](http://127.0.0.1:5173/#atlas-kraken-CRYPTO)。该页需要网络。
 

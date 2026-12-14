@@ -174,9 +174,25 @@ assert.ok(existsSync(join(folder, 'LICENSE')))
 assert.equal(readFileSync(registry, 'utf8'), 'unrelated')
 writeFileSync(registry, receipt)
 const held = join(folder, 'kept-runtime')
+// Windows may temporarily hold node.exe after the runtime probe exits.
+// Only retry the fixture rename, never the install, uninstaller or assertions.
+async function moveRuntime(from, to) {
+  assert.ok((from === runtime && to === held) || (from === held && to === runtime))
+  for (let attempt = 0; ; attempt++) {
+    assert.equal(realpathSync(from), from)
+    assert.equal(existsSync(to), false)
+    try {
+      renameSync(from, to)
+      return
+    } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 10) throw error
+      await wait(100 * (attempt + 1))
+    }
+  }
+}
 // Redirect an installed subtree in the disposable profile. The uninstaller
 // must stop before removing any other file, even if target hashes match.
-renameSync(runtime, held)
+await moveRuntime(runtime, held)
 symlinkSync(held, runtime, 'junction')
 try {
   run(launcher, ['--uninstall'], 1)
@@ -185,7 +201,7 @@ try {
   assert.ok(existsSync(registry))
 } finally {
   unlinkSync(runtime)
-  renameSync(held, runtime)
+  await moveRuntime(held, runtime)
 }
 run(launcher, ['--verify'])
 await uninstall()

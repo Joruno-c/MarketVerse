@@ -8,6 +8,10 @@
 
 [首次托管检查](https://github.com/Joruno-c/MarketVerse/actions/runs/49293029836)的 macOS 任务在本机公司资料测试中出现 3 处失败。把系统临时目录指向目录链接后，在 Windows 复现相同的 3 处失败。改为仅在创建测试文件前解析临时目录的真实路径后，5 项文件测试全部通过。产品仍拒绝含符号链接的资料路径，测试仍显式创建并检查被拒绝的目录链接。
 
+[macOS 15 ARM64 任务](https://github.com/Joruno-c/MarketVerse/actions/runs/49294318347/job/151669750593)在 2097910 上完成打包、归档核对、原生入口启动、临时用户安装、轻量入口、卸载和 5 个浏览器场景。运行方式为命令行与无头浏览器，未验证 Finder 双击、下载隔离或公证。Intel Mac 不在默认矩阵中。
+
+[首次 Windows 检查](https://github.com/Joruno-c/MarketVerse/actions/runs/49293029836/job/151665112641)通过。下一轮重命名临时安装目录时遇到 EPERM。安装专项现在只对测试用 runtime 目录的两次移动做有限重试，每次重新检查源和目标。另在本机临时模拟 EPERM、EBUSY、EACCES 后，两次实际移动和全部安装断言都通过。安装程序和卸载逻辑未改动。
+
 ## v2.0.0-rc.7 桌面、社区与预计除息
 
 2026 年 12 月 14 日在 Windows x64 本机与隔离的 Debian 13 虚拟机验证，使用 Node.js 24.24.0 和 pnpm 11.25.0。本次验证在源码上传 GitHub 前完成，未部署公共服务。正式发布前仍须完成[平台复核](RELEASE.md)。

@@ -32,7 +32,7 @@ pnpm start
 | ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
 | Windows x64            | `-setup-win-x64.exe` 或 `-win-x64.zip` | [按用户安装或便携启动](docs/WINDOWS.md)，安装器未签名                          |
 | Linux x64              | `-linux-x64.tar.gz`                    | [启动脚本和桌面菜单](docs/UNIX.md)，已在 Debian 虚拟机验证无图形界面流程       |
-| Apple 芯片 / Intel Mac | `-macos-arm64.zip` / `-macos-x64.zip`  | [应用包和安装方式](docs/UNIX.md)，仅完成结构检查，尚未签名、公证和原生运行验证 |
+| Apple 芯片 / Intel Mac | `-macos-arm64.zip` / `-macos-x64.zip`  | [应用包和安装方式](docs/UNIX.md)，Apple 芯片通过托管安装和启动，Intel 仅检查包结构，两者均未签名或公证 |
 
 本机服务启动后，可进入[城市社区](http://127.0.0.1:5173/#community)浏览示例，或从[我的帝国](http://127.0.0.1:5173/#portfolio)点「分享城市外观」。[发布前预览](docs/screenshots/community-preview-2.png)允许检查全部公开字段、隐藏楼数和高度分布。只有主动勾选并确认后才会发布。默认保存在本机，可使用撤回码下架。跨设备可以交换外观文件，或自行配置同一台受信任的社区服务。见[隐私与撤回](docs/COMMUNITY.md)、[搭建社区](docs/COMMUNITY_SERVER.md)和[手机布局](docs/screenshots/community-mobile-2.png)。
 
