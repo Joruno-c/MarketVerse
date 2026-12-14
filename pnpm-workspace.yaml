@@ -1,6 +1,9 @@
+# 应用与共享包统一从仓库根目录安装，并共用 pnpm-lock.yaml。
 packages:
   - "apps/*"
   - "packages/*"
+
+# 构建网页和离线试玩时使用 esbuild。
 allowBuilds:
   esbuild: true
 
