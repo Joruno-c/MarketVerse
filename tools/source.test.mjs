@@ -10,6 +10,12 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
   const pictures = new Set([picture])
   for (const name of [
     '.github/workflows/ci.yml',
+    'apps/README.md',
+    'docs/README.md',
+    'examples/README.md',
+    'packages/README.md',
+    'tests/README.md',
+    'tools/README.md',
     '.env.example',
     'pnpm-lock.yaml',
     '启动 MarketVerse.cmd',
@@ -40,6 +46,8 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'dist/MarketVerse.mjs',
     'node_modules/lib/index.ts',
     'docs/user.md',
+    'examples/README.local.md',
+    'packages/private/README.md',
     'docs/screenshots/user.png',
     'tools/windows/local.mjs',
     'tools/unix/keys.mjs',
