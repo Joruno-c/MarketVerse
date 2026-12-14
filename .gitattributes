@@ -1,2 +1,2 @@
-# Windows command files must stay runnable in an extracted source checkout.
+# 在 Windows 上检出时，普通和轻量两个入口都需要 CRLF 换行，以便 cmd.exe 逐行执行。
 *.cmd text eol=crlf
