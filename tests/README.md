@@ -1,0 +1,16 @@
+# 浏览器回归与性能测试
+
+在仓库根目录安装依赖后，选择需要验证的操作。Playwright 默认在 `127.0.0.1:5176` 启动测试服务，回归和性能测试请分开运行。
+
+| 验证目标 | 命令 |
+| --- | --- |
+| 全部浏览器操作 | `pnpm test:e2e` |
+| 无 WebGL 时的轻量模式 | `pnpm test:e2e tests/light.spec.ts` |
+| 个人城市的时间轴 | `pnpm test:e2e tests/replay.spec.ts` |
+| 社区发布、访问和撤回 | `pnpm test:e2e tests/community.spec.ts` |
+| 断网打开单文件试玩 | `pnpm test:e2e tests/preview.spec.ts` |
+| 测量街区拖动、缩放和绘制速度 | `pnpm benchmark` |
+
+浏览器场景使用 [Playwright 配置](../playwright.config.ts) 匹配 `*.spec.ts`。性能测试通过[独立配置](../playwright.bench.ts)匹配 `*.bench.ts`，对比结果时请记录浏览器、渲染器和分辨率，详见[性能记录](../docs/PERFORMANCE.md)。
+
+`pnpm test` 单独执行应用和共享包里的 Vitest 测试，以及打包工具的 Node.js 测试。
