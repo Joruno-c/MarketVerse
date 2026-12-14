@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { once } from 'node:events'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { dirname, join, resolve, sep } from 'node:path'
+import test from 'node:test'
+import { unzipSync, zipSync } from 'fflate'
+import { ensureServer, launchAddress, version } from './launcher.mjs'
+
+test('轻量入口仅设置本机渲染选项，保持端口与浏览器存储一致', () => {
+  assert.equal(launchAddress([]), 'http://127.0.0.1:5173/')
+  assert.equal(launchAddress(['--light', '--no-open']), 'http://127.0.0.1:5173/?renderer=cpu')
+  assert.equal(launchAddress(['--light=https://example.org']), 'http://127.0.0.1:5173/')
+})
+import { releaseFiles, verifiedRuntime } from './pack.mjs'
+
+async function listen(server, port = 0) {
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  return server.address().port
+}
+
+test('首次运行后通过健康检查重新打开，不再重复启动', async (t) => {
+  const server = createServer((req, res) => {
+    assert.equal(req.url, '/api/health')
+    res.end(JSON.stringify({ app: 'MarketVerse', version }))
+  })
+  t.after(() => server.close())
+  const port = await listen(server)
+  server.close()
+  await once(server, 'close')
+  assert.equal(await ensureServer(port, () => listen(server, port)), 'started')
+  assert.equal(await ensureServer(port, assert.fail), 'reused')
+})
+
+test('刚启动时首次自检响应超时可恢复，不会重复启动应用或接受错误版本', async (t) => {
+  let requests = 0
+  let starts = 0
+  const server = createServer((req, res) => {
+    assert.equal(req.url, '/api/health')
+    // The first connection is accepted, but never returns a body.
+    if (++requests === 1) return
+    res.end(JSON.stringify({ app: 'MarketVerse', version }))
+  })
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const port = await listen(server)
+  server.close()
+  await once(server, 'close')
+  assert.equal(
+    await ensureServer(port, () => {
+      starts++
+      return listen(server, port)
+    }),
+    'started',
+  )
+  assert.equal(starts, 1)
+  assert.equal(requests, 2)
+})
+
+test('启动后收到其他版本的完整响应立即停止，不重试', async (t) => {
+  let requests = 0
+  const server = createServer((_req, res) => {
+    requests++
+    res.end(JSON.stringify({ app: 'MarketVerse', version: '0.0.1' }))
+  })
+  t.after(() => server.close())
+  const port = await listen(server)
+  server.close()
+  await once(server, 'close')
+  await assert.rejects(
+    ensureServer(port, () => listen(server, port)),
+    /unavailable/,
+  )
+  assert.equal(requests, 1)
+})
+
+test('拒绝其他服务、旧版本、重定向和异常响应', async (t) => {
+  let reply
+  const server = createServer((req, res) => reply(res))
+  t.after(() => server.close())
+  const port = await listen(server)
+  for (reply of [
+    (res) => res.end('<!doctype html>'),
+    (res) => res.end(JSON.stringify({ app: 'other', version })),
+    (res) => res.end(JSON.stringify({ app: 'MarketVerse', version: '0.2.0' })),
+    (res) => res.writeHead(302, { Location: '/' }).end(),
+    (res) => res.end(JSON.stringify({ app: 'MarketVerse', version, junk: 'a'.repeat(4096) })),
+  ]) {
+    await assert.rejects(ensureServer(port, assert.fail), /occupied/)
+  }
+})
+
+test('仅打包指定文件和页面实际引用的资源，保留中文文件名', (t) => {
+  const base = resolve(import.meta.dirname, '../artifacts')
+  mkdirSync(base, { recursive: true })
+  const prefix = base + sep + 'launcher-test-'
+  const root = mkdtempSync(prefix)
+  t.after(() => {
+    assert.ok(resolve(root).startsWith(prefix))
+    rmSync(root, { recursive: true })
+  })
+  const entries = {
+    '启动 MarketVerse.cmd': 'echo',
+    '启动轻量版.cmd': '\uFEFF@echo off\nchcp 65001 >nul\n',
+    'tools/launcher.mjs': '',
+    'docs/START.md': '说明',
+    'docs/UNIX.md': '',
+    'docs/WINDOWS.md': '',
+    'docs/COMMUNITY.md': '',
+    'docs/COMMUNITY_SERVER.md': '',
+    'docs/WORLD.md': '',
+    'docs/WORLD_ASIA.md': '',
+    'docs/WORLD_US.md': '',
+    'docs/CRYPTO_LABELS.md': '',
+    'docs/CRYPTO_REVIEW.md': '',
+    'docs/screenshots/kraken-domain.png': '',
+    'docs/screenshots/cloud-campus.png': '',
+    'docs/CORPORATE.md': '',
+    'docs/PORTFOLIO_WORLD.md': '',
+    'docs/screenshots/atlas.png': '',
+    'docs/screenshots/atlas-city.png': '',
+    'docs/screenshots/atlas-sectors.png': '',
+    'docs/screenshots/light.png': '',
+    'docs/screenshots/book-0810.png': '',
+    'docs/screenshots/book-0810-narrow.png': '',
+    'docs/screenshots/studies-0810.png': '',
+    'examples/quotes.example.csv': readFileSync('examples/quotes.example.csv'),
+    'examples/corporate.example.csv': readFileSync('examples/corporate.example.csv'),
+    'docs/DATA_PROVIDERS.md': '',
+    'docs/EQUITIES.md': '',
+    'docs/FX.md': '',
+    'docs/BUILDINGS.md': '',
+    'docs/MARKS.md': '',
+    'docs/ACCOUNTING.md': '',
+    'docs/screenshots/holding-value.png': '',
+    'docs/screenshots/split.png': '',
+    'docs/HISTORY.md': '',
+    'docs/screenshots/dividend.png': '',
+    'docs/screenshots/dividend-mobile.png': '',
+    'docs/STREETS.md': '',
+    'docs/GROWTH.md': '',
+    'docs/PERFORMANCE.md': '',
+    'docs/INDICATORS.md': '',
+    'docs/ACTIVITY.md': '',
+    'docs/EXPLORATION.md': '',
+    'docs/WEATHER.md': '',
+    'docs/BACKUPS.md': '',
+    LICENSE: '',
+    '.env.example': 'API_KEY=\nOTHER_KEY=',
+    'dist/THIRD_PARTY_NOTICES.txt': '',
+    'dist/MarketVerse.mjs': '',
+    'dist/Community.mjs': '',
+    'dist/web/mark.svg': '',
+    'dist/web/index.html': '<script src="/assets/index-12345678.js"></script>',
+    'dist/web/assets/index-12345678.js': 'import("./lazy-A_bc1234.js")',
+    'dist/web/assets/lazy-A_bc1234.js': '',
+  }
+  for (const [path, content] of Object.entries({
+    ...entries,
+    '.env': 'API_KEY=test',
+    'dist/web/assets/stale-12345678.js': '',
+    'dist/web/assets/backup.marketverse.json': '',
+    'dist/web/.env': '',
+  })) {
+    const file = join(root, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+  const zip = unzipSync(zipSync(releaseFiles(root)))
+  assert.equal(
+    Buffer.from(zip['MarketVerse/启动轻量版.cmd']).toString('utf8'),
+    '@echo off\r\nchcp 65001 >nul\r\n',
+  )
+  assert.deepEqual(
+    Object.keys(zip).sort(),
+    Object.keys(entries)
+      .map((path) => 'MarketVerse/' + path)
+      .sort(),
+  )
+  writeFileSync(join(root, '.env.example'), 'API_KEY=test')
+  assert.throws(() => releaseFiles(root), /凭据/)
+  writeFileSync(join(root, '.env.example'), 'WORLD_QUOTES_FILE=C:/demo.csv')
+  assert.throws(() => releaseFiles(root), /文件路径/)
+  writeFileSync(join(root, '.env.example'), 'WORLD_QUOTES_FILE=')
+  writeFileSync(join(root, 'examples/quotes.example.csv'), '个人报价')
+  assert.throws(() => releaseFiles(root), /原始 CSV 模板/)
+  assert.throws(() => verifiedRuntime(Buffer.from('wrong zip')), /SHA-256/)
+})

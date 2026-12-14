@@ -1,0 +1,735 @@
+import { districtFor } from './streetLife'
+import { arrange, Labels, labelOrder } from './labels'
+import { createFinancialFX } from './FinancialFX'
+import type { DividendFlight, MetricOverlay } from './financeLayers'
+import type { Market } from '@marketverse/shared'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { OrbitControls } from '@react-three/drei'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type RefObject,
+} from 'react'
+import * as T from 'three'
+import { cityBackground, createTowers } from './buildings'
+import { modelKey, TowerMotion } from './towerMotion'
+import { peakLines } from './silhouette'
+import { pitch, type Tower, type Grid } from './layout'
+import { createStreets } from './streets'
+import { createConstruction } from './construction'
+import { buildSigns } from './signs'
+import { createWeather, type Weather } from './weather'
+import { MotionResolution, motionDensity } from './resolution'
+import { photograph, type PhotoRequest } from './photograph'
+
+export type CameraAction = 'in' | 'out' | 'rotate' | 'reset' | 'focus' | 'inspect'
+export interface CityProps {
+  towers: Tower[]
+  selected: string
+  onSelect: (id: string) => void
+  scene: string
+  day: boolean
+  reverse: boolean
+  high: boolean
+  reduced: boolean
+  labels: boolean
+  cameraAction?: { action: CameraAction }
+  panel: boolean
+  follow?: Grid & { height: number }
+  construction?: { sites: Grid[]; crane?: Grid & { height: number } }
+  benchmark?: boolean
+  weather?: Weather
+  animated?: boolean
+  photo?: boolean
+  hideMarks?: boolean
+  capture?: PhotoRequest
+  adaptive?: boolean
+  personal?: boolean
+  motion?: { structure: number; crowd: number }
+  labelLimit?: number
+  showGrowth?: boolean
+  dividend?: DividendFlight
+  overlay?: MetricOverlay
+  onMove?: (id: string, to: Grid) => void
+}
+type Controls = ComponentRef<typeof OrbitControls>
+const home = new T.Vector3(28, 37, 40)
+const look = new T.Vector3(0, 3.9, 0)
+const squareView = new T.Vector3(18, 35, 44)
+const squareCenter = new T.Vector3(-pitch * 0.5, 4, -pitch * 0.5)
+const replayMotion = { structure: 0.17, crowd: 0.4 }
+function Peak({ tower }: { tower: Tower }) {
+  const key = modelKey([tower])
+  const height = tower.peak!
+  const points = useMemo(() => peakLines({ ...JSON.parse(key)[0], height }), [key, height])
+  return (
+    <lineSegments>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[points, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial transparent opacity={0.58} color="#b5dfff" depthWrite={false} />
+    </lineSegments>
+  )
+}
+function useRelease(group: T.Group) {
+  useEffect(
+    () => () => {
+      group.traverse((obj) => {
+        if (obj instanceof T.Mesh) {
+          obj.geometry.dispose()
+          if (obj instanceof T.InstancedMesh) obj.dispose()
+          const material = obj.material
+          material.map?.dispose()
+          material.dispose()
+        }
+      })
+    },
+    [group],
+  )
+}
+function Ground({
+  cells,
+  radius,
+  day,
+  high,
+  personal,
+  theme,
+  roadRef,
+  climate,
+}: {
+  climate: ReturnType<typeof createWeather>
+  roadRef: { current: T.Group | null }
+  theme: Market | 'empire'
+  cells: string
+  radius: number
+  day: boolean
+  high: boolean
+  personal: boolean
+}) {
+  const { group, parks } = useMemo(
+    () => cityBackground(JSON.parse(cells), radius, day, personal, high, theme === 'HK'),
+    [cells, radius, day, high, personal, theme],
+  )
+  const roads = useMemo(
+    () => createStreets(radius, parks, day, high, theme),
+    [parks, radius, day, high, theme],
+  )
+  useLayoutEffect(() => {
+    roadRef.current = roads
+    return () => {
+      roadRef.current = null
+    }
+  }, [roads, roadRef])
+  useLayoutEffect(() => climate.shade(roads), [climate, roads])
+  useRelease(group)
+  useRelease(roads)
+  return (
+    <>
+      <primitive object={group} />
+      <primitive object={roads} />
+    </>
+  )
+}
+function Marker({ t, valid = true }: { t: Grid; valid?: boolean }) {
+  return (
+    <group position={[t.x * pitch, 0.06, t.z * pitch]}>
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} rotation-y={(i * Math.PI) / 2}>
+          <mesh position={[0, 0, 1.6]}>
+            <boxGeometry args={[3.25, 0.05, 0.06]} />
+            <meshBasicMaterial color={valid ? '#7deaff' : '#ff3344'} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0, 1.6]}>
+            <boxGeometry args={[3.3, 0.04, 0.25]} />
+            <meshBasicMaterial
+              color={valid ? '#399eff' : 'red'}
+              transparent
+              opacity={0.45}
+              toneMapped={false}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+type ViewProps = CityProps & { el: RefObject<HTMLDivElement | null> }
+function Scene(props: ViewProps) {
+  const {
+    towers,
+    selected,
+    scene,
+    panel,
+    day,
+    high,
+    reverse,
+    reduced,
+    el,
+    onSelect,
+    onMove,
+    cameraAction,
+    personal,
+    benchmark,
+    labels,
+  } = props
+  const {
+    photo,
+    weather = 'clear',
+    animated = true,
+    hideMarks = false,
+    adaptive = true,
+    capture,
+    motion,
+    labelLimit,
+    showGrowth,
+  } = props
+  const { camera, size, gl, invalidate, setDpr } = useThree()
+  const roads = useRef<T.Group | null>(null)
+  const effects = useMemo(() => createFinancialFX(), [])
+  useRelease(effects.group)
+  const climate = useMemo(() => createWeather(weather, day, high), [weather, day, high])
+  useEffect(() => climate.dispose, [climate])
+  const running = animated && !reduced && !benchmark
+  const seconds = useRef(0)
+  const captured = useRef<PhotoRequest | undefined>(undefined)
+  const lastLabel = useRef('')
+  const quality = useMemo(() => new MotionResolution(), [])
+  useEffect(() => {
+    if (!running) return
+    // Ambient motion has a finite refresh budget. Camera input always wakes the canvas.
+    const timer = setInterval(
+      () => {
+        if (!document.hidden) invalidate()
+      },
+      1000 / (high ? 24 : 18),
+    )
+    return () => clearInterval(timer)
+  }, [running, invalidate, high])
+  useLayoutEffect(() => {
+    lastLabel.current = ''
+    invalidate()
+  }, [
+    labels,
+    labelLimit,
+    showGrowth,
+    props.dividend,
+    props.overlay,
+    towers,
+    selected,
+    capture,
+    photo,
+    climate,
+    high,
+    invalidate,
+  ])
+  const cam = camera as T.OrthographicCamera
+  const controls = useRef<Controls>(null)
+  const [focus, setFocus] = useState({ x: 0, z: 0, far: false })
+  const [drop, setDrop] = useState<(Grid & { valid: boolean }) | null>(null)
+  const model = modelKey(towers)
+  const geometry = useMemo(
+    () => createTowers(JSON.parse(model), selected, day, reverse, high, focus, focus.far),
+    [model, selected, day, reverse, high, focus],
+  )
+  useRelease(geometry)
+  const badges = JSON.stringify(
+    towers.map((t) => [t.symbol, t.name ?? t.symbol, t.kind, t.id, t.market]),
+  )
+  const signs = useMemo(() => buildSigns(JSON.parse(badges)), [badges])
+  useEffect(() => signs.dispose, [signs])
+  // Keep outgoing geometry out of hit testing and labels. A newly occupied plot
+  // must never contain both the previous building and its replacement.
+  const prior = useRef<Tower[]>([])
+  const frame = useMemo(() => new TowerMotion(), [])
+  const [leaving, setLeaving] = useState<Tower[]>([])
+  const collapse = useRef(1)
+  const departing = useMemo(() => {
+    const rows = new TowerMotion()
+    rows.retarget('departure', leaving, false, true)
+    return rows
+  }, [leaving])
+  const departures = useMemo(
+    () =>
+      leaving.length
+        ? createTowers(JSON.parse(modelKey(leaving)), '', day, reverse, high, { x: 0, z: 0 }, false)
+        : new T.Group(),
+    [leaving, day, reverse, high],
+  )
+  useRelease(departures)
+  const staging = props.construction
+  const building = Boolean(staging)
+  useLayoutEffect(() => {
+    const occupied = new Set(towers.map((t) => t.x + ',' + t.z))
+    const removed =
+      building && !reduced ? prior.current.filter((t) => !occupied.has(t.x + ',' + t.z)) : []
+    prior.current = building ? towers : []
+    collapse.current = removed.length ? 0 : 1
+    if (removed.length) setLeaving(removed.map((t) => frame.byId.get(t.id) ?? t))
+    else setLeaving((current) => (current.length ? [] : current))
+    invalidate()
+  }, [towers, building, reduced, invalidate, frame])
+  useLayoutEffect(() => {
+    frame.retarget(scene, towers, !!personal, reduced)
+    invalidate()
+  }, [frame, towers, scene, reduced, personal, invalidate])
+  const target = towers.find((t) => t.id === selected)
+  const worksite = useMemo(
+    () => (staging ? createConstruction(staging.sites, towers, staging.crane, day) : new T.Group()),
+    [staging, towers, day],
+  )
+  useRelease(worksite)
+  const district = staging?.sites ?? towers
+  const radius = Math.max(
+    8,
+    Math.max(0, ...district.map((t) => Math.max(Math.abs(t.x), Math.abs(t.z)))) + 2,
+  )
+  const cells = JSON.stringify(district.map(({ x, z }) => ({ x, z })))
+  const square = showGrowth && towers.length === 4
+  const compactStudy = square && panel && size.width <= 800 && size.height > 500
+  const aim = square ? squareCenter : look
+  const eyeHome = square ? squareView : home
+  const baseline = Math.max(
+    10,
+    Math.min(
+      compactStudy
+        ? (size.height - 350) / 14
+        : size.height / (square ? 18.75 : building ? 22 : personal ? 19 : 24.5),
+      (size.width - (panel && size.width > 800 ? 300 : 0)) / (square ? 12.5 : 18),
+    ),
+  )
+  const tween = useRef<{ to: T.Vector3; eye: T.Vector3; zoom: number } | null>(null)
+  const start = useRef(true)
+  useLayoutEffect(() => {
+    cam.setViewOffset(
+      size.width,
+      size.height,
+      panel && size.width > 800 ? Math.min(170, size.width * 0.14) : 0,
+      compactStudy
+        ? 8
+        : building
+          ? size.height * (size.width <= 800 ? 0.104 : 0.056)
+          : size.width <= 800 && panel
+            ? size.height * (personal ? 0.141 : 0.08)
+            : 0,
+      size.width,
+      size.height,
+    )
+    cam.updateProjectionMatrix()
+    invalidate()
+  }, [cam, size, panel, invalidate, personal, building, compactStudy])
+  const lastView = useRef<{ scene: string; baseline: number; aim: T.Vector3 } | undefined>(
+    undefined,
+  )
+  const lastCommand = useRef(cameraAction)
+  useLayoutEffect(() => {
+    const c = controls.current
+    if (!c) return
+    const newScene = start.current
+    const act = newScene ? 'reset' : cameraAction?.action
+    if (!newScene && lastCommand.current === cameraAction) return
+    start.current = false
+    lastCommand.current = cameraAction
+    // Flush residual orbit inertia before starting an explicit camera command.
+    c.enableDamping = false
+    c.update()
+    c.enableDamping = !reduced
+    const eye = cam.position.clone().sub(c.target)
+    const to = c.target.clone()
+    let zoom = cam.zoom
+    if (act === 'reset') {
+      eye.copy(eyeHome)
+      to.copy(aim)
+      zoom = baseline
+    }
+    if (act === 'focus' && target) to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
+    if (act === 'inspect' && target) {
+      // Look down the street diagonal to expose the base without moving the lot.
+      const angle = Math.atan2(eye.x, eye.z)
+      const lateral = eye.length() * 0.34
+      eye.set(lateral * Math.sin(angle), lateral * 2.765, lateral * Math.cos(angle))
+      to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
+      zoom = Math.min(
+        baseline * 2.4,
+        Math.max(baseline, (size.height * 0.72) / (5.8 + target.height * 0.33)),
+      )
+    }
+    if (act === 'rotate') eye.applyAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 4)
+    if (act === 'in' || act === 'out')
+      zoom = T.MathUtils.clamp(
+        zoom * (act === 'in' ? 1.28 : 1 / 1.28),
+        baseline * 0.58,
+        baseline * 2.8,
+      )
+    if (newScene || reduced) {
+      cam.position.copy(eye).add(to)
+      c.target.copy(to)
+      cam.zoom = zoom
+      cam.updateProjectionMatrix()
+      c.update()
+      tween.current = null
+    } else tween.current = { to, eye, zoom }
+    invalidate()
+  }, [cameraAction, cam, baseline, target, reduced, invalidate, aim, eyeHome, size.height])
+  useLayoutEffect(() => {
+    const c = controls.current
+    if (!c) return
+    // Keep the existing composition when the HUD goes away or the screen rotates.
+    // Only changing city should reset the orbit and the point of interest.
+    const previous = lastView.current
+    lastView.current = { scene, baseline, aim }
+    if (previous?.scene === scene && previous.aim === aim) {
+      if (previous.baseline === baseline) return
+      const factor = baseline / previous.baseline
+      cam.zoom *= factor
+      if (tween.current) tween.current.zoom *= factor
+      cam.updateProjectionMatrix()
+      invalidate()
+      return
+    }
+    const to = aim.clone()
+    if (cameraAction?.action === 'focus' && target)
+      to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
+    if (el.current) el.current.dataset.ready = 'false'
+    if (reduced || benchmark || !el.current?.dataset.camera) {
+      c.target.copy(to)
+      cam.position.copy(eyeHome).add(to)
+      cam.zoom = baseline
+      cam.updateProjectionMatrix()
+      c.update()
+      tween.current = null
+    } else tween.current = { to, eye: eyeHome, zoom: baseline }
+    invalidate()
+  }, [scene, baseline, cam, invalidate, el, reduced, benchmark, target, cameraAction, aim, eyeHome])
+
+  const anchor = props.follow
+  useLayoutEffect(() => {
+    const c = controls.current
+    if (!anchor || !c) return
+    const to = new T.Vector3(anchor.x * pitch, Math.max(2, anchor.height * 0.44), anchor.z * pitch)
+    const eye = cam.position.clone().sub(c.target)
+    if (reduced) {
+      c.target.copy(to)
+      cam.position.copy(eye).add(to)
+      c.update()
+      tween.current = null
+    } else tween.current = { to, eye, zoom: cam.zoom }
+    invalidate()
+  }, [anchor, cam, invalidate, reduced])
+  const pointer = useRef<{ x: number; y: number; id?: string } | undefined>(undefined)
+  useEffect(() => {
+    pointer.current = undefined
+    setDrop(null)
+  }, [scene])
+  useEffect(() => {
+    const canvas = gl.domElement,
+      c = controls.current!
+    if (photo) {
+      c.enabled = true
+      canvas.style.cursor = 'move'
+      return () => {
+        c.enabled = true
+        canvas.style.cursor = ''
+      }
+    }
+    const ray = new T.Raycaster()
+    const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
+    const pick = (ev: PointerEvent) => {
+      const r = canvas.getBoundingClientRect()
+      ray.setFromCamera(
+        new T.Vector2(
+          ((ev.clientX - r.left) / r.width) * 2 - 1,
+          1 - 2 * ((ev.clientY - r.top) / r.height),
+        ),
+        cam,
+      )
+      const hit = ray.intersectObjects([...geometry.children, signs.mesh], false)[0]
+      return hit?.object.userData.ids[hit.instanceId!] as string | undefined
+    }
+    let down = pointer.current
+    if (onMove && down?.id) c.enabled = false
+    const begin = (ev: PointerEvent) => {
+      if (ev.button !== 0) return
+      pointer.current = down = { x: ev.clientX, y: ev.clientY, id: pick(ev) }
+      if (onMove && down.id) {
+        c.enabled = false
+        canvas.setPointerCapture(ev.pointerId)
+      }
+    }
+    const place = () => {
+      const pos = ray.ray.intersectPlane(plane, new T.Vector3())
+      if (!pos) return
+      const x = Math.round(pos.x / pitch),
+        z = Math.round(pos.z / pitch)
+      return {
+        x,
+        z,
+        valid:
+          Math.max(Math.abs(x), Math.abs(z)) <= radius - 2 &&
+          !towers.some((t) => t.id !== down?.id && t.x === x && t.z === z),
+      }
+    }
+    const move = (ev: PointerEvent) => {
+      if (ev.buttons && !(onMove && down?.id)) return
+      const id = pick(ev)
+      canvas.style.cursor = id ? (onMove ? 'move' : 'pointer') : 'grab'
+      if (onMove && down?.id) setDrop(place() ?? null)
+    }
+    const end = (ev: PointerEvent) => {
+      if (!down) return
+      c.enabled = true
+      setDrop(null)
+      const id = pick(ev)
+      if (ev.type === 'pointerup') {
+        if (Math.hypot(down.x - ev.clientX, down.y - ev.clientY) < 6) {
+          if (id && id === down.id) onSelect(id)
+        } else if (down.id && onMove) {
+          const p = place()
+          if (p?.valid) onMove(down.id, { x: p.x, z: p.z })
+        }
+      }
+      pointer.current = down = undefined
+    }
+    canvas.addEventListener('pointerdown', begin, true)
+    canvas.addEventListener('pointermove', move)
+    canvas.addEventListener('pointerup', end)
+    canvas.addEventListener('pointercancel', end)
+    return () => {
+      c.enabled = true
+      canvas.removeEventListener('pointerdown', begin, true)
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerup', end)
+      canvas.removeEventListener('pointercancel', end)
+    }
+  }, [gl, cam, geometry, onSelect, onMove, towers, radius, signs, photo])
+  const priority = useMemo(() => labelOrder(towers, selected), [towers, selected])
+  useFrame((state, delta) => {
+    const c = controls.current,
+      root = el.current
+    if (!c || !root) return
+    const move = tween.current
+    if (move) {
+      const a = 1 - Math.exp(-Math.min(0.12, delta) * 12)
+      const to = move.eye.clone().add(move.to)
+      cam.position.lerp(to, a)
+      c.target.lerp(move.to, a)
+      cam.zoom += (move.zoom - cam.zoom) * a
+      if (cam.position.distanceTo(to) + Math.abs(cam.zoom - move.zoom) < 0.015) {
+        cam.position.copy(to)
+        c.target.copy(move.to)
+        cam.zoom = move.zoom
+        tween.current = null
+      }
+      cam.updateProjectionMatrix()
+      c.update()
+      invalidate()
+    }
+    const limitPan = pitch * (radius - 1)
+    const bounded = c.target.clone().clampScalar(-limitPan, limitPan)
+    if (!bounded.equals(c.target)) {
+      cam.position.add(bounded.clone().sub(c.target))
+      c.target.copy(bounded)
+    }
+    const view = cam
+    const center = c.target
+    const x = Math.round(center.x / (pitch * 3)) * 3,
+      z = Math.round(center.z / (pitch * 3)) * 3,
+      far = cam.zoom < baseline * 0.69
+    if (x !== focus.x || z !== focus.z || far !== focus.far) setFocus({ x, z, far })
+    view.updateMatrixWorld()
+    if (running && !document.hidden) seconds.current += Math.min(delta, 0.125)
+    climate.update(view, seconds.current)
+    const moving = frame.tick(
+      Math.min(delta, 0.25),
+      motion ?? (building ? replayMotion : undefined),
+    )
+    roads.current?.userData.update?.(seconds.current, view, running, frame)
+    if (collapse.current < 1 && departures.userData.load) {
+      collapse.current = Math.min(1, collapse.current + Math.min(0.085, delta) * 2.6)
+      // A closed position retracts through the same fixed-size floor grid.
+      const remaining = Math.max(0.001, 1 - collapse.current ** 2)
+      departing.rows.forEach((t, i) => {
+        t.height = leaving[i].height * remaining
+        t.version++
+      })
+      departures.userData.load(view, departing)
+      if (collapse.current === 1) setLeaving([])
+      invalidate()
+    }
+    geometry.userData.load(view, frame)
+    const overlay = photo || building ? undefined : props.overlay
+    const ad = frame.byId.get(selected)
+    effects.update(
+      ad,
+      overlay,
+      seconds.current,
+      day,
+      root.querySelector<HTMLElement>('.vwap-flag'),
+      view,
+      size.width,
+      size.height,
+    )
+    const t = effects.payment(!photo && running ? props.dividend : undefined, frame.byId, view)
+    if (t !== undefined) invalidate()
+    const stage = t === undefined ? 'idle' : 'playing'
+    if (root.dataset.dividend !== stage) root.dataset.dividend = stage
+    if (t !== undefined) root.dataset.progress = t.toFixed(4)
+    else if (root.dataset.progress) delete root.dataset.progress
+    if (moving) invalidate()
+    if (!hideMarks) signs.place(view, frame.rows, selected, frame.version)
+    const signature = [...view.position.toArray(), cam.zoom].map((n) => n.toFixed(4)).join(',')
+    // Don't adapt the reference benchmark or a photographer's viewfinder.
+    const tier = quality.update(
+      performance.now(),
+      delta,
+      signature,
+      !benchmark && adaptive && !photo,
+    )
+    const density = motionDensity(
+      tier,
+      high,
+      window.devicePixelRatio,
+      Math.min(size.width, size.height),
+    )
+    if (gl.getPixelRatio() !== density) setDpr(density)
+    if (tier) invalidate()
+    if (capture && captured.current !== capture) {
+      const ready =
+        Math.abs(root.clientWidth - size.width) < 1 &&
+        Math.abs(root.clientHeight - size.height) < 1 &&
+        !tween.current
+      if (!ready) invalidate()
+      else {
+        captured.current = capture
+        photograph(gl, state.scene, view, size, capture)
+      }
+    }
+    gl.render(state.scene, view)
+    root.dataset.camera = signature
+    root.dataset.ready = 'true'
+    root.dataset.settled = String(!tier && !moving && collapse.current === 1 && !tween.current)
+    const row = frame.byId.get(selected)
+    root.dataset.drawnHeight = row?.height.toFixed(5) ?? ''
+    root.dataset.drawnBusy = row?.busy?.toFixed(5) ?? ''
+    root.dataset.drawnLuxury = row?.luxury?.toFixed(5) ?? ''
+    root.dataset.drawnGrade = row?.grade?.toFixed(5) ?? ''
+    const traffic = roads.current?.userData.traffic
+    root.dataset.vehicles = String(traffic?.vehicles ?? 0)
+    root.dataset.pedestrians = String(traffic?.pedestrians ?? 0)
+    root.dataset.entrances = String(traffic?.entrances ?? 0)
+    root.dataset.clock = seconds.current.toFixed(3)
+    if (!labels || photo || props.dividend) return
+    const labelKey =
+      signature +
+      '_' +
+      size.width +
+      '_' +
+      size.height +
+      '_' +
+      frame.version +
+      '_' +
+      panel +
+      (showGrowth ? '_' + frame.busyVersion : '')
+    if (lastLabel.current === labelKey) return
+    lastLabel.current = labelKey
+    const v = new T.Vector3()
+    arrange(root, props, priority, frame, size, (t, height) => {
+      v.set(t.x * pitch, height + (t.id === selected ? 1.52 : 0.68), t.z * pitch).project(cam)
+      return { anchorX: ((v.x + 1) * size.width) / 2, anchorY: ((1 - v.y) * size.height) / 2 }
+    })
+  }, 1)
+  return (
+    <>
+      <primitive object={climate.fog} attach="fog" />
+      <primitive object={climate.group} />
+      <color attach="background" args={[climate.fog.color]} />
+      <Ground
+        roadRef={roads}
+        climate={climate}
+        theme={districtFor(scene, personal)}
+        cells={cells}
+        radius={radius}
+        day={day}
+        high={high}
+        personal={!!personal}
+      />
+      <primitive object={geometry} />
+      <primitive object={effects.group} />
+      {!photo && target && target.peak !== undefined && target.peak > target.height && (
+        <Peak tower={target} />
+      )}
+      {building && <primitive object={worksite} />}
+      {!!leaving.length && <primitive object={departures} />}
+      <primitive object={signs.mesh} visible={!hideMarks} />
+      {!photo &&
+        target &&
+        props.overlay?.volatility === undefined &&
+        props.overlay?.turnover === undefined && <Marker t={target} />}
+      {drop && <Marker t={drop} valid={drop.valid} />}
+      <OrbitControls
+        ref={controls}
+        enableDamping={!reduced}
+        dampingFactor={0.16}
+        zoomSpeed={0.85}
+        maxZoom={baseline * 2.8}
+        minZoom={baseline * 0.58}
+        screenSpacePanning={false}
+        minPolarAngle={0.25}
+        maxPolarAngle={1.35}
+        onStart={() => {
+          tween.current = null
+        }}
+        autoRotate={benchmark}
+        autoRotateSpeed={1.3}
+      />
+    </>
+  )
+}
+
+export default function WebCity(props: CityProps & { onLost: () => void }) {
+  const { selected, towers, benchmark } = props
+  const el = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = el.current!
+    root.addEventListener('webglcontextlost', props.onLost, true)
+    return () => root.removeEventListener('webglcontextlost', props.onLost, true)
+  }, [props.onLost])
+  const priority = labelOrder(towers, selected)
+  return (
+    <div
+      className="city"
+      ref={el}
+      data-testid="city"
+      data-renderer="webgl"
+      data-volatility={props.photo ? undefined : props.overlay?.volatility}
+      data-vwap={props.photo ? undefined : props.overlay?.vwapHeight}
+      data-turnover={props.photo ? undefined : props.overlay?.turnover}
+      data-count={towers.length}
+      data-view="city"
+      data-weather={props.weather ?? 'clear'}
+    >
+      <Canvas
+        orthographic
+        resize={{ debounce: 0 }}
+        camera={{ near: 0.1, far: 180, position: [28, 35.45, 40] }}
+        key={props.high ? 'quality' : 'performance'}
+        dpr={props.high ? [1, 1.65] : 0.72}
+        gl={{ antialias: props.high, alpha: false }}
+        flat
+        frameloop={benchmark ? 'always' : 'demand'}
+      >
+        <Scene {...props} el={el} />
+      </Canvas>
+      {props.overlay?.vwapLabel && !props.photo && props.labels && (
+        <div aria-hidden="true" className="vwap-flag">
+          {props.overlay.vwapLabel}
+        </div>
+      )}
+      <Labels props={props} priority={priority} />
+    </div>
+  )
+}

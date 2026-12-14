@@ -1,0 +1,338 @@
+﻿import * as T from 'three'
+import { facadeMaterial } from './facade'
+import { pitch, type Grid, type Tower } from './layout'
+import { scenery } from './background'
+import { building, tintChange, tintFor, storefront, type Piece } from './architecture'
+import type { TowerMotion } from './towerMotion'
+export { colorFor } from './architecture'
+
+// GPU profiles taper inside the base prism. Three's ordinary hit test therefore
+// gives a small superset. Retest only tapered candidates, against the same
+// triangles as the shader, using the current (possibly growing) instance.
+type Applied = {
+  version: number
+  height: number
+  grade: number
+  quality: number
+  change: number
+  busy: number
+}
+class BuildingBatch extends T.InstancedMesh {
+  source?: TowerMotion
+  applied = -1
+  parts: Piece[] = []
+  seen = new Map<string, Applied>()
+  override raycast(raycaster: T.Raycaster, hits: T.Intersection[]) {
+    if (!this.visible) return
+    const start = hits.length
+    super.raycast(raycaster, hits)
+    if (hits.length === start) return
+    const indices = this.geometry.index!
+    const vertex = this.geometry.getAttribute('position')
+    const section = this.geometry.getAttribute('section')
+    const matrix = new T.Matrix4(),
+      a = new T.Vector3(),
+      b = new T.Vector3(),
+      c = new T.Vector3(),
+      point = new T.Vector3()
+    const read = (vertexIndex: number, v: T.Vector3, id: number) => {
+      v.fromBufferAttribute(vertex, indices.getX(vertexIndex))
+      v.x *= v.y > 0 ? section.getZ(id) : section.getX(id)
+      v.z *= v.y > 0 ? section.getW(id) : section.getY(id)
+      return v.applyMatrix4(matrix)
+    }
+    for (let index = hits.length - 1; index >= start; index--) {
+      const hit = hits[index],
+        id = hit.instanceId!
+      if (
+        section.getX(id) === 1 &&
+        section.getY(id) === 1 &&
+        section.getZ(id) === 1 &&
+        section.getW(id) === 1
+      )
+        continue
+      this.getMatrixAt(id, matrix)
+      matrix.premultiply(this.matrixWorld)
+      let valid = false
+      for (let j = 0; j < indices.count; j += 3) {
+        if (
+          !raycaster.ray.intersectTriangle(
+            read(j, a, id),
+            read(j + 1, b, id),
+            read(j + 2, c, id),
+            true,
+            point,
+          )
+        )
+          continue
+        hit.point.copy(point)
+        hit.distance = point.distanceTo(raycaster.ray.origin)
+        valid = hit.distance >= raycaster.near && hit.distance <= raycaster.far
+        break
+      }
+      if (!valid) hits.splice(index, 1)
+    }
+  }
+}
+
+function batch(parts: Piece[], material: T.Material, capacity = parts.length) {
+  const geometry = parts[0].round ? new T.CylinderGeometry(0.5, 0.5, 1, 12) : new T.BoxGeometry()
+  const mesh = new BuildingBatch(geometry, material, capacity)
+  geometry.setAttribute(
+    'section',
+    new T.InstancedBufferAttribute(new Float32Array(capacity * 4).fill(1), 4),
+  )
+  geometry.setAttribute('detail', new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4))
+  geometry.setAttribute('polish', new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2))
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  fillBatch(mesh, parts)
+  return mesh
+}
+function fillBatch(mesh: BuildingBatch, parts: Piece[]) {
+  mesh.source = undefined
+  mesh.parts = parts
+  mesh.seen.clear()
+  const section = mesh.geometry.getAttribute('section') as T.InstancedBufferAttribute
+  const attr = mesh.geometry.getAttribute('detail') as T.InstancedBufferAttribute
+  mesh.count = parts.length
+  const paint = new T.Color()
+  const mat = new T.Matrix4(),
+    scale = new T.Vector3()
+  parts.forEach(({ pos: [x, y, z, w, h, d], color, attr: values, yaw, profile }, i) => {
+    mesh.setMatrixAt(
+      i,
+      mat
+        .makeRotationY(yaw)
+        .scale(scale.set(w, h, d))
+        .setPosition(x, y, z),
+    )
+    mesh.setColorAt(i, paint.setRGB(color.r, color.g, color.b))
+    attr.array.set(values, i * 4)
+    if (profile) section.array.set(profile, i * 4)
+  })
+  mesh.userData.ids = parts.map((p) => p.id)
+  delete mesh.userData.base
+  mesh.instanceMatrix.needsUpdate = true
+  mesh.instanceColor!.needsUpdate = true
+  attr.needsUpdate = true
+}
+
+// Each shell has immutable rest coordinates. Update all pieces of a changed
+// asset together. A floor cap and a street entrance do not share a pivot.
+function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, reverse: boolean) {
+  // Camera and weather refreshes do not touch the immutable shell arrays.
+  if (mesh.source === frame && mesh.applied === frame.appearanceVersion) return
+  mesh.source = frame
+  mesh.applied = frame.appearanceVersion
+  const mat = mesh.instanceMatrix
+  const attr = mesh.geometry.getAttribute('detail') as T.InstancedBufferAttribute
+  const finish = mesh.geometry.getAttribute('polish') as T.InstancedBufferAttribute
+  let matrixDirty = false,
+    tintDirty = false,
+    surfaceDirty = false,
+    lightingDirty = false
+  for (let i = 0; i < mesh.count;) {
+    const id = mesh.parts[i].id!
+    const row = frame.byId.get(id)
+    let end = i + 1
+    while (end < mesh.count && mesh.parts[end].id === id) end++
+    const last = mesh.seen.get(id)
+    if (!row || last?.version === row.version) {
+      i = end
+      continue
+    }
+    const change = tintChange(row)
+    const color = tintFor(change, reverse)
+    const intensity = selected === id ? 1 : Math.min(1, 0.19 + Math.abs(change) * 0.23)
+    const quality = row.luxury ?? 0.5
+    const grade = row.grade ?? 0
+    // Neutral illumination when the activity field isn't supplied.
+    const busy = row.busy === undefined ? 1 : 2.5 * row.busy
+    const tint = last?.change !== change
+    const lighting = tint || last?.busy !== busy
+    const surface = last?.quality !== quality || last.grade !== grade
+    const shape = last?.height !== row.height || (surface && row.luxury !== undefined)
+    matrixDirty ||= shape
+    lightingDirty ||= lighting
+    surfaceDirty ||= surface
+    tintDirty ||= tint
+    if (last) {
+      last.version = row.version
+      last.height = row.height
+      last.grade = grade
+      last.quality = quality
+      last.change = change
+      last.busy = busy
+    } else {
+      mesh.seen.set(id, {
+        version: row.version,
+        height: row.height,
+        grade,
+        quality,
+        change,
+        busy,
+      })
+    }
+    const lobby = shape ? storefront(row).floor : 0
+    for (; i < end; i++) {
+      const p = mesh.parts[i]
+      if (tint && p.paint) {
+        const brightness = p.paint === 'strip' ? 0.42 + intensity * 0.61 : 1
+        mesh.instanceColor!.setXYZ(
+          i,
+          color.r * brightness,
+          color.g * brightness,
+          color.b * brightness,
+        )
+      }
+      if (lighting) {
+        attr.setZ(i, intensity)
+        attr.setW(i, busy)
+      }
+      if (surface) finish.setXY(i, quality, grade)
+      if (!shape) continue
+      const [floor, roof] = p.rest!
+      const [, y, , w, h, d] = p.pos
+      let center = y,
+        span = h
+      if (p.mount === 'base') {
+        center *= lobby / floor
+        span *= lobby / floor
+      } else if (p.mount === 'roof') {
+        const k = Math.min(1, row.height / 1.4)
+        center = row.height + (y - roof) * k
+        span *= k
+      } else {
+        const ground = floor === 0 ? 0 : lobby
+        const k = (row.height - ground) / (roof - floor)
+        center = ground + (y - floor) * k
+        span *= k
+      }
+      if (p.stage) {
+        // Keep positive determinants for picking even at the dormant stage.
+        const f = Math.max(0.00001, Math.min(1, grade - (p.stage - 1)))
+        const ratio = f * (0.8 + 0.2 * quality)
+        const cos = Math.cos(p.yaw),
+          sin = Math.sin(p.yaw)
+        mat.setX(i, w * cos * ratio)
+        mat.array[16 * i + 2] = -w * sin * ratio
+        mat.array[16 * i + 8] = d * sin * ratio
+        mat.array[16 * i + 10] = d * cos * ratio
+        center -= span * (1 - f) * 0.5
+        span *= f
+      }
+      mat.array[16 * i + 5] = span
+      mat.array[16 * i + 13] = center
+      if (mesh.boundingBox)
+        mesh.boundingBox.max.y = Math.max(mesh.boundingBox.max.y, center + 0.5 * span + 0.001)
+    }
+  }
+  if (matrixDirty) {
+    mat.needsUpdate = true
+    // Batches stay inside the same parcel. Rebuild the sphere lazily when
+    // Three performs the next hit test. Culling uses the conservative box.
+    mesh.boundingSphere = null
+  }
+  if (tintDirty) mesh.instanceColor!.needsUpdate = true
+  if (lightingDirty) attr.needsUpdate = true
+  if (surfaceDirty) finish.needsUpdate = true
+}
+
+export function createTowers(
+  towers: Tower[],
+  selected: string,
+  day: boolean,
+  reverse: boolean,
+  high: boolean,
+  focus: Grid,
+  far: boolean,
+) {
+  const group = new T.Group()
+  const mat = facadeMaterial(day, high)
+  const chunks = new Map<string, Tower[]>()
+  for (const t of towers) {
+    const key = Math.floor(t.x / 4) + ',' + Math.floor(t.z / 4)
+    if (!chunks.has(key)) chunks.set(key, [])
+    chunks.get(key)!.push(t)
+  }
+  // Load chunks intersecting the camera frustum. Reuse them as the camera orbits.
+  const pending = [...chunks.values()].map((rows) => {
+    const bounds = new T.Box3()
+    for (const t of rows) {
+      bounds.expandByPoint(new T.Vector3(t.x * pitch, 0, t.z * pitch))
+      bounds.expandByPoint(new T.Vector3(t.x * pitch, t.height + 1.3, t.z * pitch))
+    }
+    return { rows, bounds: bounds.expandByScalar(1.75) }
+  })
+  const frustum = new T.Frustum(),
+    matrix = new T.Matrix4()
+  const loaded: { mesh: BuildingBatch; center: T.Vector3 }[] = []
+  const detailed = (t: Tower) =>
+    (!far && Math.hypot(t.x - focus.x, t.z - focus.z) < (high ? 7 : 4)) || selected === t.id
+  function attach(parts: Piece[]) {
+    if (!parts.length) return
+    const mesh = batch(parts, mat)
+    mesh.computeBoundingBox()
+    mesh.frustumCulled = false
+    mesh.boundingBox!.min.y = 0
+    loaded.push({
+      mesh,
+      center: mesh.boundingBox!.getCenter(new T.Vector3()),
+    })
+    group.add(mesh)
+  }
+  group.userData.load = (cam: T.Camera, frame?: TowerMotion) => {
+    frustum.setFromProjectionMatrix(
+      matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+    )
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const { rows, bounds } = pending[i]
+      if (frame)
+        for (const t of rows)
+          bounds.max.y = Math.max(bounds.max.y, (frame.byId.get(t.id)?.height ?? 0) + 1.3)
+      if (!frustum.intersectsBox(bounds)) continue
+      const rect: Piece[] = [],
+        round: Piece[] = []
+      for (const t of rows) {
+        for (const piece of building(t, selected === t.id, reverse, !detailed(t))) {
+          ;(piece.round ? round : rect).push(piece)
+        }
+      }
+      attach(rect)
+      attach(round)
+      pending.splice(i, 1)
+    }
+    // Spheres cover a lot of empty space on tall batches. Cull against the
+    // occupied box instead and draw nearer blocks first.
+    const view = cam.matrixWorldInverse.elements
+    for (const state of loaded) {
+      const { mesh, center } = state
+      if (frame) morph(mesh, frame, selected, reverse)
+      mesh.visible = frustum.intersectsBox(mesh.boundingBox!)
+      if (mesh.visible)
+        mesh.renderOrder =
+          -1 /
+          (1 +
+            Math.max(0, -view[2] * center.x - view[6] * center.y - view[10] * center.z - view[14]))
+    }
+  }
+  return group
+}
+export function cityBackground(
+  plots: Grid[],
+  radius: number,
+  day: boolean,
+  personal: boolean,
+  high: boolean,
+  harbor = false,
+) {
+  const { parks, parts } = scenery(plots, radius, personal, high, harbor)
+  const group = new T.Group()
+  if (parts.length) {
+    const mesh = batch(parts, facadeMaterial(day, false))
+    mesh.instanceMatrix.setUsage(T.StaticDrawUsage)
+    mesh.raycast = () => {}
+    group.add(mesh)
+  }
+  return { group, parks }
+}

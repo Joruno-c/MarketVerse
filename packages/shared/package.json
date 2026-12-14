@@ -1,0 +1,9 @@
+{
+  "name": "@marketverse/shared",
+  "version": "2.0.0-rc.7",
+  "private": true,
+  "type": "module",
+  "dependencies": {},
+  "exports": "./src/index.ts"
+}
+

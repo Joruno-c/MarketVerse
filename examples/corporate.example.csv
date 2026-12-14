@@ -1,0 +1,4 @@
+assetId,type,day,unit,currency,total,float,volume,basis,announced,exDate,recordDate,payDate,perUnit,source
+NASDAQ:stock:MVDEMO:USD,capital,2026-06-08,股,USD,10000000,9200000,120000,float,,,,,,演示发行人
+NASDAQ:stock:MVDEMO:USD,dividend,,股,USD,,,,,2026-05-01,2026-06-01,2026-06-01,2026-06-10,0.25,演示发行人
+

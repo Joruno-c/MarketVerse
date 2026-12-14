@@ -1,0 +1,68 @@
+.at-supply-table button span:nth-child(n + 3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.45;
+}
+.at-supply {
+  padding: 11px 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  border: 1px solid #2a445e;
+  background: #102237;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.at-supply summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.at-supply summary span {
+  margin-left: 6px;
+  color: #86decd;
+}
+.at-supply small,
+.at-supply p {
+  display: block;
+  font-size: 12px;
+  color: #b1c6dd;
+  line-height: 1.55;
+  margin: 9px 0 0;
+}
+.at-supply dl {
+  margin: 10px 0;
+}
+.at-supply dl div,
+.at-supply-ratio {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 10px;
+  margin-top: 8px;
+}
+.at-supply dt,
+.at-supply-ratio span {
+  color: #b1c6dd;
+}
+.at-supply dd,
+.at-supply-ratio b {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.at-supply-ratio > div {
+  grid-column: 1/-1;
+  border-radius: 6px;
+  background: #28415a;
+  height: 5px;
+  overflow: hidden;
+}
+.at-supply-ratio i {
+  height: 100%;
+  display: block;
+  background: #59cfbe;
+  border-radius: 6px;
+}
+.at-supply-ratio + .at-supply-ratio i {
+  background: #82b7ff;
+}

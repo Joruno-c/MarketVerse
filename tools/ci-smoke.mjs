@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { execFileSync, spawn } from 'node:child_process'
+import { log } from 'node:console'
+import { once } from 'node:events'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
+import { get } from 'node:http'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import process from 'node:process'
+import { unzipSync } from 'fflate'
+import { releaseFiles } from './pack.mjs'
+
+const root = realpathSync(join(import.meta.dirname, '..'))
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+assert.match(version, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/)
+const prefix = join(root, 'artifacts', 'MarketVerse-v' + version + '-')
+const host = '127.0.0.1',
+  port = 5173
+
+function request(path) {
+  return new Promise((resolve, reject) => {
+    const req = get(
+      { host, port, path, agent: false, signal: globalThis.AbortSignal.timeout(4000) },
+      (res) => {
+        if (res.statusCode !== 200) {
+          res.destroy()
+          reject(new Error('本机检查失败 ' + path + ' HTTP ' + res.statusCode))
+          return
+        }
+        let body = ''
+        res.setEncoding('utf8')
+        res.on('error', reject)
+        res.on('data', (part) => {
+          body += part
+          if (body.length > 65536) res.destroy(new Error('本机响应过大'))
+        })
+        res.on('end', () => resolve(body))
+      },
+    )
+    req.on('error', reject)
+  })
+}
+
+async function launch(command, args, options, light = false) {
+  // Refuse to probe or reuse any pre-existing server. Only our own child
+  // receives a termination signal, including when a later assertion fails.
+  const guard = createServer().listen({ host, port, exclusive: true })
+  await once(guard, 'listening')
+  const closed = once(guard, 'close')
+  guard.close()
+  await closed
+  const child = spawn(command, [...args, '--no-open'], {
+    ...options,
+    timeout: 30000,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    windowsHide: true,
+  })
+  try {
+    const address = 'http://' + host + ':' + port + '/' + (light ? '?renderer=cpu' : '')
+    await new Promise((resolve, reject) => {
+      let output = ''
+      child.once('error', reject)
+      child.once('exit', () => reject(new Error('启动器提前退出')))
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk) => {
+        output += chunk
+        if (output.length > 8192) return reject(new Error('启动输出异常'))
+        if (output.includes('MarketVerse 已启动') && output.split(/\r?\n/).includes(address))
+          resolve()
+      })
+    })
+    assert.deepEqual(JSON.parse(await request('/api/health')), { app: 'MarketVerse', version })
+    assert.match(await request('/'), /<title>MarketVerse/)
+    log('启动与健康检查通过', version, address)
+  } finally {
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
+      const stopped = once(child, 'exit')
+      child.kill()
+      await stopped
+    }
+  }
+}
+
+// Never run a production setup executable or a shell association on Windows.
+// Compare the portable ZIP to the allowlisted files and use the CI Node binary.
+async function windows(folder, options) {
+  assert.equal(process.arch, 'x64')
+  const portable = unzipSync(readFileSync(prefix + 'portable.zip'))
+  const allowed = releaseFiles(root)
+  assert.deepEqual(Object.keys(portable).sort(), Object.keys(allowed).sort())
+  for (const [name, data] of Object.entries(allowed)) {
+    assert(Buffer.from(portable[name]).equals(data), name)
+    const file = join(folder, name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, portable[name], { flag: 'wx' })
+  }
+  await launch(process.execPath, [join(folder, 'MarketVerse', 'tools', 'launcher.mjs')], options)
+}
+
+async function unix(folder, options) {
+  const mac = process.platform === 'darwin'
+  const target = (mac ? 'macos-' : 'linux-') + process.arch
+  const archive = prefix + target + (mac ? '.zip' : '.tar.gz')
+  const run = (command, ...args) =>
+    execFileSync(command, args, {
+      ...options,
+      stdio: 'inherit',
+      timeout: 120000,
+    })
+  // Recheck every file, runtime digest and executable bit before extraction.
+  run(process.execPath, join(root, 'tools', 'unix', 'build.mjs'), '--target', target, '--verify')
+  if (mac) run('/usr/bin/ditto', '-x', '-k', archive, folder)
+  else run('/usr/bin/tar', '-xzf', archive, '-C', folder)
+  const portable = join(folder, 'MarketVerse')
+  const installed = join(options.env.HOME, mac ? 'Applications' : '.local/share', 'MarketVerse')
+  const entry = (name) => name + (mac ? '.command' : '.sh')
+  const start = mac ? 'MarketVerse.app/Contents/MacOS/MarketVerse' : entry('MarketVerse')
+  await launch(join(portable, start), [], options)
+  run(join(portable, entry('Install')), '--yes')
+  await launch(join(installed, entry('Light')), [], options, true)
+  run(join(installed, entry('Uninstall')), '--yes')
+  assert(!existsSync(installed))
+  log('临时用户安装和卸载通过', target)
+}
+
+if (import.meta.main) {
+  const scratch = mkdtempDisposableSync(join(realpathSync(tmpdir()), 'MarketVerse CI '))
+  try {
+    const home = join(scratch.path, '临时 用户')
+    mkdirSync(home)
+    const env = {
+      HOME: home,
+      USERPROFILE: home,
+      TMP: scratch.path,
+      TEMP: scratch.path,
+      TMPDIR: scratch.path,
+      MARKETVERSE_TEST: '1',
+    }
+    if (process.platform === 'win32') {
+      env.SystemRoot = process.env.SystemRoot
+      env.WINDIR = process.env.WINDIR
+    }
+    const run = process.platform === 'win32' ? windows : unix
+    await run(scratch.path, { cwd: scratch.path, env })
+  } finally {
+    scratch.remove()
+  }
+}

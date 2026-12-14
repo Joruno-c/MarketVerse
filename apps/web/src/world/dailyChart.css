@@ -1,0 +1,118 @@
+.dc-tabs,
+.dc-control,
+.dc-quantity,
+.dc-scale,
+.dc-values span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dc-tabs {
+  background: #0a1525;
+  border: 1px solid var(--line);
+  margin: 10px 0;
+  padding: 3px;
+  border-radius: 9px;
+}
+.dc-tabs button {
+  flex: 1;
+  min-height: 32px;
+  border-radius: 6px;
+  color: #a3b6d3;
+  font-size: 12px;
+}
+.dc-tabs button[aria-pressed='true'] {
+  background: #204170;
+  color: #e7f1ff;
+}
+.daily-candles {
+  color: #aec0da;
+  font-size: 12px;
+  margin: 6px 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+.dc-control {
+  justify-content: start;
+}
+.dc-control button {
+  display: grid;
+  place-items: center;
+  height: 31px;
+  width: 31px;
+  border-radius: 7px;
+  border: 1px solid #324560;
+  color: #bedbff;
+}
+.dc-control button:disabled {
+  opacity: 0.4;
+}
+.dc-control time {
+  font-size: 13px;
+  color: white;
+  min-width: 82px;
+  text-align: center;
+}
+.dc-control small,
+.dc-control select {
+  margin-left: auto;
+  font-size: 12px;
+}
+.dc-control select {
+  padding: 4px;
+  border-radius: 6px;
+  background: #14233a;
+  color: #bed3f1;
+  border: 1px solid #324763;
+}
+.dc-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  color: #a9bad2;
+  margin: 10px 0;
+}
+.dc-values b,
+.dc-quantity b {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dc-values b:not(.up, .down),
+.dc-quantity b {
+  color: #e5efff;
+}
+.dc-scale {
+  color: #92a7c6;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.daily-candles > svg {
+  height: 168px;
+  width: 100%;
+  display: block;
+  cursor: crosshair;
+  margin-top: 3px;
+  touch-action: pan-y;
+}
+.daily-candles > svg:focus-visible {
+  outline: 2px solid #59a2ff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.dc-quantity {
+  flex-wrap: wrap;
+  min-height: 27px;
+  justify-content: start;
+  margin-top: 6px;
+}
+.dc-quantity button {
+  color: #84bbff;
+  margin-left: auto;
+  font-size: 11px;
+  padding: 4px 0;
+}
+.dc-tabs button:hover,
+.dc-control button:enabled:hover {
+  background: #1e385d;
+}

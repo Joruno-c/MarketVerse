@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { mkdirSync, mkdtempDisposableSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { approved, checkedPath, inspectSource } from './source.mjs'
+
+test('源码只纳入明确目录下的程序、配置、示例和已引用截图', () => {
+  const picture = 'docs/screenshots/example.png'
+  const pictures = new Set([picture])
+  for (const name of [
+    '.github/workflows/ci.yml',
+    '.env.example',
+    'pnpm-lock.yaml',
+    '启动 MarketVerse.cmd',
+    'apps/web/src/community/Service.tsx',
+    'apps/gateway/src/community/relay.test.ts',
+    'packages/market-engine/src/server/world/source.ts',
+    'packages/storage/src/storage.test.ts',
+    'tools/windows/Shared.cs',
+    'tools/windows/application.manifest',
+    'tools/unix/build.test.mjs',
+    'tools/ci-smoke.mjs',
+    'tools/preview.mjs',
+    'tools/source.mjs',
+    'tools/source.test.mjs',
+    'docs/COMMUNITY.md',
+    'docs/RELEASE.md',
+    'tests/community.spec.ts',
+    'tests/access.test.ts',
+    picture,
+  ])
+    assert.ok(approved(name, pictures), name)
+  for (const name of [
+    '.env',
+    '.env.local',
+    '.git/config',
+    '.cache/record.mjs',
+    'artifacts/source.zip',
+    'dist/MarketVerse.mjs',
+    'node_modules/lib/index.ts',
+    'docs/user.md',
+    'docs/screenshots/user.png',
+    'tools/windows/local.mjs',
+    'tools/unix/keys.mjs',
+    'tools/fixture.mjs',
+    'tools/secret.pem',
+    'apps/web/src/local.marketverse.json',
+    'apps/web/src/private.ts',
+    'apps/web/src/.env.test.ts',
+    'apps/web/src/node_modules/a.ts',
+    'apps/web/src/../x.ts',
+    'apps/web/src/assets.png',
+    'apps/private/src/data.ts',
+    'tests/secret.spec.ts',
+    'examples/portfolio.csv',
+    '/README.md',
+    'apps\\web\\src\\app.ts',
+    '../README.md',
+    'README.md:secret',
+  ])
+    assert.equal(approved(name, pictures), false, name)
+  assert.equal(approved(picture), false)
+})
+
+test('检测路径和令牌时，异常只说明类型和文件，不带私密值', () => {
+  const inspect = (text, name = 'apps/web/src/app.ts') => inspectSource(name, Buffer.from(text))
+  const marker = 'SAMPLE' + 'ONLY12345'
+  const cases = [
+    ['C:', 'Users', marker, 'file'].join('\\'),
+    ['', 'home', marker, 'data'].join('/'),
+    ['', 'Users', marker, 'docs'].join('/'),
+    'FINNHUB_API_KEY' + '=' + marker,
+    'const apiKey' + ' = "' + marker + '"',
+    'const config = { "access_token"' + ': "' + marker + '" }',
+    'https://docs.invalid/query?api_key' + '=' + marker,
+    ['-----BEGIN', 'PRIVATE KEY-----'].join(' ') + marker,
+    'ghp_' + marker.repeat(2),
+  ]
+  for (const value of cases)
+    assert.throws(
+      () => inspect(value),
+      (e) => e.message.includes('app.ts') && !e.message.includes(marker),
+    )
+  assert.throws(() => inspect('COMMUNITY_SERVER=' + 'https://example.invalid', '.env.example'))
+  assert.throws(() => inspect('data', 'examples/quotes.example.csv'))
+  assert.throws(() => inspect('not an image', 'docs/screenshots/example.png'))
+  inspect('https://example.invalid/home/legal')
+  inspect('COMMUNITY_SERVER=\nTUSHARE_CN_WORLD=false\n', '.env.example')
+})
+
+test('源码拒绝被重定向到另一个目录的同名文件夹', () => {
+  const cache = resolve(import.meta.dirname, '../.cache')
+  mkdirSync(cache, { recursive: true })
+  assert.equal(realpathSync(cache), cache)
+  const temp = mkdtempDisposableSync(join(cache, 'source-qa-'))
+  const link = join(temp.path, 'apps')
+  try {
+    const target = join(temp.path, 'other')
+    mkdirSync(target)
+    symlinkSync(target, link, 'junction')
+    try {
+      assert.throws(() => checkedPath(temp.path, 'apps', true), /拒绝链接/)
+    } finally {
+      unlinkSync(link)
+    }
+  } finally {
+    temp.remove()
+  }
+})

@@ -1,0 +1,709 @@
+import {
+  building,
+  colorFor,
+  curveFlag,
+  hasAwning,
+  surfaces,
+  tintChange,
+  type Piece,
+  type Color,
+} from './architecture'
+import { orbitSample, reuseMiniature, type MiniView } from './liteMotion'
+import { brassFacet, brassSeal, glazedHall } from './liteGlazing'
+import { roofPlate } from './roofPlate'
+import { editorWall } from './editorWall'
+import { serverPlate } from './serverPlate'
+import { drawMark } from './marks'
+import { buildingDesign } from './industry'
+import { fundFamily } from './fundShape'
+import { pitch, seedOf, type Tower } from './layout'
+import type { Aerial, Point, Visible } from './liteProjection'
+
+type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+type Sheet = HTMLCanvasElement
+
+// Crane braces share a single path, including the rungs. Interpolate both
+// edges so the diagonals follow the mast's taper instead of its bounding box.
+function lattice(
+  ctx: Pen,
+  left: Point,
+  right: Point,
+  endLeft: Point,
+  endRight: Point,
+  cells: number,
+  line: number,
+) {
+  ctx.beginPath()
+  for (let i = 0; i <= cells; i++) {
+    const t = i / cells
+    const ax = left.x + t * (endLeft.x - left.x),
+      ay = left.y + t * (endLeft.y - left.y)
+    const bx = right.x + t * (endRight.x - right.x),
+      by = right.y + t * (endRight.y - right.y)
+    if (i === 0) ctx.moveTo(bx, by)
+    else ctx.lineTo(i % 2 ? ax : bx, i % 2 ? ay : by)
+    ctx.lineTo(i % 2 ? bx : ax, i % 2 ? by : ay)
+    // Start the next diagonal at the opposite end of the rung.
+    ctx.moveTo(i % 2 ? ax : bx, i % 2 ? ay : by)
+  }
+  ctx.lineWidth = line
+  ctx.stroke()
+}
+
+// Repeated drawImage calls on an HTML canvas can force the browser to
+// prepare a DOM-backed source for each distant building. A small detached
+// surface is sufficient. Some browsers expose the constructor but not 2D.
+function miniaturePen(size: number): Pen {
+  // The projected shaft is at most 16 × size. Leave the same roof and
+  // base margins without clearing a twelve-storey canvas for every tile.
+  const height = 56 + 16 * size
+  if (typeof OffscreenCanvas === 'function') {
+    try {
+      const ctx = new OffscreenCanvas(56, height).getContext('2d')
+      if (ctx) return ctx
+    } catch {
+      // Fall back to the same canvas used for full-size facades.
+    }
+  }
+  const sheet = document.createElement('canvas')
+  sheet.width = 56
+  sheet.height = height
+  return sheet.getContext('2d')!
+}
+const range = (n: number) => Math.min(255, Math.max(0, Math.round(n)))
+const shade = (c: Color, k: number, sky = 0) =>
+  'rgb(' +
+  range(c.r * k + sky * 0.65) +
+  ',' +
+  range(c.g * k + sky * 0.88) +
+  ',' +
+  range(c.b * k + sky) +
+  ')'
+const polygon = (ctx: Pen, pts: Point[]) => {
+  ctx.beginPath()
+  ctx.moveTo(pts[0].x, pts[0].y)
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+  ctx.closePath()
+}
+function atlas(seed: number, day: boolean, bright: boolean, warm: boolean) {
+  const image = document.createElement('canvas')
+  image.width = 112
+  image.height = 384
+  const g = image.getContext('2d')!
+  let n = seed * 1307 + 1
+  const noise = () => {
+    n = (Math.imul(n, 1664525) + 1013904223) | 0
+    return (n >>> 0) / 4294967296
+  }
+  const bars = g.createLinearGradient(0, 0, 112, 0)
+  bars.addColorStop(0, day ? '#2c4b61' : '#0b1d38')
+  bars.addColorStop(0.45, day ? '#7396a7' : '#203454')
+  bars.addColorStop(0.66, day ? '#486b7d' : '#122c4a')
+  bars.addColorStop(1, day ? '#263e58' : '#0b152e')
+  g.fillStyle = bars
+  g.fillRect(0, 0, 112, 384)
+  const gap = seed % 3 === 1 ? 1 : 2
+  for (let j = 0; j < 32; j++) {
+    const late = noise() > 0.82
+    const muted = noise() < 0.3
+    for (let i = 0; i < 14; i++) {
+      const light = noise()
+      const lit = light < (day ? 0.032 : late ? 0.58 : bright ? 0.28 : 0.12)
+      g.fillStyle = lit
+        ? warm || light < 0.08
+          ? noise() > 0.55
+            ? '#ffcd82'
+            : '#f6ac68'
+          : '#c7ecff'
+        : day
+          ? noise() > 0.45
+            ? '#a7d7f5'
+            : '#deebf2'
+          : noise() > 0.52
+            ? '#4d92ce'
+            : '#97d6ff'
+      g.globalAlpha = lit ? (muted ? 0.55 : 0.95) : muted ? 0.075 : 0.17 + noise() * 0.16
+      g.fillRect(i * 8 + 1, j * 12 + 2, 8 - gap, 7 + (seed % 2))
+    }
+    g.globalAlpha = 0.56
+    g.fillStyle = day ? '#efffff' : '#5686ae'
+    g.fillRect(0, j * 12, 112, 1)
+    g.fillStyle = '#081426'
+    g.fillRect(0, j * 12 + 10, 112, 2)
+  }
+  g.globalAlpha = 0.37
+  g.fillStyle = day ? '#deffff' : '#0b213e'
+  for (let x = 0; x < 112; x += seed % 2 ? 24 : 16) g.fillRect(x, 0, 2, 384)
+  return image
+}
+
+const unit = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+]
+const ring = (n: number) =>
+  Array.from({ length: n }, (_, i) => [
+    Math.cos((i * 2 * Math.PI) / n),
+    Math.sin((i * 2 * Math.PI) / n),
+  ])
+const full = ring(14),
+  low = ring(8)
+const plain = [1, 1, 1, 1]
+
+// Small districts can draw every fund's two shafts directly. In a moving,
+// crowded district, keeping a thumbnail for each theme, aspect and colour
+// would evict tiles before the next frame. Only those distant funds share
+// a neutral double tower. Selection, still frames and photos bypass this.
+export function poolMiniature(
+  t: Tower,
+  count: number,
+  half: number,
+  economy = false,
+  adaptive = false,
+) {
+  if (t.kind === 'etf' && t.industry && (t.market === 'CN' || fundFamily(t)))
+    return count > 64 && (economy || (adaptive && half <= 17))
+  return economy
+}
+
+// The tile key has a single ETF design shared across all markets. The
+// first visible fund must not give its themed crown to every other fund.
+export function miniatureModel(t: Tower, design: string, size: number): Tower {
+  return {
+    ...t,
+    x: 0,
+    z: 0,
+    width: 2,
+    height: size,
+    seed: seedOf(design),
+    industry: t.kind === 'etf' ? undefined : t.industry,
+  }
+}
+
+export class Facades {
+  private previous?: MiniView
+  private sheets = new Map<number, Sheet>()
+  private signs = new Map<string, Sheet>()
+  private shells = new WeakMap<Tower, { id: string; pieces: Piece[] }>()
+  private miniatures = new Map<string, { pen: Pen; view?: MiniView; parts: Piece[] }>()
+  private designs = new WeakMap<
+    Tower,
+    { design: string; key: string; tint: string; size: number; day: boolean }
+  >()
+  dispose() {
+    this.previous = undefined
+    this.sheets.clear()
+    this.signs.clear()
+    this.miniatures.clear()
+    this.designs = new WeakMap()
+    this.shells = new WeakMap()
+  }
+  panes(seed: number, day: boolean, bright: boolean, warm: boolean) {
+    const key = (seed % 8) + 8 * Number(day) + 16 * Number(bright) + 32 * Number(warm)
+    if (!this.sheets.has(key)) this.sheets.set(key, atlas(seed % 8, day, bright, warm))
+    return this.sheets.get(key)!
+  }
+  private badge(ctx: Pen, t: Tower, x: number, y: number, width: number) {
+    if (width < 8) return
+    const key = t.id + '_' + t.symbol + '_' + t.name
+    let plate = this.signs.get(key)
+    if (!plate) {
+      if (this.signs.size >= 640) this.signs.delete(this.signs.keys().next().value!)
+      plate = document.createElement('canvas')
+      plate.width = plate.height = 80
+      drawMark(plate.getContext('2d')!, t.symbol, t.name ?? '', 0, 0, 80, t.kind, t.id, t.market)
+      this.signs.set(key, plate)
+    }
+    ctx.drawImage(plate, x - width * 0.5, y - width * 0.5, width, width)
+  }
+  private piece(ctx: Pen, f: Aerial, t: Tower, piece: Piece, seed: number, detail: boolean) {
+    const { pos, color, round, yaw, attr } = piece
+    const [x, y, z, w, h, d] = pos
+    const day = f.p.day
+    const skin = attr[0] - (round ? curveFlag : 0)
+    const glass = skin >= 0 || skin === surfaces.atrium || skin === surfaces.lobby
+    const edge = skin === surfaces.edge || skin === surfaces.editor
+    const width = w * f.scale,
+      height = h * f.run * f.scale
+    if (height < 0.45 && width < 1.5) return
+    const shape = round ? (detail ? full : low) : unit
+    const profile = piece.profile ?? plain
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    function layer(y: number, u: number, v: number) {
+      return shape.map((a) => {
+        const dx = a[0] * w * 0.5 * u,
+          dz = a[1] * d * 0.5 * v
+        return f.project(x + c * dx + s * dz, y, z + c * dz - s * dx)
+      })
+    }
+    const bottom = layer(y - h * 0.5, profile[0], profile[1]),
+      top = layer(y + h * 0.5, profile[2], profile[3])
+    const sunny = day && f.p.weather === 'clear'
+    const bright = (t.luxury ?? 0.5) > 0.57 || t.id === f.p.selected
+    const finish = bright && t.grade !== undefined && t.grade >= 3
+    const light = day ? 154 : 83
+    const trim = shade(color, edge ? 261 : glass ? light : light * 1.24, day ? 29 : 13)
+    const tint = colorFor(tintChange(t), f.p.reverse)
+    const close = detail && f.scale >= 22
+    const seal = skin === surfaces.coin || skin === surfaces.vault
+    const brass =
+      close &&
+      (seal ||
+        (!piece.paint &&
+          color.r > color.b * 1.4 &&
+          (skin === surfaces.solid || skin === surfaces.portal)))
+    const stone = close && skin === surfaces.solid && color.r > 0.73 && color.b > color.r
+    const lobby = skin === surfaces.lobby
+    const gallery = skin === surfaces.atrium && !round && !piece.profile
+    for (let i = 0; i < shape.length; i++) {
+      const j = (i + 1) % shape.length,
+        a = bottom[i],
+        b = bottom[j],
+        l = top[i],
+        r = top[j]
+      const delta = a.x - b.x
+      if (delta < 0.16 && l.x - r.x < 0.16) continue
+      const norm = (l.y - r.y) / (Math.hypot(l.x - r.x, (l.y - r.y) / f.up) * f.up || 1)
+      const face = 0.65 - 0.35 * norm
+      // A straight prism projects to a parallelogram. Draw the texture with
+      // one affine transform while orbiting, avoiding path clipping per wall.
+      if (f.quick && glass && !piece.profile && height > 3 && delta > 1.5) {
+        const windows = this.panes(seed + i, day, bright, seed % 4 === 0)
+        const sw = Math.min(112, Math.max(8, Math.round(w * 6) * 8))
+        const sh = Math.min(384, Math.max(12, Math.round(h * 4.6) * 12))
+        ctx.setTransform(delta / sw, (l.y - r.y) / sw, 0, height / sh, r.x, r.y)
+        ctx.drawImage(windows, 0, 0, sw, sh, 0, 0, sw, sh)
+        ctx.resetTransform()
+        continue
+      }
+      polygon(ctx, [l, r, b, a])
+      if (edge) ctx.fillStyle = trim
+      else if (brass) ctx.fillStyle = brassFacet(face, day)
+      else if (stone && !day) ctx.fillStyle = shade(color, 100 + face * 108, 18)
+      else if (glass)
+        ctx.fillStyle = shade(color, (day ? 64 : 31) * face, day ? 78 + 37 * face : 21 + 20 * face)
+      else ctx.fillStyle = shade(color, (day ? 176 : 115) * face, day ? 41 : 13)
+      ctx.fill()
+      if (skin === surfaces.rack && !(i % 2) && delta >= 1 && height >= 2) {
+        ctx.save()
+        ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+        ctx.drawImage(serverPlate(day), 4, 4, 56, 120, 0, 0, 1, 1)
+        ctx.restore()
+      }
+      if (skin === surfaces.editor && i % 2 && delta >= 1 && height >= 2) {
+        ctx.save()
+        ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+        ctx.drawImage(editorWall(day), 4, 4, 120, 120, 0, 0, 1, 1)
+        ctx.restore()
+      }
+      if (skin === surfaces.truss && close && !f.quick && Math.min(delta, height) > 5) {
+        const span = i % 2 ? d : w
+        const cells = Math.min(16, Math.max(1, Math.round(Math.max(h, span) / Math.min(h, span))))
+        if (Math.max(delta, height) / cells > 4) {
+          ctx.save()
+          ctx.clip()
+          ctx.fillStyle = '#22130797'
+          ctx.fill()
+          ctx.strokeStyle = day ? '#ffc870' : '#ffae36'
+          const line = Math.max(1.2, Math.min(height, delta) * 0.16)
+          ctx.lineWidth = line * 1.8
+          ctx.stroke()
+          if (span > h) lattice(ctx, r, b, l, a, cells, line)
+          else lattice(ctx, l, r, a, b, cells, line)
+          ctx.restore()
+          polygon(ctx, [l, r, b, a])
+        }
+      }
+      if (close && (lobby || gallery) && delta >= 12 && height >= 6) {
+        ctx.save()
+        ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+        const entry = lobby && (i === 2 || (i === 1 && hasAwning(t, 1)))
+        glazedHall(ctx, delta, day, lobby, entry, lobby ? attr[1] : 1)
+        ctx.restore()
+      } else if (glass && height > 4 && delta > 2.8) {
+        const windows = this.panes(seed + i, day, bright, seed % 4 === 0)
+        const topSpan = l.x - r.x
+        const span = Math.max(delta, topSpan)
+        const angle = (l.y - r.y) / (topSpan || 1)
+        const left = Math.min(b.x, r.x)
+        const shift = r.y + angle * (left - r.x)
+        const sw = Math.min(112, Math.max(8, Math.round(w * 6) * 8)),
+          sh = Math.min(384, Math.max(12, Math.round(h * 4.6) * 12))
+        ctx.save()
+        ctx.clip()
+        ctx.transform(1, angle, 0, 1, left, shift)
+        ctx.globalAlpha = 0.72 + face * 0.19
+        ctx.drawImage(
+          windows,
+          ((seed % 3) * 8) % (113 - sw),
+          0,
+          sw,
+          sh,
+          -0.4,
+          -1.2,
+          span + 1,
+          height + 3,
+        )
+        ctx.globalAlpha = 1
+        ctx.fillStyle = shade(color, 174, 32)
+        ctx.globalAlpha = day ? 0.18 : 0.095
+        ctx.fillRect(0, -4, span, height + 12)
+        if (detail && span > 13 && height > 13) {
+          ctx.globalAlpha = day ? 0.27 : 0.12
+          ctx.fillStyle = sunny ? '#fff6dd' : '#b5d9ff'
+          ctx.beginPath()
+          ctx.moveTo(span * 0.15, 0)
+          ctx.lineTo(span * 0.57, 0)
+          ctx.lineTo(span * 0.24, height)
+          ctx.lineTo(-span * 0.28, height)
+          ctx.fill()
+          ctx.globalAlpha = 0.75
+          ctx.fillStyle = finish ? '#f4c680' : day ? '#b9d5e9' : '#497296'
+          ctx.fillRect(0, 0, Math.max(1, span * 0.038), height)
+          if (height > 36) ctx.fillRect(0, height * 0.67, span, Math.max(1, f.scale * 0.045))
+        }
+        ctx.restore()
+      }
+      if (detail && delta > 4 && !edge) {
+        // Wall reflections replace the active path, even across a restore().
+        if (glass) polygon(ctx, [l, r, b, a])
+        ctx.strokeStyle = brass ? '#78461dbc' : day ? '#233e564d' : '#020f216e'
+        ctx.lineWidth = 0.72
+        ctx.stroke()
+      }
+      // Lit joints follow the actual slope of each flared stone cornice.
+      if (stone && !round && piece.profile && delta > 24 && height > 6) {
+        const sections = Math.min(12, Math.round(delta / 11))
+        ctx.beginPath()
+        for (let row = 1; row < sections; row++) {
+          const u = row / sections
+          ctx.moveTo(r.x + (l.x - r.x) * u, r.y + (l.y - r.y) * u)
+          ctx.lineTo(b.x + delta * u, b.y + (a.y - b.y) * u)
+        }
+        ctx.lineWidth = 1.25
+        ctx.strokeStyle = day ? '#ecf9ff93' : '#d2f4ff8b'
+        ctx.stroke()
+      }
+    }
+    // A decorative belt wraps a continuous tower. Only its front edge
+    // should be visible. An opaque upper disc would cut the tower in two.
+    const trimRing = brass && round && !seal && !piece.profile && h <= 0.075 * t.height
+    const plate =
+      close &&
+      (skin === surfaces.chip || skin === surfaces.clinic) &&
+      (round || y + h * 0.5 >= t.height - 0.075)
+    if (
+      detail &&
+      !plate &&
+      skin !== surfaces.cooler &&
+      !piece.exposedTop &&
+      !(piece.wing && (seal || skin === surfaces.solar || skin === surfaces.garden)) &&
+      (h <= 0.065 || trimRing) &&
+      y + h * 0.5 < t.height - 0.075 &&
+      piece.mount === 'body'
+    ) {
+      ctx.strokeStyle = brass ? '#ffd288' : close && skin === surfaces.garden ? '#74c493' : trim
+      ctx.lineWidth = Math.max(0.65, Math.min(1.45, f.scale * 0.026))
+      ctx.beginPath()
+      for (let i = 0; i < top.length; i++) {
+        const a = top[i],
+          b = top[(i + 1) % top.length]
+        if (a.x <= b.x) continue
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+      }
+      ctx.stroke()
+      return
+    }
+    polygon(ctx, top)
+    ctx.fillStyle = brass
+      ? '#dda453'
+      : edge
+        ? shade(color, day ? 63 : 35, day ? 106 : 37)
+        : glass
+          ? shade(color, day ? 65 : 36, day ? 108 : 50)
+          : skin === surfaces.garden
+            ? '#39725b'
+            : shade(color, day ? 198 : 132, day ? 44 : 21)
+    ctx.fill()
+    if (width > 5) {
+      ctx.strokeStyle = brass
+        ? '#ffe49c'
+        : glass
+          ? tint
+          : edge
+            ? trim
+            : day
+              ? '#e7f8ff98'
+              : '#7394aa8a'
+      ctx.globalAlpha = glass || edge ? 0.95 : 0.68
+      ctx.lineWidth = Math.max(0.65, Math.min(2.4, f.scale * (edge ? 0.055 : 0.034)))
+      ctx.stroke()
+      ctx.globalAlpha = 1
+    }
+    if (close && piece.mount === 'base') return
+    if (plate || (brass && (round || seal))) {
+      if ((plate || seal) && Math.min(w, d) * f.scale > 10) {
+        const center = f.project(x, y + h * 0.5, z)
+        const ax = w * profile[2] * 0.5,
+          az = d * profile[3] * 0.5
+        const u = f.project(x + c * ax, y + h * 0.5, z - s * ax)
+        const v = f.project(x + s * az, y + h * 0.5, z + c * az)
+        ctx.save()
+        ctx.transform(
+          u.x - center.x,
+          u.y - center.y,
+          v.x - center.x,
+          v.y - center.y,
+          center.x,
+          center.y,
+        )
+        const radius = Math.min(ax, az) * f.scale
+        if (plate) roofPlate(ctx, day, round, skin === surfaces.chip, radius > 23)
+        else brassSeal(ctx, radius > 12, round)
+        ctx.restore()
+      }
+      return
+    }
+    if (detail && width > 14 && d * f.scale > 9 && skin !== surfaces.garden) {
+      // Recessed roofs, photovoltaic fins, water tanks and landing markings.
+      const a = top[0],
+        b = top[1],
+        side = top[top.length - 1]
+      const roof =
+        edge || skin === surfaces.solar || skin === surfaces.vent || skin === surfaces.chip
+      if (!round) {
+        ctx.save()
+        ctx.transform(b.x - a.x, b.y - a.y, side.x - a.x, side.y - a.y, a.x, a.y)
+        if (skin === surfaces.cooler) {
+          ctx.drawImage(serverPlate(day), 68, 4, 56, 56, 0, 0, 1, 1)
+          ctx.restore()
+          return
+        }
+        if (close && skin === surfaces.solar) {
+          // Blue photovoltaic cells, separate from the grey ventilation fins.
+          ctx.fillStyle = day ? '#1c558b' : '#0f355e'
+          ctx.fillRect(0.039, 0.039, 0.922, 0.922)
+          ctx.fillStyle = day ? '#96cbdd' : '#507f9f'
+          for (let i = 1; i < 4; i++) ctx.fillRect(i / 4 - 0.011, 0.039, 0.022, 0.922)
+          for (let i = 1; i < 8; i++) ctx.fillRect(0.039, i / 8 - 0.006, 0.922, 0.012)
+          ctx.fillStyle = day ? '#80deef4a' : '#6cb7cf3a'
+          ctx.fillRect(0.057, 0.05, 0.425, 0.896)
+          ctx.restore()
+          return
+        }
+        if (close && gallery) {
+          ctx.fillStyle = day ? '#a6d7e7' : '#4884a9'
+          ctx.fillRect(0.04, 0.064, 0.92, 0.872)
+          ctx.fillStyle = day ? '#e6fdff' : '#b2edf7'
+          for (let i = 1; i < 5; i++) ctx.fillRect(i * 0.2 - 0.014, 0.064, 0.028, 0.872)
+          ctx.fillRect(0.04, 0.479, 0.92, 0.042)
+          ctx.restore()
+          return
+        }
+        ctx.fillStyle = day ? '#3650688a' : '#102237a9'
+        ctx.fillRect(0.12, 0.13, 0.76, 0.74)
+        ctx.fillStyle = day ? '#c0d7dd' : '#7792ac'
+        if (roof || glass) {
+          ctx.fillStyle = day ? '#436384' : '#19344d'
+          ctx.fillRect(0.16, 0.18, 0.68, 0.64)
+          ctx.fillStyle = day ? '#93b7d2' : '#507396'
+          for (let j = 0; j < 4; j++) ctx.fillRect(0.18, 0.21 + j * 0.15, 0.64, 0.038)
+          ctx.fillStyle = day ? '#e0e7d7' : '#afcddd'
+          ctx.fillRect(0.49, 0.18, 0.025, 0.64)
+        } else {
+          ctx.fillRect(0.16, 0.17, 0.3, 0.26)
+          ctx.fillRect(0.52, 0.53, 0.28, 0.24)
+        }
+        ctx.restore()
+      } else {
+        const metal = skin === surfaces.coin || skin === surfaces.vault || skin === surfaces.tank
+        const at = f.project(x, y + h * 0.5, z)
+        ctx.beginPath()
+        ctx.ellipse(at.x, at.y, width * 0.31, width * 0.31 * f.up, 0, 0, 2 * Math.PI)
+        ctx.lineWidth = Math.max(1, width * 0.07)
+        ctx.fillStyle = day ? '#405c7790' : '#07162d88'
+        ctx.fill()
+        ctx.strokeStyle = metal ? '#edd59a' : day ? '#a3bcd4' : '#526b8c'
+        ctx.stroke()
+      }
+    }
+  }
+  // In the slow tier, nearby lots can share a small projection of the same
+  // industry, price direction and approximate aspect. Each lot still uses
+  // its own projected width, roof, ground, depth and hit target. Camera
+  // rotation regenerates a tile once, zoom only changes the destination.
+  private miniature(ctx: Pen, f: Aerial, row: Visible) {
+    const { t, base, roof, half } = row
+    const size = Math.max(1, Math.min(12, Math.round((2 * t.height) / t.width)))
+    const tint = colorFor(tintChange(t), f.p.reverse)
+    const day = f.p.day
+    // Cache the identifier, never the canvas. The bounded pool still owns
+    // every raster and can evict older views while these lots remain live.
+    let tag = this.designs.get(t)
+    if (!tag || tag.tint !== tint || tag.size !== size || tag.day !== day) {
+      const design = tag?.design ?? buildingDesign(t)
+      // The two resolver landmarks intentionally have opposite skylines.
+      const shape = design === '域名解析塔' ? design + '-' + t.symbol : design
+      const key = shape + '-' + tint + '-' + size + '-' + Number(day)
+      tag = { design, key, tint, size, day }
+      this.designs.set(t, tag)
+    }
+    const { design, key } = tag
+    let tile = this.miniatures.get(key)
+    if (!tile) {
+      if (this.miniatures.size >= 96) this.miniatures.delete(this.miniatures.keys().next().value!)
+      const normalized = miniatureModel(t, design, size)
+      tile = { pen: miniaturePen(size), parts: building(normalized, false, f.p.reverse, true) }
+      this.miniatures.set(key, tile)
+    }
+    if (!tile.view || !reuseMiniature(tile.view, f, half, (2 * t.height) / (t.width * size))) {
+      const angle = f.orbiting
+        ? orbitSample(
+            this.previous,
+            f,
+            half,
+            (2 * t.height) / (t.width * size),
+            (seedOf(key) % 97) / 96,
+          )
+        : f
+      const hh = angle.run * size * 16
+      const pen = tile.pen
+      pen.clearRect(0, 0, 56, pen.canvas.height)
+      const template: Aerial = {
+        ...f,
+        ...angle,
+        scale: 16,
+        project: (x, y, z) => ({
+          x: 28 + (angle.cos * x - angle.sin * z) * 16,
+          y: 28 + hh + ((angle.sin * x + angle.cos * z) * angle.up - y * angle.run) * 16,
+          depth: 0,
+        }),
+      }
+      const seed = seedOf(design)
+      for (const piece of tile.parts) this.piece(pen, template, t, piece, seed, false)
+      tile.view = { cos: angle.cos, sin: angle.sin, up: angle.up, run: angle.run }
+    }
+    const hh = tile.view.run * size * 16
+    const k = (f.scale * t.width) / 32
+    const v = (base.y - roof.y) / hh
+    ctx.drawImage(
+      tile.pen.canvas,
+      0,
+      0,
+      56,
+      56 + hh,
+      base.x - 28 * k,
+      roof.y - 28 * v,
+      56 * k,
+      (56 + hh) * v,
+    )
+  }
+  draw(ctx: Pen, f: Aerial, rows: Visible[]) {
+    const { p, scale } = f,
+      rich = !f.quick && scale > 12
+    // For a small neighbourhood a changing orientation can invalidate one
+    // offscreen tile per plot. Drawing the real prisms once is cheaper.
+    // Zoom and pan keep their filtered tiles as the orientation is stable.
+    const direct = f.orbiting && rows.length <= 64
+    const smooth = ctx.imageSmoothingEnabled
+    let fast = false
+    for (const row of rows) {
+      const { t, base, roof, half } = row
+      const chosen = t.id === p.selected
+      const detail = rich && (chosen || p.high || half > 28)
+      if (
+        f.quick &&
+        !chosen &&
+        !p.photo &&
+        !t.peak &&
+        scale < 33 &&
+        t.height > 1.1 &&
+        t.width > 0 &&
+        !direct &&
+        poolMiniature(t, rows.length, half, f.economy, p.adaptive)
+      ) {
+        // For a moving, distant district only. Keep the selected tower,
+        // badges, close-ups, still frame and export at full filtering.
+        const nearest = smooth && half <= 17 && rows.length > 64
+        if (nearest !== fast) {
+          ctx.imageSmoothingEnabled = !nearest
+          fast = nearest
+        }
+        this.miniature(ctx, f, row)
+        if (!p.hideMarks && half > 16 && rows.length <= 64) {
+          const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
+          this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
+        }
+        continue
+      }
+      if (fast) {
+        ctx.imageSmoothingEnabled = smooth
+        fast = false
+      }
+      const seed = t.seed ?? seedOf(t.id)
+      const key = [t.height, chosen, p.reverse, detail, t.grade].join(':')
+      let shell = this.shells.get(t)
+      if (shell?.id !== key) {
+        shell = { id: key, pieces: building(t, chosen, p.reverse, !detail) }
+        this.shells.set(t, shell)
+      }
+      const parts = shell.pieces
+      const a = t.x * pitch,
+        b = t.z * pitch
+      if (chosen && !p.photo) {
+        const d = 1.56
+        polygon(
+          ctx,
+          unit.map(([x, z]) => f.project(a + x * d, 0.08, b + z * d)),
+        )
+        ctx.lineWidth = Math.max(1.4, scale * 0.05)
+        ctx.strokeStyle = '#a8e2ff'
+        ctx.stroke()
+      }
+      const ordered = detail
+        ? parts
+            .filter((m) => !m.stage || m.stage <= (t.grade ?? 4))
+            .map((part) => {
+              const [x, y, z, , h] = part.pos
+              // Sort detached wings as complete groups, so a rear tower's
+              // belt or roof cannot cut through the nearer tower's glass.
+              const w = part.wing
+              const layer = w
+                ? w[0] + (w[1] * f.sin + w[2] * f.cos) * 0.5
+                : part.mount === 'roof'
+                  ? 3
+                  : 0
+              return { part, layer, key: y - h * 0.5 + (f.sin * (x - a) + f.cos * (z - b)) * 0.63 }
+            })
+            .sort((a, b) => a.layer - b.layer || a.key - b.key)
+            .map((x) => x.part)
+        : parts
+      for (const piece of ordered) this.piece(ctx, f, t, piece, seed, detail)
+      if (!p.hideMarks && half > 11 && t.height > 1.1) {
+        const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
+        this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
+      }
+      if (!p.photo && t.peak && t.peak > t.height + 0.1) {
+        ctx.save()
+        ctx.strokeStyle = '#ffe69bd6'
+        ctx.setLineDash([4, 4])
+        ctx.lineWidth = 1.2
+        const start = f.project(a, t.peak, b)
+        for (const sign of [-1, 1]) {
+          ctx.beginPath()
+          ctx.moveTo(start.x, start.y - half * 0.4)
+          ctx.lineTo(start.x + sign * half * 0.75, start.y)
+          ctx.lineTo(roof.x + sign * half * 0.75, roof.y)
+          ctx.stroke()
+        }
+        ctx.restore()
+      }
+    }
+    if (fast) ctx.imageSmoothingEnabled = smooth
+    this.previous = f.quick ? { cos: f.cos, sin: f.sin, up: f.up, run: f.run } : undefined
+  }
+}

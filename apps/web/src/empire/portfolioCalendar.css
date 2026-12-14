@@ -1,0 +1,223 @@
+.portfolio-calendar {
+  color: #dbe6fa;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.portfolio-calendar .pc-lead,
+.portfolio-calendar .pc-private,
+.pc-loaded strong,
+.pc-markets strong,
+.pc-entry button,
+.pc-summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pc-lead {
+  padding: 16px 0 4px;
+}
+.pc-lead > svg,
+.pc-private > svg {
+  color: #6ddbd9;
+  flex-shrink: 0;
+}
+.pc-lead strong {
+  font-size: 16px;
+  color: white;
+}
+.portfolio-calendar .pc-lead p {
+  margin: 2px 0;
+}
+.portfolio-calendar p {
+  margin: 12px 0;
+  color: #b8c9e4;
+}
+.portfolio-calendar .pc-private {
+  color: #92d7ca;
+}
+.portfolio-calendar .pc-notice {
+  font-size: 12px;
+  color: #a1b1cd;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pc-markets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 14px 0;
+}
+.pc-markets > div {
+  align-content: start;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #15243a;
+  display: grid;
+  justify-items: start;
+}
+.pc-markets span,
+.pc-markets time {
+  font-size: 12px;
+}
+.pc-markets time {
+  white-space: nowrap;
+}
+.pc-markets time i {
+  font-style: normal;
+}
+.pc-markets small {
+  color: #a9bbd3;
+}
+.pc-markets .pc-loaded strong {
+  color: #6fdfcf;
+}
+.pc-failed {
+  color: #ffd08c;
+}
+.pc-summary {
+  justify-content: space-between;
+  margin: 12px 0;
+}
+.pc-summary button,
+.pc-entry button {
+  color: #9bc9ff;
+  padding: 7px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.pc-summary button:hover,
+.pc-entry button:hover {
+  background: #213854;
+}
+.pc-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.pc-tabs button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #bad2f2;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.pc-tabs button[aria-pressed='true'] {
+  color: white;
+  border-color: #4283e8;
+  background: #1b3d71;
+}
+.pc-tabs b {
+  margin-left: 4px;
+}
+.portfolio-calendar input[type='search'] {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #0d192b;
+  padding: 8px 10px;
+  color: #eaf3ff;
+}
+.pc-entry {
+  display: grid;
+  grid-template-columns: minmax(106px, 0.8fr) minmax(220px, 1.6fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 62px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.pc-company {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.pc-company strong,
+.pc-company small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-company small,
+.pc-dates,
+.pc-reason {
+  color: #a2b6d1;
+  font-size: 12px;
+}
+.pc-dates {
+  display: grid;
+  column-gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 3px;
+}
+.pc-dates b {
+  color: #dde9fb;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pc-dates .pc-soon {
+  color: #ffcd7a;
+}
+@media (max-width: 650px) {
+  .pc-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 6px;
+    row-gap: 1px;
+  }
+  .pc-entry button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .pc-company {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pc-company strong {
+    flex-shrink: 0;
+    max-width: 54%;
+  }
+  .pc-dates,
+  .pc-reason {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .pc-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pc-markets > div {
+    padding: 7px 5px;
+  }
+  .pc-markets span,
+  .pc-markets small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .pc-markets time {
+    font-size: 11px;
+  }
+  .pc-markets time i {
+    display: none;
+  }
+  .pc-markets time span {
+    white-space: nowrap;
+    display: block;
+    line-height: 1.2;
+  }
+  .pc-markets span {
+    font-size: 10px;
+  }
+  .pc-dates span {
+    display: grid;
+  }
+  .pc-summary {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,69 @@
+# 在 macOS 和 Linux 使用 MarketVerse
+
+每个压缩包都自带固定版本的 Node.js 和金融城市。模拟模式和内置社区可离线使用，查询真实行情、打开外部资料或使用自行配置的外部社区需要网络。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
+
+## 下载和解压
+
+按操作系统和处理器选择一个包，先对照提供方在可信渠道公布的 SHA-256，再完整解压到自己的目录。无需另装 Node.js、包管理器或管理员权限。
+
+| 文件名末尾          | 运行环境                                         | 标准启动               | 轻量启动             |
+| ------------------- | ------------------------------------------------ | ---------------------- | -------------------- |
+| `-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
+
+macOS 可用 `shasum -a 256 文件名.zip` 核对，Linux 可用 `sha256sum 文件名.tar.gz` 核对。系统最低要求来自 [Node.js 24 平台说明](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)，请使用仍在维护的系统和浏览器。Linux 包需要 glibc 和 libstdc++ 6.0.25 或更高版本（`GLIBCXX_3.4.25`）。Alpine 原生 musl、Linux ARM 和 32 位设备不在本次范围内。
+
+### macOS
+
+使用系统归档实用工具解压。双击应用后会打开终端。也可以在解压后的 `MarketVerse` 目录执行 `./MarketVerse.command` 或 `./Light.command`。保留整个目录，以便使用安装、轻量和卸载入口。
+
+此构建没有 Apple 开发者签名和公证。系统可能阻止启动。请先确认文件来源、哈希和设备安全要求，参见 [Apple 对下载应用的说明](https://support.apple.com/zh-cn/102445)。不要关闭系统防护。
+
+### Linux
+
+用 `tar -xzf 文件名.tar.gz` 解压。若文件管理器支持运行可执行脚本，可双击选择在终端中运行。也可以直接在终端输入以下命令。
+
+```sh
+cd MarketVerse
+./MarketVerse.sh
+```
+
+轻量版用 `./Light.sh`。图形桌面若不支持双击脚本，请直接从终端启动。自动打开浏览器需要 `xdg-open`，缺少时将终端显示的地址复制到同一台电脑的浏览器即可。
+
+### 退出与重开
+
+保留启动服务的终端，结束时回到该终端按 **Ctrl+C**。关闭浏览器标签不会停止服务。重复启动会复用已运行的同版本服务。若 5173 端口被其他程序或旧版本占用，请先核对并关闭相应程序。标准脚本也接受 `--light` 和 `--no-open`，后者只打印地址，不自动打开浏览器。
+
+## 可选安装与卸载
+
+| 系统  | 在解压目录中安装    | 当前用户安装位置             | 卸载入口              |
+| ----- | ------------------- | ---------------------------- | --------------------- |
+| macOS | `./Install.command` | `~/Applications/MarketVerse` | `./Uninstall.command` |
+| Linux | `./Install.sh`      | `~/.local/share/MarketVerse` | `./Uninstall.sh`      |
+
+Linux 还会在 `~/.local/share/applications` 创建两个应用菜单入口。自定义桌面数据目录的系统可能需要直接使用已安装的脚本。安装只复制发行清单中的文件，遇到重名目录、菜单文件或路径中的链接会拒绝覆盖。旧版本需先退出并使用该版本的卸载入口。请勿使用 sudo。
+
+卸载前先停止服务，进入已安装目录运行卸载脚本，输入 `y` 确认。自动化环境可传 `--yes`。程序只删除内容与安装清单一致的文件，保留其他文件和经过修改的文件。若有残留目录，请自行检查和备份后再安装。直接解压运行无需卸载，备份个人文件之后即可移走解压目录。
+
+账本和自选保存在当前浏览器的本机站点存储。更换浏览器、设备或清理站点数据前，请在应用内导出备份。卸载不会主动清理浏览器数据。可选供应商凭据和自备文件请妥善保管，不要把个人配置放进要分享的目录。
+
+## 本机社区和个人设置
+
+默认社区仅在本机运行。已发布的城市保存在 `~/.marketverse/community-local`，卸载不会删除社区数据，也不会从任何社区撤回城市。需要撤回时请在清理浏览器数据前使用原浏览器和对应社区。
+
+使用已授权的行情服务、个人文件或自选社区时，建议在启动程序的终端设置环境变量。随包提供的空白模板是 `.env.example`，不要用它保存凭据。Linux 的程序根目录与 `MarketVerse.sh` 同级，macOS 的程序根目录是 `MarketVerse.app/Contents/Resources`。可在对应程序根目录找到 `docs/COMMUNITY.md`、`docs/COMMUNITY_SERVER.md` 和行情配置说明。
+
+若需另行测试独立社区服务，在程序根目录运行 `./runtime/node dist/Community.mjs serve`。该服务只在本机 `127.0.0.1:8790` 监听，使用单独的数据目录，按 **Ctrl+C** 停止。日常浏览城市无需启动这一进程。
+
+## 从源码构建和核验
+
+在配置好项目依赖和 Node.js 24 的源码目录运行 `pnpm build`，再执行 `pnpm package:unix` 或 `node tools/unix/build.mjs`。首次构建按需下载 [官方 Node.js v24.24.0 发行文件](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)，核对归档、可执行程序和许可证的 SHA-256。只提取运行时和许可，缓存位于 `artifacts/node`，新包输出到 `artifacts`。
+
+```sh
+node tools/unix/build.mjs --target linux-x64
+node tools/unix/build.mjs --verify --target linux-x64
+node --test tools/unix/build.test.mjs
+```
+
+可选目标为 `linux-x64`、`macos-arm64` 和 `macos-x64`。省略 `--target` 会处理全部三个目标。`--verify` 使用本机同一份源码、构建结果和运行时缓存离线比对归档内容、目录与执行权限。结构检查不会执行其他平台的二进制程序，也不能代替目标机器上对应用启动、图形、浏览器和卸载的实际验证。

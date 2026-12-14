@@ -1,0 +1,121 @@
+button.corp-open {
+  color: #c5dbf3;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: #659ace0e;
+  border: 1px solid #6b89ad42;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.corp-open:hover {
+  background: #71b0f41c;
+}
+.corp-open b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.corp-open span {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.corp-open svg {
+  flex: none;
+  color: #82cef6;
+}
+.corp {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 12px;
+  color: #cddff2;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.corp-title,
+.corp-count div,
+.corp-rows li div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.corp-title b,
+.corp-title a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.corp-title b {
+  font-size: 14px;
+  color: #eef5ff;
+}
+.corp a,
+.corp-form a {
+  font-size: 12px;
+  text-decoration: none;
+  color: #88d7ff;
+}
+.corp a:hover,
+.corp-form a:hover {
+  text-decoration: underline;
+}
+.corp p,
+.corp small {
+  font-size: 12px;
+  color: #a2b9d2;
+  line-height: 1.7;
+  margin: 0;
+}
+.corp-count,
+.corp-rows li,
+.editor .corp-form {
+  background: #0a172b88;
+  border: 1px solid #8cb5e035;
+  border-radius: 10px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+}
+.corp strong {
+  color: #a0eaff;
+}
+.corp-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.corp-rows li button {
+  justify-self: end;
+  font-size: 12px;
+  padding: 5px 12px;
+}
+.editor .corp-form label {
+  margin: 0;
+}
+.editor .corp-form p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.editor .corp-form .corp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.editor .corp-check input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: #79caff;
+}

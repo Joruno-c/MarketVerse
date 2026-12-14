@@ -1,0 +1,36 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+*.tsbuildinfo
+playwright-report/
+test-results/
+.cache/
+.DS_Store
+Thumbs.db
+*.marketverse.json
+artifacts/
+# Private local data files. Ship only the reviewed public templates.
+*.csv
+!examples/quotes.example.csv
+!examples/corporate.example.csv
+*.xlsx
+*.parquet
+
+
+# Local community, recovery data and private signing material
+*.city.json
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.pfx
+*.p12
+*.key
+.marketverse/
+

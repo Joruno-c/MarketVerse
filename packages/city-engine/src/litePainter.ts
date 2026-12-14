@@ -1,0 +1,470 @@
+import { positionFlag } from './flag'
+import type { CityProps } from './City'
+import { TowerMotion } from './towerMotion'
+import { pitch, type Tower } from './layout'
+import { arrange, measureControls } from './labels'
+import { Navigation, command } from './liteControls'
+import { Facades } from './liteFacades'
+import { MotionBudget } from './liteMotion'
+import { canRest, RestClock } from './liteRest'
+import { projection, visible, type Aerial, type Visible } from './liteProjection'
+import { atmosphere, overlays, crane } from './liteEffects'
+import { ground, movingGround, traffic } from './liteGround'
+import { drawRim, type RimLot } from './liteScenery'
+import { looks, viewfinder, type PhotoRequest } from './photograph'
+
+function surface(solid = false) {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d', { alpha: !solid, willReadFrequently: !solid })!
+  return { canvas, ctx }
+}
+type ImageLayer = ReturnType<typeof surface>
+function prepare(layer: ImageLayer, w: number, h: number) {
+  const { canvas, ctx } = layer
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+  } else ctx.clearRect(0, 0, w, h)
+  return ctx
+}
+function dropZone(ctx: CanvasRenderingContext2D, f: Aerial, nav: Navigation) {
+  const q = nav.drop
+  if (!q) return
+  const dx = q.x * pitch,
+    dz = q.z * pitch
+  ctx.beginPath()
+  for (const [a, b] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ]) {
+    const v = f.project(dx + a * 1.39, 0.06, dz + b * 1.39)
+    ctx.lineTo(v.x, v.y)
+  }
+  ctx.closePath()
+  ctx.fillStyle = q.valid ? '#46f0bb88' : '#ff52628a'
+  ctx.fill()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 2
+  ctx.stroke()
+}
+const num = (n: number) => n.toFixed(4)
+const copy = (p: CityProps, targets: Tower[]) => ({ ...p, towers: targets })
+
+export function mount(
+  root: HTMLDivElement,
+  canvas: HTMLCanvasElement,
+  first: CityProps,
+  order: Tower[],
+) {
+  const ctx = canvas.getContext('2d', { alpha: false })
+  if (!ctx) return
+  let p = first,
+    priority = order
+  const frame = new TowerMotion(),
+    nav = new Navigation(),
+    facades = new Facades()
+  const base = surface(true),
+    skyline = surface()
+  // Static perimeter roofs occlude street traffic. Share the existing
+  // skyline cache and keep the pickable rows exclusively for assets.
+  const rim: RimLot[] = []
+  let liveLights: ReturnType<typeof ground>
+  let last = 0,
+    seconds = 0,
+    ticket = 0,
+    disposed = false,
+    force = true,
+    number = 0
+  let signature = '',
+    floorKey = '',
+    frontKey = '',
+    labelsKey = ''
+  let captured: PhotoRequest | undefined
+  let old: Tower[] = [],
+    retract = 1
+  const budget = new MotionBudget()
+  const rest = new RestClock()
+  let controls: ReturnType<typeof measureControls> | undefined
+  let measuredAt = 0
+  let lastQuick = false
+  let refine = false
+  let recovery: { key: string; rows: Visible[]; cursor: number } | undefined
+  const schedule = () => {
+    if (!ticket && !disposed && !document.hidden) ticket = requestAnimationFrame(draw)
+  }
+  const wake = () => {
+    const gap = rest.resume()
+    if (gap) {
+      seconds += gap.seconds
+      last = gap.now
+    }
+  }
+  const redraw = () => {
+    wake()
+    force = true
+    schedule()
+  }
+  const clear = () => {
+    controls = undefined
+    liveLights = undefined
+    recovery = undefined
+    floorKey = ''
+    frontKey = ''
+    labelsKey = ''
+  }
+  const resize = new ResizeObserver(() => {
+    clear()
+    redraw()
+  })
+  resize.observe(root)
+  const actions = nav.bind(canvas, () => p, redraw)
+  const visibility = () => {
+    if (!document.hidden) return redraw()
+    wake()
+    cancelAnimationFrame(ticket)
+    ticket = last = 0
+  }
+  document.addEventListener('visibilitychange', visibility)
+  canvas.tabIndex = 0
+  canvas.style.cursor = 'grab'
+  canvas.setAttribute(
+    'aria-label',
+    '城市俯视图。拖动旋转，右键平移，方向键和加减键调整视角，Home 键复位。',
+  )
+  frame.retarget(p.scene, p.towers, !!p.personal, p.reduced)
+  command(nav.eye, p)
+  function update(next: CityProps, ranked: Tower[]) {
+    controls = undefined
+    if (next.towers !== p.towers || next.scene !== p.scene || next.reduced !== p.reduced) {
+      if (next.scene === p.scene && next.construction && !next.reduced) {
+        const wanted = new Set(next.towers.map((t) => t.id))
+        const gone = frame.rows.filter((t) => !wanted.has(t.id))
+        if (gone.length) {
+          old = gone
+          retract = 0
+        }
+      } else {
+        old = []
+        retract = 1
+      }
+      frame.retarget(next.scene, next.towers, !!next.personal, next.reduced)
+    }
+    command(nav.eye, next, p)
+    if (
+      next.scene !== p.scene ||
+      next.high !== p.high ||
+      next.towers !== p.towers ||
+      next.day !== p.day ||
+      next.construction !== p.construction ||
+      next.weather !== p.weather ||
+      p.hideMarks !== next.hideMarks ||
+      next.photo !== p.photo ||
+      next.selected !== p.selected ||
+      p.reverse !== next.reverse
+    )
+      clear()
+    if (
+      next.labels !== p.labels ||
+      next.labelLimit !== p.labelLimit ||
+      next.dividend !== p.dividend
+    )
+      labelsKey = ''
+    priority = ranked
+    p = next
+    redraw()
+  }
+  function shot(request: PhotoRequest, state: CityProps) {
+    const fail = () => request.reject('无法保存照片，请尝试较小画幅。')
+    try {
+      const box = viewfinder(canvas.width, canvas.height, request.aspect, request.edge)
+      if (!(box.w > 0 && box.h > 0)) return fail()
+      const k = Math.min(box.width / box.w, 4800 / Math.max(canvas.width, canvas.height))
+      const w = Math.round(canvas.width * k),
+        h = Math.round(canvas.height * k)
+      const full = surface(true),
+        g = prepare(full, w, h)
+      {
+        const f = projection(w, h, state, nav.eye, false, root.clientWidth)
+        const photoRim: RimLot[] = []
+        ground(g, f, photoRim)
+        traffic(g, f, seconds)
+        drawRim(g, f, photoRim)
+        facades.draw(g, f, visible(f))
+        crane(g, f)
+        atmosphere(g, f, seconds)
+      }
+      const out = surface(true),
+        o = prepare(out, box.width, box.height)
+      o.filter = looks[request.look]
+      o.drawImage(
+        full.canvas,
+        box.x * k,
+        box.y * k,
+        box.w * k,
+        box.h * k,
+        0,
+        0,
+        box.width,
+        box.height,
+      )
+      out.canvas.toBlob((blob) => {
+        if (blob) request.resolve(blob, box.width, box.height)
+        else fail()
+      }, 'image/png')
+    } catch {
+      fail()
+    }
+  }
+  function draw(now: number) {
+    ticket = 0
+    if (disposed || document.hidden || !ctx) return
+    const width = root.clientWidth,
+      height = root.clientHeight
+    if (!width || !height) return
+    const start = performance.now(),
+      elapsed = last ? Math.max(1, now - last) : 16
+    const delta = Math.min(0.105, elapsed * 0.001)
+    const running = !p.reduced && p.animated !== false
+    if (
+      !force &&
+      !p.benchmark &&
+      elapsed < 1000 / 34 &&
+      nav.movingUntil < now &&
+      !p.dividend &&
+      !recovery &&
+      !lastQuick
+    ) {
+      schedule()
+      return
+    }
+    last = now
+    force = false
+    if (running) seconds += delta
+    const moving = frame.tick(delta, p.construction ? { structure: 0.17, crowd: 0.4 } : p.motion)
+    if (retract < 1) {
+      retract = Math.min(1, retract + delta * 2.6)
+      if (retract === 1) old = []
+    }
+    const targets = old.length
+      ? [
+          ...frame.rows,
+          ...old.map((t) => ({ ...t, height: Math.max(0.01, t.height * (1 - retract ** 2)) })),
+        ]
+      : frame.rows
+    const state = copy(p, targets)
+    if (p.benchmark) nav.eye.yaw += delta * 0.25
+    signature = Object.values(nav.eye).map(num).join(',')
+    const interacting = nav.consumeMotion(now) || p.benchmark
+    const quick = !!interacting && !!p.adaptive && !p.photo
+    // A quote tween can outlast the pointer gesture. Keep the refinement
+    // request until both motion sources have stopped or a capture takes over.
+    if (quick || (moving && targets.length > 96 && p.adaptive)) refine = true
+    if (!p.adaptive || p.photo || p.capture || p.dividend) refine = false
+    const limit = quick ? budget.width : 1580
+    const ratio = Math.min(
+      p.high ? Math.min(devicePixelRatio || 1, 1.4) : 0.7,
+      limit / Math.max(width, height),
+      Math.sqrt((quick ? 580000 : 1600000) / (width * height)),
+    )
+    let w = Math.max(1, Math.round(width * ratio)),
+      h = Math.max(1, Math.round(height * ratio))
+    // On a slow CPU, hundreds of high-detail facades can monopolise the
+    // main thread after pointer-up. Refine them offscreen, in depth order,
+    // leaving live motion and picking on the previous scale until ready.
+    if (
+      !quick &&
+      refine &&
+      (budget.economy || targets.length > 96) &&
+      !moving &&
+      !p.photo &&
+      !p.capture &&
+      !p.dividend &&
+      retract === 1 &&
+      p.adaptive
+    ) {
+      const full = projection(w, h, state, nav.eye, false, width)
+      const fk = [signature, w, h, false, state.panel, full.radius].join('/')
+      const sk = [fk, frame.appearanceVersion, retract].join('/')
+      if (!recovery || recovery.key !== sk) {
+        recovery = { key: sk, rows: visible(full), cursor: 0 }
+        prepare(skyline, w, h)
+        liveLights = undefined
+        ground(prepare(base, w, h), full, rim)
+        drawRim(skyline.ctx, full, rim)
+        floorKey = frontKey = ''
+      } else {
+        const { rows } = recovery
+        const initial = recovery.cursor
+        while (
+          recovery.cursor < rows.length &&
+          (recovery.cursor === initial || performance.now() - start < 15)
+        ) {
+          const end = Math.min(rows.length, recovery.cursor + 5)
+          facades.draw(skyline.ctx, full, rows.slice(recovery.cursor, end))
+          recovery.cursor = end
+          // Canvas may defer rasterisation until drawImage. Flush just this
+          // batch on the software layer so the final swap stays bounded.
+          skyline.ctx.getImageData(0, 0, 1, 1)
+        }
+        if (recovery.cursor === rows.length) {
+          crane(skyline.ctx, full)
+          nav.rows = rows
+          floorKey = fk
+          frontKey = sk
+          recovery = undefined
+        }
+      }
+      if (recovery) {
+        w = canvas.width
+        h = canvas.height
+      }
+    } else recovery = undefined
+    if (!quick && !recovery && !moving && retract === 1) refine = false
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w
+      canvas.height = h
+      labelsKey = ''
+    }
+    let stats, progress: number | undefined
+    {
+      const brief = quick || !!recovery || (moving && targets.length > 96)
+      const f = projection(w, h, state, nav.eye, brief, width)
+      f.orbiting = !!p.benchmark || (!!(quick || recovery) && nav.orbiting)
+      f.economy = brief && budget.economy && !state.photo && !!p.adaptive
+      const fk = [signature, w, h, brief, state.panel, f.radius].join('/')
+      const sk = [fk, frame.appearanceVersion, retract].join('/')
+      nav.view = f
+      if (quick || recovery) {
+        // Camera changes invalidate every pixel. Draw the three layers in
+        // place, keeping the full-sized buffers intact until the view rests.
+        if (quick) floorKey = frontKey = ''
+        movingGround(ctx, f, base.ctx)
+        stats = traffic(ctx, f, seconds)
+        nav.rows = visible(f)
+        facades.draw(ctx, f, nav.rows)
+        crane(ctx, f)
+      } else {
+        if (fk !== floorKey) {
+          floorKey = fk
+          liveLights = ground(prepare(base, w, h), f, rim, moving || retract < 1)
+        }
+        // While prices or activity are easing, relight just the occupied
+        // lots. Bake the final light into the terrain once, before resting.
+        if (liveLights && !moving && retract === 1) {
+          liveLights(base.ctx, f)
+          liveLights = undefined
+        }
+        ctx.drawImage(base.canvas, 0, 0)
+        liveLights?.(ctx, f)
+        stats = traffic(ctx, f, seconds)
+        if (sk !== frontKey) {
+          frontKey = sk
+          nav.rows = visible(f)
+          const layer = prepare(skyline, w, h)
+          drawRim(layer, f, rim)
+          facades.draw(layer, f, nav.rows)
+          crane(layer, f)
+        }
+        ctx.drawImage(skyline.canvas, 0, 0)
+      }
+      atmosphere(ctx, f, seconds)
+      progress = overlays(ctx, f, frame, seconds, now)
+      if (p.overlay?.vwapHeight !== undefined && p.labels && !p.photo) {
+        const tag = root.querySelector<HTMLElement>('.vwap-flag'),
+          t = frame.byId.get(p.overlay.id)
+        if (tag && t) {
+          const a = f.project(t.x * pitch, p.overlay.vwapHeight, t.z * pitch)
+          positionFlag(
+            tag,
+            (a.x * width) / w,
+            (a.y * height) / h,
+            (t.width * 0.71 * f.scale * width) / w,
+            width,
+            height,
+          )
+        }
+      }
+      dropZone(ctx, f, nav)
+      if (p.labels && !p.photo && !p.dividend && sk !== labelsKey) {
+        labelsKey = sk
+        // Labels follow the projected roof on every frame. During a gesture
+        // only the fixed DOM controls can share their last measurement.
+        if (!quick) controls = undefined
+        else if (!controls || now - measuredAt >= 100) {
+          controls = measureControls(root)
+          measuredAt = now
+        }
+        arrange(
+          root,
+          p,
+          priority,
+          frame,
+          { width, height },
+          (t, level) => {
+            const at = f.project(
+              t.x * pitch,
+              level + (t.id === p.selected ? 1.52 : 0.68),
+              t.z * pitch,
+            )
+            return { anchorX: (at.x * width) / w, anchorY: (at.y * height) / h }
+          },
+          controls,
+        )
+      }
+    }
+    if (p.capture && p.capture !== captured) {
+      captured = p.capture
+      shot(p.capture, state)
+    }
+    const row = frame.byId.get(p.selected)
+    const info = root.dataset
+    info.ready = 'true'
+    info.camera = signature
+    const settled = !moving && !interacting && !recovery && retract === 1
+    info.settled = String(settled)
+    info.drawnHeight = row?.height.toFixed(5) ?? ''
+    info.drawnBusy = row?.busy?.toFixed(5) ?? ''
+    info.drawnLuxury = row?.luxury?.toFixed(5) ?? ''
+    info.drawnGrade = row?.grade?.toFixed(5) ?? ''
+    info.clock = seconds.toFixed(3)
+    info.vehicles = String(stats?.vehicles ?? 0)
+    info.pedestrians = String(stats?.pedestrians ?? 0)
+    info.entrances = String(stats?.entrances ?? 0)
+    info.dividend = progress === undefined ? 'idle' : 'playing'
+    if (progress !== undefined) info.progress = progress.toFixed(4)
+    else if (info.progress) delete info.progress
+    info.frames = String(++number)
+    budget.sample(quick && lastQuick, elapsed, performance.now() - start)
+    lastQuick = quick
+    if (
+      running &&
+      settled &&
+      !nav.drop &&
+      stats &&
+      !stats.vehicles &&
+      !stats.pedestrians &&
+      canRest(nav.view)
+    ) {
+      rest.wait(now, seconds, nav.view.scale, redraw)
+      return
+    }
+    if (running || interacting || moving || recovery || retract < 1 || progress !== undefined)
+      schedule()
+  }
+  redraw()
+  return {
+    update,
+    dispose() {
+      disposed = true
+      rest.cancel()
+      cancelAnimationFrame(ticket)
+      resize.disconnect()
+      actions()
+      document.removeEventListener('visibilitychange', visibility)
+      facades.dispose()
+      base.canvas.width = skyline.canvas.width = 1
+    },
+  }
+}

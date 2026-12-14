@@ -1,0 +1,2 @@
+# Windows command files must stay runnable in an extracted source checkout.
+*.cmd text eol=crlf

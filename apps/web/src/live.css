@@ -1,0 +1,189 @@
+.brand-mark {
+  width: 47px;
+  height: 47px;
+  flex: none;
+}
+.feed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.source-toggle {
+  border: 1px solid #347a70;
+  color: #82f2d9;
+  background: #143737b3;
+  border-radius: 20px;
+  line-height: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+.source-toggle:hover,
+.source-toggle[aria-pressed='true'] {
+  background: #225155;
+  color: white;
+  border-color: #47d9bd;
+}
+.by-height {
+  pointer-events: auto;
+}
+.feed-badge {
+  margin-top: 11px;
+  pointer-events: auto;
+  color: #75e0d3;
+  background: #0a192ded;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.feed-badge:hover {
+  border-color: #53dccc;
+}
+.feed-badge span {
+  height: 12px;
+  width: 1px;
+  background: #9bd8ee55;
+  margin: 0 4px;
+}
+.rate-row {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+}
+.rate-row > div {
+  background: #142842;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 16px;
+  color: var(--muted);
+  font-size: 12px;
+  flex: 1;
+}
+.rate-row b {
+  display: block;
+  margin-top: 3px;
+  color: white;
+  font-size: 21px;
+}
+.missing-feed {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 24px;
+  width: min(390px, 90%);
+  background: #0b182bee;
+  border-radius: 14px;
+}
+.missing-feed h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.missing-feed p {
+  color: #bdccdd;
+  line-height: 1.7;
+  margin: 10px 0 16px;
+  overflow-wrap: anywhere;
+}
+.missing-feed button {
+  padding-inline: 8px;
+  flex: 1;
+  white-space: nowrap;
+}
+@media (max-width: 1350px) and (min-width: 801px) {
+  header {
+    gap: 10px;
+    padding-inline: 14px;
+  }
+  nav {
+    padding-left: 10px;
+    gap: 3px;
+    margin-left: 0;
+  }
+  nav button {
+    padding: 0 9px;
+    gap: 6px;
+  }
+  .search {
+    width: clamp(130px, 15vw, 220px);
+  }
+}
+@media (max-width: 1090px) and (min-width: 801px) {
+  header {
+    gap: 7px;
+  }
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  nav button {
+    padding-inline: 5px;
+  }
+  .demo,
+  .source-toggle {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .search {
+    width: 135px;
+    min-width: 66px;
+  }
+  .feed-toggle {
+    gap: 5px;
+  }
+}
+@media (max-height: 790px) {
+  .brand-mark {
+    width: 39px;
+    height: 39px;
+  }
+}
+@media (max-width: 800px) {
+  .feed-toggle {
+    gap: 5px;
+  }
+  .feed-toggle button {
+    font-size: 11px;
+    gap: 4px;
+    padding: 5px 7px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 6px;
+  }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+  }
+  .by-height {
+    gap: 5px;
+  }
+  .city-title .select {
+    gap: 5px;
+  }
+  .feed-badge {
+    margin-top: 8px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 460px) {
+  header {
+    gap: 0 6px;
+  }
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 355px) {
+  .source-toggle svg,
+  .by-height svg,
+  .demo i {
+    display: none;
+  }
+  .city-title .select {
+    padding: 0 5px;
+  }
+}

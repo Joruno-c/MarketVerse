@@ -1,0 +1,160 @@
+import { describe, it, expect, vi } from 'vitest'
+import type { Instrument } from '@marketverse/shared'
+import { quotes } from '../../demo'
+import { ashareQuote, parseAShare } from './ashare'
+
+const us: Instrument = {
+  ...quotes.find((q) => q.symbol === 'AAPL')!,
+  category: '科技',
+  kind: 'stock',
+}
+const cn: Instrument = {
+  ...us,
+  id: 'SSE:stock:600001.SH:CNY',
+  symbol: '600001.SH',
+  exchange: 'SSE',
+  currency: 'CNY',
+  market: 'CN',
+}
+const hk: Instrument = {
+  ...us,
+  id: 'HKEX:stock:0700.HK:HKD',
+  symbol: '0700.HK',
+  exchange: 'HKEX',
+  currency: 'HKD',
+  market: 'HK',
+}
+const today = Date.parse('2026-12-13T01:00Z')
+const latest = {
+  date: '2026-12-11',
+  open: '99',
+  high: '101',
+  low: '98',
+  last: '99.7',
+  volume: '123',
+  amount: '1230000',
+  turnover: '1.23',
+}
+const raw = {
+  ok: true,
+  endpoint: 'quote',
+  data: [latest, { ...latest, date: '2026-12-10', last: '99.3' }],
+}
+const parse = (r: unknown, q = cn, now = today) => parseAShare(q, r, now)
+describe('公开单股日线与来源直接公布的换手率', () => {
+  it('单代码、交易日标签、最近交易日、OHLC、百分数、手数交叉校验及日线方向', () => {
+    const r = parse(raw)
+    expect(r.quote).toMatchObject({
+      id: cn.id,
+      mode: 'delayed',
+      timestamp: '2026-12-11T00:00:00.000Z',
+      price: 99.7,
+      volume: 12300,
+    })
+    expect(r.quote.change).toBeUndefined()
+    expect(r.turnoverPct).toBe(1.23)
+    expect(r.history.points).toEqual([
+      { time: Date.parse('2026-12-10') / 1000, value: 99.3 },
+      { time: Date.parse('2026-12-11') / 1000, value: 99.7 },
+    ])
+    expect(
+      parse({ ...raw, data: [{ ...latest, amount: '12300', turnover: null }] }).quote.volume,
+    ).toBeUndefined()
+    expect(parse({ ...raw, data: [{ ...latest, turnover: '--' }] }).turnoverPct).toBeUndefined()
+    for (const q of [us, hk]) expect(parse(raw, q).quote.volume).toBeUndefined()
+  })
+  it('盘中日线不伪造时分，注意美国冬夏令、香港半日市和周末', () => {
+    expect(parse(raw, cn, Date.parse('2026-12-11T03:59Z')).quote.source).toContain('盘中')
+    expect(parse(raw, us, Date.parse('2026-12-11T14:40Z')).quote.source).toContain('盘中')
+    expect(() => parse(raw, us, Date.parse('2026-12-11T14:21Z'))).toThrow('offline')
+    expect(
+      parse(
+        { ...raw, data: [{ ...latest, date: '2026-07-15' }] },
+        us,
+        Date.parse('2026-07-15T13:45Z'),
+      ).quote.source,
+    ).toContain('盘中')
+    expect(
+      parse(
+        { ...raw, data: [{ ...latest, date: '2026-12-24' }] },
+        hk,
+        Date.parse('2026-12-24T06:00Z'),
+      ).quote.source,
+    ).not.toContain('盘中')
+    expect(parse(raw, us, Date.parse('2026-12-14T12:05Z')).day).toBe('2026-12-11')
+    expect(() => parse(raw, us, Date.parse('2026-12-14T16:05Z'))).toThrow('offline')
+  })
+  it('拒绝降级、停牌、过期、错误市场、错序及日期冲突', () => {
+    for (const changed of [
+      { ok: false },
+      { endpoint: 'notquote' },
+      { currency: 'USD' },
+      { degraded: true },
+      { stale: true },
+      { data: [] },
+      { data: [latest, latest] },
+      { data: [...raw.data].reverse() },
+    ]) {
+      expect(() => parse({ ...raw, ...changed })).toThrow('offline')
+    }
+    for (const r of [
+      { symbol: 'sh600009' },
+      { currency: 'HKD' },
+      { high: '92' },
+      { volume: 0 },
+      { amount: 0 },
+      { halted: true },
+      { suspended: true },
+      { stale: true },
+      { date: '2026-12-12' },
+      { date: '2026-12-14' },
+      { date: '2026-12-10' },
+    ]) {
+      expect(() => parse({ ...raw, data: [{ ...latest, ...r }] })).toThrow('offline')
+    }
+    for (const q of [
+      { ...cn, symbol: '600001.SZ' },
+      { ...cn, symbol: '../../index' },
+      { ...hk, currency: 'USD' as const },
+      { ...us, kind: 'etf' as const },
+      { ...us, symbol: 'IXIC' },
+    ])
+      expect(() => parse(raw, q)).toThrow('unsupported')
+  })
+  it('每分钟最多两次，仅固定域名与单一交易代码，遵守服务端重试窗口', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(today)
+      const calls: string[] = []
+      const request: typeof fetch = async (url, init) => {
+        calls.push(String(url))
+        expect(init?.redirect).toBe('error')
+        return Response.json(raw)
+      }
+      await ashareQuote(hk, request, today)
+      await ashareQuote({ ...cn, symbol: '920001.BJ', exchange: 'BSE' }, request, today)
+      await expect(ashareQuote(cn, request, today)).rejects.toMatchObject({ code: 'throttled' })
+      expect(calls).toEqual([
+        'https://api.ashareapi.com/v1/quote?code=hk00700',
+        'https://api.ashareapi.com/v1/quote?code=bj920001',
+      ])
+      vi.setSystemTime(today + 62000)
+      await expect(
+        ashareQuote(us, async () => Response.json({ ok: false, retry_after_s: 130 }), today),
+      ).rejects.toMatchObject({ code: 'throttled', retryAfterMs: 130000 })
+      vi.setSystemTime(today + 127000)
+      await expect(ashareQuote(us, request, today)).rejects.toMatchObject({ code: 'throttled' })
+      vi.setSystemTime(today + 197000)
+      await expect(
+        ashareQuote(
+          us,
+          async () => new Response('', { status: 429, headers: { 'Retry-After': '80' } }),
+          today,
+        ),
+      ).rejects.toMatchObject({ code: 'throttled', retryAfterMs: 80000 })
+      expect(calls).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

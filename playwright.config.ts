@@ -1,0 +1,43 @@
+import { existsSync } from 'node:fs'
+import { defineConfig } from '@playwright/test'
+
+const baseURL = 'http://127.0.0.1:5176'
+const channel =
+  process.platform !== 'win32'
+    ? undefined
+    : existsSync('C:/Program Files/Google/Chrome/Application/chrome.exe')
+      ? 'chrome'
+      : existsSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
+        ? 'msedge'
+        : undefined
+
+export default defineConfig({
+  testDir: './tests',
+  testMatch: '**/*.spec.ts',
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
+  workers: 1,
+  forbidOnly: Boolean(process.env.CI),
+  use: {
+    baseURL,
+    channel,
+    viewport: { width: 1600, height: 960 },
+    locale: 'zh-CN',
+    deviceScaleFactor: 1,
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
+    launchOptions: {
+      args:
+        process.platform === 'win32' && process.env.MARKETVERSE_GPU === '1'
+          ? ['--enable-gpu', '--use-angle=d3d11', '--force_high_performance_gpu']
+          : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    },
+  },
+  webServer: {
+    command:
+      'node node_modules/vite/bin/vite.js apps/web --host 127.0.0.1 --port 5176 --strictPort',
+    url: baseURL,
+    env: { MARKETVERSE_TEST: '1' },
+    timeout: 90_000,
+  },
+})

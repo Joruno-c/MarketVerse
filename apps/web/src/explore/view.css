@@ -1,0 +1,445 @@
+.app.immersive .stage > .replay-heading,
+.app.immersive .stage > .time-dock,
+.app.immersive .stage > .drawer-btn,
+.app.immersive .stage > .replay-empty,
+.app.immersive .city:after {
+  display: none;
+}
+.app.immersive .stage {
+  --margin: clamp(14px, 2vw, 32px);
+  --ui: #0a1729db;
+}
+.app.immersive .city canvas {
+  touch-action: none;
+  outline: none;
+  filter: var(--look, none);
+}
+.app.immersive .city canvas:active {
+  cursor: grabbing !important;
+}
+.app.immersive .city canvas:focus-visible {
+  outline: 1px solid #80dfff;
+  outline-offset: -1px;
+}
+.stage:has(.replay-heading) .camera {
+  gap: 0;
+}
+.stage:has(.replay-heading) .camera button {
+  height: 31px;
+}
+
+.view-top,
+.view-name,
+.sky-tools,
+.lens-tools,
+.photo-tray,
+.film-options,
+.save-shot,
+.sunset,
+.climate-panel label {
+  display: flex;
+  align-items: center;
+}
+.view-top {
+  position: absolute;
+  z-index: 5;
+  top: var(--margin);
+  left: var(--margin);
+  right: var(--margin);
+  justify-content: space-between;
+  pointer-events: none;
+  gap: 12px;
+}
+.view-top > * {
+  pointer-events: auto;
+}
+
+.view-name,
+.lens-tools,
+.sky-tools,
+.photo-tray {
+  background: var(--ui);
+  border: 1px solid #b9dfff38;
+  box-shadow: 0 6px 26px #07132735;
+  color: #f5faff;
+}
+.view-name {
+  min-width: 0;
+  padding: 9px 16px 9px 10px;
+  gap: 10px;
+}
+.view-name > div {
+  min-width: 0;
+}
+.view-name b {
+  font-size: 15px;
+  font-weight: 650;
+  display: block;
+  letter-spacing: 0.5px;
+}
+.view-name span {
+  display: block;
+  color: #b5c9e4;
+  font-size: 12px;
+  max-width: 30vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.view-icon,
+.sky-tools button {
+  min-width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex: none;
+  color: #dbeeff;
+}
+.sky-tools {
+  padding: 6px;
+  gap: 4px;
+  align-self: flex-start;
+}
+.sky-tools button:first-child {
+  padding: 0 12px;
+  background: #8abafa19;
+}
+.view-icon[aria-pressed='true'] {
+  background: #3a80da4d;
+  color: #9fd6ff;
+}
+.sky-tools button:hover,
+.view-icon:hover,
+.climate-panel button:hover {
+  background: #8abafa28;
+}
+.sky-tools button[aria-pressed='true'] {
+  background: #2265af;
+}
+.lens-tools {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--margin) + 60px);
+  right: var(--margin);
+  border-radius: 13px;
+  padding: 5px;
+  gap: 2px;
+}
+
+.photo-tray {
+  position: absolute;
+  bottom: var(--margin);
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 9px;
+  z-index: 3;
+}
+
+.film-options select {
+  background: transparent;
+  font-size: 13px;
+  max-width: 133px;
+  color: white;
+  cursor: pointer;
+}
+
+.film-options option {
+  background: #12243c;
+}
+.climate-back::backdrop {
+  background: #020a1722;
+}
+.climate-back[open] {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  inset: 0;
+  background: #020a171a;
+  display: grid;
+  place-items: center;
+}
+.climate-panel {
+  padding: 18px 19px;
+  width: min(358px, 94vw);
+  max-height: 95%;
+  overflow: auto;
+  box-shadow: 0 12px 65px #04102799;
+  background: #0c1a2df2;
+}
+.climate-panel strong {
+  font-size: 16px;
+}
+.climate-panel small,
+.climate-panel p {
+  font-size: 11px;
+  color: #afc6e1;
+}
+.climate-panel .icon {
+  margin-left: auto;
+}
+.climate-rows {
+  margin: 13px 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.climate-rows button,
+.sunset button {
+  border-radius: 10px;
+  color: #c7d9f0;
+  background: #88b6f512;
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+.climate-rows button {
+  flex-direction: column;
+  height: 70px;
+}
+.climate-panel button[aria-pressed='true'] {
+  background: #2257a3;
+  border-color: #72a9ff98;
+  color: white;
+}
+.sunset {
+  gap: 7px;
+}
+.sunset button {
+  height: 37px;
+  flex: 1;
+}
+.climate-panel label {
+  justify-content: space-between;
+  font-size: 13px;
+  margin: 15px 0 2px;
+  cursor: pointer;
+}
+.climate-panel input {
+  width: 17px;
+  height: 17px;
+  accent-color: #539ffe;
+}
+.viewfinder {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  outline: 1px solid #eef7ff94;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 110vmax #03080ddb;
+  pointer-events: none;
+  z-index: 2;
+}
+.viewfinder.with-grid {
+  background:
+    linear-gradient(90deg, transparent calc(100% - 1px), #fff6 0) 0 0 / 33.3333% 100%,
+    linear-gradient(0deg, transparent calc(100% - 1px), #fff6 0) 0 0 / 100% 33.3333%;
+}
+.viewfinder i {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  border: 2px solid #f9fcff;
+}
+.viewfinder i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-right: none;
+  border-bottom: none;
+}
+.viewfinder i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-left: none;
+  border-bottom: none;
+}
+.viewfinder i:nth-child(3) {
+  bottom: 0;
+  right: 0;
+  border-left: none;
+  border-top: none;
+}
+.viewfinder i:nth-child(4) {
+  bottom: 0;
+  left: 0;
+  border-right: none;
+  border-top: none;
+}
+.photo-tray {
+  padding: 10px 16px 10px 20px;
+  gap: 18px;
+  backdrop-filter: blur(22px);
+}
+.shutter {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 2px solid #def1ff;
+  flex-shrink: 0;
+}
+.shutter i {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #f4faff;
+  box-shadow: 0 0 16px #91c8ff66;
+}
+.shutter:active i {
+  transform: scale(0.88);
+}
+.film-options {
+  gap: 15px;
+}
+.film-options label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: #a0b6d1;
+}
+.film-options select {
+  color: white;
+  font-weight: 550;
+  border-bottom: 1px solid #97bbe94f;
+  padding: 3px 0;
+}
+.photo-preview {
+  max-height: 62dvh;
+  max-width: 100%;
+  margin: auto;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.save-shot {
+  margin: 16px 0 8px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.save-shot span {
+  font-size: 13px;
+  color: #bad1eb;
+  margin-right: auto;
+}
+.save-shot a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: white;
+}
+.shot-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 15px;
+  z-index: 8;
+}
+@media (max-width: 1200px) {
+  .app .camera button {
+    width: 33px;
+  }
+  .app .panel-open .camera {
+    left: 45%;
+  }
+}
+@media (max-width: 1080px) {
+}
+@media (min-width: 801px) and (max-width: 969px) {
+  .app .panel-open .camera {
+    left: 37%;
+  }
+}
+@media (min-width: 801px) and (max-height: 800px) {
+  .app .stage:has(.replay-heading) .camera button {
+    height: 25px;
+    width: 30px;
+  }
+}
+@media (max-width: 800px), (pointer: coarse) {
+  .view-name {
+    padding: 6px;
+    gap: 5px;
+  }
+  .view-name b {
+    font-size: 13px;
+  }
+  .view-name span {
+    font-size: 11px;
+    max-width: 28vw;
+  }
+  .sky-tools {
+    padding: 5px 4px;
+    gap: 1px;
+  }
+  .sky-tools button:first-child {
+    padding: 0 6px;
+  }
+  .sky-tools button,
+  .view-icon {
+    min-width: 31px;
+    height: 32px;
+  }
+  .lens-tools {
+    top: calc(var(--margin) + 53px);
+    gap: 0;
+  }
+  .photo-tray {
+    padding: 8px 13px;
+    gap: 10px;
+  }
+  .film-options {
+    gap: 9px;
+  }
+  .film-options select {
+    max-width: 78px;
+    font-size: 11px;
+  }
+  .shutter {
+    height: 44px;
+    width: 44px;
+  }
+  .shutter i {
+    height: 34px;
+    width: 34px;
+  }
+}
+@media (max-width: 800px) {
+  .app .stage .camera {
+    left: 50%;
+    width: max-content;
+    max-width: calc(100% - 12px);
+  }
+  .app .stage .camera button,
+  .app .stage:has(.replay-heading) .camera button {
+    height: 30px;
+    width: clamp(25px, 8vw, 34px);
+    flex-shrink: 1;
+  }
+  .app .camera button:nth-child(2),
+  .app .camera button:nth-child(4) {
+    margin-right: 5px;
+  }
+  .app .camera button:after {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .photo-tray {
+    gap: 5px;
+    padding-inline: 7px;
+  }
+
+  .sky-tools span {
+    display: none;
+  }
+  .film-options {
+    gap: 5px;
+  }
+  .film-options select {
+    max-width: 67px;
+  }
+}
+@media (max-height: 530px) {
+}

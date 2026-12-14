@@ -1,0 +1,682 @@
+.my-title .replay-trigger {
+  background: linear-gradient(110deg, #215fae, #164677);
+  border-color: #589cff88;
+}
+.shot-button,
+.shot-saved button {
+  color: #83baff;
+  font-size: 12px;
+  gap: 5px;
+  padding: 6px;
+}
+.shot-button:hover,
+.shot-saved button:hover {
+  color: #fff;
+}
+.shot-saved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #97edd7;
+  padding-bottom: 8px;
+}
+.shot-saved button {
+  margin-left: auto;
+}
+.stage:has(.replay-heading) {
+  --reserve: calc(var(--panel) + var(--space));
+  --dock: 184px;
+}
+.full .stage:has(.replay-heading) {
+  --reserve: 0px;
+}
+.replay-heading {
+  position: absolute;
+  left: var(--space);
+  top: var(--space);
+  max-width: calc(100% - var(--reserve) - 2 * var(--space));
+  z-index: 3;
+  pointer-events: none;
+}
+.replay-name,
+.tracks,
+.reel-date,
+.reel-card > div,
+.reel-sub,
+.reel-holding,
+.transport,
+.transport > div,
+.time-status,
+.time-ends {
+  display: flex;
+  align-items: center;
+}
+.replay-name {
+  gap: 12px;
+  text-shadow: 0 1px 8px #010814;
+}
+.replay-name h1 {
+  font-size: 25px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.replay-name span {
+  font-size: 14px;
+  color: #c2d3eb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 1px solid #7188a8;
+  padding-left: 12px;
+}
+.replay-heading button,
+.tracks {
+  pointer-events: auto;
+}
+.dividend-route {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  gap: 12px;
+  border-radius: 12px;
+  border-color: #e5b24b78;
+  color: #ffda88;
+  background: #131e2cf2;
+  padding: 10px 12px;
+  margin-top: 11px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.dividend-route span {
+  overflow-wrap: anywhere;
+}
+.dividend-route small {
+  display: block;
+  color: #d2deed;
+}
+.dividend-route button {
+  gap: 6px;
+  color: #271d0e;
+  background: linear-gradient(120deg, #ffe39c, #f4bb61);
+  border-radius: 8px;
+  font-weight: 600;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.dividend-route button:hover {
+  filter: brightness(1.13);
+}
+@media (max-width: 800px) {
+  .dividend-route {
+    padding: 7px 10px;
+    font-size: 12px;
+    gap: 9px;
+    margin-top: 8px;
+  }
+  .dividend-route button {
+    padding: 7px 9px;
+  }
+}
+.replay-heading .icon {
+  border-radius: 10px;
+}
+.tracks {
+  width: fit-content;
+  margin-top: 14px;
+  gap: 4px;
+  border-radius: 12px;
+  padding: 4px;
+  background: #091729ec;
+}
+.tracks button,
+.tracks select,
+.reel-card select {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #b0c3df;
+  font-size: 13px;
+}
+.tracks button[aria-pressed='true'] {
+  color: white;
+  background: #2467c5;
+  box-shadow: inset 0 1px 0 #91bffe66;
+}
+.tracks button:hover,
+.transport button:not(:disabled):hover,
+.reel-log button:hover {
+  background-color: #2a4971;
+  color: #fff;
+}
+.tracks select,
+.reel-card select,
+.transport select,
+.transport input {
+  color: #c7d8ef;
+  background: #192a41;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drawer-btn,
+.reel-date .icon {
+  display: none;
+}
+.reel-panel {
+  background: #0b1729ef;
+  padding: 19px 21px;
+}
+.reel-date,
+.reel-sub,
+.time-ends {
+  justify-content: space-between;
+}
+.reel-date {
+  font-size: 14px;
+  font-weight: 600;
+  color: #a4ccff;
+  letter-spacing: 0.8px;
+}
+.reel-value {
+  margin: 16px 0 10px;
+}
+.reel-value span,
+.reel-stats dt,
+.reel-sub span,
+.reel-panel p {
+  color: #9cacc3;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.reel-value strong {
+  display: block;
+  font:
+    600 clamp(23px, 2.05vw, 32px)/1.32 'Space Grotesk Variable',
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.reel-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+  margin-bottom: 15px;
+}
+.reel-stats dd {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reel-card {
+  padding: 13px;
+  background: linear-gradient(120deg, #15335d, #10233e);
+  border: 1px solid #6aa5fe47;
+  border-radius: 12px;
+  margin: 14px 0;
+  color: #daedff;
+  overflow-wrap: anywhere;
+}
+.reel-card > div {
+  gap: 8px;
+}
+.reel-card b {
+  font-weight: 600;
+}
+.reel-card > div > span {
+  font-size: 12px;
+  color: #9fcbff;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.reel-card p {
+  margin-top: 5px;
+  color: #b5cce9;
+}
+.reel-card select {
+  width: 100%;
+  margin-top: 10px;
+  padding: 5px 9px;
+}
+.reel-holding {
+  border-top: 1px solid #7199ca35;
+  padding-top: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.reel-holding .brand-mark {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+.reel-holding p {
+  margin: 0;
+}
+.reel-sub {
+  margin: 18px 0 8px;
+}
+.reel-log {
+  display: grid;
+  position: relative;
+  gap: 1px;
+  margin-bottom: 12px;
+}
+.reel-log:before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  bottom: 15px;
+  left: 14px;
+  width: 1px;
+  background: #3c536f;
+  pointer-events: none;
+}
+.reel-log button {
+  position: relative;
+  justify-content: flex-start;
+  gap: 10px;
+  color: #cad7eb;
+  font-size: 12px;
+  border-radius: 7px;
+  min-height: 33px;
+  padding: 6px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reel-log i {
+  background: #627e9f;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid #122037;
+  flex-shrink: 0;
+}
+.reel-log span {
+  color: #93a6bf;
+  white-space: nowrap;
+}
+.reel-log b {
+  font-weight: 500;
+}
+.reel-log small {
+  margin-left: auto;
+  font-size: 11px;
+}
+.reel-log button[aria-current] {
+  background: #22457c88;
+  color: #8dc6ff;
+}
+.reel-log button[aria-current] i {
+  background: #7bc3ff;
+  box-shadow: 0 0 0 3px #65aaff36;
+}
+.remove-shot {
+  font-size: 12px;
+  margin-top: 12px;
+  color: #b2bcd0;
+}
+.remove-shot:hover {
+  color: #ff8b9a;
+}
+.replay-empty.empty {
+  left: 50%;
+}
+.time-dock {
+  position: absolute;
+  z-index: 2;
+  bottom: var(--space);
+  left: calc((100% - var(--reserve)) / 2);
+  transform: translateX(-50%);
+  width: min(880px, calc(100% - var(--reserve) - 2 * var(--space)));
+  padding: 14px 24px;
+  background: linear-gradient(105deg, #0a192df7, #0c1a2ff2 66%, #0e2037f7);
+  border-color: #688ab055;
+}
+.time-status {
+  gap: 18px;
+  line-height: 22px;
+}
+.time-status b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.time-status span,
+.time-status output {
+  color: #9fb3ce;
+  font-size: 12px;
+}
+.time-status strong {
+  font-size: 14px;
+  margin-left: 3px;
+  color: #b4f9f0;
+}
+.time-status output {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.time-graph {
+  position: relative;
+  height: 56px;
+  margin: 7px 4px 0;
+  background: repeating-linear-gradient(0deg, #84afee14 0px 1px, transparent 1px 18px);
+}
+.time-graph svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.time-graph i {
+  position: absolute;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+}
+.sweep {
+  position: absolute;
+  top: -2px;
+  bottom: 0;
+  width: 1px;
+  background: #81f2ffbd;
+}
+.sweep i {
+  width: 13px;
+  height: 13px;
+  background: #8bf3ff;
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 5px #67dcff28,
+    0 0 14px #49cbff;
+}
+.time-graph input {
+  position: absolute;
+  inset: -6px -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 12px);
+  cursor: ew-resize;
+  opacity: 0;
+}
+.time-graph:has(:focus-visible) {
+  outline: 2px solid #65aaff;
+  outline-offset: 5px;
+}
+.time-ends {
+  color: #8fa6c4;
+  font-size: 11px;
+  margin: 5px 0 0;
+}
+.transport {
+  justify-content: space-between;
+  position: relative;
+  margin-top: 3px;
+  height: 40px;
+}
+.transport > div {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 8px;
+}
+.transport button {
+  width: 33px;
+  height: 33px;
+  border-radius: 9px;
+  color: #c6daf3;
+}
+.transport .time-play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #589fff, #2369e3);
+  box-shadow: 0 0 18px #357bff52;
+  color: white;
+}
+.transport .time-play:hover {
+  filter: brightness(1.15);
+}
+.transport select,
+.transport input {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.transport input {
+  width: 134px;
+}
+.stage:has(.replay-heading) .camera {
+  flex-direction: column;
+  left: var(--space);
+  bottom: calc(50% + 15px);
+  transform: translateY(50%);
+  gap: 2px;
+}
+.stage:has(.replay-heading) .camera button {
+  margin: 0;
+  width: 34px;
+  height: 34px;
+}
+.stage:has(.replay-heading) .camera button:after {
+  display: none;
+}
+@media (max-width: 1150px) {
+  .reel-panel {
+    padding: 15px;
+  }
+  .time-dock {
+    padding: 11px 16px;
+  }
+  .transport > div {
+    gap: 2px;
+  }
+  .time-status {
+    gap: 9px;
+  }
+  .transport input {
+    width: 125px;
+  }
+  .transport > div {
+    left: 56%;
+  }
+  .my-title .planning {
+    max-width: calc(100vw - var(--side) - var(--panel) - 90px);
+  }
+}
+@media (max-width: 940px) and (min-width: 801px) {
+  .transport > div {
+    left: 57%;
+  }
+  .transport button {
+    width: 27px;
+  }
+  .time-status b {
+    font-size: 13px;
+  }
+  .tracks button,
+  .tracks select {
+    padding: 7px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 800px) {
+  .stage:has(.replay-heading) {
+    --reserve: 0px;
+  }
+  .my-title .planning {
+    max-width: 94vw;
+  }
+  .shot-button span {
+    display: none;
+  }
+  .replay-name h1 {
+    font-size: 19px;
+  }
+  .replay-name {
+    gap: 8px;
+    margin-right: 46px;
+  }
+  .replay-name span {
+    font-size: 12px;
+  }
+  .tracks {
+    margin-top: 8px;
+    gap: 2px;
+  }
+  .tracks button,
+  .tracks select {
+    padding: 7px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .drawer-btn {
+    display: flex;
+    position: absolute;
+    top: var(--space);
+    right: var(--space);
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    z-index: 3;
+  }
+  .reel-panel {
+    display: none;
+  }
+  .detail.reel-panel.expanded {
+    display: block;
+    top: 10px;
+    bottom: auto;
+    max-height: calc(100% - 20px);
+    z-index: 5;
+    padding: 14px 18px;
+    background: #0b1729fa;
+  }
+  .reel-date {
+    position: sticky;
+    top: -14px;
+    padding: 8px 0;
+    background: #0b1729;
+    z-index: 2;
+  }
+  .reel-date .icon {
+    display: flex;
+  }
+  .time-dock {
+    padding: 11px 14px;
+  }
+  .time-status {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    line-height: 19px;
+  }
+  .time-status b {
+    max-width: 74%;
+    font-size: 13px;
+  }
+  .time-status span {
+    order: 3;
+    width: 100%;
+    font-size: 11px;
+  }
+  .time-status output {
+    font-size: 11px;
+  }
+  .time-graph {
+    height: 40px;
+    margin-top: 5px;
+  }
+  .transport {
+    height: 35px;
+  }
+  .transport > div {
+    position: static;
+    transform: none;
+    gap: 0;
+  }
+  .transport button {
+    width: 29px;
+  }
+  .transport .time-play {
+    height: 34px;
+    width: 34px;
+  }
+  .transport input,
+  .transport select {
+    font-size: 11px;
+    padding: 5px;
+  }
+  .transport input {
+    width: 110px;
+  }
+  .stage:has(.replay-heading) .camera {
+    left: 50%;
+    flex-direction: row;
+    bottom: calc(var(--space) + 186px);
+    transform: translateX(-50%);
+  }
+  .stage:has(.replay-heading) .camera button {
+    height: 27px;
+    width: 31px;
+  }
+}
+@media (max-width: 390px) {
+  .transport button {
+    width: 25px;
+  }
+  .transport input {
+    width: 103px;
+  }
+  .transport input,
+  .transport select {
+    font-size: 10px;
+    padding: 4px 2px;
+  }
+  .tracks button,
+  .tracks select {
+    padding: 6px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 780px) and (min-width: 801px) {
+  .stage:has(.replay-heading) .camera {
+    bottom: calc(var(--space) + 186px);
+    transform: none;
+    gap: 0;
+  }
+  .stage:has(.replay-heading) .camera button {
+    height: 29px;
+    width: 30px;
+  }
+  .reel-log button {
+    min-height: 28px;
+    padding-block: 4px;
+  }
+  .reel-card {
+    margin: 10px 0;
+    padding: 9px;
+  }
+  .reel-value {
+    margin: 7px 0;
+  }
+  .reel-stats {
+    gap: 5px;
+  }
+}
+@media (max-height: 650px) {
+  .stage:has(.replay-heading) .camera {
+    bottom: calc(var(--space) + 146px);
+    left: auto;
+    right: calc(var(--reserve) + var(--space));
+    transform: none;
+    flex-direction: row;
+  }
+  .time-dock {
+    padding-block: 8px;
+  }
+  .time-graph {
+    height: 30px;
+    margin-top: 3px;
+  }
+  .time-ends {
+    display: none;
+  }
+}

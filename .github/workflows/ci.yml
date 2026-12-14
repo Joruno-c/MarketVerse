@@ -1,0 +1,88 @@
+name: MarketVerse checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      macos_intel:
+        description: 另加 Intel Mac 原生验证
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 45 || 25 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+        # Intel Mac time is opt-in, never an extra job on pushes or PRs.
+        intel:
+          - ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel }}
+        exclude:
+          - os: macos-15-intel
+            intel: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+      - name: 校验源码归档清单
+        if: runner.os == 'Linux'
+        run: pnpm package:source
+      - name: 制作 Windows 便携包
+        if: runner.os == 'Windows'
+        run: pnpm package:win
+      - name: 隔离验证 Windows 安装和卸载
+        if: runner.os == 'Windows'
+        run: node tools/windows/test.mjs
+      - name: 制作当前平台的原生包
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          target=$(node -p "(process.platform === 'darwin' ? 'macos-' : 'linux-') + process.arch")
+          pnpm package:unix --target "$target"
+      - name: 验证归档、独立启动和本机健康接口
+        run: node tools/ci-smoke.mjs
+
+      - name: 安装 Playwright 无头 Chromium
+        if: runner.os != 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - name: Windows 未预装适用浏览器时安装 Chromium
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath 'C:/Program Files/Google/Chrome/Application/chrome.exe') -and
+              !(Test-Path -LiteralPath 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')) {
+            pnpm exec playwright install --only-shell chromium
+          }
+      - name: 浏览器全套验证
+        if: runner.os == 'Linux'
+        run: pnpm test:e2e
+      - name: 浏览器轻量启动、多标签页和本机社区验证
+        if: runner.os != 'Linux'
+        run: pnpm exec playwright test tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts

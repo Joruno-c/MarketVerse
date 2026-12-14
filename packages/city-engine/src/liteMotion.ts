@@ -1,0 +1,86 @@
+// Use the time between frames as well as JavaScript time. Canvas can defer
+// rasterisation until after requestAnimationFrame returns. Timings that
+// straddle a pause, camera stop or photo must never lower the next frame.
+const limits = [980, 794, 608]
+export class MotionBudget {
+  private level = 0
+  private slow = 0
+  private fast = 0
+  get width() {
+    return limits[this.level]
+  }
+  get economy() {
+    return this.level > 0
+  }
+  sample(continuous: boolean, interval: number, work: number) {
+    if (!continuous) {
+      this.slow = this.fast = 0
+      return
+    }
+    this.slow = work > 23 || interval >= 30 ? this.slow + 1 : Math.max(0, this.slow - 1)
+    this.fast = work < 7 && interval < 19 ? this.fast + 1 : 0
+    if (this.slow >= 4) {
+      this.level = Math.min(limits.length - 1, this.level + 1)
+      this.slow = 0
+    } else if (this.fast >= 70) {
+      this.level = Math.max(0, this.level - 1)
+      this.fast = 0
+    }
+  }
+}
+
+export type MiniView = { cos: number; sin: number; up: number; run: number }
+
+// The roof and ground centres follow the current view exactly. Bound the
+// projected displacement of footprint corners relative to those centres.
+// Compare against the last raster, not the last frame, so small steps add up.
+export function reuseMiniature(old: MiniView, next: MiniView, half: number, aspect: number) {
+  if (old.cos === next.cos && old.sin === next.sin && old.up === next.up) return true
+  if (half > 17 || half <= 0 || old.run <= 0) return false
+  const x = old.cos - next.cos,
+    z = old.sin - next.sin
+  // Scaling a cached image to the new projected height also scales its
+  // roof depth. Account for this when the camera tilt changes.
+  const ratio = (old.up * next.run) / old.run
+  const u = (ratio * old.sin - next.up * next.sin) * aspect
+  const v = (ratio * old.cos - next.up * next.cos) * aspect
+  // The two rows of the screen-space error are (x, -z) and (u, v).
+  // A corner can't move by both rows' separate maxima at once unless
+  // they are parallel. Require I - half² M Mᵀ to be positive definite:
+  // this bounds *every* direction within the same radius by < 1 pixel.
+  const r2 = half * half
+  const marginX = 1 - (x * x + z * z) * r2
+  if (marginX <= 0) return false
+  const cross = (x * u - z * v) * r2
+  return marginX * (1 - (u * u + v * v) * r2) > cross * cross
+}
+
+// A distant tile is valid over a short arc around the view it represents.
+// While orbiting place a new raster slightly inside that arc instead of
+// touching the trailing edge. Check each candidate with the same subpixel
+// bound used by reuse, even if the user reverses direction on the next frame.
+export function orbitSample(
+  old: MiniView | undefined,
+  view: MiniView,
+  half: number,
+  aspect: number,
+  phase: number,
+): MiniView {
+  if (!old || half <= 0 || half > 17 || view.run <= 0) return view
+  const yaw = Math.atan2(
+    view.sin * old.cos - view.cos * old.sin,
+    view.cos * old.cos + view.sin * old.sin,
+  )
+  const tilt = Math.atan2(
+    view.up * old.run - view.run * old.up,
+    view.run * old.run + view.up * old.up,
+  )
+  const distance = Math.hypot(yaw, (tilt * aspect) / view.run) * half
+  if (!distance || distance > 2.5) return view
+  const lead = Math.min(2.75, (0.56 + phase * 0.35) / distance)
+  const a = Math.atan2(view.sin, view.cos) + yaw * lead
+  const b = Math.atan2(view.up, view.run) + tilt * lead
+  if (b < 0.18 || b > 1.38) return view
+  const sample = { sin: Math.sin(a), cos: Math.cos(a), run: Math.cos(b), up: Math.sin(b) }
+  return reuseMiniature(sample, view, half, aspect) ? sample : view
+}

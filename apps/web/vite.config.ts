@@ -1,0 +1,94 @@
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { tsImport } from 'tsx/esm/api'
+async function localApi(server: ViteDevServer | PreviewServer) {
+  const { createLocalApi }: typeof import('../gateway/src/local') = await tsImport(
+    '../gateway/src/local.ts',
+    import.meta.url,
+  )
+  const api = createLocalApi()
+  server.httpServer?.once('close', api.close)
+  server.middlewares.use((req, res, next) => {
+    if (req.url?.startsWith('/api/')) void api.handle(req, res)
+    else next()
+  })
+}
+export default defineConfig({
+  plugins: [
+    react(),
+    {
+      name: 'marketverse-light-entry',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        // Inspect the production graph, since a clean dev-server request
+        // trace alone does not prove that bundling kept the paths separate.
+        const seen = new Set<string>()
+        const visit = (file: string) => {
+          if (seen.has(file)) return
+          seen.add(file)
+          const chunk = bundle[file]
+          if (chunk?.type !== 'chunk') return
+          if (
+            chunk.moduleIds.some((id) =>
+              /\/node_modules\/(?:three|three-stdlib|@react-three)\//.test(id),
+            )
+          ) {
+            this.error('轻量模式不应静态加载 WebGL 依赖，请检查 ' + file)
+          }
+          for (const dependency of chunk.imports) visit(dependency)
+        }
+        for (const chunk of Object.values(bundle)) {
+          if (
+            chunk.type === 'chunk' &&
+            (chunk.isEntry || chunk.facadeModuleId?.endsWith('/LiteCity.tsx'))
+          )
+            visit(chunk.fileName)
+        }
+      },
+    },
+    tailwindcss(),
+    { name: 'marketverse-loopback', configureServer: localApi, configurePreviewServer: localApi },
+  ],
+  optimizeDeps: {
+    include: [
+      'recharts',
+      '@marketverse/storage > dexie',
+      '@marketverse/portfolio-engine > decimal.js',
+      '@marketverse/storage > zod',
+    ],
+  },
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    hmr: process.env.MARKETVERSE_TEST === '1' ? false : undefined,
+  },
+  preview: { host: '127.0.0.1' },
+  build: {
+    license: true,
+    rollupOptions: {
+      output: {
+        // Keep shared React and CommonJS helpers outside the lazy WebGL
+        // dependency graph. Otherwise the entry preloads the entire 3D engine.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (
+            id.includes('commonjsHelpers.js') ||
+            /\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)
+          )
+            return 'react-runtime'
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core'
+          if (id.endsWith('/three/build/three.module.js')) return 'three-webgl'
+          if (
+            id.includes('/node_modules/@react-three/') ||
+            id.includes('/node_modules/three-stdlib/')
+          )
+            return 'react-three'
+          if (id.includes('/node_modules/dexie/')) return 'storage'
+          if (id.includes('lightweight-charts')) return 'charts'
+        },
+      },
+    },
+  },
+})

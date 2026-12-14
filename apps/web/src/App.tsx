@@ -1,0 +1,774 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Globe2,
+  Map as MapIcon,
+  Building2,
+  Star,
+  ChartNoAxesColumn,
+  Settings2,
+  CircleHelp,
+  Plus,
+  Minus,
+  Rotate3D,
+  Maximize,
+  Minimize,
+  Tags,
+  Sun,
+  Moon,
+  Layers,
+  Scan,
+  BadgeInfo,
+  Pause,
+  Play,
+  Activity,
+  Radio,
+  ArrowUpDown,
+  Blocks,
+  Building,
+} from 'lucide-react'
+import { Renderer } from './explore/Renderer'
+import { City, StudioTools } from './explore/View'
+import { useStudio, immersive } from './explore/studio'
+import { marketLayout, type CameraAction } from '@marketverse/city-engine'
+import { quotes, tick, history } from '@marketverse/market-engine'
+import type { Market, Quote } from '@marketverse/shared'
+import { cities, markets, usePrefs, sign, pct, money } from './state'
+import { useFeeds } from './feeds'
+import { FeedStatus, SourceBadge } from './FeedStatus'
+import { Flag, AssetPanel, AssetRow, SearchBox, SelectMenu, Modal } from './Controls'
+
+import { GrowthContext, useGrowth } from './growth/store'
+import { MarketStats } from './growth/Metrics'
+import { stagedInstrument } from './world/assets'
+const Atlas = lazy(() => import('./world/Atlas'))
+const Lab = lazy(() => import('./growth/Lab'))
+const Empire = lazy(() => import('./empire/Empire'))
+const Community = lazy(() => import('./community/Community'))
+const benchmark = new URLSearchParams(location.search).get('benchmark') === '500'
+const all = '全部行业'
+type View = 'world' | 'empire' | 'tour'
+type Pop = '自选列表' | '行情排行' | '显示设置' | '操作指南' | '建筑图例' | '行情与外汇'
+function Footer({ quotes, go, real }: { quotes: Quote[]; go: (q: Quote) => void; real: boolean }) {
+  const picks = real
+    ? quotes.slice(0, 6)
+    : ['NVDA', '0700.HK', '600519.SH', 'BTC', 'AAPL', 'MSFT'].map((s) =>
+        quotes.find((q) => q.symbol === s)!,
+      )
+  return (
+    <footer>
+      <div className="ticker-header">
+        <Activity size={16} />
+        市场速览
+      </div>
+      {picks.map((q) => {
+        const s = q.symbol
+        const ys = real ? [] : history(q, '1D'),
+          min = Math.min(...ys),
+          range = Math.max(...ys) - min
+        return (
+          <button key={s} onClick={() => go(q)} className={'ticker ' + sign(q.change)}>
+            <b>{s}</b>
+            {!real && (
+              <svg width="56" height="21" viewBox="0 0 56 21">
+                <polyline
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  points={ys
+                    .map((v, i) => i * 0.58 + ',' + (19 - (17 * (v - min)) / range))
+                    .join(' ')}
+                />
+              </svg>
+            )}
+            <span>{money(q.price)}</span>
+            {pct(q.change)}
+          </button>
+        )
+      })}
+    </footer>
+  )
+}
+export default function App() {
+  // A hash-only navigation can switch between two examples using the same
+  // component. Remount the scene so its initial selection and ledger match.
+  const [route, navigate] = useState(() => ({ hash: location.hash, serial: 0 }))
+  const sync = useCallback(() => {
+    const hash = location.hash
+    useStudio.getState().patch({ photo: false, conditions: false })
+    navigate((previous) => ({ hash, serial: previous.serial + 1 }))
+  }, [])
+  useEffect(() => {
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [sync])
+  if (
+    route.hash === '#atlas-bonds-CN' ||
+    route.hash === '#atlas-szbonds-CN' ||
+    route.hash === '#atlas-kraken-CRYPTO' ||
+    /^#atlas(?:-(?:file-)?(US|HK|CN|CRYPTO))?$/.test(route.hash)
+  )
+    return (
+      <Suspense fallback={<div className="glass no-matches">正在打开全市场版图…</div>}>
+        <Atlas
+          key={route.serial}
+          bonds={
+            route.hash === '#atlas-bonds-CN'
+              ? 'bonds'
+              : route.hash === '#atlas-szbonds-CN'
+                ? 'szbonds'
+                : undefined
+          }
+          kraken={route.hash === '#atlas-kraken-CRYPTO'}
+          start={
+            route.hash.replace(/^#atlas(?:-file|-bonds|-szbonds|-kraken)?-?/, '') as Market | ''
+          }
+          local={route.hash.startsWith('#atlas-file-')}
+        />
+      </Suspense>
+    )
+  if (route.hash === '#community' || route.hash.startsWith('#community/')) {
+    return (
+      <Suspense fallback={<div className="glass no-matches">正在打开城市社区…</div>}>
+        <Community key={route.serial} route={route.hash} />
+      </Suspense>
+    )
+  }
+  if (['#growth', '#insights'].includes(route.hash))
+    return (
+      <Suspense fallback={<div className="glass no-matches">正在生成示范楼…</div>}>
+        <Lab
+          key={route.serial}
+          close={() => {
+            window.history.replaceState(null, '', location.pathname + location.search)
+            sync()
+          }}
+        />
+      </Suspense>
+    )
+  return <Markets key={route.serial} />
+}
+function Markets() {
+  const {
+    day,
+    reverse,
+    high,
+    reduced,
+    labels,
+    stars,
+    set,
+    adaptive,
+    structure,
+    crowd,
+    labelLimit,
+  } = usePrefs()
+  const [portfolio] = useState(location.hash === '#portfolio')
+  const [market, setMarket] = useState<Market>('US')
+  const [selected, select] = useState(quotes[0].id)
+  const [sector, setSector] = useState(all)
+  const [filter, setFilter] = useState('全部涨跌')
+  const [action, command] = useState<{ action: CameraAction }>()
+  const [pop, show] = useState<Pop>()
+  const [expanded, maximize] = useState(false)
+  const inside = useStudio(immersive)
+  const full = expanded || inside
+  const [playing, play] = useState(false)
+  const [step, advance] = useState(() => {
+    try {
+      const time = Number(localStorage.getItem('marketverse.demo.seconds.1'))
+      if (Number.isInteger(time) && time >= 0 && time <= 1e9) return time
+    } catch {
+      /* 浏览器可能禁用存储 */
+    }
+    return 0
+  })
+  useEffect(() => {
+    if (step === 0) return
+    try {
+      localStorage.setItem('marketverse.demo.seconds.1', String(step))
+    } catch {
+      /* 继续使用本页模拟时钟 */
+    }
+  }, [step])
+  const [view, viewAs] = useState<View>(
+    portfolio ? 'empire' : ['#replay', '#dividend'].includes(location.hash) ? 'tour' : 'world',
+  )
+  const empire = view !== 'world'
+  useEffect(() => {
+    if (view !== 'tour' && ['#replay', '#dividend', '#portfolio'].includes(location.hash))
+      window.history.replaceState(null, '', location.pathname + location.search)
+  }, [view, inside])
+  const [entry, fromAsset] = useState<string | undefined>(() =>
+    portfolio ? stagedInstrument()?.id : undefined,
+  )
+  useEffect(() => {
+    if (!playing) return
+    const timer = setInterval(() => advance((n) => Math.min(1e9, n + 5)), 5000)
+    return () => clearInterval(timer)
+  }, [playing])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) maximize(false)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  const [real, switchSource] = useState(portfolio)
+  const [cap, setCap] = useState(false)
+  const feeds = useFeeds(real, market, portfolio && empire)
+  const snapshot = feeds.markets[market]
+  const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
+  const data = real ? feeds.data : simulated
+  const marketData = useMemo(
+    () =>
+      real
+        ? Object.values(feeds.markets).flatMap((m) => [...m.rows, ...(m.frozen ?? [])])
+        : simulated,
+    [real, feeds.markets, simulated],
+  )
+  const { models, send } = useGrowth(marketData, feeds.markets, benchmark || view === 'tour')
+  const [outline, trace] = useState(false)
+  const local = useMemo(
+    () =>
+      real
+        ? [...(snapshot?.rows ?? []), ...(snapshot?.frozen ?? [])]
+        : simulated.filter((q) => q.market === market),
+    [market, real, simulated, snapshot],
+  )
+  const heightByCap = !real && cap
+  const currentId = selected === 'first' ? (local[0]?.id ?? '') : selected
+  const layout = useMemo(() => {
+    if (benchmark && !real) {
+      const batch = Array.from({ length: 500 }, (_, i) => ({ ...local[i % 48], id: 'bench' + i }))
+      return marketLayout(batch, 'cap').map((t, i) => {
+        const v = models.get(local[i % 48].id)
+        return {
+          ...t,
+          height: v?.height ?? t.height,
+          luxury: v?.luxury,
+          grade: v?.grade,
+          busy: v?.busy,
+        }
+      })
+    }
+    const aligned = marketLayout(local, heightByCap ? 'cap' : 'price', snapshot?.slots, models)
+    return aligned.map((t) => {
+      const m = models.get(t.id)
+      if (!m) return t
+      return {
+        ...t,
+        change: m.change,
+        changeMissing: m.changeMissing,
+        peak:
+          !heightByCap && outline && currentId === t.id ? m.layers.drawdown?.peakHeight : undefined,
+      }
+    })
+  }, [local, models, real, snapshot?.slots, heightByCap, outline, currentId])
+  const towers = useMemo(
+    () =>
+      layout.filter(
+        (t) =>
+          (sector === all || sector === t.sector) &&
+          (filter === '全部涨跌' || (filter === '仅看上涨' ? t.change > 0 : t.change < 0)),
+      ),
+    [sector, filter, layout],
+  )
+  const active = towers.some((t) => t.id === currentId)
+    ? local.find((q) => q.id === currentId)
+    : undefined
+  function filterCity(industry: string, direction: string) {
+    setSector(industry)
+    setFilter(direction)
+    const item = local.find(
+      (q) =>
+        (industry === all || q.sector === industry) &&
+        (direction === '全部涨跌' || (direction === '仅看上涨' ? q.change > 0 : q.change < 0)),
+    )
+    select(item?.id ?? '')
+    command({ action: industry === all ? 'reset' : 'focus' })
+  }
+  const pick = useCallback((id: string) => select(id), [])
+  function go(q: Quote, focus = true) {
+    viewAs('world')
+    show(undefined)
+    setSector(all)
+    setFilter('全部涨跌')
+    setMarket(q.market)
+    select(q.id)
+    command({ action: focus ? 'focus' : 'reset' })
+  }
+  function openMarket(m: Market) {
+    viewAs('world')
+    show(undefined)
+    setSector(all)
+    setFilter('全部涨跌')
+    setMarket(m)
+    select('first')
+    command({ action: 'reset' })
+  }
+  function toggleSource() {
+    play(false)
+    switchSource(!real)
+    openMarket(real ? 'US' : 'CRYPTO')
+  }
+  const menus = [
+    ['全球市场', Globe2, () => openMarket(market)],
+    [
+      '我的帝国',
+      Building2,
+      () => {
+        fromAsset(undefined)
+        viewAs('empire')
+      },
+    ],
+    ['自选列表', Star, () => show('自选列表')],
+    ['行情排行', ChartNoAxesColumn, () => show('行情排行')],
+  ] as const
+  const [title, english] = cities[market].slice(1)
+  const cameraButtons = [
+    ['缩小', Minus, () => command({ action: 'out' }), 'zoom-out'],
+    ['放大', Plus, () => command({ action: 'in' }), 'zoom-in'],
+    ['旋转视角', Rotate3D, () => command({ action: 'rotate' }), 'rotate'],
+    ['复位视角', Scan, () => command({ action: 'reset' }), 'reset-camera'],
+    ['建筑标签', Tags, () => set({ labels: !labels }), 'labels'],
+    [day ? '切换夜景' : '切换日景', day ? Moon : Sun, () => set({ day: !day }), 'day'],
+    [full ? '退出全景' : '全景模式', full ? Minimize : Maximize, () => maximize(!full), 'full'],
+  ] as const
+  const marketPop =
+    pop === '自选列表'
+      ? data.filter((q) => stars.includes(q.id))
+      : local.filter((q) => Number.isFinite(q.change)).sort((a, b) => b.change - a.change)
+  return (
+    <GrowthContext.Provider value={models}>
+      <main
+        className={
+          'app ' +
+          (reverse ? 'reverse ' : '') +
+          (day ? 'day ' : '') +
+          (full ? 'full ' : '') +
+          (inside ? 'immersive ' : '') +
+          (reduced ? 'reduced' : '')
+        }
+      >
+        <header>
+          <div className="brand">
+            <img src="/mark.svg" width="36" alt="" />
+            MarketVerse
+          </div>
+          <nav aria-label="切换市场">
+            {markets.map((m) => (
+              <button
+                data-testid={'market-' + m}
+                key={m}
+                aria-pressed={market === m && !empire}
+                onClick={() => openMarket(m)}
+              >
+                <Flag market={m} />
+                {cities[m][0]}
+              </button>
+            ))}
+          </nav>
+          <SearchBox quotes={data} choose={go} />
+          <div className="feed-toggle">
+            {!real && (
+              <button
+                className="demo"
+                title={playing ? '暂停更新模拟行情' : '每五秒更新一次模拟行情'}
+                onClick={() => play(!playing)}
+              >
+                <i />
+                模拟行情{playing ? <Pause size={12} /> : <Play size={12} />}
+              </button>
+            )}
+            <button
+              className="source-toggle"
+              aria-pressed={real}
+              onClick={toggleSource}
+              data-testid="live"
+              title={real ? '返回离线模拟' : '连接真实行情，从加密资产开始'}
+            >
+              <Radio size={15} />
+              {real ? '返回模拟' : '真实行情'}
+            </button>
+            {real && (
+              <button title="行情与外汇" className="icon" onClick={() => show('行情与外汇')}>
+                <ArrowUpDown size={17} />
+              </button>
+            )}
+          </div>
+          <button title="显示设置" className="icon settings" onClick={() => show('显示设置')}>
+            <Settings2 size={20} />
+          </button>
+        </header>
+        <aside className="rail">
+          {menus.map(([title, Icon, onClick], i) => (
+            <button className={Number(empire) === i ? 'current' : ''} key={title} onClick={onClick}>
+              <Icon size={22} />
+              {title}
+            </button>
+          ))}
+          <button
+            data-testid="atlas"
+            title="访问真实行情的全市场版图"
+            className="atlas-link"
+            onClick={() => {
+              location.hash = real ? 'atlas-' + market : 'atlas'
+            }}
+          >
+            <MapIcon size={22} />
+            全市场版图
+          </button>
+          <button
+            data-testid="community"
+            className="community-open"
+            onClick={() => {
+              location.hash = 'community'
+            }}
+          >
+            <Building size={21} />
+            <span>城市社区</span>
+          </button>
+          {!real && (
+            <button
+              data-testid="lab"
+              className="lab-link"
+              onClick={() => {
+                location.hash = 'growth'
+              }}
+            >
+              <Blocks size={22} />
+              动态城市
+            </button>
+          )}
+          <div className="grow" />
+          <button onClick={() => show('建筑图例')}>
+            <Layers size={20} />
+            图例
+          </button>
+          <button onClick={() => show('操作指南')}>
+            <CircleHelp size={21} />
+            帮助
+          </button>
+        </aside>
+        <section className={'stage ' + (!full && (empire || active) ? 'panel-open' : '')}>
+          {full && <div className="simulation-badge">{real ? '真实行情' : '模拟行情'}</div>}
+          {empire ? (
+            <Suspense fallback={<div className="glass no-matches">加载个人城市…</div>}>
+              <Empire
+                real={real}
+                rates={feeds.fx}
+                data={data}
+                action={action}
+                full={full}
+                initial={entry}
+                exitTour={view === 'tour' ? () => openMarket(market) : undefined}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <City
+                name={title}
+                priceMode={!heightByCap}
+                towers={towers}
+                scene={market}
+                selected={currentId}
+                onSelect={pick}
+                day={day}
+                reverse={reverse}
+                high={high}
+                reduced={reduced}
+                labels={labels && !benchmark}
+                panel={!!active && !full}
+                cameraAction={action}
+                benchmark={benchmark}
+              />
+              {!full && (
+                <>
+                  <div className="city-title" key={market}>
+                    <div className="flex items-baseline gap-3">
+                      <h1>{title}</h1>
+                      <span>{english}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <SelectMenu
+                        id="sector"
+                        items={[all, ...new Set(local.map((q) => q.sector))]}
+                        value={sector}
+                        onChange={(v) => filterCity(v, filter)}
+                      />
+                      <SelectMenu
+                        icon={<Layers size={15} />}
+                        items={['全部涨跌', '仅看上涨', '仅看下跌']}
+                        value={filter}
+                        onChange={(v) => filterCity(sector, v)}
+                      />
+                      {!real && (
+                        <button
+                          data-testid="height"
+                          title="切换楼高依据"
+                          className="glass select by-height"
+                          onClick={() => setCap(!cap)}
+                        >
+                          <ChartNoAxesColumn size={15} />
+                          {cap ? '按市值' : '按价格'}
+                        </button>
+                      )}
+                    </div>
+                    {real && (
+                      <SourceBadge market={market} feeds={feeds} open={() => show('行情与外汇')} />
+                    )}
+                  </div>
+                  {active && (
+                    <AssetPanel
+                      key={active.id}
+                      q={active}
+                      metrics={
+                        models.has(active.id) && (
+                          <MarketStats
+                            q={active}
+                            v={models.get(active.id)!}
+                            cap={heightByCap}
+                            send={send}
+                            outline={outline}
+                            onOutline={() => trace(!outline)}
+                          />
+                        )
+                      }
+                      action={
+                        <button
+                          className="primary"
+                          disabled={real && !data.some((q) => q.id === active.id)}
+                          onClick={() => {
+                            fromAsset(active.id)
+                            viewAs('empire')
+                          }}
+                        >
+                          <Plus size={17} />
+                          添加至持仓
+                        </button>
+                      }
+                      close={() => select('')}
+                      focus={() => command({ action: 'focus' })}
+                    />
+                  )}
+                  <button className="glass legend" onClick={() => show('建筑图例')}>
+                    <div>
+                      {real ? (market === 'CRYPTO' ? '24h 涨跌幅' : '较昨收涨跌幅') : '当日涨跌幅'}
+                      <BadgeInfo size={13} />
+                    </div>
+                    <i />
+                    <div>
+                      <span>−3%</span>
+                      <span>0%</span>
+                      <span>+3%</span>
+                    </div>
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {!inside && (
+            <div className="glass camera">
+              {cameraButtons.map(([title, Icon, act, id]) => (
+                <button
+                  key={id}
+                  title={title}
+                  data-testid={id}
+                  onClick={act}
+                  aria-pressed={id === 'labels' ? labels : undefined}
+                >
+                  <Icon size={18} />
+                </button>
+              ))}
+              <StudioTools />
+            </div>
+          )}
+          {!inside &&
+            !empire &&
+            !towers.length &&
+            (real && !local.length ? (
+              <div className="glass missing-feed" role="status">
+                <h2>
+                  {snapshot?.error ? '暂无可用报价' : '正在连接' + cities[market][0] + '行情…'}
+                </h2>
+                {snapshot?.error && (
+                  <>
+                    <p>
+                      {snapshot.error}
+                      {market === 'CRYPTO' ? '，正在自动重连。' : ''}
+                    </p>
+                    <div className="flex gap-2">
+                      <button className="outline-btn" onClick={() => show('行情与外汇')}>
+                        行情与外汇
+                      </button>
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          market === 'CRYPTO' ? toggleSource() : openMarket('CRYPTO')
+                        }
+                      >
+                        {market === 'CRYPTO' ? '离线模拟' : '查看加密资产'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="glass no-matches">没有符合条件的建筑</div>
+            ))}
+        </section>
+        <Footer quotes={real ? (snapshot?.rows ?? []) : data} go={go} real={real} />
+        {pop && (
+          <Modal title={pop} close={() => show(undefined)}>
+            {pop === '行情与外汇' && <FeedStatus market={market} feeds={feeds} />}
+            {(pop === '自选列表' || pop === '行情排行') && (
+              <>
+                {pop === '行情排行' && (
+                  <p>
+                    {title} · 按{real && market === 'CRYPTO' ? '24 小时' : '当日'}涨跌幅排序
+                  </p>
+                )}
+                {!marketPop.length && (
+                  <p>
+                    {real
+                      ? '当前已加载的市场没有可显示的报价。'
+                      : '点击资产详情右上角的星标，将资产加入自选。'}
+                  </p>
+                )}
+                {marketPop.map((q) => (
+                  <AssetRow key={q.id} q={q} choose={go} />
+                ))}
+              </>
+            )}
+            {pop === '显示设置' && (
+              <>
+                <Renderer />
+                {(
+                  [
+                    ['日间场景', day, 'day'],
+                    ['红涨绿跌', reverse, 'reverse'],
+                    ['显示建筑标签', labels, 'labels'],
+                    ['高画质', high, 'high'],
+                    ['移动时自适应分辨率', adaptive, 'adaptive'],
+                    ['减少动态效果', reduced, 'reduced'],
+                  ] as const
+                ).map(([name, value, key]) => (
+                  <label className="setting" key={key}>
+                    {name}
+                    <input
+                      type="checkbox"
+                      checked={value}
+                      onChange={() => set({ [key]: !value })}
+                    />
+                  </label>
+                ))}
+                <label className="setting">
+                  标签上限 · {labelLimit}
+                  <input
+                    aria-label="标签上限"
+                    type="range"
+                    min={1}
+                    max={30}
+                    value={labelLimit}
+                    onChange={(e) => set({ labelLimit: +e.target.value })}
+                  />
+                </label>
+                <label className="setting">
+                  楼体缓动 · {structure} 秒
+                  <input
+                    aria-label="楼体缓动"
+                    type="range"
+                    min={0.1}
+                    max={2}
+                    step={0.1}
+                    value={structure}
+                    onChange={(e) => set({ structure: +e.target.value })}
+                  />
+                </label>
+                <label className="setting">
+                  活动缓动 · {crowd} 秒
+                  <input
+                    aria-label="活动缓动"
+                    type="range"
+                    min={0.5}
+                    max={4}
+                    step={0.5}
+                    value={crowd}
+                    onChange={(e) => set({ crowd: +e.target.value })}
+                  />
+                </label>
+              </>
+            )}
+            {pop === '操作指南' && (
+              <>
+                <p>
+                  左键拖动旋转，右键拖动平移，滚轮缩放。触摸屏可单指旋转，双指缩放或移动。点击楼体或标签查看资产，按
+                  / 搜索。
+                </p>
+                <p>
+                  默认使用离线模拟，可点击模拟行情播放或暂停。点击真实行情连接加密市场，切换到股票市场获取延迟或日终快照。点击行情状态查看外汇、时效和数据授权。真实模式仅搜索已加载的资产。
+                </p>
+                <p>
+                  打开「我的帝国」里的「城市回放」，拖动时间轴或逐笔查看建造过程。流水按持仓成本和现金重建。点击「保存快照」可在本机留存当时的行情估值和地块布局，模拟与真实行情分开回看。
+                </p>
+                <p>
+                  <a href="/#replay" target="_blank" rel="noreferrer">
+                    打开只读的城市回放示例
+                  </a>
+                  ，无需读取个人存档。
+                </p>
+                <p>
+                  用右键拖动平移，左键旋转，滚轮缩放。天气按钮可控制模拟天气和街景动画。点相机拍照，在预览里点击保存。
+                </p>
+                <p>
+                  <a href="/#atlas">按市场和行业探索全市场版图</a>
+                </p>
+                <p>
+                  <a href="/#insights" target="_blank" rel="noreferrer">
+                    调节波动率、VWAP 和换手率
+                  </a>
+                  {' · '}
+                  <a href="/#dividend" target="_blank" rel="noreferrer">
+                    观看分红到账
+                  </a>
+                </p>
+                <p>MarketVerse · Build Your Financial Empire</p>
+                <p>
+                  <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
+                    TradingView Lightweight Charts™
+                  </a>{' '}
+                  © 2026 TradingView, Inc.
+                </p>
+              </>
+            )}
+            {pop === '建筑图例' && (
+              <p>
+                选中楼底部的紫色光环表示波动幅度，青色刻度表示换手率。价格成长模式下，金线标出成交量加权均价（VWAP）的参考高度。点击资产的「金融图层」可查看口径及开关。缺少数据时隐藏对应标记。
+              </p>
+            )}
+            {pop === '建筑图例' && empire && (
+              <p>
+                个人城市按持仓美元估值分为八级，级内按对数缩放。柱廊代表现金和金融资产，双塔代表
+                ETF，阶梯数字塔代表加密资产。切换手动布局后，可以拖动楼体到空地。
+              </p>
+            )}
+            {pop === '建筑图例' && !empire && (
+              <>
+                <p>
+                  每栋彩色建筑代表一项资产。默认由基准市值确定初始楼高，再按相对基准的可比价格成长。缺少市值时统一起步。加密实价使用滚动
+                  24 小时涨跌幅。模拟模式还可以按市值切换高度。楼高不用于比较跨市场估值。
+                </p>
+                <p>
+                  金融总部有阶梯和柱廊，科技楼带芯片，能源设施有储罐。楼体展示品牌图标或专属简称徽章。蓝灰色背景建筑只作装饰。
+                </p>
+                <p>
+                  <b className="up">上涨</b> 与 <b className="down">下跌</b>{' '}
+                  的颜色随涨跌幅加深。楼高与装饰根据可比价格更新。窗户亮灯、车流和行人密度表示同一分钟的相对成交活动，缺少样本时保留上次活动或中性街景。
+                </p>
+              </>
+            )}
+          </Modal>
+        )}
+      </main>
+    </GrowthContext.Provider>
+  )
+}

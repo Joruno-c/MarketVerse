@@ -1,0 +1,419 @@
+.ds-lobby {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 37% 19%, #14284844, transparent 62%),
+    linear-gradient(165deg, #0c1629, #060f1f 60%, #091326);
+}
+.ds-brand,
+.ds-brand button,
+.ds-heading,
+.ds-process,
+.ds-label,
+.ds-notes,
+.ds-caption,
+.ds-caption button,
+.ds-caption h2,
+.ds-goto,
+.ds-zone {
+  display: flex;
+  align-items: center;
+}
+.ds-brand {
+  height: 69px;
+  border-bottom: 1px solid var(--line);
+  gap: 18px;
+  padding: 0 clamp(16px, 4vw, 68px);
+  flex: none;
+  color: #a0b5d4;
+}
+.ds-brand button {
+  font-weight: 690;
+  font-size: 19px;
+  color: #f2f8ff;
+}
+.ds-brand button svg {
+  margin-right: 5px;
+}
+.ds-brand button:hover,
+.ds-caption button:hover {
+  color: #87beff;
+}
+.ds-brand span {
+  border-left: 1px solid var(--edge);
+  padding-left: 18px;
+  line-height: 1.4;
+}
+.ds-content {
+  width: min(92%, 1440px);
+  margin: auto;
+  padding: 46px 0 74px;
+}
+.ds-heading,
+.ds-caption {
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+.ds-heading h1 {
+  font-weight: 640;
+  font-size: clamp(25px, 2.2vw, 38px);
+  letter-spacing: 0.025em;
+}
+.ds-heading p {
+  color: #acbfdb;
+  font-size: 15px;
+  margin-top: 6px;
+}
+.ds-process {
+  font-size: 13px;
+  color: #92a9c9;
+  gap: 10px;
+}
+.ds-process b {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: #8fc4ff;
+}
+.ds-markets {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ds-US {
+  --hue: #83b4ff;
+  --mist: #397ffc;
+}
+.ds-HK {
+  --hue: #79dbce;
+  --mist: #00b699;
+}
+.ds-CN {
+  --hue: #edb387;
+  --mist: #e7724a;
+}
+.ds-CRYPTO {
+  --hue: #d3a5ff;
+  --mist: #975bfd;
+}
+.ds-market,
+.ds-sector {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  text-align: left;
+  align-items: start;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--hue) 22%, transparent);
+  background: linear-gradient(170deg, color-mix(in srgb, var(--mist) 13%, #0f1e35), #0c1628 85%);
+}
+.ds-market {
+  gap: 0;
+  justify-content: space-between;
+  padding: clamp(16px, 1.7vw, 29px);
+}
+.ds-label {
+  width: 100%;
+  gap: 10px;
+  font-size: 16px;
+  color: var(--hue);
+  font-weight: 600;
+}
+.ds-label svg:last-child {
+  margin-left: auto;
+}
+.ds-study {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.ds-market .ds-study {
+  width: 112%;
+  max-width: none;
+  margin: 6% -6% 9%;
+  transition: transform 0.24s ease;
+}
+.ds-market strong {
+  font-size: clamp(17px, 1.5vw, 24px);
+  font-weight: 660;
+}
+.ds-market > span {
+  margin-top: 8px;
+  color: #a6b9d5;
+  font-size: 13px;
+}
+.ds-market:hover,
+.atlas .ds-sector:hover {
+  border-color: var(--hue);
+  box-shadow: inset 0 0 45px color-mix(in srgb, var(--mist) 15%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-market:hover .ds-study,
+  .ds-sector:hover .ds-study {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+.ds-notes {
+  margin-top: 23px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #849cbd;
+  gap: 9px;
+}
+.ds-notes svg {
+  color: #74b3ff;
+}
+.atlas.by-sector .at-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.atlas.by-sector .at-inspector,
+.atlas.by-sector .at-bottom {
+  display: none;
+}
+.ds-neighbourhoods {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-color: #355376 transparent;
+  scrollbar-width: thin;
+  padding: 0 10px 14px 0;
+}
+.ds-caption {
+  margin-bottom: 13px;
+  background: #0f1b2e;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ds-caption h2 {
+  font-size: 16px;
+  font-weight: 580;
+  gap: 10px;
+  color: #e5effb;
+}
+.ds-caption h2 svg {
+  color: var(--hue);
+}
+.ds-caption p,
+.ds-caption span {
+  font-size: 12px;
+  color: #96abc8;
+  font-weight: 400;
+}
+.ds-caption p {
+  margin-top: 5px;
+}
+.ds-caption button {
+  color: var(--hue);
+  white-space: nowrap;
+}
+.ds-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+}
+.ds-sector {
+  justify-content: center;
+  gap: 0;
+  min-height: 168px;
+  padding: 18px;
+  border-color: var(--edge);
+  border-radius: 12px;
+}
+.ds-sector .ds-study {
+  position: absolute;
+  max-width: none;
+  right: 0;
+  bottom: 9px;
+  width: min(53%, 226px);
+  z-index: -1;
+  transition: transform 0.2s ease;
+}
+.ds-sector h3 {
+  font-size: 17px;
+  font-weight: 650;
+  max-width: 69%;
+  line-height: 1.4;
+}
+.ds-sector .ds-meta {
+  color: #c5d6ef;
+  margin-top: 9px;
+  font-weight: 550;
+}
+.ds-sector .ds-quote {
+  font-size: 12px;
+  color: #92a8c5;
+  margin-top: 4px;
+}
+.ds-goto {
+  color: var(--hue);
+  gap: 5px;
+  font-size: 12px;
+  margin-top: 20px;
+}
+.ds-ratio {
+  width: 100%;
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  background: #36445e;
+  display: flex;
+  justify-content: space-between;
+  opacity: 0.75;
+}
+.ds-ratio i {
+  background: var(--green);
+}
+.ds-ratio b {
+  background: var(--red);
+}
+.atlas .ds-zone {
+  gap: 8px;
+  pointer-events: auto;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  color: #e5f2ff;
+}
+.ds-zone b {
+  color: #9cc8ff;
+  font-size: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.atlas .at-tabs button {
+  white-space: nowrap;
+}
+.atlas.immersive .at-stage {
+  --margin: clamp(14px, 3vw, 32px);
+  --ui: #0a1729db;
+}
+.renderer-preference select {
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #152640;
+  color: #b9dafe;
+  font-size: 12px;
+}
+.renderer-preference small {
+  color: var(--muted);
+}
+@media (max-width: 1080px) {
+  .ds-markets {
+    gap: 12px;
+  }
+  .ds-market {
+    padding: 15px;
+  }
+  .ds-label {
+    font-size: 14px;
+  }
+  .ds-market > span {
+    font-size: 11px;
+  }
+  .at-tabs button {
+    padding-inline: 9px;
+  }
+  .at-strip {
+    flex-wrap: wrap;
+  }
+  .at-stats {
+    font-size: 11px;
+  }
+}
+@media (max-width: 850px) {
+  .ds-markets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ds-process {
+    display: none;
+  }
+  .ds-content {
+    max-width: 660px;
+    padding: 20px 0 36px;
+  }
+  .ds-market .ds-study {
+    max-height: 22vh;
+    object-fit: contain;
+    margin-block: 3%;
+  }
+  .ds-heading {
+    margin-bottom: 16px;
+  }
+  .ds-heading p {
+    font-size: 13px;
+  }
+}
+@media (max-width: 570px) {
+  .ds-brand {
+    height: 56px;
+  }
+  .ds-brand button {
+    font-size: 17px;
+  }
+  .ds-market {
+    padding: 12px;
+  }
+  .ds-market > span {
+    font-size: 10px;
+  }
+  .ds-heading h1 {
+    font-size: 22px;
+  }
+  .ds-caption {
+    padding: 10px 11px;
+  }
+  .ds-caption p {
+    display: none;
+  }
+  .ds-caption h2 {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .ds-caption h2 svg {
+    display: none;
+  }
+  .ds-caption button {
+    font-size: 11px;
+  }
+  .ds-neighbourhoods {
+    padding-right: 0;
+  }
+  .ds-cards {
+    gap: 10px;
+  }
+  .ds-sector {
+    min-height: 146px;
+  }
+  .ds-notes {
+    font-size: 12px;
+  }
+  .atlas .at-tabs button {
+    padding-inline: 6px;
+  }
+  .atlas .at-tabs {
+    gap: 0;
+  }
+  .ds-zone {
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-study {
+    transition: none !important;
+  }
+}
+
+.ds-local {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #8fb4e5;
+}

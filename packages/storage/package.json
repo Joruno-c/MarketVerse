@@ -1,0 +1,14 @@
+{
+  "name": "@marketverse/storage",
+  "version": "2.0.0-rc.7",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@marketverse/shared": "workspace:*",
+    "@marketverse/portfolio-engine": "workspace:*",
+    "dexie": "^4.2.0",
+    "zod": "^4.1.11"
+  },
+  "exports": "./src/index.ts"
+}
+

@@ -1,0 +1,92 @@
+.at-venues {
+  background: #0b192b;
+  border: 1px solid #29496a;
+  border-radius: 10px;
+  padding: 11px 12px;
+  margin: 12px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.at-venues .at-venue-heading,
+.at-venues article div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-venues .at-venue-heading {
+  color: #bcd9ff;
+}
+.at-venues .at-venue-heading button {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: #bcd9ff;
+}
+.at-venues .at-venue-heading button:hover,
+.at-venues .at-vmore:hover {
+  background: #203d60;
+}
+.at-venues p,
+.at-venues small {
+  display: block;
+  color: #adc2da;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.at-venues p {
+  margin: 7px 0 0;
+}
+.at-venues .at-vwarn {
+  color: #ffd096;
+}
+.at-venues strong {
+  display: block;
+  font-size: 12px;
+}
+.at-venues small + strong {
+  margin-top: 13px;
+}
+.at-vfigures {
+  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  font-size: 11px;
+  color: #afc3de;
+}
+.at-vfigures b {
+  display: block;
+  font-size: 17px;
+  color: #e0efff;
+  margin-top: 3px;
+}
+.at-venues article {
+  padding: 8px 0;
+  border-top: 1px solid #223953;
+  margin-top: 6px;
+}
+.at-venues article div {
+  justify-content: space-between;
+  line-height: 1.75;
+  color: #bdcee3;
+}
+.at-venues article div > :last-child {
+  text-align: right;
+}
+.at-venues article b {
+  color: #ecf5ff;
+}
+.at-venues article div:first-child {
+  color: #80ceff;
+}
+.at-venues .at-vmore {
+  color: #9ed6ff;
+  margin: 3px 0 9px;
+  border-radius: 5px;
+  padding: 6px 8px;
+  background: #172f4d;
+}

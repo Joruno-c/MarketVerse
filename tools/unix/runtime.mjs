@@ -1,0 +1,90 @@
+import { Buffer } from 'node:buffer'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { sha, tarMembers } from './archives.mjs'
+
+// Archive pins from https://nodejs.org/dist/v24.24.0/SHASUMS256.txt.
+// Also pin the exact executable and license inside the verified archives.
+const version = 'v24.24.0'
+const licenseHash = '0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b'
+const pins = {
+  'linux-x64': [
+    'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937',
+    '33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f',
+  ],
+  'macos-arm64': [
+    'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
+    '83f766c7d54f39f0f8f99bf6ae4364c1db505399c2fb270155d3d975d2789c37',
+  ],
+  'macos-x64': [
+    '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
+    '2e7ddcf69ddc3c213d7bf1e9d01cfa979e8b2d55473968f74c3f2f8d7de987b1',
+  ],
+}
+export const targets = Object.keys(pins)
+const nameOf = (target) => 'node-' + version + '-' + target.replace('macos-', 'darwin-')
+const limit = 64 << 20
+
+export function verifiedRuntime(bytes, target) {
+  if (!targets.includes(target) || sha(bytes) !== pins[target][0])
+    throw new Error('Node.js 归档 SHA-256 不匹配。')
+  const root = nameOf(target)
+  const result = {}
+  for (const { name, type, extended, data } of tarMembers(bytes)) {
+    if (name !== root + '/bin/node' && name !== root + '/LICENSE') continue
+    const key = name.endsWith('LICENSE') ? 'license' : 'node'
+    if (
+      result[key] ||
+      type !== 48 ||
+      extended ||
+      sha(data) !== (key === 'license' ? licenseHash : pins[target][1])
+    )
+      throw new Error('Node.js 运行时或许可文件不匹配。')
+    result[key] = Buffer.from(data)
+  }
+  if (!result.node || !result.license) throw new Error('Node.js 运行时不完整。')
+  return result
+}
+
+export function ensureDirectory(path) {
+  if (!existsSync(path)) mkdirSync(path)
+  if (!lstatSync(path).isDirectory() || realpathSync(path) !== path)
+    throw new Error('拒绝使用链接目录：' + path)
+}
+
+export async function runtime(artifacts, target, offline) {
+  const cache = join(artifacts, 'node')
+  ensureDirectory(cache)
+  const name = nameOf(target) + '.tar.gz'
+  const path = join(cache, name)
+  if (existsSync(path)) {
+    const file = lstatSync(path)
+    if (!file.isFile() || file.size > limit) throw new Error('Node.js 缓存类型或长度错误。')
+    return verifiedRuntime(readFileSync(path), target)
+  }
+  if (offline) throw new Error('离线复核缺少已校验的官方归档：' + name)
+  const response = await globalThis.fetch('https://nodejs.org/dist/' + version + '/' + name, {
+    redirect: 'error',
+    signal: globalThis.AbortSignal.timeout(180000),
+  })
+  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit)
+    throw new Error('无法读取 Node.js 官方归档：' + name)
+  const parts = []
+  let size = 0
+  for await (const chunk of response.body) {
+    size += chunk.length
+    if (size > limit) throw new Error('Node.js 下载超过大小限制。')
+    parts.push(chunk)
+  }
+  const bytes = Buffer.concat(parts)
+  const result = verifiedRuntime(bytes, target)
+  writeFileSync(path, bytes, { flag: 'wx' })
+  return result
+}
