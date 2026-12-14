@@ -1,3 +1,5 @@
+# 推送主分支或提交合并请求时检查 Linux、Windows 和 Apple 芯片 Mac。
+# 手动运行时可另选 Intel Mac。各平台只做验证，不上传安装包。
 name: MarketVerse checks
 
 on:
