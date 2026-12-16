@@ -1,0 +1,191 @@
+import { setTimeout as wait } from 'node:timers/promises'
+import { ProviderError, quotes } from '@marketverse/market-engine'
+import {
+  equityUniverse,
+  fetchEquities,
+  fetchEquitySeries,
+  fetchFx,
+  KrakenTicker,
+  UsLive,
+} from '@marketverse/market-engine/server'
+import type { RealRow } from '@marketverse/shared'
+
+type Keys = { us: string; hk: string; eod: string }
+type Stream = { read(): Promise<RealRow[]>; close(): void }
+type Result = { name: string; at: string; ok: boolean; evidence: string }
+const limited: typeof fetch = (url, options) =>
+  fetch(url, { ...options, signal: AbortSignal.timeout(12000), redirect: 'error' })
+const providers = {
+  request: limited,
+  kraken: (): Stream => new KrakenTicker(),
+  finnhub: (token: string): Stream => new UsLive(token),
+  pause: (ms: number) => wait(ms),
+}
+const errors = {
+  offline: '网络不可用或返回数据未通过校验',
+  unconfigured: '授权无效或缺少对应市场权限',
+  unsupported: '不支持该样本',
+  throttled: '触发限流或额度不足',
+}
+const credential = (value: string) => value.trim() && value.trim().toLowerCase() !== 'demo'
+function age(row: RealRow) {
+  const seconds = Math.round((Date.now() - Date.parse(row.timestamp)) / 1000)
+  return seconds < 0 ? '源时间领先本机 ' + -seconds + ' 秒，检查时钟' : '距报价 ' + seconds + ' 秒'
+}
+class Incomplete extends Error {
+  constructor(readonly reason: 'snapshot' | 'minute' | 'reconnect') {
+    super()
+  }
+}
+const incomplete = {
+  snapshot: '固定样本不全或无日累计量，未验证日线',
+  reconnect: '未从指定来源取得目标样本',
+  minute: '已收到快照，但重订后没有完整成交分钟。请在交易活跃时复验',
+}
+
+// This exercises the production adapters without importing a personal catalogue, caches or ledger.
+// Never interpolate upstream errors, response bodies, URLs, identifiers or credential values.
+export async function verifyFeeds(
+  keys?: Keys,
+  io = providers,
+  emit: (result: Result) => void = () => {},
+) {
+  const results: Result[] = []
+  const held = new Set<string>()
+  async function check(name: string, vendor: string, work: () => Promise<string>, key?: string) {
+    let ok = false
+    let evidence = ''
+    try {
+      if (key !== undefined && !credential(key)) evidence = '未配置个人授权，未验证'
+      else if (held.has(vendor)) evidence = '上游已返回限流，暂停同源请求'
+      else {
+        evidence = await work()
+        ok = true
+      }
+    } catch (error) {
+      const problem = error instanceof ProviderError ? error : new ProviderError('offline')
+      evidence = error instanceof Incomplete ? incomplete[error.reason] : errors[problem.code]
+      if (problem.code === 'throttled') {
+        held.add(vendor)
+        evidence += '，至少等待 ' + Math.ceil((problem.retryAfterMs || 60000) / 1000) + ' 秒'
+      }
+    }
+    const result = { name, ok, evidence, at: new Date().toISOString() }
+    results.push(result)
+    emit(result)
+  }
+  function stock(market: 'HK' | 'US' | 'CN', key?: string) {
+    const vendor = market === 'HK' ? 'Tushare' : 'EODHD'
+    const name = vendor + ' ' + market + (key === undefined ? ' 公开' : ' 个人')
+    return check(
+      name,
+      vendor,
+      async () => {
+        const catalogue = equityUniverse(market, key ?? '')
+        const symbol = { US: 'AAPL', CN: '600519.SH', HK: '0700.HK' }[market]
+        const sample = catalogue.find((q) => q.symbol === symbol)!
+        const rows = await fetchEquities(market, key ?? '', io.request)
+        const row = rows.find((r) => r.id === sample.id)
+        if (row?.volume === undefined || rows.length !== catalogue.length)
+          throw new Incomplete('snapshot')
+        const elapsed = age(row)
+        const { points } = await fetchEquitySeries(sample, key ?? '', io.request)
+        const timing =
+          market === 'HK'
+            ? '交易日 ' + row.timestamp.slice(0, 10)
+            : '源时间 ' + row.timestamp + '，' + elapsed
+        return (
+          rows.length +
+          ' 项 · ' +
+          symbol +
+          ' ' +
+          sample.currency +
+          ' · ' +
+          timing +
+          ' · 有日累计量 ' +
+          rows.filter((r) => r.volume !== undefined).length +
+          ' 项 · 未复权日线 ' +
+          points.length +
+          ' 日，末日 ' +
+          new Date(points.at(-1)!.time * 1000).toISOString().slice(0, 10)
+        )
+      },
+      key,
+    )
+  }
+  async function stream(market: 'US' | 'CRYPTO', open: () => Stream) {
+    const live = open()
+    const vendor = market === 'US' ? 'Finnhub' : 'Kraken'
+    const sample = quotes.find(
+      (q) => q.market === market && q.symbol === (market === 'US' ? 'AAPL' : 'BTC'),
+    )!
+    try {
+      const initial = await live.read()
+      if (!initial.some((r) => r.id === sample.id && r.source === vendor))
+        throw new Incomplete('reconnect')
+      live.close()
+      await io.pause(3200)
+      const start = Date.now()
+      let minute: RealRow | undefined
+      let rows: RealRow[] = []
+      // Discard the partial opening minute. Only a fresh, sealed bar proves a working trade feed.
+      for (let i = 0; i < 66; i++) {
+        if (i) await io.pause(2000)
+        rows = await live.read()
+        minute = rows.find(
+          (r) =>
+            r.source === vendor &&
+            r.minutes &&
+            r.minutes.id === r.id &&
+            r.minutes.source === vendor &&
+            r.minutes.market === market &&
+            r.minutes.current.start % 60000 === 0 &&
+            r.minutes.current.start >= start &&
+            r.minutes.current.start + 60000 <= Date.now() &&
+            r.minutes.unit === (market === 'US' ? 'shares' : 'base') &&
+            r.minutes.current.volume > 0,
+        )
+        if (minute) break
+      }
+      const quote = rows.find((r) => r.id === sample.id && r.source === vendor)
+      const asset = quotes.find((q) => q.market === market && q.id === minute?.id)
+      if (!quote) throw new Incomplete('reconnect')
+      if (!asset || !minute?.minutes) throw new Incomplete('minute')
+      return (
+        '主动断开后重订成功 · ' +
+        rows.length +
+        ' 项 · ' +
+        sample.symbol +
+        ' USD · ' +
+        age(quote) +
+        ' · ' +
+        asset.symbol +
+        ' 完整分钟 ' +
+        new Date(minute.minutes.current.start).toISOString() +
+        (market === 'US' ? '（股）' : '（基础币）')
+      )
+    } finally {
+      live.close()
+    }
+  }
+  const publicChecks = [
+    check('Kraken 公开', 'Kraken', () => stream('CRYPTO', io.kraken)),
+    check('ECB 公开', 'ECB', async () => {
+      const fx = await fetchFx(io.request)
+      return fx.source + ' · USD/HKD/CNY · 参考日 ' + fx.asOf
+    }),
+    stock('US'),
+  ]
+  if (keys) {
+    publicChecks.push(
+      check('Finnhub US 个人', 'Finnhub', () => stream('US', () => io.finnhub(keys.us)), keys.us),
+      stock('HK', keys.hk),
+    )
+  }
+  await Promise.all(publicChecks)
+  if (keys) {
+    await stock('US', keys.eod)
+    await stock('CN', keys.eod)
+  }
+  return results
+}
