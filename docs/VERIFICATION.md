@@ -2,6 +2,36 @@
 
 [查看主分支最新跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。下文按验证日期保留当时的本地结果。托管检查使用临时用户目录，无法覆盖真实桌面的首次下载和签名提示。
 
+## 2026 年 12 月 16 日 · v2.0.0-rc.8 本机候选
+
+基于 `7c9310b`，本机为 Windows x64。源码检查用 Node.js 24.15.0 与 pnpm 11.25.0，候选包用校验过的 Node.js 24.24.0 构建和运行。未向 GitHub 上传，个人授权验收尚未通过。
+
+| 范围 | 结果 |
+| --- | --- |
+| 工程检查 | `pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build` 通过。141 个 Vitest 文件共 1,259 例，Node 启动及打包测试共 20 例 |
+| 浏览器 | Chrome、`MARKETVERSE_GPU=1`、`pnpm test:e2e --workers=3 --reporter=line`，117 个场景通过。用生产构建实看 1440 × 900 及 390 × 844 WebGL 截图，检查精选市场、模拟实验室与合成版图。手机宽度来自浏览器模拟 |
+| 下载候选 | `package:demo`、`package:win`、`package:release`、`verify:release` 通过。校验清单包含完整 ZIP、HTML 和启动说明。ZIP 为 96 个文件。临时目录隔离安装、拒绝篡改、保留用户文件及卸载通过。未签名，未改动真实注册表或用户快捷方式 |
+| 成品复查 | 把最终 ZIP 解压到带空格的中文目录，用内置 Node 启动。浏览器实测离线模拟不发 API 请求、WebGL 和轻量视图可用、刷新保留尺度。切换真实行情后收到 Kraken BTC 和 EODHD 延迟美股，卡片显示日频。独立 HTML 断网打开，四个市场各 25 栋 |
+| 成交活动 | [浏览器回归](../tests/activity.spec.ts)通过固定行情检查中性背景、首个完整分钟、可比样本、异常清除与日累计量。未回填真实分钟历史 |
+| 长期观察 | [浏览器回归](../tests/long-growth.spec.ts)以 100 为基准，135、200、500 分别对应约 111.9%、126.7%、153.3% 的楼高。刷新保留，跨日 500 变 250 时等待核对，确认一拆二后累计变化仍为 +400%。切回会话不删除长期基准 |
+| 行情权限 | [公开路径](DATA_PROVIDERS.md#独立行情验收)的三项联网检查通过。`pnpm verify:feeds --personal` 在本机没有个人授权时返回退出码 1，分别列出 Finnhub 美股、Tushare 港股、EODHD 美股和 A 股未验证 |
+| 其他平台 | `pnpm package:unix` 和 `pnpm package:unix --verify` 通过 Linux x64、macOS arm64 与 x64 的归档检查。本次未在对应原生系统中启动这些包，未纳入候选下载目录 |
+
+## 2026 年 12 月 16 日 · 金融数据与城市表现
+
+在 [7c9310b](https://github.com/Joruno-c/MarketVerse/commit/7c9310b432d6956da4388f9640b77035fc4cc26a) 基础上进行本地回归。测试使用固定时钟、模拟网关和隔离的浏览器存档。未连接个人授权账户，未发布版本，账本与备份格式保持不变。
+
+| 场景 | 修复前的复现 | 修复后验证 |
+| --- | --- | --- |
+| AAPL 收盘 | 纽约 15:59:50 为 100 美元，16:00 为 105 美元。页面因休市暂停估值，楼高留在 100，活动目标仍是盘中 3 倍。 | [报价和估值测试](../apps/web/src/empire/closing.test.ts)核对 10 股市值 1,050 美元、楼高比 1.1025、观测高点 105，盘中放量退出。断线、乱序、无效倍数及跨日拆股分别验证。 |
+| A 股跨年 | 2027 年 1 月 5 日北京时间 10:01 的新报价因缺年度日历被判过期。 | [时段边界测试](../packages/market-engine/src/activity.test.ts)核对提前 30 天提醒、跨年切换和元旦休市。5 日仍为未知时段，核对拆股后，有明确时点的有效新价可从 100 更新至 105，历史可比分钟为空。未验证 2027 全年交易日。 |
+| 持仓指标 | 本机报价 90 美元却沿用旧 Finnhub 观察的 10% 成长和 3 倍相对量。 | [组件渲染测试](../apps/web/src/empire/PositionView.test.ts)确认仍展示 10 股市值 900 美元，来源、时点、价格、拆股倍数任一不符时隐藏不匹配的指标。 |
+| 清仓和倒放 | 楼体初高 8，收缩进度 50% 时实例矩阵仍对应高度 8。普通持仓清仓还会跳过离场批次。 | [矩阵测试](../packages/city-engine/src/towerMotion.test.ts)读取同一实例缓冲，依次得到 8、6、3.5、0.008。WebGL 与轻量模式均在个人清仓和倒放时连续收缩，持仓与楼牌先退出。 |
+
+本机 Windows x64、Node.js 24.15.0、pnpm 11.25.0。类型检查、ESLint、生产构建、138 个 Vitest 文件的 1,240 项测试和 17 项 Node 测试通过。Chrome 运行 `pnpm test:e2e --workers=3`，设置 `MARKETVERSE_GPU=1`，113 个场景全部通过。另查看了实际 WebGL 回放截图及 390 像素宽的日历提示。本轮未重跑 macOS、Linux 或签名安装验证。
+
+复查四个新增浏览器场景可运行 `pnpm exec playwright test tests/consistency.spec.ts`。收盘案例使用测试报价，日历案例模拟缺价。两个撤楼案例显式选择 WebGL 和轻量模式，并在测试输出目录保留前后截图。
+
 ## GitHub 首轮验证
 
 2026 年 12 月 14 日，匿名克隆 [351096c](https://github.com/Joruno-c/MarketVerse/commit/351096cca9607c776c7d5fa06381a24fefe9fdf9) 的 648 个文件。安装锁定依赖后重建 48 个生产文件，摘要与本地版本逐一相同。源码打包、离线试玩生成、类型检查、ESLint、1,217 项 Vitest 和 17 项 Node 测试均通过。
