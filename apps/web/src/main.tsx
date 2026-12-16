@@ -5,5 +5,6 @@ import '@fontsource-variable/space-grotesk/index.css'
 import './style.css'
 import './live.css'
 import App from './App'
+import { prepareStockMarks } from '@marketverse/city-engine'
 
-createRoot(document.getElementById('root')!).render(<App />)
+void prepareStockMarks().then(() => createRoot(document.getElementById('root')!).render(<App />))

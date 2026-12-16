@@ -1,4 +1,10 @@
-import { mount, baseSize, marketLayout, target } from '@marketverse/city-engine/lite'
+import {
+  mount,
+  baseSize,
+  marketLayout,
+  target,
+  prepareStockMarks,
+} from '@marketverse/city-engine/lite'
 import {
   type CameraAction,
   type CityProps,
@@ -156,4 +162,4 @@ reduced.addEventListener('change', () => {
     render()
   }
 })
-switchMarket('US')
+void prepareStockMarks().then(() => switchMarket(market))

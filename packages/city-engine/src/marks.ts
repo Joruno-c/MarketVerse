@@ -2,6 +2,7 @@ import { markVectors } from './marks-vectors'
 import { matchesCoin, matchesListing } from './markIdentity'
 import { plaque } from './plaque'
 import { seedOf } from './layout'
+import { stockBadge } from './stockBadges'
 
 // Each ticker has its own legible alternative even when a vector is removed.
 type Badge = [label: string, background: string, ink?: string]
@@ -89,6 +90,10 @@ export function drawMark(
         ? kind === 'cash'
         : kind === 'crypto' && (!market || market === 'CRYPTO') && matchesCoin(key, id)))
   const listed = !coin && Object.hasOwn(stocks, key) && matchesListing(key, kind, id, market)
+  const emblem =
+    coin || (listed && Object.hasOwn(markVectors, key))
+      ? undefined
+      : stockBadge(key, kind, id, market)
   const generated = coin || listed ? undefined : plaque(key, name, seedOf(id ?? key))
   const badge: Badge = generated
     ? [generated.label, generated.background]
@@ -104,7 +109,7 @@ export function drawMark(
     ctx.globalAlpha = 1
     ctx.globalCompositeOperation = 'source-over'
     ctx.shadowColor = 'transparent'
-    ctx.fillStyle = background
+    ctx.fillStyle = emblem?.image ? white : (emblem?.icon?.background ?? background)
     const plate = typeof Path2D === 'function' ? new Path2D() : null
     if (plate) {
       if (circle) plate.arc(0, 0, 59, 0, Math.PI * 2)
@@ -129,6 +134,13 @@ export function drawMark(
         ctx.fillStyle = layer.fill ?? ink
         ctx.fill(new Path2D(layer.path), layer.evenOdd ? 'evenodd' : 'nonzero')
       }
+    } else if (emblem?.image) {
+      ctx.drawImage(emblem.image, emblem.x, emblem.y, 48, 48, -50, -50, 100, 100)
+    } else if (plate && emblem?.icon) {
+      ctx.scale(4, 4)
+      ctx.translate(-12, -12)
+      ctx.fillStyle = emblem.icon.ink
+      ctx.fill(new Path2D(emblem.icon.path), 'evenodd')
     } else {
       if (generated?.code) {
         ctx.textAlign = 'center'

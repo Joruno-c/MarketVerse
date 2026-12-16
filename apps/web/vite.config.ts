@@ -1,4 +1,5 @@
 import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite'
+import { Buffer } from 'node:buffer'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { tsImport } from 'tsx/esm/api'
@@ -17,6 +18,25 @@ async function localApi(server: ViteDevServer | PreviewServer) {
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // The one-file demo inlines the same artwork. Serve it as a separate
+      // cacheable image in the desktop app, without making JS parse base64.
+      name: 'marketverse-brand-sheet',
+      enforce: 'pre',
+      apply: 'build',
+      transform(code, id) {
+        if (!id.endsWith('/stockMarks.ts')) return
+        const pattern = /'data:image\/webp;base64,([A-Za-z0-9+/=]+)'/
+        const data = code.match(pattern)?.[1]
+        if (!data) throw Error('楼体标识图集缺失。')
+        const ref = this.emitFile({
+          type: 'asset',
+          name: 'insignia.webp',
+          source: Buffer.from(data, 'base64'),
+        })
+        return { code: code.replace(pattern, 'import.meta.ROLLUP_FILE_URL_' + ref), map: null }
+      },
+    },
     {
       name: 'marketverse-light-entry',
       apply: 'build',
@@ -73,6 +93,8 @@ export default defineConfig({
         // dependency graph. Otherwise the entry preloads the entire 3D engine.
         onlyExplicitManualChunks: true,
         manualChunks(id) {
+          if (id.endsWith('/topCompanies.ts')) return 'landmarks'
+          if (id.endsWith('/stockMarks.ts')) return 'insignia'
           if (
             id.includes('commonjsHelpers.js') ||
             /\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)
@@ -86,6 +108,9 @@ export default defineConfig({
           )
             return 'react-three'
           if (id.includes('/node_modules/dexie/')) return 'storage'
+          // Cache the validation and decimal routines independently of the
+          // company designs and UI, which change more often.
+          if (/\/node_modules\/(?:zod|decimal\.js)\//.test(id)) return 'validation'
           if (id.includes('lightweight-charts')) return 'charts'
         },
       },
