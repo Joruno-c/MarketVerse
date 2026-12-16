@@ -1,10 +1,25 @@
 # MarketVerse — Build Your Financial Empire
 
-**v2.0.0-rc.7 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
+**v2.0.0-rc.8 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
 
-[本地启动](docs/START.md) · [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [平台验证](docs/VERIFICATION.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
+**[下载体验 ↗](https://github.com/Joruno-c/MarketVerse/releases)**　·　**[从源码开发](#从源码开发)**　·　[首次启动与排错](docs/START.md)　·　[验证范围](docs/VERIFICATION.md)
 
-## 从源码启动
+## 下载体验
+
+在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 选择候选版，展开 **Assets**。如果没有对应附件，说明该版本尚未提供下载。GitHub 的 `Source code` 和绿色 Code 菜单里的 ZIP 都是源码。
+
+| 你想做什么 | 在附件中找 | 下载后怎么打开 |
+| --- | --- | --- |
+| 先看看城市，无需安装 | `-demo.html` | 用浏览器打开。切换四个模拟市场，拖动价格看楼高变化。关闭后重置 |
+| 建自己的城市，Windows x64 | `-win-x64.zip` | 右键选「全部解压」，进入 `MarketVerse`，双击 **启动 MarketVerse.cmd**，保留窗口。已带运行环境 |
+
+第一次建议同时下载同版本的 `-START.txt` 和 `SHA256SUMS-*.txt`，按[指南核对文件](docs/START.md)。候选包未签名。画面卡顿可改用 **启动轻量版.cmd**。换电脑时请复制文件，在目标电脑启动。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+
+**第一次看到的是模拟数据。** 离线单页不读写账本。完整应用可在「我的帝国」保存个人城市，点「真实行情」才进入联网报价视图。请核对数据来源和时间，部分品种只有参考价或没有报价。
+
+![离线互动城市，拖动价格调节楼高](docs/screenshots/rc5-demo.png)
+
+## 从源码开发
 
 安装 Node.js 24 和 pnpm 11.25.0。首次安装依赖需要联网，离线模拟不需要行情密钥。下载并解压源码后，在含有 `package.json` 的目录执行以下命令。也可以先用 `git clone https://github.com/Joruno-c/MarketVerse.git` 克隆仓库并进入 `MarketVerse` 目录。
 
@@ -16,17 +31,15 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-**只想离线试玩？** 安装依赖后执行 `pnpm package:demo`，把生成的 `artifacts/MarketVerse-v2.0.0-rc.7-demo.html` 复制到任意电脑，用浏览器打开。内置四个模拟街区，可以切换日夜、天气和市场，拖动价格滑块调整楼高，还能查看隐藏规模和高度后的访客视角。关闭页面便丢弃调整。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-rc.8-demo.html` 复制到目标电脑即可。
 
-**当前范围**　仓库提供源码和打包工具。真实行情需另行启用，报价可能延迟或缺失。社区默认只在本机运行。Windows x64 和 Debian 13 虚拟机已做本地验证。Windows、Linux 和 Apple 芯片 Mac 的最新自动化结果见[跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。签名、公证和真实桌面体验仍需单独核对。
-
-![离线互动城市，拖动价格调节楼高](docs/screenshots/rc5-demo.png)
+[文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ![MarketVerse 的四个市场入口](docs/screenshots/atlas.png)
 
 ## 桌面安装与城市社区
 
-本版合并 v1.0 桌面安装和 v2.0 城市社区。Windows、Linux 和 macOS 包都包含本机服务和运行时，城市在默认浏览器中打开。模拟模式不需要联网和密钥。安装包放在构建目录 `artifacts/`，具体构建、平台范围和未验证事项见[发布预检](docs/RELEASE.md)与[验证记录](docs/VERIFICATION.md)。
+下表列出源码可构建的桌面包。实际可下载的文件以 Releases 附件为准。各平台完整包都包含本机服务和运行时，城市在默认浏览器中打开。模拟模式不需要联网和密钥。构建结果在 `artifacts/`，具体构建、平台范围和未验证事项见[发布预检](docs/RELEASE.md)与[验证记录](docs/VERIFICATION.md)。
 
 | 平台                   | 选择文件名末尾                         | 使用说明                                                                       |
 | ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
@@ -39,6 +52,13 @@ pnpm start
 ![城市社区中的模拟作品](docs/screenshots/community-2.png)
 
 ## 本次更新
+
+- **下载与启动**　[离线单页和 Windows 完整包](#下载体验)都能在另一台电脑直接使用。交付目录仅保留这两个文件、中文首次指南和 SHA-256 清单。生成前会用包内的 Node.js 检查普通和轻量启动。
+- **读懂成交活动**　点选建筑，查看[成交活动](docs/ACTIVITY.md)卡片。它区分分钟相对量、单分钟成交量、日成交数据和中性背景。首次使用不把日成交量当作分钟放量。开发者可按[数据源说明](docs/DATA_PROVIDERS.md)单独测试已授权账户。
+- **持续观察楼高**　市场视图的[长期成长](docs/GROWTH.md)保留原有基准，缩小大幅涨跌的显示比例。在[全市场版图](docs/WORLD.md)开启「长期观察」，可在本机保留已访问资产的起始报价。个人城市仍按持仓价值建楼。
+- **收盘与跨日**　收到可用收盘价后，个人估值和楼高同步更新。遇到交易日历缺失、报价过期或拆股待核对时，按[验证记录](docs/VERIFICATION.md)中的不同情况处理。
+
+## 过往版本导览
 
 - 打开[美股版图](http://127.0.0.1:5173/#atlas-US)，点「收录」并开启整批分红日历。选择[未来 30 天除息](docs/CORPORATE.md)，按日期查阅预计安排。进入「我的帝国 → 持仓分红日历 → 将除息」可在浏览器里匹配当前持仓。本批共有 298 条预计安排，均未计入收益。
 - [加密主目录](http://127.0.0.1:5173/#atlas-CRYPTO)可按项目编号查[流动性与交易对](docs/CRYPTO_LABELS.md)。不同场所的价格各自标明时间，不参与个人估值。
@@ -57,7 +77,7 @@ pnpm start
 
 ## 先打开一座城
 
-在 Windows x64 上将 `MarketVerse-v2.0.0-rc.7-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**。无独显的电脑可双击 **启动轻量版.cmd**，直接进入轻量城市。源码启动和第二台电脑的使用方法见[启动说明](docs/START.md)。
+第一次用 Windows x64 时，按[下载体验](#下载体验)选择完整包或单页。源码启动和第二台电脑的使用方法见[启动说明](docs/START.md)。
 
 - **找公司**　选市场后按 `/`，输入代码、名称或完整资产编号。用「前往建筑」定位，或从[行业卡片](docs/screenshots/atlas-sectors.png)进入街区。顶部可切换目录和热力图。
 - **看交易所现货**　[Kraken 美元现货](http://127.0.0.1:5173/#atlas-kraken-CRYPTO)有独立报价和 UTC 日线，不重复计入全球项目数。
@@ -106,7 +126,7 @@ pnpm start
 
 [放量下跌与历史高点](docs/screenshots/decline.png) · [50 栋街景](docs/screenshots/street-growth.png) · [小屏操作](docs/screenshots/mobile-growth.png)
 
-从 4 栋切换到 [50 栋](docs/screenshots/fifty.png) 或 500 栋，可选楼、定位和摄影。查看[成长规则与验收步骤](docs/GROWTH.md)、[完整分钟相对成交量](docs/ACTIVITY.md)和[实测记录](docs/VERIFICATION.md)。真实模式至少要积累 5 个可比日同一分钟的有效样本。尚无样本时，街景只作背景或保留上次状态。
+从 4 栋切换到 [50 栋](docs/screenshots/fifty.png) 或 500 栋，可选楼、定位和摄影。查看[成长规则与验收步骤](docs/GROWTH.md)、[完整分钟相对成交量](docs/ACTIVITY.md)和[实测记录](docs/VERIFICATION.md)。真实模式计算分钟相对量至少要积累 5 个可比日同一分钟的有效样本，历史均量还要大于零。历史不足时，可查看上一个完整分钟的成交量。日成交数据只供查阅。
 
 ## 俯瞰城市与摄影
 
@@ -127,7 +147,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.0.0-rc.7-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用较小的 `MarketVerse-v2.0.0-rc.7-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.0.0-rc.8-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-rc.8-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　使用 Node.js 24 和 pnpm 11。仓库锁定 pnpm 11.25.0，未安装时可先执行 `npm install -g pnpm@11.25.0`。在仓库根目录运行以下命令。
 
@@ -192,13 +212,16 @@ pnpm start
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                | 在 127.0.0.1 的 5173 端口启动 Vite 与本机行情接口，支持热更新                                   |
 | `pnpm typecheck`、`pnpm lint`             | TypeScript 严格检查与 ESLint                                                                    |
-| `pnpm test`                               | 运行 Vitest 单元测试与 Node 启动器测试                                                          |
+| `pnpm test`                               | 运行 Vitest 测试及 Node 启动器、归档与发行文件测试                                               |
 | `pnpm build`                              | 构建 `dist/web`、`dist/MarketVerse.mjs`、`dist/Community.mjs` 与 `dist/THIRD_PARTY_NOTICES.txt` |
 | `pnpm start`、`pnpm preview`              | 启动已构建的本机服务，后者不自动打开浏览器                                                      |
 | `node tools/pack.mjs`、`pnpm package:win` | 构建完成后生成精简包，后者还生成自带运行环境的 Windows x64 包，输出到 `artifacts/`              |
 | `pnpm installer:win`                      | 在 Windows 上用上一步的完整 ZIP 创建安装程序                                                    |
 | `pnpm package:unix`                       | 构建 Linux x64 和两种 Mac 包                                                                    |
 | `pnpm package:source`                     | 按源码清单生成不含本机数据的开源 ZIP                                                            |
+| `pnpm package:demo`                       | 生成一个离线模拟城市 HTML 文件                                                                   |
+| `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，只整理通过启动检查的 Windows x64 完整包、离线单页、首次指南与校验清单 |
+| `pnpm verify:feeds`                       | [行情源自检](docs/DATA_PROVIDERS.md)会联网。默认仅查公开源，已有个人授权时可在本机追加 `--personal` |
 | `pnpm community`                          | 启动独立的本机社区进程，默认使用 8790 端口                                                      |
 | `pnpm exec playwright install chromium`   | 没有受支持的浏览器时安装测试浏览器                                                              |
 | `pnpm test:e2e`                           | 在 5176 端口验证城市交互、存储、账本和导入导出                                                  |
