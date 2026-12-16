@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { drawMark } from '@marketverse/city-engine'
 import { Chart } from './Chart'
+import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
 export function Flag({ market }: { market: Market }) {
   if (market === 'CRYPTO') return <i className="coin">₿</i>
@@ -200,6 +201,7 @@ export function AssetPanel({
     starred = stars.includes(q.id)
   const diff = q.absoluteChange ?? q.price - q.price / (1 + q.change / 100)
   const crypto = q.kind === 'crypto' && q.mode !== 'demo'
+  const hkVendor = hkVendorFor(q)
   const amount = (n: number | undefined) =>
     n !== undefined && Number.isFinite(n) ? unit(q) + compact(n) : '—'
   return (
@@ -257,7 +259,13 @@ export function AssetPanel({
         {[
           ['市值', amount(q.marketCap)],
           [
-            crypto ? '24h 成交量' : q.mode === 'demo' ? '模拟成交量' : '日累计成交量',
+            crypto
+              ? '24h 成交量'
+              : q.mode === 'demo'
+                ? '模拟成交量'
+                : hkVendor === 'eodhd'
+                  ? '日累计量（来源单位）'
+                  : '日累计成交量',
             Number.isFinite(q.volume) ? compact(q.volume) : '—',
           ],
           ...(crypto
@@ -282,12 +290,12 @@ export function AssetPanel({
             ? '模拟数据'
             : q.mode === 'live'
               ? '实时行情'
-              : q.market === 'HK'
+              : hkVendor === 'tushare'
                 ? '收盘行情'
                 : '延迟行情'}
           <br />
           {q.timestamp.slice(0, 10)}{' '}
-          {q.market === 'HK' && q.mode !== 'demo' ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
+          {hkVendor === 'tushare' ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
         </div>
       </div>
       <div className="actions">

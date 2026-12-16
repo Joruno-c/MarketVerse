@@ -1,39 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FeedName, Market, FxSnapshot, Quote, ConnectionStatus } from '@marketverse/shared'
-import { materialize } from '@marketverse/market-engine'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FeedName, Market, FxSnapshot } from '@marketverse/shared'
 import { observeAdjustedDaily, withAdjustedDaily } from './ChartData'
+import {
+  FeedError,
+  type MarketState,
+  expireMarket,
+  failureMessage,
+  gatewayFailure,
+  readFx,
+  readMarket,
+  updateMarket,
+} from './quoteState'
 
-export type MarketState = {
-  rows: Quote[]
-  /** Rendering only. Never pass cached, missing rows to a portfolio valuation. */
-  frozen?: Quote[]
-  connection?: ConnectionStatus
-  observedMinute?: number
-  slots?: string[]
-  expires?: number
-  expected?: number
-  error?: string
-  retry?: number
-  pending?: boolean
-}
-type States = Partial<Record<Market, MarketState>>
-function updateMarket(prev: MarketState | undefined, next: MarketState): MarketState {
-  const active = new Set(next.rows.map((q) => q.id))
-  const frozen = prev ? [...prev.rows, ...(prev.frozen ?? [])].filter((q) => !active.has(q.id)) : []
-  return {
-    slots: prev?.slots,
-    expected: prev?.expected,
-    connection: 'Connected',
-    ...next,
-    rows: next.rows[0]?.mode === 'delayed' ? next.rows.map(withAdjustedDaily) : next.rows,
-    observedMinute: Math.floor(Date.now() / 60_000),
-    frozen: frozen.length ? frozen : undefined,
-  }
-}
-function unchanged(old: MarketState | undefined, items: Quote[]) {
+export type { MarketState } from './quoteState'
+function unchanged(old: MarketState | undefined, next: MarketState, now: number) {
+  const items = next.rows
   return (
     !old?.error &&
-    old?.observedMinute === Math.floor(Date.now() / 60_000) &&
+    !old?.pending &&
+    old?.expected === next.expected &&
+    old?.expires === next.expires &&
+    old?.localExpiry === next.localExpiry &&
+    JSON.stringify(old?.slots) === JSON.stringify(next.slots) &&
+    old?.observedMinute === Math.floor(now / 60_000) &&
     old.rows.length === items.length &&
     old.rows.every((r, i) => {
       const q = items[i]
@@ -59,7 +48,6 @@ function unchanged(old: MarketState | undefined, items: Quote[]) {
     })
   )
 }
-const fallback = '本机行情网关不可用，请使用启动器重开服务'
 async function query(m: FeedName, signal: AbortSignal) {
   const response = await fetch('/api/markets/' + m, {
     headers: { 'X-MarketVerse': '1' },
@@ -72,238 +60,170 @@ async function query(m: FeedName, signal: AbortSignal) {
     mode: 'same-origin',
   })
   const data = await response.json()
-  if (!response.ok)
-    throw new Error(data.error || fallback, {
-      cause: { delay: data.retryAfterMs, stream: data.stream, code: data.code },
-    })
+  if (!response.ok) throw gatewayFailure(data)
   return data
 }
-function message(e: unknown) {
-  return e instanceof Error && e.name === 'Error' ? e.message : fallback
-}
-function retryInfo(e: unknown) {
-  return e instanceof Error
-    ? (e.cause as { stream?: boolean; delay?: number; code?: string } | undefined)
-    : undefined
-}
-export function useFeeds(real: boolean, market: Market, privateView = false) {
-  const [markets, setMarkets] = useState<States>({})
-  const [fx, setFx] = useState<FxSnapshot>()
-  const [fxError, setError] = useState('')
-  const [attempt, bump] = useState(0)
-  const refresh = useCallback(() => bump((n) => n + 1), [])
+
+function useMarket(market: Market, enabled: boolean, selected: boolean, paused: boolean) {
+  const [state, setState] = useState<MarketState>()
+  const [attempt, retry] = useState(0)
+  const schedule = useRef({ at: 0, auto: false })
+  // Keep a single polling loop after the first explicit US visit. A change of
+  // source or subscription must not restart that loop or bypass a Retry-After.
+  const streaming = market === 'CRYPTO' || (state?.stream && state.issue !== 'unconfigured')
+  const active = enabled && !paused && (selected || !!streaming)
   useEffect(() => {
-    if (!real) return
+    if (!enabled) {
+      schedule.current = { at: 0, auto: false }
+      setState(undefined)
+      return
+    }
+    if (!active) return
+    const ctrl = new AbortController()
+    let timer: number
+    let live = market === 'CRYPTO' || schedule.current.auto
+    async function run() {
+      let delay = document.hidden ? 10_000 : 1200
+      try {
+        const data = await query(market, ctrl.signal)
+        if (ctrl.signal.aborted) return
+        const now = Date.now()
+        const next = readMarket(market, data, now)
+        live = !!next.stream
+        schedule.current = { at: 0, auto: live }
+        setState((prev) => (unchanged(prev, next, now) ? prev : updateMarket(prev, next, now)))
+      } catch (error) {
+        if (ctrl.signal.aborted) return
+        const failure = error instanceof FeedError ? error : new FeedError('gateway')
+        const stream = market === 'CRYPTO' || (market === 'US' && (failure.stream ?? live))
+        live = stream && (market === 'CRYPTO' || failure.issue !== 'unconfigured')
+        delay = live ? Math.max(delay, 3000, failure.delay ?? 0) : (failure.delay ?? 0)
+        const now = Date.now()
+        const until = delay ? now + delay : undefined
+        schedule.current = { at: until ?? 0, auto: live }
+        setState((prev) =>
+          updateMarket(
+            prev,
+            {
+              rows: [],
+              stream,
+              hkVendor: market === 'HK' ? failure.hkVendor : undefined,
+              error: failureMessage(market, failure),
+              issue: failure.issue,
+              retryAt: until,
+              connection: live && navigator.onLine ? 'Reconnecting' : 'Offline',
+            },
+            now,
+          ),
+        )
+      }
+      if (live && !ctrl.signal.aborted) timer = window.setTimeout(run, delay)
+    }
+    const wait = schedule.current.at - Date.now()
+    if (wait <= 0) {
+      setState((prev) => ({ ...prev, rows: prev?.rows ?? [], pending: true }))
+      void run()
+    } else if (live) timer = window.setTimeout(run, wait)
+    return () => {
+      ctrl.abort()
+      clearTimeout(timer)
+      setState((prev) => (prev?.pending ? { ...prev, pending: false } : prev))
+    }
+  }, [active, enabled, market, attempt])
+
+  const expires = state?.expires
+  useEffect(() => {
+    if (!expires) return
+    let timer: number
+    const expire = () => {
+      clearTimeout(timer)
+      const now = Date.now()
+      if (now < expires) {
+        timer = window.setTimeout(expire, expires - now)
+        return
+      }
+      setState((prev) => expireMarket(prev, now))
+    }
+    expire()
+    document.addEventListener('visibilitychange', expire)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', expire)
+    }
+  }, [expires])
+  useEffect(() => {
+    if (!enabled || (market !== 'US' && market !== 'CN')) return
     return observeAdjustedDaily(() =>
-      setMarkets((prev) => {
-        let next = prev
-        for (const key of ['US', 'CN'] as const) {
-          const state = prev[key]
-          if (!state) continue
-          const rows = state.rows.map(withAdjustedDaily)
-          if (rows.some((q, i) => q !== state.rows[i]))
-            next = { ...next, [key]: { ...state, rows } }
-        }
-        return next
+      setState((prev) => {
+        if (!prev) return prev
+        const rows = prev.rows.map(withAdjustedDaily)
+        return rows.some((q, i) => q !== prev.rows[i]) ? { ...prev, rows } : prev
       }),
     )
-  }, [real])
+  }, [enabled, market])
+  return { state, manual: active && !streaming, refresh: () => retry((n) => n + 1) }
+}
+
+type FxState = { fx?: FxSnapshot; fxPending?: boolean; fxError?: string; fxRetryAt?: number }
+
+function useFx(enabled: boolean) {
+  const [state, setState] = useState<FxState>({})
+  const [attempt, retry] = useState(0)
   useEffect(() => {
-    if (privateView) return
-    if (!real) {
-      setMarkets({})
-      setError('')
-      setFx(undefined)
+    if (!enabled) {
+      setState({})
       return
     }
     const ctrl = new AbortController()
     let timer: number
-    async function run() {
-      let delay = 1200
+    async function update() {
+      setState((prev) => ({ ...prev, fxPending: true }))
+      let delay = 30 * 60_000
       try {
-        const { rows, expected } = await query('CRYPTO', ctrl.signal)
-        const items = materialize('CRYPTO', rows)
-        if (!items.length) throw new Error('等待交易所报价')
-        if (!ctrl.signal.aborted)
-          setMarkets((prev) => {
-            const old = prev.CRYPTO
-            if (unchanged(old, items)) return prev
-            return { ...prev, CRYPTO: updateMarket(old, { rows: items, expected }) }
-          })
-      } catch (e) {
-        delay = Math.max(3000, Number(retryInfo(e)?.delay) || 0)
-        if (!ctrl.signal.aborted)
-          setMarkets((prev) => ({
-            ...prev,
-            CRYPTO: updateMarket(prev.CRYPTO, {
-              rows: [],
-              error: message(e),
-              retry: delay,
-              connection: navigator.onLine ? 'Reconnecting' : 'Offline',
-            }),
-          }))
+        const fx = readFx(await query('FX', ctrl.signal), Date.now())
+        if (ctrl.signal.aborted) return
+        setState({ fx })
+      } catch (error) {
+        if (ctrl.signal.aborted) return
+        const failure = error instanceof FeedError ? error : new FeedError('gateway')
+        delay = Math.max(delay, failure.delay ?? 0)
+        setState({
+          fxError: failureMessage('FX', failure),
+          fxRetryAt: failure.delay ? Date.now() + failure.delay : undefined,
+        })
       }
-      if (!ctrl.signal.aborted)
-        timer = window.setTimeout(run, document.hidden ? Math.max(delay, 10000) : delay)
+      timer = window.setTimeout(update, delay)
     }
-    void run()
+    void update()
     return () => {
       ctrl.abort()
       clearTimeout(timer)
     }
-  }, [real, privateView])
-  useEffect(() => {
-    if (!real) return
-    const ctrl = new AbortController()
-    function update() {
-      query('FX', ctrl.signal)
-        .then((data) => {
-          if (!ctrl.signal.aborted) {
-            setFx(data)
-            setError('')
-          }
-        })
-        .catch((e) => {
-          if (!ctrl.signal.aborted) {
-            setError(message(e))
-            setFx(undefined)
-          }
-        })
-    }
-    update()
-    const timer = setInterval(update, 30 * 60000)
-    return () => {
-      ctrl.abort()
-      clearInterval(timer)
-    }
-  }, [real, attempt])
-  const [streamUS, subscribeUS] = useState(false)
-  useEffect(() => {
-    if (!real) subscribeUS(false)
-  }, [real])
-  const subscribed = market === 'US' && streamUS
-  useEffect(() => {
-    if (!real || privateView || market === 'CRYPTO' || subscribed) return
-    const ctrl = new AbortController()
-    setMarkets((prev) => ({
-      ...prev,
-      [market]: { ...prev[market], rows: prev[market]?.rows ?? [], pending: true },
-    }))
-    query(market, ctrl.signal)
-      .then(({ rows, expected, slots, expires }) => {
-        const items = materialize(market, rows)
-        if (!items.length) throw new Error('没有可用报价')
-        if (ctrl.signal.aborted) return
-        if (market === 'US' && items[0].mode === 'live') subscribeUS(true)
-        setMarkets((prev) => ({
-          ...prev,
-          [market]: updateMarket(prev[market], {
-            rows: items,
-            expected,
-            slots,
-            expires: expires ?? Date.now() + 900000,
-          }),
-        }))
-      })
-      .catch((e) => {
-        if (ctrl.signal.aborted) return
-        const info = retryInfo(e)
-        if (info?.stream && info.code !== 'unconfigured') subscribeUS(true)
-        setMarkets((prev) => ({
-          ...prev,
-          [market]: updateMarket(prev[market], {
-            rows: [],
-            error: message(e),
-            retry: info?.delay,
-            connection:
-              info?.stream && info.code !== 'unconfigured' && navigator.onLine
-                ? 'Reconnecting'
-                : 'Offline',
-          }),
-        }))
-      })
-    return () => {
-      ctrl.abort()
-      setMarkets((prev) =>
-        prev[market]?.pending ? { ...prev, [market]: { ...prev[market], pending: false } } : prev,
-      )
-    }
-  }, [real, privateView, market, attempt, subscribed])
-  // Only subscribe after an explicit visit to the US market opted this session into its live feed.
-  useEffect(() => {
-    if (!real || privateView || !streamUS) return
-    const ctrl = new AbortController()
-    let timer: number
-    async function poll() {
-      let delay = 1200
-      try {
-        const { rows, slots, expected, expires } = await query('US', ctrl.signal)
-        const items = materialize('US', rows)
-        if (!items.length) throw new Error('等待美股报价')
-        if (ctrl.signal.aborted) return
-        if (items[0].mode !== 'live') subscribeUS(false)
-        setMarkets((prev) => {
-          if (unchanged(prev.US, items)) return prev
-          return { ...prev, US: updateMarket(prev.US, { rows: items, slots, expected, expires }) }
-        })
-      } catch (e) {
-        if (ctrl.signal.aborted) return
-        const info = retryInfo(e)
-        delay = Math.max(3000, info?.delay ?? 0)
-        if (info?.code === 'unconfigured') subscribeUS(false)
-        setMarkets((prev) => ({
-          ...prev,
-          US: updateMarket(prev.US, {
-            rows: [],
-            error: message(e),
-            retry: delay,
-            connection:
-              navigator.onLine && info?.code !== 'unconfigured' ? 'Reconnecting' : 'Offline',
-          }),
-        }))
-      }
-      if (!ctrl.signal.aborted)
-        timer = window.setTimeout(poll, document.hidden ? Math.max(delay, 10000) : delay)
-    }
-    timer = window.setTimeout(poll, 1200)
-    return () => {
-      ctrl.abort()
-      clearTimeout(timer)
-    }
-  }, [real, privateView, streamUS])
-  useEffect(() => {
-    if (!real) return
-    function expire() {
-      setMarkets((prev) => {
-        let next = prev
-        for (const key of ['US', 'HK', 'CN'] as const) {
-          const state = prev[key]
-          if (
-            state?.expires &&
-            state.expires <= Date.now() &&
-            !state.pending &&
-            state.rows[0]?.mode !== 'live'
-          ) {
-            next = {
-              ...next,
-              [key]: updateMarket(state, {
-                rows: [],
-                error: '股票快照已过期，请打开行情与外汇刷新。',
-                connection: 'Offline',
-              }),
-            }
-          }
-        }
-        return next
-      })
-    }
-    const timer = setInterval(expire, 5000)
-    document.addEventListener('visibilitychange', expire)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', expire)
-    }
-  }, [real])
+  }, [enabled, attempt])
+  return { ...state, refresh: () => retry((n) => n + 1) }
+}
+
+export function useFeeds(real: boolean, market: Market, privateView = false) {
+  const { state: US, ...us } = useMarket('US', real, market === 'US', privateView)
+  const { state: HK, ...hk } = useMarket('HK', real, market === 'HK', privateView)
+  const { state: CN, ...cn } = useMarket('CN', real, market === 'CN', privateView)
+  const { state: CRYPTO, ...crypto } = useMarket('CRYPTO', real, market === 'CRYPTO', privateView)
+  const markets = useMemo<Partial<Record<Market, MarketState>>>(
+    () => ({
+      ...(US && { US }),
+      ...(HK && { HK }),
+      ...(CN && { CN }),
+      ...(CRYPTO && { CRYPTO }),
+    }),
+    [US, HK, CN, CRYPTO],
+  )
   const data = useMemo(() => Object.values(markets).flatMap((v) => v.rows), [markets])
-  return { data, markets, fx, fxError, refresh }
+  const current = { US: us, HK: hk, CN: cn, CRYPTO: crypto }[market]
+  const { refresh: refreshFx, ...fx } = useFx(real)
+  function refresh() {
+    const state = markets[market]
+    if (current.manual && !state?.pending && (state?.retryAt ?? 0) <= Date.now()) current.refresh()
+    if (!fx.fxPending && (fx.fxRetryAt ?? 0) <= Date.now()) refreshFx()
+  }
+  return { data, markets, ...fx, privateView, manual: current.manual, refresh }
 }

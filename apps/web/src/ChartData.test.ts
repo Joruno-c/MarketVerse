@@ -148,3 +148,42 @@ it('无效点和错误响应不缓存，提供真实重试', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ points }))
   await expect(loadHistory(path)).resolves.toEqual(points)
 })
+
+it('港股来源切换隔离并发和已缓存的未复权日线，不接受标签错配，也不推算复权波动率', async () => {
+  const hk: Quote = {
+    ...quotes.find((q) => q.symbol === '0700.HK')!,
+    mode: 'delayed',
+    source: 'EODHD · 延迟',
+    timestamp: '2026-12-10T03:30:00Z',
+  }
+  const path = historyPath(hk, '1Y')
+  const first = Date.parse('2026-12-08T00:00:00Z') / 1000
+  const daily = [
+    { time: first, value: 411 },
+    { time: first + 86400, value: 422 },
+  ]
+  const legacy = daily.map((p) => ({ ...p, value: p.value + 2 }))
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ points: legacy }))
+    .mockResolvedValueOnce(Response.json({ hkVendor: 'eodhd', points: daily }))
+  vi.stubGlobal('fetch', request)
+  const older = loadHistory(path, 'tushare')
+  const licensed = loadHistory(path, 'eodhd')
+  expect(older).not.toBe(licensed)
+  expect(await older).toEqual(legacy)
+  expect(await licensed).toEqual(daily)
+  expect(cachedHistory(path, 'tushare')).toEqual(legacy)
+  expect(cachedHistory(path, 'eodhd')).toEqual(daily)
+  expect(withAdjustedDaily(hk).dailyAdjusted).toBeUndefined()
+  expect(indicatorsFor(hk).volatility).toBeUndefined()
+  expect(indicatorsFor(hk).volatilityReason).toBe('缺少可核实的复权日线')
+  const other = '/api/history/HK/9988.HK/1Y'
+  request.mockResolvedValueOnce(Response.json({ hkVendor: 'tushare', points: legacy }))
+  await expect(loadHistory(other, 'eodhd')).rejects.toThrow('来源已变化')
+  expect(cachedHistory(other, 'eodhd')).toBeUndefined()
+  request.mockResolvedValueOnce(
+    Response.json({ hkVendor: 'eodhd', code: 'unconfigured' }, { status: 503 }),
+  )
+  await expect(loadHistory(other, 'eodhd')).rejects.toThrow('EODHD_API_TOKEN')
+})

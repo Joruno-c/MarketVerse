@@ -1,10 +1,38 @@
-import type { Market } from '@marketverse/shared'
+import { useEffect, useState } from 'react'
+import type { Market, Quote } from '@marketverse/shared'
+import { quotes } from '@marketverse/market-engine'
 import { Radio, RefreshCw, ChevronRight, ArrowUpDown } from 'lucide-react'
-import { type useFeeds } from './feeds'
+import { type MarketState, type useFeeds } from './feeds'
 import { cities } from './state'
 import { CalendarNotice } from './growth/CalendarNotice'
+import { hkVendorFor } from './hkQuotes'
+import './quote-status.css'
 
 type Info = ReturnType<typeof useFeeds>
+const clock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
+function mode(q: Quote) {
+  return q.mode === 'live' ? '实时' : hkVendorFor(q) === 'tushare' ? '日终' : '延迟'
+}
+
+function status(state?: MarketState, paused = false) {
+  if (state?.issue === 'expired') return '快照已过期'
+  if (paused) return state?.rows.length ? '更新已暂停' : '未订阅'
+  if (state?.rows.length) return mode(state.rows[0])
+  if (state?.pending) return '正在连接'
+  if (state?.issue === 'unconfigured') return '授权待检查'
+  if (state?.connection === 'Reconnecting') return '等待重连'
+  return state?.error ? '行情不可用' : '正在连接'
+}
+
+function count(state: MarketState) {
+  return state.expected ? state.rows.length + '/' + state.expected : state.rows.length + ' 项'
+}
+
 export function SourceBadge({
   feeds,
   market,
@@ -17,21 +45,20 @@ export function SourceBadge({
   const snap = feeds.markets[market]
   const row = snap?.rows[0]
   return (
-    <button className="feed-badge glass" onClick={open} data-testid="feed-status">
+    <button
+      className="feed-badge glass"
+      onClick={open}
+      data-testid="feed-status"
+      title="核对报价与汇率"
+      data-warning={!!snap?.error}
+    >
       <Radio size={14} />
       {row && snap ? (
         <>
-          {row.mode === 'live'
-            ? row.source + ' 实时'
-            : market === 'HK'
-              ? 'Tushare 日终'
-              : 'EODHD 延迟'}{' '}
-          · {snap.rows.length}/{snap.expected}
+          {row.source.split(' · ')[0]} {mode(row)} · {count(snap)}
         </>
-      ) : snap?.error ? (
-        '行情不可用'
       ) : (
-        '正在连接'
+        status(snap)
       )}
       {market === 'CN' && <CalendarNotice compact />}
       <span />
@@ -42,70 +69,256 @@ export function SourceBadge({
   )
 }
 
-export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
-  const { fx, fxError, refresh } = feeds
-  const state = feeds.markets[market]
+function remaining(ms: number) {
+  const seconds = Math.ceil(Math.max(0, ms) / 1000)
+  if (seconds >= 3600)
+    return Math.floor(seconds / 3600) + ' 小时 ' + (Math.floor(seconds / 60) % 60) + ' 分'
+  return seconds < 60 ? seconds + ' 秒' : Math.floor(seconds / 60) + ' 分 ' + (seconds % 60) + ' 秒'
+}
+
+function QuoteTimes({ rows }: { rows: Quote[] }) {
+  const stamps = rows.map((q) => Date.parse(q.timestamp))
+  const first = Math.min(...stamps)
+  const last = Math.max(...stamps)
+  // Tushare encodes a trading date at UTC midnight, not a trade at 08:00.
+  const daily = hkVendorFor(rows[0]) === 'tushare'
+  function stamp(time: number) {
+    const iso = new Date(time).toISOString()
+    const value = daily ? iso.slice(0, 10) : iso
+    return { value, text: daily ? value : clock.format(time) }
+  }
+  const start = stamp(first)
+  const end = stamp(last)
+  const sameDay = start.text.slice(0, 10) === end.text.slice(0, 10)
+  return (
+    <div className="quote-times" data-testid="quote-times">
+      <span>{daily ? '收盘交易日' : '报价时间 · 北京时间'}</span>
+      <strong>
+        <time dateTime={start.value}>{start.text}</time>
+        {start.text !== end.text && (
+          <>
+            {' '}
+            至 <time dateTime={end.value}>{sameDay ? end.text.slice(11) : end.text}</time>
+          </>
+        )}
+      </strong>
+    </div>
+  )
+}
+
+function recovery(state: MarketState | undefined, now: number) {
+  if (!state?.error) return '等候数据源响应…'
+  const reason = state.issue === 'expired' ? '已停止使用上次快照估值。' : state.error + '。'
+  if (state.pending) return reason + '正在刷新…'
+  const wait = (state.retryAt ?? 0) - now
+  if (state.issue === 'unconfigured') {
+    if (wait > 0)
+      return (
+        <>
+          {state.error}并重载页面。若不重载，<span className="quote-wait">{remaining(wait)}</span>
+          后可手动刷新。
+        </>
+      )
+    return reason + (state.retryAt ? '现在可手动刷新股票。' : '')
+  }
+  if (state.stream) return reason + (wait > 0 ? remaining(wait) + '后自动重连。' : '正在重连…')
+  return reason + (wait > 0 ? remaining(wait) + '后可手动刷新。' : '请刷新股票行情。')
+}
+
+function Coverage({ state }: { state: MarketState }) {
+  const missing = (state.expected ?? state.rows.length) - state.rows.length
+  const slots = state.slots
+  // A missing count alone cannot identify which symbols were requested. Only
+  // name them if the gateway sent its slots or requested the entire catalogue.
+  const requested =
+    missing > 0
+      ? quotes.filter((q) => (slots ? slots.includes(q.id) : q.market === state.rows[0].market))
+      : []
+  const absent =
+    requested.length === state.expected
+      ? requested.filter((q) => !state.rows.some((row) => row.id === q.id)).map((q) => q.symbol)
+      : []
   return (
     <>
-      <p>
-        {cities[market][0]} ·{' '}
-        {state?.error ||
-          (state?.rows.length
-            ? state.rows[0].source + ' · ' + state.rows.length + ' / ' + state.expected + ' 项'
-            : '等待数据源响应')}
+      <p className="quote-coverage" data-testid="quote-coverage">
+        已收到 {count(state)}
+        {missing > 0 && <> · 缺 {missing} 项</>}
+        {absent.length > 0 && absent.length <= 4 && <>（{absent.join('、')}）</>}
       </p>
-      {market === 'CN' && <CalendarNotice />}
-      {market === 'CRYPTO' ? (
-        <p>
-          Kraken 美元现货成交推送，本机约每 1.2 秒读取一次。涨跌幅按滚动 24
-          小时计算，成交额为均价乘以成交量的估算。断线时自动重连。
-        </p>
-      ) : state?.rows[0]?.mode === 'live' ? (
-        <p>
-          Finnhub 美股成交推送，本机约每 1.2
-          秒读取一次。休市时保留最新报价时间。此接入方式暂不提供日线图。
-        </p>
-      ) : (
-        <p>
-          股票为延迟或日终快照，不自动轮询。报价按市场缓存 15
-          分钟，休市时保留最近交易日。请核对每项资产的报价时间。
-        </p>
+      {absent.length > 4 && (
+        <details className="quote-gaps" data-testid="quote-gaps">
+          <summary>查看缺报清单</summary>
+          <p>{absent.join('、')}</p>
+        </details>
       )}
-      <p>
-        此页显示精选资产。
-        <a className="outline-btn" href={'#atlas-' + market}>
-          进入全市场版图，按行业查看
-        </a>
-      </p>
-      <h3>外汇参考价</h3>
-      {fx ? (
+    </>
+  )
+}
+
+function QuoteDetails({
+  state,
+  market,
+  now,
+  privateView,
+}: {
+  state?: MarketState
+  market: Market
+  now: number
+  privateView: boolean
+}) {
+  const row = state?.rows[0]
+  return (
+    <section className="quote-summary" aria-label="精选行情">
+      <div className="quote-heading">
+        <h3>{cities[market][0]} · 精选行情</h3>
+        <b className={state?.error ? 'quote-warning' : ''} data-testid="quote-mode">
+          {status(state, privateView)}
+        </b>
+      </div>
+      {row && state ? (
         <>
-          <div className="rate-row">
-            {(['CNY', 'HKD'] as const).map((currency) => (
-              <div key={currency}>
-                USD / {currency}
-                <b>{(1 / fx.rates[currency]).toFixed(5)}</b>
-              </div>
-            ))}
-          </div>
+          <div className="quote-source">{row.source}</div>
+          <Coverage state={state} />
+          <QuoteTimes rows={state.rows} />
+          {state.expires && (
+            <div className="quote-times" data-testid="quote-cache">
+              <span>{state.localExpiry ? '本机保留至' : '缓存截止'} · 北京时间</span>
+              <strong>
+                <time dateTime={new Date(state.expires).toISOString()}>
+                  {clock.format(state.expires)}
+                </time>
+                {' · '}
+                {state.expires > now ? '剩 ' + remaining(state.expires - now) : '已到期'}
+              </strong>
+            </div>
+          )}
+          {state.pending && <p>正在刷新，暂时显示上次报价。</p>}
           <p>
-            {fx.source} · {fx.asOf} · 每日参考价
+            {row.mode === 'live'
+              ? privateView
+                ? '保留最近一次读取的报价。'
+                : '前台约每 1.2 秒读取一次本机行情。休市或无成交时，报价时间可能不变。'
+              : state.localExpiry
+                ? '本机最多保留 15 分钟，到期后暂停估值，请手动刷新。'
+                : '快照缓存 15 分钟，提前刷新可能读到同一份。到期后暂停估值，请手动刷新。'}
+            {market === 'CRYPTO' && '涨跌按滚动 24 小时计算，成交额为估算值。'}
+            {row.source === 'Finnhub' && '此来源暂不提供日线图。'}
+            {state.hkVendor === 'eodhd' && '港股成交量按来源单位列示，未换算成股或手。'}
           </p>
         </>
       ) : (
-        <p>{fxError || '正在读取欧洲央行参考价…'}</p>
+        !privateView && (
+          <p className={state?.error ? 'quote-warning' : ''} data-testid="quote-recovery">
+            {recovery(state, now)}
+          </p>
+        )
       )}
-      <button className="outline-btn" onClick={refresh} disabled={state?.pending}>
+      {!privateView && state?.issue === 'unconfigured' && <SetupActions />}
+      {!!state?.frozen?.length && (
+        <p className="quote-warning">
+          {state.frozen.length} 栋建筑保留上次高度，旧价不参与当前估值。
+        </p>
+      )}
+      {privateView && <p>从个人城市进入时暂停精选行情订阅。请先打开相应市场获取报价。</p>}
+      {market === 'CN' && <CalendarNotice />}
+    </section>
+  )
+}
+
+function SetupActions() {
+  return (
+    <div className="quote-setup" data-testid="quote-setup">
+      <p>
+        Windows 包内双击 <code>配置与检查行情.cmd</code>
+      </p>
+      <p>
+        源码目录运行 <code>pnpm setup:feeds</code>
+      </p>
+    </div>
+  )
+}
+
+function SetupHelp({ required }: { required: boolean }) {
+  return (
+    <details className="quote-help">
+      <summary>公开行情与本机授权</summary>
+      {!required && <SetupActions />}
+      <p>
+        无需授权即可查看加密资产和外汇。美股未启用 Finnhub 和 EODHD 时可查看 AAPL、AMZN、TSLA、VTI
+        公开样本。
+      </p>
+      <p>
+        也可手动编辑本机 <code>.env</code>
+        。保存后先停止旧服务，再启动程序。个人源报错时不会自动换源。
+      </p>
+      <p>
+        美股实时用 Finnhub，更多美股及 A 股用 EODHD。港股默认用 Tushare 日终价。设置{' '}
+        <code>MARKETVERSE_HK_EODHD=true</code> 可改用已授权的 EODHD 港股延迟行情。
+      </p>
+      <p>切换市场或读取历史可能消耗额度。持仓和交易留在本机。「返回模拟」停止读取真实行情。</p>
+    </details>
+  )
+}
+
+export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
+  const { fx, fxError, fxPending, fxRetryAt, refresh, manual, privateView } = feeds
+  const state = feeds.markets[market]
+  // A second-by-second countdown belongs only in the open dialog, never the city.
+  const [, tick] = useState(0)
+  const now = Date.now()
+  const fxWait = (fxRetryAt ?? 0) - now
+  const stockWait = (state?.retryAt ?? 0) - now
+  const counting = !!state?.expires || fxWait > 0 || stockWait > 0
+  useEffect(() => {
+    if (!counting) return
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [counting])
+  const stock = manual && !state?.pending && stockWait <= 0
+  const currency = !fxPending && fxWait <= 0
+  return (
+    <div className="quote-panel">
+      <QuoteDetails state={state} market={market} now={now} privateView={privateView} />
+      <section aria-label="外汇参考价">
+        <h3>外汇参考价</h3>
+        {fx ? (
+          <>
+            <div className="rate-row">
+              {(['CNY', 'HKD'] as const).map((currency) => (
+                <div key={currency}>
+                  USD / {currency}
+                  <b>{(1 / fx.rates[currency]).toFixed(5)}</b>
+                </div>
+              ))}
+            </div>
+            <p>
+              {fx.source} · 参考日 <time dateTime={fx.asOf}>{fx.asOf}</time>
+              <br />按 1 美元折算，每 30 分钟读取一次。
+            </p>
+          </>
+        ) : (
+          <p className={fxError ? 'quote-warning' : ''} data-testid="fx-recovery">
+            {fxError ? fxError + '。跨币种折算暂不可用。' : '正在读取欧洲央行参考价…'}
+            {fxWait > 0 && remaining(fxWait) + '后可手动刷新。'}
+          </p>
+        )}
+      </section>
+      <button className="outline-btn" onClick={refresh} disabled={!stock && !currency}>
         <RefreshCw size={15} />
-        {market === 'CRYPTO' ? '刷新外汇' : '刷新股票与外汇'}
+        {stock && currency
+          ? '刷新股票与外汇'
+          : stock
+            ? '刷新股票'
+            : currency
+              ? '刷新外汇'
+              : state?.pending || fxPending
+                ? '正在刷新…'
+                : '请稍后刷新'}
       </button>
-      <p>
-        美股实时接入需在本机配置 FINNHUB_API_KEY。免密钥美股样本为 AAPL、AMZN、TSLA 和
-        VTI。更多美股、A 股及港股需要本机配置授权。切换股票市场或请求历史可能消耗账户额度。
-      </p>
-      <p>
-        仅请求固定市场目录与选中资产的历史数据。个人持仓、数量、交易和成本保留在本机。关闭真实行情可继续使用离线模拟。
-      </p>
-    </>
+      <SetupHelp required={!privateView && state?.issue === 'unconfigured'} />
+      <a className="quote-atlas" href={'#atlas-' + market}>
+        进入全市场版图，按行业查看 <ChevronRight size={15} />
+      </a>
+    </div>
   )
 }

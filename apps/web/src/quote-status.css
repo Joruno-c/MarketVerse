@@ -1,0 +1,142 @@
+.feed-badge[data-warning='true'],
+.quote-panel .quote-warning,
+.quote-summary .quote-heading .quote-warning {
+  color: #ffcf8d;
+}
+.quote-panel {
+  margin-top: 15px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.quote-panel h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.quote-panel p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.quote-summary {
+  background: #0c1728;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px 15px;
+}
+.quote-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.quote-heading b {
+  color: #75e0d3;
+  font-weight: 600;
+}
+.quote-source {
+  display: inline;
+  color: #d6e8ff;
+}
+.quote-panel .quote-coverage {
+  display: inline;
+  margin-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.quote-times {
+  display: flex;
+  gap: 3px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.quote-times span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.quote-times strong {
+  color: #d6e8ff;
+  font-weight: 500;
+}
+.quote-times time,
+.quote-wait {
+  white-space: nowrap;
+}
+.quote-panel .rate-row {
+  gap: 9px;
+  margin: 9px 0;
+}
+.quote-panel .rate-row > div {
+  padding: 9px 13px;
+}
+.quote-panel .rate-row b {
+  font-variant-numeric: tabular-nums;
+}
+.quote-panel .outline-btn {
+  justify-content: center;
+  min-height: 40px;
+  width: 100%;
+}
+.quote-panel .outline-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.quote-help {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.quote-gaps {
+  margin-top: 5px;
+}
+.quote-panel summary {
+  cursor: pointer;
+  line-height: 1.8;
+  color: #cfdfef;
+}
+.quote-panel .quote-setup p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 5px 0 0;
+}
+.quote-setup code {
+  display: inline-block;
+  user-select: text;
+}
+.quote-panel code {
+  color: #c4e6ff;
+}
+.quote-atlas {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  width: fit-content;
+  color: #91c4ff;
+}
+.quote-atlas:hover,
+.quote-panel summary:hover {
+  text-decoration: underline;
+}
+@media (max-width: 360px) {
+  .modal .modal-inner:has(> .quote-panel) {
+    padding: 14px;
+  }
+  .quote-panel {
+    margin-top: 10px;
+    gap: 10px;
+  }
+  .quote-panel .rate-row b {
+    font-size: 17px;
+  }
+  .quote-summary {
+    padding: 11px;
+  }
+  .quote-panel .rate-row > div {
+    padding: 9px;
+  }
+}

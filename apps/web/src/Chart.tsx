@@ -9,6 +9,7 @@ import {
 import type { HistoryRange } from '@marketverse/market-engine'
 import type { Quote, RealPoint } from '@marketverse/shared'
 import { money, usePrefs } from './state'
+import { hkVendorFor } from './hkQuotes'
 import {
   cachedHistory,
   demoPoints,
@@ -130,7 +131,8 @@ type ChartProps = { q: Quote; range: HistoryRange }
 
 function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
   const crypto = q.market === 'CRYPTO'
-  const [points, setPoints] = useState(() => cachedHistory(path))
+  const vendor = hkVendorFor(q)
+  const [points, setPoints] = useState(() => cachedHistory(path, vendor))
   const [attempt, setAttempt] = useState(crypto ? 1 : 0)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -144,7 +146,7 @@ function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
         return
       }
       try {
-        const next = await loadHistory(path)
+        const next = await loadHistory(path, vendor)
         if (!active) return
         loaded = true
         setPoints(next)
@@ -160,7 +162,7 @@ function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
       active = false
       window.clearTimeout(timeout)
     }
-  }, [attempt, path, crypto])
+  }, [attempt, path, crypto, vendor])
   const visible = useMemo(() => (points ? visiblePoints(points, q, range) : []), [points, q, range])
   const label = crypto ? '历史价格' : '未复权日线'
   const prompt = q.source.includes('公开样本')
@@ -233,7 +235,7 @@ function ChartPanel({ q }: { q: Quote }) {
       {simulated ? (
         <Graph key={range} points={simulated} range={range} />
       ) : (
-        <RemoteGraph key={path} q={q} range={range} path={path} />
+        <RemoteGraph key={path + '/' + q.source} q={q} range={range} path={path} />
       )}
     </section>
   )
