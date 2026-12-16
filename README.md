@@ -1,6 +1,6 @@
 # MarketVerse — Build Your Financial Empire
 
-**v2.0.0-rc.8 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
+**v2.0.0-rc.9 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
 
 **[下载体验 ↗](https://github.com/Joruno-c/MarketVerse/releases)**　·　**[从源码开发](#从源码开发)**　·　[首次启动与排错](docs/START.md)　·　[验证范围](docs/VERIFICATION.md)
 
@@ -15,9 +15,13 @@
 
 第一次建议同时下载同版本的 `-START.txt` 和 `SHA256SUMS-*.txt`，按[指南核对文件](docs/START.md)。候选包未签名。画面卡顿可改用 **启动轻量版.cmd**。换电脑时请复制文件，在目标电脑启动。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
 
+**需要个人行情时**，在 Windows 完整包里双击 **配置与检查行情.cmd**。源码版运行 `pnpm setup:feeds`。先在本机设置密钥，再决定是否联网检查。切勿分享含 `.env` 的文件夹。详见[行情配置和额度](docs/DATA_PROVIDERS.md#本机配置工具)。
+
 **第一次看到的是模拟数据。** 离线单页不读写账本。完整应用可在「我的帝国」保存个人城市，点「真实行情」才进入联网报价视图。请核对数据来源和时间，部分品种只有参考价或没有报价。
 
-![离线互动城市，拖动价格调节楼高](docs/screenshots/rc5-demo.png)
+![RC9 美股之城的模拟行情，右侧显示长期成长基准、成交活动、金融图层与价格图](docs/screenshots/rc9-city.png)
+
+上图为完整应用的模拟市场。也可以先看[单文件离线试玩界面](docs/screenshots/rc5-demo.png)。
 
 ## 从源码开发
 
@@ -31,7 +35,7 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-rc.8-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-rc.9-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
@@ -147,7 +151,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.0.0-rc.8-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-rc.8-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.0.0-rc.9-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-rc.9-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　使用 Node.js 24 和 pnpm 11。仓库锁定 pnpm 11.25.0，未安装时可先执行 `npm install -g pnpm@11.25.0`。在仓库根目录运行以下命令。
 
@@ -176,11 +180,11 @@ pnpm start
 | -------- | ------------------------------------------------ | ----------------------------------------------- |
 | 加密资产 | Kraken 实时成交推送，订阅 48 个美元现货交易对    | 无需密钥                                        |
 | 美股     | EODHD 延迟样本 AAPL、AMZN、TSLA、VTI             | EODHD 延迟快照，或 Finnhub 六只股票实时成交推送 |
-| 港股     | 需要授权                                         | Tushare 六只港股日终收盘价                      |
+| 港股     | 需要授权                                         | Tushare 日终或 EODHD 延迟快照，均为六只港股                      |
 | A 股     | 需要授权                                         | EODHD 沪深股票及 ETF 延迟快照                   |
 | 外汇     | 欧洲央行每日参考汇率，支持港币、人民币与美元折算 | 无需密钥                                        |
 
-真实行情的覆盖取决于账户权限、网络和供应商可用性。EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股只使用 Finnhub 的初始报价和成交推送，不提供历史图。Finnhub、Tushare 和 EODHD 个人授权路径尚未使用真实个人密钥验证。详见[行情与授权](docs/DATA_PROVIDERS.md)。
+真实行情的覆盖取决于账户权限、网络和供应商可用性。EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股只使用 Finnhub 的初始报价和成交推送，不提供历史图。本次以个人账户验证了 Finnhub 美股和 EODHD 美股、港股、A 股。港股默认仍选 Tushare 日终，本次未验证该授权。要查看 EODHD 港股，请先在配置工具中选择「切换港股来源」。详见[行情与授权](docs/DATA_PROVIDERS.md)。
 
 ## 探索城市和管理持仓
 
@@ -221,6 +225,7 @@ pnpm start
 | `pnpm package:source`                     | 按源码清单生成不含本机数据的开源 ZIP                                                            |
 | `pnpm package:demo`                       | 生成一个离线模拟城市 HTML 文件                                                                   |
 | `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，只整理通过启动检查的 Windows x64 完整包、离线单页、首次指南与校验清单 |
+| `pnpm setup:feeds` | 在本机配置个人授权和港股来源。`pnpm verify:feeds --status` 只看配置状态，不联网 |
 | `pnpm verify:feeds`                       | [行情源自检](docs/DATA_PROVIDERS.md)会联网。默认仅查公开源，已有个人授权时可在本机追加 `--personal` |
 | `pnpm community`                          | 启动独立的本机社区进程，默认使用 8790 端口                                                      |
 | `pnpm exec playwright install chromium`   | 没有受支持的浏览器时安装测试浏览器                                                              |
