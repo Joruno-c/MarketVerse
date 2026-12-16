@@ -319,9 +319,10 @@ export function indicatorsFor(q: Quote, o: IndicatorOptions = {}): IndicatorInfo
   if (q.mode === 'delayed') {
     out.volatility = dailyVolatility(q, now)
     if (!out.volatility)
-      out.volatilityReason = q.source.startsWith('EODHD')
-        ? '等待图表加载最近连续复权日线'
-        : '缺少可核实的复权日线'
+      out.volatilityReason =
+        (q.market === 'US' || q.market === 'CN') && q.source.startsWith('EODHD')
+          ? '等待图表加载最近连续复权日线'
+          : '缺少可核实的复权日线'
     out.vwapReason = '日线快照无完整分钟或逐笔量价'
     return out
   }

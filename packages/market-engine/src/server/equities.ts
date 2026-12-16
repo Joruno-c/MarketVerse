@@ -5,6 +5,7 @@ import { ProviderError } from '../provider'
 import { equityJson } from './equitiesHttp'
 
 type EquityMarket = Exclude<Market, 'CRYPTO'>
+type HKVendor = 'tushare' | 'eodhd'
 type Raw = Record<string, unknown>
 const publicSymbols = ['AAPL', 'AMZN', 'TSLA', 'VTI']
 const samples: Record<EquityMarket, string[]> = {
@@ -30,10 +31,16 @@ export function equityUniverse(market: EquityMarket, key: string, full = false):
   )
 }
 
-function ticker(q: Quote) {
+function eodTicker(q: Quote) {
   if (q.market === 'US') return q.symbol + '.US'
-  if (q.market === 'HK') return q.symbol.padStart(8, '0')
+  if (q.market === 'HK') return q.symbol
   return q.symbol.replace(/\.SH$/, '.SHG').replace(/\.SZ$/, '.SHE')
+}
+
+function usesTushare(market: EquityMarket, vendor: HKVendor) {
+  if (market !== 'HK') return false
+  if (vendor !== 'tushare' && vendor !== 'eodhd') throw new ProviderError('unsupported')
+  return vendor === 'tushare'
 }
 
 function object(value: unknown): value is Raw {
@@ -76,7 +83,7 @@ function normalize(q: Quote, raw: Raw, source: string, now: number): RealRow | u
 }
 
 async function eodBatch(assets: Quote[], key: string, request: typeof fetch): Promise<RealRow[]> {
-  const codes = assets.map(ticker)
+  const codes = assets.map(eodTicker)
   const records = await equityJson(
     request,
     key,
@@ -98,7 +105,7 @@ async function eodBatch(assets: Quote[], key: string, request: typeof fetch): Pr
   const source = privateKey(key) ? 'EODHD · 延迟' : 'EODHD · 公开样本'
   const now = Date.now()
   for (const asset of assets) {
-    const raw = rows.get(ticker(asset))
+    const raw = rows.get(eodTicker(asset))
     const row = raw && normalize(asset, raw, source, now)
     if (row) result.push(row)
   }
@@ -108,11 +115,13 @@ async function eodBatch(assets: Quote[], key: string, request: typeof fetch): Pr
 async function hkBars(
   request: typeof fetch,
   key: string,
-  code: string,
+  symbol: string,
   from: string,
   to: string,
   snapshot: boolean,
 ) {
+  // Only Tushare's hk_daily uses a five-digit code for these six listings.
+  const code = symbol.padStart(8, '0')
   const fields = snapshot ? 'ts_code,trade_date,close,pct_chg,vol' : 'ts_code,trade_date,close'
   const body = await equityJson(
     request,
@@ -180,18 +189,19 @@ export async function fetchEquities(
   key: string,
   request: typeof fetch = fetch,
   full = false,
+  hkVendor: HKVendor = 'tushare',
 ): Promise<RealRow[]> {
   const assets = equityUniverse(market, key, full)
   if (!assets.length) throw new ProviderError('unconfigured')
   const token = privateKey(key) ? key.trim() : 'demo'
   const rows: RealRow[] = []
-  if (market === 'HK') {
+  if (usesTushare(market, hkVendor)) {
     const now = Date.now()
     const { to } = historyWindow('HK')
     const from = new Date(Date.parse(to) - 13 * dayMs).toISOString().slice(0, 10)
     // hk_daily documents one symbol per query. Keep the window small and stop on quota errors.
     for (const asset of assets) {
-      const latest = (await hkBars(request, token, ticker(asset), from, to, true)).at(-1)
+      const latest = (await hkBars(request, token, asset.symbol, from, to, true)).at(-1)
       const row = latest && normalize(asset, latest, 'Tushare · 港股日终', now)
       if (row) rows.push(row)
     }
@@ -218,6 +228,7 @@ export async function fetchEquitySeries(
   key: string,
   request: typeof fetch = fetch,
   full = false,
+  hkVendor: HKVendor = 'tushare',
 ): Promise<{ points: RealPoint[]; adjustedDaily?: AdjustedDaily }> {
   if (q.market === 'CRYPTO') throw new ProviderError('unsupported')
   const assets = equityUniverse(q.market, key, full)
@@ -226,11 +237,12 @@ export async function fetchEquitySeries(
     (a) => a.id === q.id && a.symbol === q.symbol && a.currency === q.currency,
   )
   if (!asset) throw new ProviderError('unsupported')
-  const code = ticker(asset)
+  const hkDaily = usesTushare(q.market, hkVendor)
+  const code = eodTicker(asset)
   const { from, to } = historyWindow(q.market)
   let bars: unknown
-  if (q.market === 'HK') {
-    bars = await hkBars(request, key.trim(), code, from, to, false)
+  if (hkDaily) {
+    bars = await hkBars(request, key.trim(), asset.symbol, from, to, false)
   } else {
     bars = await equityJson(
       request,
@@ -251,6 +263,15 @@ export async function fetchEquitySeries(
   const date = z.iso.date()
   for (const bar of bars) {
     if (!object(bar)) throw new ProviderError('offline')
+    // Some historical responses include identity fields. A different counter
+    // or a non-HKD denomination must not be charted under this HK listing.
+    if (
+      q.market === 'HK' &&
+      !hkDaily &&
+      ((bar.code !== undefined && bar.code !== code) ||
+        (bar.currency !== undefined && bar.currency !== asset.currency))
+    )
+      throw new ProviderError('offline')
     const day = date.safeParse(bar.date)
     const value = numeric(bar.close)
     if (!day.success || day.data < from || day.data > to || value === undefined || value <= 0) {
@@ -284,6 +305,7 @@ export async function fetchEquityHistory(
   key: string,
   request: typeof fetch = fetch,
   full = false,
+  hkVendor: HKVendor = 'tushare',
 ): Promise<RealPoint[]> {
-  return (await fetchEquitySeries(q, key, request, full)).points
+  return (await fetchEquitySeries(q, key, request, full, hkVendor)).points
 }

@@ -10,7 +10,7 @@ import type {
 } from '@marketverse/shared'
 import { dateOnly } from '@marketverse/shared'
 import { comparableStarts, mainlandCalendarStatus, marketSession, MINUTE } from './session'
-import { dailyActivity } from './activityView'
+import { dailyActivity, dailyPeriod } from './activityView'
 
 export type ActivityOptions = {
   /** UTC ms in both modes. Live feeds ignore all Demo overrides. */
@@ -238,11 +238,9 @@ function quality(
       at > now)
   )
     return 'Stale'
-  if (
-    (marketStatus === 'Open' || marketStatus === 'Unknown') &&
-    now - at > (q.mode === 'live' ? 180000 : q.market === 'HK' ? 4 * 86400000 : 3600000)
-  )
-    return 'Stale'
+  const hkClose = q.market === 'HK' && dailyPeriod(q) === 'close'
+  const maxAge = q.mode === 'live' ? 180000 : hkClose ? 4 * 86400000 : 3600000
+  if ((marketStatus === 'Open' || marketStatus === 'Unknown') && now - at > maxAge) return 'Stale'
   return 'Fresh'
 }
 

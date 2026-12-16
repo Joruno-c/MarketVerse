@@ -120,6 +120,70 @@ describe('股票授权、批量请求与固定样本', () => {
       params: { ts_code: '00700.HK', start_date: '20261130', end_date: '20261213' },
     })
   })
+
+  it('港股明确选择 EODHD 时只请求六项香港代码，保留原始延迟时刻和港元身份', async () => {
+    const at = '2026-12-11T07:50:31.000Z'
+    const request = vi.fn<typeof fetch>(async (input) =>
+      Response.json(
+        eodSymbols(input).map((code) => ({
+          code,
+          currency: 'HKD',
+          close: '123.45',
+          timestamp: Date.parse(at) / 1000,
+          volume: 123,
+        })),
+      ),
+    )
+    const rows = await fetchEquities('HK', 'local-test', request, true, 'eodhd')
+    expect(request).toHaveBeenCalledOnce()
+    const [input, options] = request.mock.calls[0]
+    expect(new URL(String(input)).origin).toBe('https://eodhd.com')
+    expect(new URL(String(input)).pathname).toBe('/api/real-time/0700.HK')
+    expect(options?.redirect).toBe('error')
+    expect(options?.body).toBeUndefined()
+    const codes = ['0700.HK', '0941.HK', '9988.HK', '0005.HK', '1299.HK', '1211.HK']
+    expect(eodSymbols(input)).toEqual(codes)
+    expect(rows.map((r) => r.id)).toEqual(codes.map((code) => 'HKEX:stock:' + code + ':HKD'))
+    expect(rows[0]).toMatchObject({
+      source: 'EODHD · 延迟',
+      mode: 'delayed',
+      price: 123.45,
+      timestamp: at,
+      volume: 123,
+    })
+  })
+
+  it('港股 EODHD 不接收人民币柜台、错误币种、重复记录或白名单外代码', async () => {
+    const raw = { ...usd, code: '0700.HK' }
+    const request = stub([
+      raw,
+      { ...raw, code: '80700.HK' },
+      { ...raw, code: '0941.HK', currency: 'CNY' },
+      { ...raw, code: '0700.US' },
+      { ...raw, code: '3888.HK' },
+    ])
+    const rows = await fetchEquities('HK', 'local-test', request, true, 'eodhd')
+    expect(rows.map((r) => r.id)).toEqual([hk.id])
+    await expect(
+      fetchEquities('HK', 'local-test', stub([raw, raw]), false, 'eodhd'),
+    ).rejects.toMatchObject({ code: 'offline' })
+    const absent = stub([])
+    for (const key of ['', ' DeMo ']) {
+      await expect(fetchEquities('HK', key, absent, true, 'eodhd')).rejects.toMatchObject({
+        code: 'unconfigured',
+      })
+      await expect(fetchEquitySeries(hk, key, absent, true, 'eodhd')).rejects.toMatchObject({
+        code: 'unconfigured',
+      })
+    }
+    const outside = quotes.find(
+      (q) => q.market === 'HK' && !equityUniverse('HK', 'local-test').includes(q),
+    )!
+    await expect(
+      fetchEquityHistory(outside, 'local-test', absent, true, 'eodhd'),
+    ).rejects.toMatchObject({ code: 'unsupported' })
+    expect(absent).not.toHaveBeenCalled()
+  })
 })
 
 describe('报价校验、限额与隐私', () => {
@@ -226,6 +290,36 @@ describe('报价校验、限额与隐私', () => {
 })
 
 describe('交易日历史', () => {
+  it('港股 EODHD 日线只保留原始收盘，拒绝错柜台和错误币种', async () => {
+    const values = [1, 2, 3, 4, 7, 8, 9].map((day, i) => ({
+      date: '2026-12-0' + day,
+      close: 50 + i,
+      adjusted_close: 40 + i,
+    }))
+    const request = stub(values)
+    const result = await fetchEquitySeries(hk, 'local-test', request, false, 'eodhd')
+    expect(result).toEqual({
+      points: values.map((b) => ({ time: Date.parse(b.date) / 1000, value: b.close })),
+    })
+    const url = new URL(String(request.mock.calls[0][0]))
+    expect(url.origin + url.pathname).toBe('https://eodhd.com/api/eod/0700.HK')
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      period: 'd',
+      order: 'a',
+      from: '2025-12-13',
+      to: '2026-12-13',
+    })
+    for (const extra of [{ currency: 'CNY' }, { code: '80700.HK' }])
+      await expect(
+        fetchEquityHistory(
+          hk,
+          'local-test',
+          stub(values.map((b) => ({ ...b, ...extra }))),
+          false,
+          'eodhd',
+        ),
+      ).rejects.toMatchObject({ code: 'offline' })
+  })
   it('同一日线响应分开保留图表原价与含拆股股息复权价，缺口不以原价补齐', async () => {
     const full = ['02', '03', '04', '07', '08', '09', '10', '11'].map((d, i) => ({
       date: '2026-12-' + d,

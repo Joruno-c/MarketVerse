@@ -139,3 +139,39 @@ it('断线、异常、缺量与状态未知时不把失效的分钟或其他口�
       expect(observe({ ...q, marketStatus }).kind).toBe('neutral')
   }
 })
+
+it('港股延迟快照按一小时判断鲜度，日累计成交量保持来源单位，只有日终价可跨交易日沿用', () => {
+  const clock = Date.parse('2026-12-11T03:00:45.000Z')
+  const hk: Quote = {
+    ...quotes.find((q) => q.symbol === '0700.HK')!,
+    mode: 'delayed',
+    source: 'EODHD · 延迟',
+    timestamp: '2026-12-11T02:00:45.000Z',
+    volume: 12345,
+  }
+  const atLimit = activityFor(hk, { now: clock })
+  expect(atLimit.priceQuality).toBe('Fresh')
+  expect(activityView(atLimit)).toEqual({
+    kind: 'daily',
+    daily: {
+      measure: 'volume',
+      value: 12345,
+      unit: '（来源单位）',
+      period: '2026-12-11 截至 02:00 UTC 累计',
+    },
+  })
+  const expired = activityFor(hk, { now: clock + 1 })
+  expect(expired.priceQuality).toBe('Stale')
+  expect(activityView(expired)).toEqual({ kind: 'neutral' })
+  const close = activityFor(
+    { ...hk, source: 'Tushare · 港股日终', timestamp: '2026-12-10T00:00:00.000Z' },
+    { now: clock },
+  )
+  expect(close.priceQuality).toBe('Fresh')
+  expect(close.daily).toMatchObject({ unit: '股', period: '2026-12-10 日终' })
+  const hkex = activityFor(
+    { ...hk, source: '港交所 · 每日报价表', timestamp: '2026-12-10T08:10:00.000Z' },
+    { now: clock },
+  )
+  expect(hkex.priceQuality).toBe('Fresh')
+})

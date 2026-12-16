@@ -6,14 +6,14 @@ const day = 1440 * MINUTE
 
 // Keep this list explicit. In other feeds 'volume' may refer to rolling 24h
 // and 'turnover' may denote a historical average, a percentage or an estimate.
-function dailyPeriod(q: Quote) {
+export function dailyPeriod(q: Quote) {
   switch (q.source) {
     case 'Alpaca · IEX 单场所':
       return q.market === 'US' && q.mode === 'live' && 'snapshot'
     case 'EODHD · 公开样本':
       return q.market === 'US' && 'snapshot'
     case 'EODHD · 延迟':
-      return (q.market === 'US' || q.market === 'CN') && 'snapshot'
+      return (q.market === 'US' || q.market === 'CN' || q.market === 'HK') && 'snapshot'
     case '上交所 · 沪深快照':
       return q.market === 'CN' && 'snapshot'
     case '东方财富 · 延迟快照':
