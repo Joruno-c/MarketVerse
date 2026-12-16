@@ -2,15 +2,19 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { afterEach, it, expect, vi } from 'vitest'
 import { createLocalApi } from './local'
-import { Feeds } from './feeds'
+import { Feeds, gatewayOptions } from './feeds'
+import { World } from './world'
 
 const headers = { 'X-MarketVerse': '1' }
 const cleanup: Array<() => void> = []
 afterEach(() => {
   for (const stop of cleanup.splice(0)) stop()
+  vi.useRealTimers()
 })
-async function setup(request: typeof fetch) {
-  const api = createLocalApi(new Feeds({ eod: '', hk: '', full: false }, request))
+async function setup(request: typeof fetch, settings: Record<string, string> = {}) {
+  // Never fall through to the real local configuration, including the unrelated Atlas gateway.
+  const options = gatewayOptions((key) => settings[key] ?? '')
+  const api = createLocalApi(new Feeds(options, request), new World(options, request))
   const server = createServer(api.handle).listen(0, '127.0.0.1')
   cleanup.push(() => {
     api.close()
@@ -28,7 +32,7 @@ it('guards the gateway, exposes only allowlisted feeds and never sends secrets t
   const base = await setup(mock)
   expect(await (await fetch(base + 'health')).json()).toEqual({
     app: 'MarketVerse',
-    version: '2.0.0-rc.8',
+    version: '2.0.0-rc.9',
   })
   const path = base + 'markets/US'
   expect((await fetch(path)).status).toBe(403)
@@ -40,6 +44,7 @@ it('guards the gateway, exposes only allowlisted feeds and never sends secrets t
   expect((await fetch(base + 'history/US/OTHER/1Y', { headers })).status).toBe(503)
   expect(await (await fetch(base + 'markets/HK', { headers })).json()).toMatchObject({
     code: 'unconfigured',
+    hkVendor: 'tushare',
   })
   expect(await (await fetch(base + 'markets/CN', { headers })).json()).toMatchObject({
     code: 'unconfigured',
@@ -71,5 +76,131 @@ it('respects upstream limits across history and snapshots', async () => {
   const retry = await fetch(base + 'history/US/AAPL/1Y', { headers })
   expect(retry.status).toBe(429)
   expect(Number(retry.headers.get('retry-after'))).toBeGreaterThan(55)
+  expect(request).toHaveBeenCalledOnce()
+})
+
+const selected = {
+  MARKETVERSE_HK_EODHD: 'true',
+  EODHD_API_TOKEN: 'synthetic',
+  TUSHARE_TOKEN: 'fixture',
+}
+
+it('精选港股快照和一年日线使用同一授权，缓存并发请求，响应只提供来源标志', async () => {
+  const request = vi.fn<typeof fetch>(async (input) => {
+    const path = new URL(String(input)).pathname
+    if (path === '/api/real-time/0700.HK')
+      return Response.json([
+        { code: '0700.HK', currency: 'HKD', timestamp: Math.floor(Date.now() / 1000), close: 98 },
+      ])
+    if (path === '/api/eod/0700.HK') {
+      const now = Date.now()
+      return Response.json(
+        [3, 2].map((n) => ({
+          date: new Date(now - n * 86400000).toISOString().slice(0, 10),
+          close: 80 + n,
+        })),
+      )
+    }
+    throw new Error('Unexpected upstream')
+  })
+  const base = await setup(request, selected)
+  const read = async (path: string) => (await fetch(base + path, { headers })).json()
+  const [snapshot, duplicate, chart] = await Promise.all([
+    read('markets/HK'),
+    read('markets/HK'),
+    read('history/HK/0700.HK/1Y'),
+  ])
+  expect(snapshot).toEqual(duplicate)
+  expect(snapshot).toMatchObject({
+    hkVendor: 'eodhd',
+    expected: 6,
+    rows: [{ id: 'HKEX:stock:0700.HK:HKD', source: 'EODHD · 延迟', price: 98 }],
+  })
+  expect(snapshot.slots).toHaveLength(6)
+  expect(chart).toMatchObject({ hkVendor: 'eodhd', points: [{ value: 83 }, { value: 82 }] })
+  expect(JSON.stringify([snapshot, chart])).not.toMatch(/fixture|synthetic|api_token|eodhd\.com/)
+  expect(await read('history/HK/0700.HK/1Y')).toEqual(chart)
+  expect((await fetch(base + 'markets/HK?vendor=tushare', { headers })).status).toBe(404)
+  expect(request).toHaveBeenCalledTimes(2)
+  for (const [input] of request.mock.calls) {
+    const url = new URL(String(input))
+    expect(url.hostname).toBe('eodhd.com')
+    expect(url.searchParams.get('api_token')).toBe('synthetic')
+  }
+})
+
+it('精选港股缺少所选授权或授权被拒时不会自动换源', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }))
+  for (const settings of [
+    { ...selected, EODHD_API_TOKEN: '' },
+    { ...selected, MARKETVERSE_HK_EODHD: 'false', TUSHARE_TOKEN: '' },
+  ]) {
+    const base = await setup(request, settings)
+    const eod = settings.MARKETVERSE_HK_EODHD === 'true'
+    for (const path of ['markets/HK', 'history/HK/0700.HK/1Y']) {
+      const response = await fetch(base + path, { headers })
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({
+        code: 'unconfigured',
+        hkVendor: eod ? 'eodhd' : 'tushare',
+        error: expect.stringContaining(eod ? 'EODHD_API_TOKEN' : 'TUSHARE_TOKEN'),
+      })
+    }
+  }
+  expect(request).not.toHaveBeenCalled()
+  const denied = await setup(request, selected)
+  const report = await (await fetch(denied + 'markets/HK', { headers })).json()
+  expect(report).toMatchObject({ code: 'unconfigured', hkVendor: 'eodhd' })
+  expect(JSON.stringify(report)).not.toMatch(/fixture|synthetic|TUSHARE_TOKEN/)
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('两个授权均存在时，未主动切换的港股保留 Tushare 日终和日线，不受 EODHD 限流影响', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-11T12:00:00Z'))
+  const request = vi.fn<typeof fetch>(async (input, options) => {
+    if (new URL(String(input)).hostname === 'eodhd.com') return new Response(null, { status: 429 })
+    const { params } = JSON.parse(String(options?.body))
+    return Response.json({
+      code: 0,
+      data: {
+        fields: ['ts_code', 'trade_date', 'close'],
+        items: [
+          [params.ts_code, '20261211', 88],
+          [params.ts_code, '20261210', 87],
+        ],
+      },
+    })
+  })
+  const base = await setup(request, { ...selected, MARKETVERSE_HK_EODHD: 'false' })
+  expect((await fetch(base + 'markets/US', { headers })).status).toBe(429)
+  const snapshot = await (await fetch(base + 'markets/HK', { headers })).json()
+  expect(snapshot.hkVendor).toBe('tushare')
+  expect(snapshot.rows).toHaveLength(6)
+  expect(snapshot.rows[0]).toMatchObject({
+    source: 'Tushare · 港股日终',
+    timestamp: '2026-12-11T00:00:00.000Z',
+  })
+  const history = await (await fetch(base + 'history/HK/0700.HK/1Y', { headers })).json()
+  expect(history).toMatchObject({ hkVendor: 'tushare', points: [{ value: 87 }, { value: 88 }] })
+  expect(request).toHaveBeenCalledTimes(8)
+  for (const [input, options] of request.mock.calls.slice(1)) {
+    expect(String(input)).toBe('https://api.tushare.pro/')
+    expect(JSON.parse(String(options?.body)).token).toBe('fixture')
+  }
+})
+
+it('港股 EODHD 用尽当日额度会同时暂停同一供应商的美股和 A 股查询', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-11T12:00:00Z'))
+  const request = vi.fn<typeof fetch>(async () => new Response(null, { status: 402 }))
+  const base = await setup(request, selected)
+  for (const path of ['markets/HK', 'history/HK/0700.HK/1Y', 'markets/CN', 'markets/US']) {
+    const response = await fetch(base + path, { headers })
+    expect(response.status).toBe(429)
+    const body = await response.json()
+    expect(body.code).toBe('throttled')
+    expect(body.hkVendor).toBe(path.includes('/HK') ? 'eodhd' : undefined)
+  }
   expect(request).toHaveBeenCalledOnce()
 })

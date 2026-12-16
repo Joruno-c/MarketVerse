@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { parseEnv } from 'node:util'
+import { parseLocalEnv } from './feedSettings'
 import { MinuteArchive } from './minuteArchive'
 import { ProviderError, quotes, type HistoryRange } from '@marketverse/market-engine'
 import type { Market } from '@marketverse/shared'
@@ -13,16 +13,23 @@ import {
   fetchFx,
 } from '@marketverse/market-engine/server'
 
+type HKVendor = 'eodhd' | 'tushare'
+
 export function config() {
-  const file = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {}
+  // Browser and installer smoke tests must never consume personal quota, use
+  // local portfolio-adjacent files, or turn on an operator's vendor switches.
+  if (process.env.MARKETVERSE_TEST === '1') return gatewayOptions(() => '')
+  const file = existsSync('.env') ? parseLocalEnv(readFileSync('.env', 'utf8')) : {}
   return gatewayOptions((key) => (process.env[key] ?? file[key] ?? '').trim())
 }
 
 export function gatewayOptions(get: (key: string) => string) {
+  const hkVendor: HKVendor = get('MARKETVERSE_HK_EODHD') === 'true' ? 'eodhd' : 'tushare'
   return {
     us: get('FINNHUB_API_KEY'),
     eod: get('EODHD_API_TOKEN'),
     hk: get('TUSHARE_TOKEN'),
+    hkVendor,
     tushareWorld: get('TUSHARE_CN_WORLD') === 'true',
     tushareBJShares:
       Boolean(get('TUSHARE_TOKEN')) &&
@@ -60,6 +67,7 @@ export class Feeds {
   constructor(
     private readonly keys: Pick<ReturnType<typeof config>, 'eod' | 'hk' | 'full'> & {
       us?: string
+      hkVendor?: HKVendor
     } = config(),
     private readonly request = limited,
     private readonly crypto = new KrakenTicker(),
@@ -69,6 +77,19 @@ export class Feeds {
   ) {}
   get streamingUS() {
     return !!this.us
+  }
+  get hkVendor(): HKVendor {
+    return this.keys.hkVendor === 'eodhd' ? 'eodhd' : 'tushare'
+  }
+  // Select the same adapter and credential for quotes and history. Never try
+  // a second provider on missing permissions, an empty result or throttling.
+  private stockSource(market: Exclude<Market, 'CRYPTO'>) {
+    const vendor: HKVendor = market === 'HK' ? this.hkVendor : 'eodhd'
+    return {
+      vendor,
+      key: vendor === 'tushare' ? this.keys.hk : this.keys.eod,
+      metadata: market === 'HK' ? { hkVendor: vendor } : {},
+    }
   }
   close() {
     this.crypto.close()
@@ -116,12 +137,13 @@ export class Feeds {
         expected: slots.length,
       }))
     }
-    const key = m === 'HK' ? this.keys.hk : this.keys.eod
+    const { key, vendor, metadata } = this.stockSource(m)
     const slots = equityUniverse(m, key, this.keys.full).map((q) => q.id)
     const expected = slots.length
     if (!expected) throw new ProviderError('unconfigured')
-    return this.load(m, m === 'HK' ? 'tushare' : 'eodhd', 900000, async () => ({
-      rows: await fetchEquities(m, key, this.request, this.keys.full),
+    return this.load(vendor + '/' + m, vendor, 900000, async () => ({
+      ...metadata,
+      rows: await fetchEquities(m, key, this.request, this.keys.full, vendor),
       expected,
       slots,
       expires: Date.now() + 900000,
@@ -136,13 +158,10 @@ export class Feeds {
       return this.load(id, 'kraken', 60000, async () => ({
         points: await fetchCryptoHistory(q, range, this.request),
       }))
-    return this.load(id, market === 'HK' ? 'tushare' : 'eodhd', 86400000, () =>
-      fetchEquitySeries(
-        q,
-        market === 'HK' ? this.keys.hk : this.keys.eod,
-        this.request,
-        this.keys.full,
-      ),
-    )
+    const { key, vendor, metadata } = this.stockSource(market)
+    return this.load(vendor + '/' + id, vendor, 86400000, async () => ({
+      ...metadata,
+      ...(await fetchEquitySeries(q, key, this.request, this.keys.full, vendor)),
+    }))
   }
 }

@@ -63,6 +63,7 @@ const options: Options = {
   us: '',
   eod: '',
   hk: '',
+  hkVendor: 'tushare',
   full: false,
   eodBulk: false,
   hkEodBulk: false,

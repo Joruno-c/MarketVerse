@@ -1,10 +1,38 @@
-import { describe, expect, it } from 'vitest'
-import { gatewayOptions } from './feeds'
+import { describe, expect, it, vi } from 'vitest'
+import { config, gatewayOptions } from './feeds'
 
 // Exercise server-only configuration with a synthetic lookup. Never open .env
 // or read user settings to decide whether tests are allowed to contact a vendor.
 describe('行情批量授权开关', () => {
   const options = (values: Record<string, string>) => gatewayOptions((key) => values[key] ?? '')
+  it('端到端与安装测试不继承本机授权、私人路径与可选数据源', () => {
+    vi.stubEnv('MARKETVERSE_TEST', '1')
+    vi.stubEnv('WORLD_QUOTES_FILE', 'fixture')
+    vi.stubEnv('EODHD_API_TOKEN', 'synthetic')
+    vi.stubEnv('MARKETVERSE_HK_EODHD', 'true')
+    try {
+      expect(config()).toEqual(options({}))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+  it('精选港股备选源要求独立开关，与整所日终、公司数据和目录分开', () => {
+    const other = {
+      EODHD_API_TOKEN: 'synthetic',
+      MARKETVERSE_HK_EOD_BULK: 'true',
+      EODHD_FULL_MARKET: 'true',
+    }
+    for (const selected of ['', '1', 'TRUE', 'false'])
+      expect(options({ ...other, MARKETVERSE_HK_EODHD: selected }).hkVendor).toBe('tushare')
+    expect(options({ MARKETVERSE_HK_EODHD: 'true' })).toMatchObject({
+      hkVendor: 'eodhd',
+      hkEodBulk: false,
+      full: false,
+      corporateEod: false,
+      tushareHKWorld: false,
+      hkex: false,
+    })
+  })
   it('北交所总股本要求令牌、内地市场和日指标三个授权条件', () => {
     const args = { TUSHARE_CN_WORLD: 'true', TUSHARE_BJ_SHARES: 'true', TUSHARE_TOKEN: 'fixture' }
     expect(options(args).tushareBJShares).toBe(true)

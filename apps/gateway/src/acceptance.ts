@@ -10,7 +10,9 @@ import {
 } from '@marketverse/market-engine/server'
 import type { RealRow } from '@marketverse/shared'
 
-type Keys = { us: string; hk: string; eod: string }
+type Keys = { us: string; hk: string; eod: string; hkVendor?: 'tushare' | 'eodhd' }
+export const individualChecks = ['finnhub', 'tushare', 'eodhd-us', 'eodhd-cn', 'eodhd-hk'] as const
+export type IndividualCheck = (typeof individualChecks)[number]
 type Stream = { read(): Promise<RealRow[]>; close(): void }
 type Result = { name: string; at: string; ok: boolean; evidence: string }
 const limited: typeof fetch = (url, options) =>
@@ -49,7 +51,10 @@ export async function verifyFeeds(
   keys?: Keys,
   io = providers,
   emit: (result: Result) => void = () => {},
+  only?: IndividualCheck,
 ) {
+  if (only !== undefined && (!keys || !individualChecks.includes(only)))
+    throw new Error('单项验收需要指定个人授权来源')
   const results: Result[] = []
   const held = new Set<string>()
   async function check(name: string, vendor: string, work: () => Promise<string>, key?: string) {
@@ -74,8 +79,12 @@ export async function verifyFeeds(
     results.push(result)
     emit(result)
   }
-  function stock(market: 'HK' | 'US' | 'CN', key?: string) {
-    const vendor = market === 'HK' ? 'Tushare' : 'EODHD'
+  function stock(
+    market: 'HK' | 'US' | 'CN',
+    key?: string,
+    hkVendor: 'tushare' | 'eodhd' = 'tushare',
+  ) {
+    const vendor = market === 'HK' && hkVendor === 'tushare' ? 'Tushare' : 'EODHD'
     const name = vendor + ' ' + market + (key === undefined ? ' 公开' : ' 个人')
     return check(
       name,
@@ -84,14 +93,14 @@ export async function verifyFeeds(
         const catalogue = equityUniverse(market, key ?? '')
         const symbol = { US: 'AAPL', CN: '600519.SH', HK: '0700.HK' }[market]
         const sample = catalogue.find((q) => q.symbol === symbol)!
-        const rows = await fetchEquities(market, key ?? '', io.request)
+        const rows = await fetchEquities(market, key ?? '', io.request, false, hkVendor)
         const row = rows.find((r) => r.id === sample.id)
         if (row?.volume === undefined || rows.length !== catalogue.length)
           throw new Incomplete('snapshot')
         const elapsed = age(row)
-        const { points } = await fetchEquitySeries(sample, key ?? '', io.request)
+        const { points } = await fetchEquitySeries(sample, key ?? '', io.request, false, hkVendor)
         const timing =
-          market === 'HK'
+          vendor === 'Tushare'
             ? '交易日 ' + row.timestamp.slice(0, 10)
             : '源时间 ' + row.timestamp + '，' + elapsed
         return (
@@ -168,24 +177,30 @@ export async function verifyFeeds(
       live.close()
     }
   }
-  const publicChecks = [
-    check('Kraken 公开', 'Kraken', () => stream('CRYPTO', io.kraken)),
-    check('ECB 公开', 'ECB', async () => {
-      const fx = await fetchFx(io.request)
-      return fx.source + ' · USD/HKD/CNY · 参考日 ' + fx.asOf
-    }),
-    stock('US'),
-  ]
-  if (keys) {
-    publicChecks.push(
-      check('Finnhub US 个人', 'Finnhub', () => stream('US', () => io.finnhub(keys.us)), keys.us),
-      stock('HK', keys.hk),
+  const jobs: Promise<void>[] = []
+  if (!only) {
+    jobs.push(
+      check('Kraken 公开', 'Kraken', () => stream('CRYPTO', io.kraken)),
+      check('ECB 公开', 'ECB', async () => {
+        const fx = await fetchFx(io.request)
+        return fx.source + ' · USD/HKD/CNY · 参考日 ' + fx.asOf
+      }),
+      // Serialize EODHD probes so a rate-limit signal stops the entire vendor.
+      stock('US').then(async () => {
+        if (keys?.hkVendor === 'eodhd') await stock('HK', keys.eod, 'eodhd')
+      }),
     )
   }
-  await Promise.all(publicChecks)
-  if (keys) {
-    await stock('US', keys.eod)
-    await stock('CN', keys.eod)
-  }
+  if (keys && (!only || only === 'finnhub'))
+    jobs.push(
+      check('Finnhub US 个人', 'Finnhub', () => stream('US', () => io.finnhub(keys.us)), keys.us),
+    )
+  if (keys && (only === 'tushare' || (!only && keys.hkVendor !== 'eodhd')))
+    jobs.push(stock('HK', keys.hk))
+  await Promise.all(jobs)
+  if (keys && (!only || only === 'eodhd-us')) await stock('US', keys.eod)
+  if (keys && (!only || only === 'eodhd-cn')) await stock('CN', keys.eod)
+  // Single-provider checks stay independent of the app's selected HK source.
+  if (keys && only === 'eodhd-hk') await stock('HK', keys.eod, 'eodhd')
   return results
 }

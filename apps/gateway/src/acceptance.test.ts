@@ -143,3 +143,72 @@ test('仅有快照无法证明重订后收到成交，必须有完整分钟', as
   ])
   expect(silent.close).toHaveBeenCalledTimes(2)
 })
+
+test.each([
+  ['finnhub', 'Finnhub US 个人', 0],
+  ['tushare', 'Tushare HK 个人', 7],
+  ['eodhd-us', 'EODHD US 个人', 2],
+  ['eodhd-cn', 'EODHD CN 个人', 2],
+  ['eodhd-hk', 'EODHD HK 个人', 2],
+] as const)('仅验证 %s，不启动其他来源或额外消耗额度', async (only, name, count) => {
+  const { io, crypto, paths } = fixture()
+  const rows = await verifyFeeds(keys, io, undefined, only)
+  expect(rows).toMatchObject([{ name, ok: true }])
+  expect(paths).toHaveLength(count)
+  expect(crypto.close).not.toHaveBeenCalled()
+  expect(io.finnhub).toHaveBeenCalledTimes(only === 'finnhub' ? 1 : 0)
+  if (only === 'eodhd-hk') {
+    expect(paths).toContain('eodhd.com/api/eod/0700.HK')
+    expect(rows[0].evidence).toContain('源时间')
+  }
+})
+
+test('没有显式切换时保留 Tushare 验收，单项未配置时不发送请求', async () => {
+  const { io, paths } = fixture()
+  const noTushare = { ...keys, hk: '' }
+  await expect(verifyFeeds(undefined, io, undefined, 'finnhub')).rejects.toThrow()
+  expect((await verifyFeeds(noTushare, io, undefined, 'tushare'))[0].ok).toBe(false)
+  expect(paths).toEqual([])
+  const result = await verifyFeeds(noTushare, io)
+  expect(result).toHaveLength(7)
+  expect(result.filter((x) => !x.ok)).toMatchObject([{ name: 'Tushare HK 个人' }])
+  expect(paths.some((path) => path.includes('.HK'))).toBe(false)
+})
+
+test('明确选择 EODHD 港股后整套仍须 7 项齐全，不访问 Tushare', async () => {
+  const { io, paths } = fixture()
+  const selected = { ...keys, hk: '', hkVendor: 'eodhd' as const }
+  const result = await verifyFeeds(selected, io)
+  expect(result).toHaveLength(7)
+  expect(result.every((row) => row.ok)).toBe(true)
+  expect(result.filter((row) => row.name.includes('HK'))).toMatchObject([{ name: 'EODHD HK 个人' }])
+  expect(paths.some((s) => s.includes('tushare'))).toBe(false)
+  expect(paths.filter((s) => s.includes('real-time/'))).toHaveLength(4)
+  expect(paths).toContain('eodhd.com/api/eod/0700.HK')
+  vi.setSystemTime(clock)
+  const missing = await verifyFeeds({ ...selected, eod: 'demo', hk: secret }, io)
+  expect(
+    missing
+      .filter((row) => !row.ok)
+      .map((row) => row.name)
+      .sort(),
+  ).toEqual(['EODHD CN 个人', 'EODHD HK 个人', 'EODHD US 个人'])
+  expect(paths.some((s) => s.includes('tushare'))).toBe(false)
+})
+
+test('选择 EODHD 时同源限流阻止后续市场、未选来源不能补考', async () => {
+  const { io } = fixture()
+  const request = io.request
+  let calls = 0
+  io.request = async (input, init) => {
+    if (new URL(String(input)).hostname === 'eodhd.com') {
+      calls++
+      return new Response('', { status: 429 })
+    }
+    return request(input, init)
+  }
+  const result = await verifyFeeds({ ...keys, hkVendor: 'eodhd' }, io)
+  expect(calls).toBe(1)
+  expect(result.filter((row) => row.evidence.includes('暂停同源'))).toHaveLength(3)
+  expect(result.filter((row) => row.ok)).toHaveLength(3)
+})

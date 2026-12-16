@@ -6,7 +6,7 @@ import { Feeds } from './feeds'
 import { World } from './world'
 import { createCommunityGateway } from './community/relay'
 import { existsSync, readFileSync } from 'node:fs'
-import { parseEnv } from 'node:util'
+import { parseLocalEnv } from './feedSettings'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -33,7 +33,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       try {
         if (!community) {
           const test = process.env.MARKETVERSE_TEST === '1'
-          const file = !test && existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {}
+          const file = !test && existsSync('.env') ? parseLocalEnv(readFileSync('.env', 'utf8')) : {}
           community = createCommunityGateway({
             upstream: test
               ? ''
@@ -49,7 +49,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       }
     }
     if (req.method !== 'GET') return send(405, { error: '仅支持读取' })
-    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.0.0-rc.8' })
+    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.0.0-rc.9' })
     if (
       req.headers['x-marketverse'] !== '1' ||
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
@@ -147,12 +147,13 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
         })
       }
       const stream = (snap ?? series)?.[1] === 'US' && feeds.streamingUS
+      const hkVendor = (snap ?? series)?.[1] === 'HK' ? feeds.hkVendor : undefined
       const message = {
         unconfigured:
           '需要有效的数据授权。请在本机 .env 中填写 ' +
           (stream
             ? 'FINNHUB_API_KEY'
-            : (snap ?? series)?.[1] === 'HK'
+            : hkVendor === 'tushare'
               ? 'TUSHARE_TOKEN'
               : 'EODHD_API_TOKEN') +
           ' 并重启。',
@@ -166,6 +167,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
         code: failure.code,
         retryAfterMs: retry,
         stream,
+        hkVendor,
       })
     }
   }
