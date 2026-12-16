@@ -50,6 +50,101 @@ it('缺少密钥时不访问上游', async () => {
   expect(request).not.toHaveBeenCalled()
 })
 
+it('成交早到 4 秒时保留原时间，跨分钟等本机追上再更新价格、成交量和均价', async () => {
+  const startTime = Date.parse('2026-12-14T15:20:00Z')
+  vi.setSystemTime(startTime - 10000)
+  const { live, start, sockets } = setup(async () =>
+    Response.json({ c: 90, pc: 89, t: startTime / 1000 - 15 }),
+  )
+  await start()
+  const tick = { s: 'NVDA', p: 100, t: startTime + 1000, v: 30 }
+  vi.setSystemTime(startTime - 3000)
+  sockets[0].trades(tick, tick, { ...tick, t: startTime + 2001, p: 999 })
+  expect((await live.read())[0].price).toBe(90)
+  vi.setSystemTime(tick.t)
+  expect((await live.read())[0]).toMatchObject({
+    price: 100,
+    timestamp: new Date(tick.t).toISOString(),
+  })
+  vi.setSystemTime(startTime + 56000)
+  sockets[0].trades({ ...tick, p: 104, v: 10, t: startTime + 59999 })
+  vi.setSystemTime(startTime + 61000)
+  expect((await live.read())[0].minutes).toBeUndefined()
+  vi.setSystemTime(startTime + 62000)
+  expect((await live.read())[0]).toMatchObject({
+    price: 104,
+    minutes: { current: { start: startTime, volume: 40, revision: 2 } },
+    recent: { bars: [{ start: startTime, close: 104, vwap: 101 }] },
+  })
+  live.close()
+})
+
+it.each([false, true])('同毫秒不同成交按到达顺序定收盘价，中途轮询 %s 不改变结果', async (poll) => {
+  const time = Date.parse('2026-12-14T15:20:00Z')
+  vi.setSystemTime(time - 10000)
+  const { live, start, sockets } = setup(async () =>
+    Response.json({ c: 90, pc: 89, t: time / 1000 - 15 }),
+  )
+  await start()
+  vi.setSystemTime(time + 1000)
+  const tick = { s: 'NVDA', p: 100, t: time + 2000, v: 10 }
+  sockets[0].trades({ ...tick, s: 'AAPL', t: time + 5500 }, tick)
+  vi.setSystemTime(tick.t)
+  if (poll) await live.read()
+  vi.setSystemTime(tick.t + 1)
+  sockets[0].trades({ ...tick, p: 101, v: 20 }, tick)
+  vi.setSystemTime(time + 63000)
+  const [stock, apple] = await live.read()
+  expect(stock.price).toBe(101)
+  expect(stock.minutes?.current.volume).toBe(30)
+  expect(stock.recent?.bars[0].close).toBe(101)
+  expect(stock.recent?.bars[0].vwap).toBeCloseTo(3020 / 30)
+  expect(apple.minutes?.current.volume).toBe(10)
+  live.close()
+})
+
+it('快照与推送遵守同一个 5 秒上限，异常的未来快照不会压住成交', async () => {
+  const time = Date.parse('2026-12-14T15:20:00Z')
+  vi.setSystemTime(time - 1)
+  const { live, start, sockets } = setup(async (input) =>
+    Response.json({
+      c: 90,
+      pc: 89,
+      t: time / 1000 + (String(input).endsWith('NVDA') ? 5 : 4),
+    }),
+  )
+  const initial = await start()
+  expect(initial).toHaveLength(5)
+  vi.setSystemTime(time)
+  sockets[0].trades({ s: 'NVDA', t: time, p: 101, v: 10 })
+  expect((await live.read())[0].price).toBe(101)
+  live.close()
+  const exact = setup(async () => Response.json({ c: 90, pc: 89, t: time / 1000 + 5 }))
+  expect(await exact.start()).toHaveLength(6)
+  exact.live.close()
+})
+
+it('边界重连不报告可能只接收到一部分的分钟，旧连接暂存数据不会补进新订阅', async () => {
+  const time = Date.parse('2026-12-14T15:20:00Z')
+  vi.setSystemTime(time - 4000)
+  const { live, start, sockets } = setup(async () =>
+    Response.json({ c: 90, pc: 89, t: time / 1000 - 15 }),
+  )
+  await start()
+  sockets[0].trades({ s: 'NVDA', p: 200, t: time + 500, v: 50 })
+  live.close()
+  await start()
+  vi.setSystemTime(time + 1000)
+  expect((await live.read())[0].price).toBe(90)
+  sockets[1].trades({ s: 'NVDA', p: 120, t: time + 1000, v: 2 })
+  vi.setSystemTime(time + 63000)
+  const row = (await live.read())[0]
+  expect(row.price).toBe(120)
+  expect(row.minutes).toBeUndefined()
+  expect(row.recent).toBeUndefined()
+  live.close()
+})
+
 it('共享一次初始化和一个连接，休市保留原始价格和时间，不带模拟字段', async () => {
   const { live, connect, sockets, start, request } = setup()
   const [rows, other] = await Promise.all([start(), live.read()])
