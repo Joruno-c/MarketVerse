@@ -1,0 +1,114 @@
+.at-model {
+  border-block: 1px solid var(--edge, var(--line, #2b4058));
+  font-size: 13px;
+  margin: 12px 0;
+  color: #a6c0e1;
+}
+.at-model summary,
+.at-angles,
+.at-angles button {
+  display: flex;
+  align-items: center;
+}
+.at-model summary {
+  gap: 7px;
+  padding: 12px 1px;
+  cursor: pointer;
+  list-style: none;
+}
+.at-model summary::-webkit-details-marker {
+  display: none;
+}
+.at-model summary b {
+  margin-left: auto;
+  font-weight: 500;
+  color: #d9ecff;
+}
+.at-model[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.at-model canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 9px;
+  vertical-align: middle;
+}
+.at-angles {
+  margin: 8px 0;
+  justify-content: space-around;
+  gap: 3px;
+}
+.at-angles output {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.at-angles button {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: #1a2b44;
+  color: #d4e4ff;
+}
+.at-angles button:is(:hover, [aria-pressed='true']) {
+  background: #22598a;
+  color: white;
+}
+.at-model summary:focus-visible,
+.at-angles button:focus-visible {
+  outline: 2px solid #72bdff;
+}
+.at-model p,
+.at-detail .at-model p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 4px 0;
+  margin-bottom: 12px;
+  color: #a5b8cf;
+}
+
+.at-model p.at-inspiration {
+  color: #d1e3f5;
+  border-left: 2px solid #5faaff;
+  padding-left: 9px;
+}
+.at-model summary:hover b,
+.at-model[open] summary b {
+  color: #8cd6ff;
+}
+.holding > .at-model {
+  flex: 1 0 100%;
+  margin: 4px 0;
+  padding: 0 6px;
+  min-width: 0;
+}
+.at-model summary > svg {
+  flex: none;
+}
+.at-model .at-angles button {
+  padding: 0;
+  flex: none;
+}
+@media (max-width: 800px) {
+  .detail:has(.at-model[open]) {
+    max-height: min(87%, 555px);
+    z-index: 4;
+    overscroll-behavior: contain;
+  }
+  .panel-open:has(.detail .at-model[open]) .camera {
+    visibility: hidden;
+  }
+  .detail .at-model canvas {
+    display: block;
+    max-width: min(415px, 40dvh);
+    margin-inline: auto;
+  }
+  .detail .at-model canvas[hidden] {
+    display: none;
+  }
+  .detail .at-model .at-angles button {
+    width: 42px;
+    height: 42px;
+  }
+}

@@ -63,6 +63,7 @@ import { captureSnapshot, seedExample } from './recordings'
 import { Replay, type Track } from './Replay'
 import { useMarkets } from '../growth/store'
 import { PositionView, usePositionFrame } from './PositionView'
+import { BuildingStudy } from '../world/BuildingStudy'
 import { reviewMarks } from './review'
 import { SplitEditor } from './SplitEditor'
 import './empire.css'
@@ -718,6 +719,9 @@ function PortfolioView({
                       >
                         <Trash2 size={13} />
                       </button>
+                      {q.id === focus && q.kind === 'stock' && towers[i]?.id === q.id && (
+                        <BuildingStudy tower={towers[i]} />
+                      )}
                       {q.id === focus && (
                         <PositionView
                           h={summary.holdings[i]}

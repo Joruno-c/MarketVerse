@@ -1,0 +1,475 @@
+.lm {
+  display: grid;
+  grid-template-columns: clamp(294px, 22vw, 350px) minmax(0, 1fr) clamp(270px, 22vw, 370px);
+  grid-template-rows: 64px minmax(0, 1fr);
+  height: 100dvh;
+  background: #091221;
+  color: #edf5ff;
+  --accent: #e9b97b;
+  --dim: #97aec7;
+  --plane: #101e31;
+}
+.lm-top,
+.lm-top nav,
+.lm-query label,
+.lm-query > div,
+.lm-legend,
+.lm-pages,
+.lm-grade,
+.lm-issuer,
+.lm-detail h3,
+.lm-dock > div {
+  display: flex;
+  align-items: center;
+}
+.lm-top {
+  grid-column: 1/-1;
+  gap: 18px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.lm-top h1 {
+  font-size: 19px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lm-top h1 b,
+.lm-issuer strong,
+.lm button[aria-pressed='true'] i {
+  color: var(--accent);
+}
+.lm-top small {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+}
+.lm-top nav {
+  gap: 3px;
+  background: #030b16;
+  border-radius: 10px;
+  padding: 4px;
+}
+.lm-top button,
+.lm-pages button,
+.lm-dock button {
+  height: 36px;
+  min-width: 36px;
+  border-radius: 7px;
+  color: #bbcee3;
+}
+.lm-top .flag {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+.lm-top nav button {
+  padding: 0 18px;
+  height: 31px;
+  font-size: 13px;
+}
+.lm button:is(:hover, [aria-pressed='true']):not(:disabled) {
+  background-color: #1d3855;
+  color: white;
+}
+.lm-directory {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+.lm-query {
+  padding: 15px 14px 10px;
+  display: grid;
+  gap: 9px;
+}
+.lm-query > div,
+.lm-pages,
+.lm-legend,
+.lm-grade {
+  justify-content: space-between;
+  gap: 8px;
+}
+.lm-query label,
+.lm select {
+  border-radius: 7px;
+  border: 1px solid #2b3c54;
+  background: var(--plane);
+  height: 35px;
+  padding: 0 9px;
+  gap: 8px;
+  font-size: 13px;
+  color: #ccdeef;
+}
+.lm select {
+  padding-right: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-query input {
+  min-width: 0;
+  width: 100%;
+}
+.lm-legend {
+  color: var(--dim);
+  font-size: 11px;
+  padding: 4px 8px 9px 14px;
+}
+.lm-list {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.lm-list button {
+  padding: 9px 12px 9px 8px;
+  border-top: 1px solid #ffffff0b;
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+}
+.lm-list button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.lm-list button:focus-visible {
+  outline-offset: -3px;
+}
+.lm-list button i {
+  width: 25px;
+  text-align: center;
+  font-size: 11px;
+  font-style: normal;
+  color: var(--dim);
+  flex: none;
+}
+.lm-list .brand-mark,
+.lm-toggle .brand-mark {
+  height: 29px;
+  width: 29px;
+}
+.lm-list span:first-of-type {
+  min-width: 0;
+  flex: 1;
+}
+.lm-list b,
+.lm-list small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.lm-list b {
+  font-size: 13px;
+  font-weight: 560;
+}
+.lm-list small {
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 2px;
+}
+.lm-list span:last-child {
+  color: #c2d5ea;
+  white-space: nowrap;
+}
+.lm-pages {
+  border-top: 1px solid var(--line);
+  padding: 9px 12px;
+}
+.lm-pages select {
+  flex: 0 1 auto;
+  background: transparent;
+  border: none;
+  text-align: center;
+}
+.lm option {
+  background: #102037;
+}
+.lm-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 0;
+}
+.lm-heading {
+  position: absolute;
+  top: 18px;
+  left: 22px;
+  pointer-events: none;
+  text-shadow:
+    0 1px 6px #030911,
+    0 1px 12px #030911;
+}
+.lm-heading h2 {
+  font-size: 23px;
+  font-weight: 660;
+}
+.lm-heading span {
+  font-size: 12px;
+  color: #e0ecf8;
+}
+.lm-dock {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  position: absolute;
+  z-index: 2;
+  bottom: 13px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #d1e0ee;
+  font-size: 11px;
+  text-shadow: 0 1px 4px #06111f;
+}
+.lm-dock > div {
+  background: #081425f2;
+  border: 1px solid #314461;
+  border-radius: 11px;
+  padding: 4px;
+  gap: 3px;
+}
+.lm-toggle {
+  display: none;
+}
+.lm-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  color: #cae1fc;
+}
+.lm-empty button {
+  color: var(--accent);
+}
+.lm-study {
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.lm-detail {
+  padding: 23px 18px;
+}
+.lm-issuer {
+  gap: 10px;
+}
+.lm-issuer h2 {
+  font-size: 18px;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+.lm-issuer small,
+.lm-grade,
+.lm-note {
+  font-size: 12px;
+  color: var(--dim);
+}
+.lm-issuer strong {
+  font-size: 17px;
+  margin-left: auto;
+}
+.lm-value {
+  margin: 18px 0 10px;
+  font-size: 26px;
+  font-weight: 600;
+}
+.lm-value span {
+  margin-left: 6px;
+  font-size: 13px;
+  color: #d3e2f6;
+}
+.lm-scale {
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a2b3f;
+  height: 5px;
+  margin-bottom: 7px;
+}
+.lm-scale div {
+  background: linear-gradient(90deg, #ba834d, #fed6a1);
+  height: 100%;
+  border-radius: 10px;
+}
+.lm-detail h3 {
+  font-size: 15px;
+  color: #e6eefb;
+  font-weight: 580;
+  gap: 8px;
+  margin: 16px 0 10px;
+}
+.lm-note {
+  line-height: 1.7;
+}
+.lm-detail .at-model {
+  margin-top: 18px;
+}
+@media (max-width: 1100px) {
+  .lm {
+    grid-template-columns: 286px minmax(0, 1fr);
+  }
+  .lm-study {
+    display: none;
+  }
+  .lm-study.open {
+    position: absolute;
+    display: block;
+    inset: 64px 0 0 auto;
+    width: 288px;
+    z-index: 4;
+    background: #091221;
+    box-shadow: -8px 8px 26px #02102080;
+  }
+  .lm-study.open .lm-detail {
+    padding-top: 68px;
+  }
+  .lm-toggle {
+    display: flex;
+    position: absolute;
+    z-index: 5;
+    right: 12px;
+    top: 14px;
+    background: #0c192ff5;
+    max-width: 260px;
+    border: 1px solid #334964;
+    padding: 5px 9px;
+    border-radius: 9px;
+    font-size: 12px;
+    overflow: hidden;
+  }
+  .lm:has(.lm-study.open) .lm-scene {
+    isolation: auto;
+  }
+  .lm-top {
+    gap: 10px;
+  }
+  .lm-top nav button {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 800px) {
+  .lm {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(224px, 47%) minmax(0, 1fr);
+    min-height: 640px;
+    overflow: auto;
+  }
+  body:has(.lm) {
+    overflow: auto;
+  }
+  .lm-top {
+    padding: 7px 9px 4px;
+    gap: 3px 7px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .lm-top h1 {
+    font-size: 16px;
+  }
+  .lm-top nav {
+    margin-left: auto;
+  }
+  .lm-top nav button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .lm-top small {
+    width: 100%;
+    text-align: center;
+    font-size: 11px;
+  }
+  .lm-directory {
+    grid-row: 3;
+    border-right: none;
+  }
+  .lm-scene {
+    grid-row: 2;
+  }
+  .lm-query {
+    display: flex;
+    gap: 5px;
+    padding: 9px 8px;
+  }
+  .lm-query label {
+    min-width: 0;
+    flex: 1;
+    gap: 4px;
+    padding: 0 5px;
+  }
+  .lm-query > div {
+    gap: 4px;
+  }
+  .lm-query select {
+    width: 92px;
+    flex: none;
+  }
+  .lm-query label,
+  .lm-query select {
+    font-size: 12px;
+  }
+  .lm-legend {
+    padding: 0 10px 4px;
+  }
+  .lm-legend button {
+    padding: 2px 8px;
+  }
+  .lm-dock span,
+  .lm-heading span {
+    display: none;
+  }
+  .lm-heading {
+    top: 14px;
+    left: 13px;
+  }
+  .lm-heading h2 {
+    font-size: 16px;
+  }
+  .lm-pages {
+    padding: 4px 12px;
+  }
+  .lm-dock {
+    bottom: 8px;
+  }
+  .lm-list button {
+    padding: 6px 14px;
+  }
+  .lm-toggle {
+    right: 7px;
+    top: 7px;
+    max-width: 65%;
+  }
+  .lm-study.open {
+    position: relative;
+    inset: auto;
+    z-index: 4;
+    grid-area: 3/1;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+  }
+  .lm-study.open .lm-detail {
+    max-width: 460px;
+    margin: 0 auto;
+    padding: 13px 16px 24px;
+  }
+}
+@media (max-width: 370px) {
+  .lm-top .flag {
+    display: none;
+  }
+  .lm-query svg {
+    display: none;
+  }
+  .lm-query select {
+    width: 85px;
+  }
+  .lm-top {
+    gap: 4px;
+  }
+  .lm-top nav button {
+    padding: 0 6px;
+  }
+}

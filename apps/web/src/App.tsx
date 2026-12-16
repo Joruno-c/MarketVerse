@@ -25,6 +25,7 @@ import {
   ArrowUpDown,
   Blocks,
   Building,
+  Landmark,
 } from 'lucide-react'
 import { Renderer } from './explore/Renderer'
 import { City, StudioTools } from './explore/View'
@@ -41,6 +42,7 @@ import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
 import { stagedInstrument } from './world/assets'
 const Atlas = lazy(() => import('./world/Atlas'))
+const Landmarks = lazy(() => import('./world/Landmarks'))
 const Lab = lazy(() => import('./growth/Lab'))
 const Empire = lazy(() => import('./empire/Empire'))
 const Community = lazy(() => import('./community/Community'))
@@ -101,6 +103,13 @@ export default function App() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [sync])
+  const landmarkRoute = /^#landmarks(?:-(US|HK|CN))?$/.exec(route.hash)
+  if (landmarkRoute)
+    return (
+      <Suspense fallback={<div className="glass no-matches">正在打开市值街区…</div>}>
+        <Landmarks key={route.serial} market={(landmarkRoute[1] || 'US') as 'US' | 'CN' | 'HK'} />
+      </Suspense>
+    )
   if (
     route.hash === '#atlas-bonds-CN' ||
     route.hash === '#atlas-szbonds-CN' ||
@@ -246,7 +255,7 @@ function Markets() {
   const layout = useMemo(() => {
     if (benchmark && !real) {
       const batch = Array.from({ length: 500 }, (_, i) => ({ ...local[i % 48], id: 'bench' + i }))
-      return marketLayout(batch, 'cap').map((t, i) => {
+      return marketLayout(batch, 'price').map((t, i) => {
         const v = models.get(local[i % 48].id)
         return {
           ...t,
@@ -429,6 +438,17 @@ function Markets() {
             全市场版图
           </button>
           <button
+            data-testid="landmarks"
+            title="按市值参观三地各 500 栋地标"
+            className="landmarks-open"
+            onClick={() => {
+              location.hash = 'landmarks-' + (market === 'CRYPTO' ? 'US' : market)
+            }}
+          >
+            <Landmark size={21} />
+            市值 500
+          </button>
+          <button
             data-testid="community"
             className="community-open"
             onClick={() => {
@@ -484,6 +504,7 @@ function Markets() {
               <City
                 name={title}
                 priceMode={!heightByCap}
+                capView={heightByCap && !benchmark}
                 towers={towers}
                 scene={market}
                 selected={currentId}
@@ -560,6 +581,7 @@ function Markets() {
                     <AssetPanel
                       key={active.id}
                       q={active}
+                      tower={towers.find((t) => t.id === active.id)}
                       metrics={
                         models.has(active.id) && (
                           <MarketStats
@@ -740,8 +762,9 @@ function Markets() {
             {pop === '操作指南' && (
               <>
                 <p>
-                  左键拖动旋转，右键拖动平移，滚轮缩放。触摸屏可单指旋转，双指缩放或移动。点击楼体或标签查看资产，按
-                  / 搜索。
+                  用方向键、WASD 或鼠标拖动平移。按住 Shift
+                  拖动可旋转，滚轮缩放。触摸屏可单指旋转、双指缩放。点击楼体或标签查看资产，按 /
+                  搜索。
                 </p>
                 <p>
                   默认使用离线模拟，可点击模拟行情播放或暂停。点击真实行情连接加密市场，切换到股票市场获取延迟或日终快照。点击行情状态查看外汇、时效和数据授权。真实模式仅搜索已加载的资产。
@@ -755,9 +778,7 @@ function Markets() {
                   </a>
                   ，无需读取个人存档。
                 </p>
-                <p>
-                  用右键拖动平移，左键旋转，滚轮缩放。天气按钮可控制模拟天气和街景动画。点相机拍照，在预览里点击保存。
-                </p>
+                <p>天气按钮可控制模拟天气和街景动画。点相机拍照，在预览里点击保存。</p>
                 <p>
                   <a href="/#atlas">按市场和行业探索全市场版图</a>
                 </p>

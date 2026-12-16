@@ -10,7 +10,8 @@ import {
   Star,
   LocateFixed,
 } from 'lucide-react'
-import { drawMark } from '@marketverse/city-engine'
+import { drawMark, type Tower } from '@marketverse/city-engine'
+import { BuildingStudy } from './world/BuildingStudy'
 import { Chart } from './Chart'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
@@ -173,7 +174,7 @@ export function SearchBox({ quotes, choose }: { quotes: Quote[]; choose: (q: Quo
     </div>
   )
 }
-export function BrandMark({ q }: { q: Quote }) {
+export function BrandMark({ q }: { q: Pick<Quote, 'symbol' | 'name' | 'kind' | 'id' | 'market'> }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
@@ -186,12 +187,14 @@ export function BrandMark({ q }: { q: Quote }) {
 }
 export function AssetPanel({
   q,
+  tower,
   close,
   focus,
   action,
   metrics,
 }: {
   q: Quote
+  tower?: Tower
   close: () => void
   focus: () => void
   action?: ReactNode
@@ -254,6 +257,7 @@ export function AssetPanel({
         )}
       </div>
       {metrics}
+      {tower?.kind === 'stock' && <BuildingStudy tower={tower} />}
       <Chart q={q} />
       <dl className="stats">
         {[

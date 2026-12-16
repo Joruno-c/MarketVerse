@@ -1,0 +1,397 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Focus,
+  Landmark,
+  Minus,
+  Moon,
+  Plus,
+  Rotate3D,
+  Scan,
+  Search,
+  Sun,
+  Tags,
+} from 'lucide-react'
+import {
+  City,
+  capDimensions,
+  companyDesign,
+  markSource,
+  seedOf,
+  topCompanies,
+  type CameraAction,
+  type Tower,
+} from '@marketverse/city-engine'
+import { BrandMark, Flag } from '../Controls'
+import { cities, compact, usePrefs } from '../state'
+import { coordinate } from './mapModel'
+import Preview from './BuildingPreview'
+import './BuildingStudy.css'
+import './Landmarks.css'
+
+const venues = ['US', 'CN', 'HK'] as const
+type Venue = (typeof venues)[number]
+const currency = { US: 'USD', CN: 'CNY', HK: 'HKD' }
+const units = { US: '美元', CN: '元', HK: '港元' }
+const styles = ['简约', '标准', '精装', '高阶', '旗舰']
+// Only the highest-ranked share class of an issuer represents it in company mode.
+// See docs/TOP500.md. Do not merge holding companies or subsidiaries by website.
+const secondary = new Set(['GOOG', 'BRK.A', 'PBR.A', 'HEI.A', 'FOX', 'FWONA', 'BBDO', '0087.HK'])
+const catalogue = topCompanies.map(
+  ([symbol, exchange, theme, , , intro, name, rank, kind, cap]) => {
+    const market: Venue =
+      exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
+    const id = [exchange, kind, symbol.replaceAll('$', '_'), currency[market]].join(':')
+    return {
+      id,
+      market,
+      rank,
+      name,
+      exchange,
+      theme,
+      symbol,
+      cap,
+      kind: 'stock' as const,
+      key: [name, symbol, theme, exchange, intro].join(' ').toLowerCase(),
+    }
+  },
+)
+type Entry = (typeof catalogue)[number]
+
+function tower(q: Entry, i: number, rows: Entry[]): Tower {
+  return {
+    ...coordinate(i, rows.length, q.market === 'HK'),
+    ...capDimensions(q.market, q.cap),
+    id: q.id,
+    symbol: q.symbol,
+    name: q.name,
+    sector: q.theme,
+    industry: q.theme,
+    kind: q.kind,
+    market: q.market,
+    seed: seedOf(q.id),
+    rank: q.rank,
+    changeMissing: true,
+    change: 0,
+    activity: 0,
+    busy: 0,
+  }
+}
+function View({ q, t }: { q: Entry; t: Tower }) {
+  const design = companyDesign(t)!
+  return (
+    <section className="lm-detail" data-testid="landmark-detail">
+      <div className="lm-issuer">
+        <BrandMark q={q} />
+        <div>
+          <small>
+            {q.exchange} · {q.symbol}
+          </small>
+          <h2>{q.name}</h2>
+        </div>
+        <strong>#{q.rank}</strong>
+      </div>
+      <div className="lm-value">
+        {compact(q.cap)}
+        <span>{units[q.market]}</span>
+      </div>
+      <div className="lm-scale" aria-hidden>
+        <div style={{ width: (t.height / 16.65) * 100 + '%' }} />
+      </div>
+      <div className="lm-grade">
+        <span>相对高度 {t.height.toFixed(2)}</span>
+        <span>{styles[t.grade!]}楼体</span>
+      </div>
+      <div className="at-model">
+        <h3>
+          <Landmark size={16} />
+          {design.title}
+        </h3>
+        <p className="at-inspiration">{design.inspiration}</p>
+        <Preview tower={t} title={design.title} />
+      </div>
+      <p className="lm-note">楼牌采用{markSource(t)}</p>
+      <p className="lm-note">
+        楼高随本币总市值递增，占地和装饰分五档。切换街区保留同一尺度。按公司排名取同一市场排名最高的股类，按挂牌排名分别展示各股类，市值请勿相加。
+      </p>
+    </section>
+  )
+}
+const cameras = [
+  ['out', '缩小', Minus],
+  ['in', '放大', Plus],
+  ['rotate', '旋转 45 度', Rotate3D],
+  ['focus', '定位选中建筑', Focus],
+  ['reset', '重置视角', Scan],
+] as const
+
+export default function Landmarks({ market }: { market: Venue }) {
+  const preferences = usePrefs()
+  const [day, light] = useState(preferences.day)
+  const [labels, tag] = useState(preferences.labels)
+  const [query, search] = useState(''),
+    [theme, filter] = useState('')
+  const [size, limit] = useState(25),
+    [page, turn] = useState(0)
+  const [selected, pick] = useState('')
+  const [command, move] = useState<{ action: CameraAction }>()
+  const [info, show] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const [companies, group] = useState(true)
+  const marketRows = useMemo(
+    () =>
+      catalogue
+        .filter((q) => q.market === market && (!companies || !secondary.has(q.symbol)))
+        .slice(0, 500)
+        .map((q, i) => ({ ...q, rank: i + 1 })),
+    [market, companies],
+  )
+  const themes = useMemo(
+    () =>
+      Array.from(new Set(marketRows.map((q) => q.theme))).sort((a, b) =>
+        a.localeCompare(b, 'zh-CN'),
+      ),
+    [marketRows],
+  )
+  const rows = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return marketRows.filter(
+      (q) =>
+        (!theme || q.theme === theme) &&
+        (!term || (term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term))),
+    )
+  }, [marketRows, theme, query])
+  // A cross-section includes both extremes, keeping the underlying ranks and scales.
+  const visible = useMemo(
+    () =>
+      size === 0
+        ? rows.length > 25
+          ? Array.from({ length: 25 }, (_, i) => rows[Math.round((i * (rows.length - 1)) / 24)])
+          : rows
+        : rows.slice(page * size, (page + 1) * size),
+    [rows, page, size],
+  )
+  const towers = useMemo(() => visible.map(tower), [visible])
+  const index = Math.max(
+    0,
+    visible.findIndex((q) => q.id === selected),
+  )
+  const q = visible[index],
+    t = towers[index]
+  const pages = Math.max(1, size ? Math.ceil(rows.length / size) : 1)
+  function reset(n = 0) {
+    turn(n)
+    pick('')
+    move({ action: 'reset' })
+    if (list.current) list.current.scrollTop = 0
+  }
+  function choose(id: string) {
+    pick(id)
+    move({ action: 'focus' })
+  }
+  useEffect(() => {
+    const root = list.current,
+      active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    if (root && active) {
+      const y = active.offsetTop - root.scrollTop
+      if (y < 0 || y + active.offsetHeight > root.clientHeight)
+        root.scrollTop = active.offsetTop - (root.clientHeight - active.offsetHeight) / 2
+    }
+  }, [q])
+  return (
+    <div className="lm" data-testid="landmarks-page">
+      <div className="lm-top">
+        <button
+          title="返回市场"
+          onClick={() => {
+            location.hash = ''
+          }}
+        >
+          <ArrowLeft size={19} />
+        </button>
+        <h1>
+          市值 <b>500</b>
+        </h1>
+        <nav aria-label="市值市场">
+          {venues.map((m) => (
+            <button
+              key={m}
+              aria-pressed={market === m}
+              onClick={() => {
+                location.hash = 'landmarks-' + m
+              }}
+            >
+              <Flag market={m} />
+              {cities[m][0]}
+            </button>
+          ))}
+        </nav>
+        <small>
+          {market === 'US' ? '2026-12-15' : '2026-12-16'} 收盘快照 · {currency[market]} · 离线可用
+        </small>
+      </div>
+      <div className="lm-directory">
+        <div className="lm-query">
+          <label>
+            <Search size={15} />
+            <input
+              type="search"
+              aria-label="搜索公司或排名"
+              placeholder="公司、代码或 #排名"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value)
+                reset()
+              }}
+            />
+          </label>
+          <div>
+            <select
+              aria-label="行业主题"
+              value={theme}
+              onChange={(e) => {
+                filter(e.target.value)
+                reset()
+              }}
+            >
+              <option value="">全部行业</option>
+              {themes.map((a) => (
+                <option key={a}>{a}</option>
+              ))}
+            </select>
+            <select
+              aria-label="街区规模"
+              value={size}
+              onChange={(e) => {
+                limit(Number(e.target.value))
+                reset()
+              }}
+            >
+              <option value={0}>跨排名对比</option>
+              {[25, 50, 100, 500].map((n) => (
+                <option value={n} key={n}>
+                  {n} 栋一组
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="lm-legend">
+          <button
+            title="切换公司或挂牌排名"
+            onClick={() => {
+              group(!companies)
+              reset()
+            }}
+          >
+            {companies ? '按公司' : '按挂牌'} ⇄
+          </button>
+          <span>总市值（{units[market]}）</span>
+        </div>
+        <div className="lm-list" ref={list} data-testid="landmark-list">
+          {visible.map((a) => (
+            <button key={a.id} aria-pressed={q === a} onClick={() => choose(a.id)}>
+              <i>{a.rank}</i>
+              <BrandMark q={a} />
+              <span>
+                <b>{a.name}</b>
+                <small>{a.symbol}</small>
+              </span>
+              <span>{compact(a.cap)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="lm-pages">
+          <button title="上一街区" disabled={!page} onClick={() => reset(page - 1)}>
+            <ChevronLeft size={16} />
+          </button>
+          {size ? (
+            <select
+              value={page}
+              aria-label="选择街区"
+              onChange={(e) => reset(Number(e.target.value))}
+            >
+              {Array.from({ length: pages }, (_, n) => (
+                <option key={n} value={n}>
+                  {n + 1} / {pages} · 共 {rows.length} 条
+                </option>
+              ))}
+            </select>
+          ) : (
+            <small>
+              选取 {visible.length} / {rows.length} 栋
+            </small>
+          )}
+          <button title="下一街区" disabled={page >= pages - 1} onClick={() => reset(page + 1)}>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </div>
+      <div className="lm-scene">
+        {q ? (
+          <>
+            <City
+              capView
+              towers={towers}
+              selected={q.id}
+              onSelect={pick}
+              scene={market}
+              day={day}
+              reverse={false}
+              high={preferences.high}
+              reduced={preferences.reduced}
+              labels={labels}
+              cameraAction={command}
+              panel={false}
+              renderer={preferences.renderer}
+              adaptive={preferences.adaptive}
+              labelLimit={preferences.labelLimit}
+            />
+            <div className="lm-heading">
+              <h2>{cities[market][1]}</h2>
+              <span>
+                {theme || '全部行业'} · {size ? '第 ' + (page + 1) + ' 街区' : '跨排名对比'} ·{' '}
+                {visible.length} 栋
+              </span>
+            </div>
+            <div className="lm-dock">
+              <div>
+                {cameras.map(([action, title, Icon]) => (
+                  <button title={title} key={action} onClick={() => move({ action })}>
+                    <Icon size={17} />
+                  </button>
+                ))}
+                <button title="显示排名" aria-pressed={labels} onClick={() => tag(!labels)}>
+                  <Tags size={17} />
+                </button>
+                <button title={day ? '切到夜间' : '切到白天'} onClick={() => light(!day)}>
+                  {day ? <Moon size={17} /> : <Sun size={17} />}
+                </button>
+              </div>
+              <span>方向键、WASD 或拖动平移 · Shift + 拖动旋转 · 滚轮缩放</span>
+            </div>
+            <button className="lm-toggle" aria-expanded={info} onClick={() => show(!info)}>
+              <BrandMark q={q} />#{q.rank} {q.name} · {info ? '收起' : '图鉴'}
+            </button>
+          </>
+        ) : (
+          <div className="lm-empty">
+            没有匹配的公司
+            <button
+              onClick={() => {
+                search('')
+                filter('')
+                reset()
+              }}
+            >
+              清空筛选
+            </button>
+          </div>
+        )}
+      </div>
+      <div className={'lm-study' + (info ? ' open' : '')}>{q && <View q={q} t={t} />}</div>
+    </div>
+  )
+}
