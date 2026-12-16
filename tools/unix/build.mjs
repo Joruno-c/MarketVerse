@@ -41,6 +41,7 @@ export function layout(bundle, node, target, version) {
       throw new Error('拒绝打包隐藏文件。')
     add(payload + name, data)
   }
+  if (!files.has(payload + 'dist/Feeds.mjs')) throw new Error('缺少行情工具 dist/Feeds.mjs。')
   add(payload + 'runtime/node', node.node, 0o755)
   add(payload + 'runtime/LICENSE', node.license)
   if (mac) add(payload + 'MarketVerse.icns', macIcon())

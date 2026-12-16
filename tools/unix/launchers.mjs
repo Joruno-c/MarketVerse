@@ -12,8 +12,13 @@ here=$(cd -P "$(dirname "$script")" && pwd -P)
 
 // Some Linux file managers start executables without a terminal. Open one
 // explicitly, passing the absolute path as a single argument (no shell eval).
-const terminal = `case " $* " in
-  *" --no-open "*|*" --yes "*) ;;
+function terminal(configure = false) {
+  const skip = configure ? '*" --status "*' : '*" --no-open "*|*" --yes "*'
+  const hint = configure
+    ? '请在终端中运行行情配置工具。'
+    : '请在终端中运行此脚本，以便按 Ctrl+C 停止服务。'
+  return `case " $* " in
+  ${skip}) ;;
   *)
     if [ ! -t 0 ] && [ -n "\${DISPLAY-}\${WAYLAND_DISPLAY-}" ] && [ -z "\${MARKETVERSE_TERMINAL-}" ]; then
       export MARKETVERSE_TERMINAL=1
@@ -26,11 +31,38 @@ const terminal = `case " $* " in
           esac
         fi
       done
-      echo "请在终端中运行此脚本，以便按 Ctrl+C 停止服务。" >&2
+      echo "${hint}" >&2
       exit 1
     fi ;;
 esac
 `
+}
+
+function feeds(base, mac) {
+  // Never forward arbitrary flags. With no flag Feeds.mjs would run online
+  // checks, and --status must never open an interactive desktop terminal.
+  const flags = `case "$#:\${1-}" in
+  0:) mode=--setup ;;
+  1:--status) mode=--status ;;
+  *) echo "请直接运行行情配置工具，或只加 --status 查看本机状态。请勿在命令行传入密钥。" >&2
+     exit 2 ;;
+esac
+`
+  return (
+    shell +
+    flags +
+    (mac ? '' : terminal(true)) +
+    `base="${base}"
+if ! cd -P "$base" || [ "$(pwd -P)" != "$base" ] ||
+   [ -L runtime ] || [ -L runtime/node ] || [ ! -f runtime/node ] || [ ! -x runtime/node ] ||
+   [ -L dist ] || [ -L dist/Feeds.mjs ] || [ ! -f dist/Feeds.mjs ]; then
+  echo "请完整解压 MarketVerse，并检查随包提供的运行时和行情工具。" >&2
+  exit 1
+fi
+exec ./runtime/node ./dist/Feeds.mjs "$mode"
+`
+  )
+}
 
 function plist(version) {
   const numeric = version.split('-')[0]
@@ -68,10 +100,11 @@ exec /usr/bin/open -a Terminal "$here/../Resources/MarketVerse.command"
 `
     files['MarketVerse.app/Contents/Resources/MarketVerse.command'] = shell + start
   }
-  const init = shell + (mac ? '' : terminal)
+  const init = shell + (mac ? '' : terminal())
   files['MarketVerse' + extension] =
     init + (mac ? 'exec "' + base + '/MarketVerse.command" "$@"\n' : start)
   files['Light' + extension] = shell + 'exec "$here/MarketVerse' + extension + '" --light "$@"\n'
+  files['Feeds' + extension] = feeds(base, mac)
   for (const action of ['Install', 'Uninstall']) {
     files[action + extension] =
       init +

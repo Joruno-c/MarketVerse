@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -17,11 +18,13 @@ import test from 'node:test'
 import { archive, sha, verifyArchive } from './archives.mjs'
 import { layout } from './build.mjs'
 import { manage } from './install.mjs'
+import { launchers } from './launchers.mjs'
 import { targets, verifiedRuntime } from './runtime.mjs'
 
 const bundle = {
   'MarketVerse/test.cmd': Buffer.from('skip'),
   'MarketVerse/dist/MarketVerse.mjs': Buffer.from('app'),
+  'MarketVerse/dist/Feeds.mjs': Buffer.from('feeds'),
   'MarketVerse/dist/Community.mjs': Buffer.from('community'),
   'MarketVerse/dist/web/index.html': Buffer.from('<b>test</b>'),
   'MarketVerse/tools/launcher.mjs': Buffer.from('launcher'),
@@ -40,13 +43,19 @@ for (const target of targets)
     assert.equal(files.get(prefix + 'runtime/node').mode, 0o755)
     assert.equal(files.get(prefix + 'runtime/LICENSE').mode, 0o644)
     assert.equal(files.get(prefix + 'dist/Community.mjs').data.toString(), 'community')
+    assert.equal(files.get(prefix + 'dist/Feeds.mjs').data.toString(), 'feeds')
     assert.equal(files.get(prefix + 'dist/web/index.html').mode, 0o644)
-    for (const name of ['MarketVerse', 'Light', 'Install', 'Uninstall']) {
+    for (const name of ['MarketVerse', 'Light', 'Feeds', 'Install', 'Uninstall']) {
       const script = files.get('MarketVerse/' + name + (mac ? '.command' : '.sh'))
       assert.equal(script.mode, 0o755)
       assert.match(script.data.toString(), /^#!\/bin\/sh\n/)
       assert(!script.data.includes('\r'))
       if (name === 'Light') assert.match(script.data.toString(), /--light/)
+      if (name === 'Feeds') {
+        assert.match(script.data.toString(), /--setup/)
+        assert.match(script.data.toString(), /--status/)
+        assert.match(script.data.toString(), /exec \.\/runtime\/node \.\/dist\/Feeds\.mjs/)
+      }
     }
     if (mac) {
       const app = 'MarketVerse/MarketVerse.app/Contents/'
@@ -68,11 +77,26 @@ for (const target of targets)
   })
 
 test('拒绝隐藏配置与越界路径', () => {
-  for (const name of ['.env', '../escape', 'dist/.private', 'C:\\config', 'dist/..', 'dist//a']) {
+  for (const name of [
+    '.env',
+    '.env.local',
+    'dist/.env',
+    '../escape',
+    'dist/.private',
+    'C:\\config',
+    'dist/..',
+    'dist//a',
+  ]) {
     assert.throws(() =>
-      layout({ ['MarketVerse/' + name]: Buffer.from('private') }, runtime, 'linux-x64', version),
+      layout(
+        { ...bundle, ['MarketVerse/' + name]: Buffer.from('private') },
+        runtime,
+        'linux-x64',
+        version,
+      ),
     )
   }
+  assert.throws(() => layout({}, runtime, 'linux-x64', version), /Feeds\.mjs/)
 })
 
 function fixture(t, mac = false) {
@@ -143,27 +167,117 @@ test('安装路径存在符号链接时停止，不跟随到外部目录', (t) =
   assert(!existsSync(join(input.source, 'share')))
 })
 
-test('用本机 Node 复核生成的 macOS 安装清单和多层应用目录，不执行包内程序', (t) => {
-  const { source, home, target } = fixture(t, true)
-  for (const [name, { data }] of layout(bundle, runtime, target, version)) {
-    const file = join(source, name)
-    if (name.endsWith('/')) mkdirSync(file)
-    else writeFileSync(file, data)
-  }
-  const launch = (root, action) =>
-    execFileSync(
-      process.execPath,
-      [join(root, 'MarketVerse.app/Contents/Resources/tools/unix/install.mjs'), action, '--yes'],
-      { env: { HOME: home, SystemRoot: process.env.SystemRoot }, windowsHide: true },
-    )
-  const original = join(source, 'MarketVerse')
-  const installed = join(home, 'Applications', 'MarketVerse')
-  writeFileSync(join(original, '.env'), 'local')
-  launch(original, 'install')
-  assert(!existsSync(join(installed, '.env')))
-  assert(existsSync(join(installed, 'Light.command')))
-  assert(existsSync(join(installed, 'MarketVerse.app/Contents/MacOS/MarketVerse')))
-  launch(installed, 'uninstall')
-  assert(!existsSync(installed))
-  assert(existsSync(join(original, '.env')))
-})
+for (const mac of [false, true]) {
+  test(
+    (mac ? 'macOS' : 'Linux') + ' 安装行情入口，跳过解压目录中的配置，卸载保留安装后新增的个人配置',
+    (t) => {
+      const { source, home, target } = fixture(t, mac)
+      const payload = mac ? 'MarketVerse.app/Contents/Resources' : ''
+      const extension = mac ? '.command' : '.sh'
+      for (const [name, { data }] of layout(bundle, runtime, target, version)) {
+        const file = join(source, name)
+        if (name.endsWith('/')) mkdirSync(file)
+        else writeFileSync(file, data)
+      }
+      const launch = (root, action) =>
+        execFileSync(
+          process.execPath,
+          [join(root, payload, 'tools/unix/install.mjs'), action, '--yes'],
+          { env: { HOME: home, SystemRoot: process.env.SystemRoot }, windowsHide: true },
+        )
+      const original = join(source, 'MarketVerse')
+      const installed = join(home, mac ? 'Applications' : '.local/share', 'MarketVerse')
+      const originalConfig = join(original, payload, '.env')
+      const installedConfig = join(installed, payload, '.env')
+      writeFileSync(originalConfig, 'portable-only')
+      launch(original, 'install')
+      assert(!existsSync(installedConfig))
+      assert(existsSync(join(installed, 'Light' + extension)))
+      assert(existsSync(join(installed, 'Feeds' + extension)))
+      assert(existsSync(join(installed, payload, 'dist/Feeds.mjs')))
+      if (mac) assert(existsSync(join(installed, 'MarketVerse.app/Contents/MacOS/MarketVerse')))
+      launch(installed, 'uninstall')
+      assert(!existsSync(installed))
+      launch(original, 'install')
+      writeFileSync(installedConfig, 'installed-only')
+      launch(installed, 'uninstall')
+      assert(!existsSync(join(installed, 'Feeds' + extension)))
+      assert(!existsSync(join(installed, payload, 'dist/Feeds.mjs')))
+      assert.equal(readFileSync(installedConfig, 'utf8'), 'installed-only')
+      assert.equal(readFileSync(originalConfig, 'utf8'), 'portable-only')
+    },
+  )
+}
+
+// Also exercise POSIX quoting under Git for Windows when its shell is present.
+function testShell() {
+  if (process.platform !== 'win32') return '/bin/sh'
+  const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true })
+  if (git.status !== 0) return
+  const candidate = resolve(git.stdout.trim(), '../../../usr/bin/sh.exe')
+  if (existsSync(candidate)) return candidate
+}
+const sh = testShell()
+for (const mac of [false, true]) {
+  test(
+    (mac ? 'Feeds.command' : 'Feeds.sh') + ' 在包内运行，拒绝额外参数和目录链接',
+    { skip: !sh },
+    (t) => {
+      const { home, source } = fixture(t, mac)
+      const name = mac ? 'Feeds.command' : 'Feeds.sh'
+      const base = mac ? join(source, 'MarketVerse.app/Contents/Resources') : source
+      mkdirSync(join(base, 'runtime'), { recursive: true })
+      mkdirSync(join(base, 'dist'))
+      writeFileSync(join(base, '.env'), 'local-only')
+      writeFileSync(join(source, name), launchers(mac, version)[name], { mode: 0o755 })
+      writeFileSync(join(base, 'dist/Feeds.mjs'), 'fixture')
+      writeFileSync(
+        join(base, 'runtime/node'),
+        `#!/bin/sh
+set -eu
+[ "$#" -eq 2 ]
+[ "$1" = ./dist/Feeds.mjs ]
+[ -f "$1" ]
+[ -z "\${NODE_OPTIONS-}\${NODE_PATH-}\${NODE_COMPILE_CACHE-}\${CDPATH-}" ]
+echo "$2"
+`,
+        { mode: 0o755 },
+      )
+      const run = (...args) =>
+        spawnSync(sh, ['../解压 目录/' + name, ...args], {
+          cwd: home,
+          env: {
+            HOME: home,
+            SystemRoot: process.env.SystemRoot,
+            NODE_OPTIONS: 'unset-me',
+            NODE_PATH: 'unset-me',
+            NODE_COMPILE_CACHE: 'unset-me',
+            CDPATH: 'unset-me',
+          },
+          windowsHide: true,
+          encoding: 'utf8',
+          timeout: 10000,
+        })
+      for (const mode of ['--setup', '--status']) {
+        const result = mode === '--setup' ? run() : run(mode)
+        assert.equal(result.status, 0, result.stderr)
+        assert.equal(result.stdout.trim(), mode)
+      }
+      assert.equal(readFileSync(join(base, '.env'), 'utf8'), 'local-only')
+      for (const args of [['--personal'], ['--only=finnhub'], ['--status', 'not-a-key'], ['']]) {
+        const result = run(...args)
+        assert.equal(result.status, 2)
+        assert.equal(result.stdout, '')
+        assert(!result.stderr.includes('not-a-key'))
+      }
+      renameSync(join(base, 'dist'), join(base, 'moved'))
+      assert.equal(run('--status').status, 1)
+      symlinkSync(
+        join(base, 'moved'),
+        join(base, 'dist'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
+      assert.equal(run('--status').status, 1)
+    },
+  )
+}

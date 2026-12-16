@@ -101,6 +101,18 @@ function extractVerified(folder, files) {
   return join(folder, 'MarketVerse')
 }
 
+function offlineStatus(entry, args, configRoot, options) {
+  const status = execFileSync(entry, [...args, '--status'], {
+    ...options,
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 15000,
+  })
+  for (const vendor of ['Finnhub', 'Tushare', 'EODHD']) assert(status.includes(vendor))
+  assert(!status.includes('本机已配置'))
+  assert(!existsSync(join(configRoot, '.env')))
+}
+
 async function windows(folder, options) {
   assert.equal(process.arch, 'x64')
   const portable = unzipSync(readFileSync(prefix + 'portable.zip'))
@@ -117,6 +129,7 @@ async function windows(folder, options) {
   const full = extractVerified(join(folder, '完整 便携版'), unzipSync(bytes))
   const runtime = join(full, 'runtime', 'node.exe')
   const entry = join(full, 'tools', 'launcher.mjs')
+  offlineStatus(runtime, [join(full, 'dist', 'Feeds.mjs')], full, options)
   await launch(runtime, [entry], options)
   await launch(runtime, [entry, '--light'], options, true)
   return bytes
@@ -140,8 +153,17 @@ async function unix(folder, options) {
   const installed = join(options.env.HOME, mac ? 'Applications' : '.local/share', 'MarketVerse')
   const entry = (name) => name + (mac ? '.command' : '.sh')
   const start = mac ? 'MarketVerse.app/Contents/MacOS/MarketVerse' : entry('MarketVerse')
+  const checkFeeds = (root) =>
+    offlineStatus(
+      join(root, entry('Feeds')),
+      [],
+      mac ? join(root, 'MarketVerse.app/Contents/Resources') : root,
+      options,
+    )
+  checkFeeds(portable)
   await launch(join(portable, start), [], options)
   run(join(portable, entry('Install')), '--yes')
+  checkFeeds(installed)
   await launch(join(installed, entry('Light')), [], options, true)
   run(join(installed, entry('Uninstall')), '--yes')
   assert(!existsSync(installed))
