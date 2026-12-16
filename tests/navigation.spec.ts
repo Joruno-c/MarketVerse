@@ -174,9 +174,22 @@ test('回放镜头平移不切换记录，方向键在时间轴上仍逐笔切�
 
 test('四个市场、个人城市、成长实验室和匿名展馆均支持键盘平移', async ({ page }) => {
   await page.goto('/?renderer=cpu')
-  for (const m of ['HK', 'CN', 'CRYPTO', 'US']) {
+  const initial = await camera(await ready(page))
+  for (const [m, symbol] of [
+    ['HK', '0700.HK'],
+    ['CN', '600519.SH'],
+    ['CRYPTO', 'BTC'],
+    ['US', 'NVDA'],
+  ]) {
     await page.getByTestId('market-' + m).click()
-    await pan(page, await ready(page), 'a')
+    await expect(page.getByTestId('asset-symbol')).toHaveText(symbol)
+    // All four markets reuse one canvas. Wait for its reset to be painted:
+    // comparing two successive left pans otherwise yields the same position.
+    const city = await ready(page)
+    await expect(city).toHaveAttribute('data-camera', initial)
+    const left = await pan(page, city, 'a')
+    expect(left[3]).toBeLessThan(Number(initial.split(',')[3]))
+    expect(left[5]).toBeGreaterThan(Number(initial.split(',')[5]))
   }
   await page.getByRole('button', { name: '我的帝国', exact: true }).click()
   await expect(page.getByTestId('portfolio')).toBeVisible()
