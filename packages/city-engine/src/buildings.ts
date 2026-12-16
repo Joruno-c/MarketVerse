@@ -1,14 +1,12 @@
 ﻿import * as T from 'three'
 import { facadeMaterial } from './facade'
+import { InstancePicker } from './instancePicker'
 import { pitch, type Grid, type Tower } from './layout'
 import { scenery } from './background'
 import { building, tintChange, tintFor, storefront, type Piece } from './architecture'
 import type { TowerMotion } from './towerMotion'
 export { colorFor } from './architecture'
 
-// GPU profiles taper inside the base prism. Three's ordinary hit test therefore
-// gives a small superset. Retest only tapered candidates, against the same
-// triangles as the shader, using the current (possibly growing) instance.
 type Applied = {
   version: number
   height: number
@@ -17,16 +15,49 @@ type Applied = {
   change: number
   busy: number
 }
+type Lot = { id: string; start: number; end: number; box: T.Box3; last?: Applied }
 class BuildingBatch extends T.InstancedMesh {
   source?: TowerMotion
   applied = -1
   parts: Piece[] = []
-  seen = new Map<string, Applied>()
+  lots: Lot[] = []
+  private picker?: InstancePicker
+
+  // Rectangular and round parts are each emitted in tower order. Compute the
+  // lot and chunk bounds together, once, from the uploaded float matrices.
+  indexLots() {
+    this.geometry.computeBoundingBox()
+    const chunk = (this.boundingBox = new T.Box3())
+    const matrix = new T.Matrix4()
+    const piece = new T.Box3()
+    for (let i = 0; i < this.count;) {
+      const start = i
+      const id = this.parts[i].id!
+      const box = new T.Box3()
+      while (i < this.count && this.parts[i].id === id) {
+        this.getMatrixAt(i++, matrix)
+        box.union(piece.copy(this.geometry.boundingBox!).applyMatrix4(matrix))
+      }
+      // The roof can descend all the way to the ground during a replay.
+      box.min.y = Math.min(0, box.min.y)
+      chunk.union(box)
+      this.lots.push({ id, start, end: i, box })
+    }
+  }
+
   override raycast(raycaster: T.Raycaster, hits: T.Intersection[]) {
     if (!this.visible) return
+    const picker = (this.picker ??= new InstancePicker(this))
+    const pickingRay = picker.localRay(raycaster)
+    if (!pickingRay.intersectsBox(this.boundingBox!)) return
     const start = hits.length
-    super.raycast(raycaster, hits)
+    for (const lot of this.lots) {
+      if (!pickingRay.intersectsBox(lot.box)) continue
+      for (let i = lot.start; i < lot.end; i++) picker.cast(i, raycaster, hits)
+    }
     if (hits.length === start) return
+    // GPU profiles taper inside the base prism. Retest only tapered candidates
+    // against the same triangles as the shader, at their current height.
     const indices = this.geometry.index!
     const vertex = this.geometry.getAttribute('position')
     const section = this.geometry.getAttribute('section')
@@ -91,7 +122,7 @@ function batch(parts: Piece[], material: T.Material, capacity = parts.length) {
 function fillBatch(mesh: BuildingBatch, parts: Piece[]) {
   mesh.source = undefined
   mesh.parts = parts
-  mesh.seen.clear()
+  mesh.lots.length = 0
   const section = mesh.geometry.getAttribute('section') as T.InstancedBufferAttribute
   const attr = mesh.geometry.getAttribute('detail') as T.InstancedBufferAttribute
   mesh.count = parts.length
@@ -131,16 +162,10 @@ function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, revers
     tintDirty = false,
     surfaceDirty = false,
     lightingDirty = false
-  for (let i = 0; i < mesh.count;) {
-    const id = mesh.parts[i].id!
+  for (const lot of mesh.lots) {
+    const { id, start, end, last } = lot
     const row = frame.byId.get(id)
-    let end = i + 1
-    while (end < mesh.count && mesh.parts[end].id === id) end++
-    const last = mesh.seen.get(id)
-    if (!row || last?.version === row.version) {
-      i = end
-      continue
-    }
+    if (!row || last?.version === row.version) continue
     const change = tintChange(row)
     const color = tintFor(change, reverse)
     const intensity = selected === id ? 1 : Math.min(1, 0.19 + Math.abs(change) * 0.23)
@@ -164,17 +189,17 @@ function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, revers
       last.change = change
       last.busy = busy
     } else {
-      mesh.seen.set(id, {
+      lot.last = {
         version: row.version,
         height: row.height,
         grade,
         quality,
         change,
         busy,
-      })
+      }
     }
     const lobby = shape ? storefront(row).floor : 0
-    for (; i < end; i++) {
+    for (let i = start; i < end; i++) {
       const p = mesh.parts[i]
       if (tint && p.paint) {
         const brightness = p.paint === 'strip' ? 0.42 + intensity * 0.61 : 1
@@ -223,14 +248,13 @@ function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, revers
       }
       mat.array[16 * i + 5] = span
       mat.array[16 * i + 13] = center
-      if (mesh.boundingBox)
-        mesh.boundingBox.max.y = Math.max(mesh.boundingBox.max.y, center + 0.5 * span + 0.001)
+      lot.box.max.y = Math.max(lot.box.max.y, center + 0.5 * span + 0.001)
     }
+    if (shape) mesh.boundingBox!.max.y = Math.max(mesh.boundingBox!.max.y, lot.box.max.y)
   }
   if (matrixDirty) {
     mat.needsUpdate = true
-    // Batches stay inside the same parcel. Rebuild the sphere lazily when
-    // Three performs the next hit test. Culling uses the conservative box.
+    // Three uses the sphere for sorting. Culling and picking use the boxes.
     mesh.boundingSphere = null
   }
   if (tintDirty) mesh.instanceColor!.needsUpdate = true
@@ -272,9 +296,8 @@ export function createTowers(
   function attach(parts: Piece[]) {
     if (!parts.length) return
     const mesh = batch(parts, mat)
-    mesh.computeBoundingBox()
+    mesh.indexLots()
     mesh.frustumCulled = false
-    mesh.boundingBox!.min.y = 0
     loaded.push({
       mesh,
       center: mesh.boundingBox!.getCenter(new T.Vector3()),

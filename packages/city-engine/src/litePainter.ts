@@ -2,7 +2,7 @@ import { positionFlag } from './flag'
 import type { CityProps } from './City'
 import { departureTrack, TowerMotion } from './towerMotion'
 import { pitch, type Tower } from './layout'
-import { arrange, measureControls } from './labels'
+import { arrange, measureControls, watchLabelPanel } from './labels'
 import { Navigation, command } from './liteControls'
 import { Facades } from './liteFacades'
 import { MotionBudget } from './liteMotion'
@@ -117,6 +117,14 @@ export function mount(
     redraw()
   })
   resize.observe(root)
+  const watchPanel = () =>
+    watchLabelPanel(root, () => {
+      if (!p.labels || p.photo) return
+      controls = undefined
+      labelsKey = ''
+      redraw()
+    })
+  let stopWatchingPanel = watchPanel()
   const actions = nav.bind(canvas, () => p, redraw)
   const visibility = () => {
     if (!document.hidden) return redraw()
@@ -135,6 +143,11 @@ export function mount(
   command(nav.eye, p)
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
+    // Photo mode removes the panel. Its replacement is a different DOM node.
+    if (next.panel !== p.panel || next.photo !== p.photo) {
+      stopWatchingPanel?.()
+      stopWatchingPanel = watchPanel()
+    }
     const track = departureTrack(next)
     const retarget =
       next.towers !== p.towers ||
@@ -455,6 +468,7 @@ export function mount(
       rest.cancel()
       cancelAnimationFrame(ticket)
       resize.disconnect()
+      stopWatchingPanel?.()
       actions()
       document.removeEventListener('visibilitychange', visibility)
       facades.dispose()

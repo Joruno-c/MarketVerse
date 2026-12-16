@@ -30,6 +30,20 @@ export function measureControls(root: HTMLElement) {
   return { bounds, boxes }
 }
 
+// Expanding the growth panel changes the space available for labels without
+// moving the camera or resizing the city. Wake even a reduced-motion view.
+export function watchLabelPanel(root: HTMLElement, refresh: () => void) {
+  const panel = root.parentElement?.querySelector('.lab-panel')
+  if (!panel) return
+  const observer = new ResizeObserver(refresh)
+  observer.observe(panel)
+  return () => observer.disconnect()
+}
+
+// Labels start hidden in CSS. Only buttons displayed on the preceding frame
+// can need hiding. Track elements, not slots, since selection reorders them.
+const visibleLabels = new WeakMap<Element, Set<HTMLElement>>()
+
 export function arrange(
   root: HTMLElement,
   props: CityProps,
@@ -47,13 +61,10 @@ export function arrange(
   const { bounds, boxes } = controls ?? measureControls(root)
   const used: { x: number; y: number; half: number }[] = []
   const limit = labelLimit ?? (size.width > 1080 ? 10 : 5)
-  priority.forEach((t, i) => {
-    const button = layer.children[i] as HTMLElement
-    if (!button) return
-    if (used.length >= limit) {
-      if (button.style.display !== 'none') button.style.display = 'none'
-      return
-    }
+  const previous = visibleLabels.get(layer)
+  const current = new Set<HTMLElement>()
+  for (let i = 0; i < priority.length && used.length < limit; i++) {
+    const t = priority[i]
     const drawn = frame.byId.get(t.id) ?? t
     const height = drawn.height
     const { anchorX, anchorY } = project(t, height)
@@ -65,6 +76,7 @@ export function arrange(
           : 61
       : 30 + t.symbol.length * 4.25 + (t.id === selected ? 15 : 5)
     const fits = (px: number, py: number) => {
+      if (!(px > half && px < size.width - half && py > 52 && py < size.height - 26)) return false
       const xView = px + bounds.left,
         yView = py + bounds.top
       const covered = boxes.some(
@@ -76,10 +88,6 @@ export function arrange(
           yView - (compactStudy ? 44 : showGrowth ? 52 : 38) < box.bottom,
       )
       return (
-        px > half &&
-        px < size.width - half &&
-        py > 52 &&
-        py < size.height - 26 &&
         !covered &&
         !used.some(
           (p) =>
@@ -106,8 +114,11 @@ export function arrange(
         }
       }
     }
-    button.style.display = show ? 'flex' : 'none'
     if (show) {
+      const button = layer.children[i] as HTMLElement
+      if (!button) continue
+      if (!previous?.delete(button)) button.style.display = 'flex'
+      current.add(button)
       if (showGrowth) {
         const text = button.querySelector('[data-current]')
         const value = readout(drawn)
@@ -122,7 +133,11 @@ export function arrange(
       button.style.transform =
         'translate(' + Math.round(px) + 'px,' + Math.round(py) + 'px) translate(-50%,-100%)'
     }
+  }
+  previous?.forEach((button) => {
+    button.style.display = 'none'
   })
+  visibleLabels.set(layer, current)
 }
 export function Labels({ props, priority }: { props: CityProps; priority: Tower[] }) {
   const { selected, towers, labels, onSelect } = props

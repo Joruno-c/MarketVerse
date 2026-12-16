@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { drawMark } from './marks'
+import { InstancePicker } from './instancePicker'
 import { pitch, type Tower } from './layout'
 
 type Badge = [symbol: string, name: string, kind?: string, id?: string, market?: string]
@@ -68,6 +69,18 @@ export function buildSigns(assets: Badge[]) {
   mesh.count = count
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled = false
+  // Each square fits inside a sphere of radius equal to its side, including
+  // rotation and float rounding. Read the actual center from the GPU buffer.
+  const picker = new InstancePicker(mesh)
+  const center = new T.Vector3()
+  let maxSide = 1
+  mesh.raycast = (raycaster, hits) => {
+    const ray = picker.localRay(raycaster)
+    for (let i = 0; i < mesh.count; i++) {
+      center.fromArray(mesh.instanceMatrix.array, i * 16 + 12)
+      if (ray.distanceSqToPoint(center) <= maxSide * maxSide) picker.cast(i, raycaster, hits)
+    }
+  }
   const mat = new T.Matrix4(),
     dir = new T.Vector3(),
     pos = new T.Vector3(),
@@ -76,27 +89,32 @@ export function buildSigns(assets: Badge[]) {
     previousSelection = ''
   let previousCamera: T.Camera | undefined
   const previousView = new T.Matrix4()
+  const orientation = new T.Matrix4()
   function place(cam: T.Camera, towers: Tower[], selected: string, version?: number) {
+    // Translating an orthographic camera does not turn the signs.
+    orientation.copy(cam.matrixWorld).setPosition(0, 0, 0)
     if (
       version !== undefined &&
       version === previousVersion &&
       previousSelection === selected &&
       previousCamera === cam &&
-      previousView.equals(cam.matrixWorld)
+      previousView.equals(orientation)
     )
       return
     previousSelection = selected
     previousVersion = version
     previousCamera = cam
-    previousView.copy(cam.matrixWorld)
+    previousView.copy(orientation)
     cam.getWorldDirection(dir)
     dir.y = 0
     dir.normalize().negate()
     const ids: string[] = (mesh.userData.ids ??= [])
     ids.length = mesh.count
+    maxSide = 0
     towers.forEach((t, i) => {
       const height = t.height
       const size = Math.min(t.width * (t.id === selected ? 0.56 : 0.47), height * 0.55)
+      maxSide = Math.max(maxSide, size)
       const x = t.x * pitch,
         z = t.z * pitch
       ids[i] = t.id

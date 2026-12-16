@@ -1,5 +1,5 @@
 import { districtFor } from './streetLife'
-import { arrange, Labels, labelOrder } from './labels'
+import { arrange, Labels, labelOrder, watchLabelPanel } from './labels'
 import { createFinancialFX } from './FinancialFX'
 import type { DividendFlight, MetricOverlay } from './financeLayers'
 import type { Market } from '@marketverse/shared'
@@ -160,7 +160,7 @@ function Marker({ t, valid = true }: { t: Grid; valid?: boolean }) {
   )
 }
 
-type ViewProps = CityProps & { el: RefObject<HTMLDivElement | null> }
+type ViewProps = CityProps & { el: RefObject<HTMLDivElement | null>; priority: Tower[] }
 function Scene(props: ViewProps) {
   const {
     towers,
@@ -200,6 +200,13 @@ function Scene(props: ViewProps) {
   const seconds = useRef(0)
   const captured = useRef<PhotoRequest | undefined>(undefined)
   const lastLabel = useRef('')
+  useLayoutEffect(() => {
+    if (!el.current || !showGrowth || !panel || !labels || photo) return
+    return watchLabelPanel(el.current, () => {
+      lastLabel.current = ''
+      invalidate()
+    })
+  }, [el, showGrowth, panel, labels, photo, invalidate])
   const quality = useMemo(() => new MotionResolution(), [])
   useEffect(() => {
     if (!running) return
@@ -429,11 +436,13 @@ function Scene(props: ViewProps) {
       }
     }
     const ray = new T.Raycaster()
+    const cursor = new T.Vector2()
+    const ground = new T.Vector3()
     const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
     const pick = (ev: PointerEvent) => {
       const r = canvas.getBoundingClientRect()
       ray.setFromCamera(
-        new T.Vector2(
+        cursor.set(
           ((ev.clientX - r.left) / r.width) * 2 - 1,
           1 - 2 * ((ev.clientY - r.top) / r.height),
         ),
@@ -453,7 +462,7 @@ function Scene(props: ViewProps) {
       }
     }
     const place = () => {
-      const pos = ray.ray.intersectPlane(plane, new T.Vector3())
+      const pos = ray.ray.intersectPlane(plane, ground)
       if (!pos) return
       const x = Math.round(pos.x / pitch),
         z = Math.round(pos.z / pitch)
@@ -469,7 +478,14 @@ function Scene(props: ViewProps) {
       if (ev.buttons && !(onMove && down?.id)) return
       const id = pick(ev)
       canvas.style.cursor = id ? (onMove ? 'move' : 'pointer') : 'grab'
-      if (onMove && down?.id) setDrop(place() ?? null)
+      if (onMove && down?.id) {
+        // Pointer samples can stay on one plot for many frames. Keep the
+        // preview stable until the target cell or its occupancy changes.
+        const next = place() ?? null
+        setDrop((last) =>
+          last?.x === next?.x && last?.z === next?.z && last?.valid === next?.valid ? last : next,
+        )
+      }
     }
     const end = (ev: PointerEvent) => {
       if (!down) return
@@ -498,7 +514,6 @@ function Scene(props: ViewProps) {
       canvas.removeEventListener('pointercancel', end)
     }
   }, [gl, cam, geometry, onSelect, onMove, towers, radius, signs, photo])
-  const priority = useMemo(() => labelOrder(towers, selected), [towers, selected])
   useFrame((state, delta) => {
     const c = controls.current,
       root = el.current
@@ -627,7 +642,7 @@ function Scene(props: ViewProps) {
     if (lastLabel.current === labelKey) return
     lastLabel.current = labelKey
     const v = new T.Vector3()
-    arrange(root, props, priority, frame, size, (t, height) => {
+    arrange(root, props, props.priority, frame, size, (t, height) => {
       v.set(t.x * pitch, height + (t.id === selected ? 1.52 : 0.68), t.z * pitch).project(cam)
       return { anchorX: ((v.x + 1) * size.width) / 2, anchorY: ((1 - v.y) * size.height) / 2 }
     })
@@ -688,7 +703,7 @@ export default function WebCity(props: CityProps & { onLost: () => void }) {
     root.addEventListener('webglcontextlost', props.onLost, true)
     return () => root.removeEventListener('webglcontextlost', props.onLost, true)
   }, [props.onLost])
-  const priority = labelOrder(towers, selected)
+  const priority = useMemo(() => labelOrder(towers, selected), [towers, selected])
   return (
     <div
       className="city"
@@ -712,7 +727,7 @@ export default function WebCity(props: CityProps & { onLost: () => void }) {
         flat
         frameloop={benchmark ? 'always' : 'demand'}
       >
-        <Scene {...props} el={el} />
+        <Scene {...props} el={el} priority={priority} />
       </Canvas>
       {props.overlay?.vwapLabel && !props.photo && props.labels && (
         <div aria-hidden="true" className="vwap-flag">
