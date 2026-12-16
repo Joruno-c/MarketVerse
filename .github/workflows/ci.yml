@@ -85,7 +85,7 @@ jobs:
         run: node tools/ci-smoke.mjs
 
       - name: 安装 Playwright 无头 Chromium
-        if: runner.os != 'Windows'
+        if: runner.os == 'macOS'
         run: pnpm exec playwright install --only-shell chromium
       - name: Windows 未预装适用浏览器时安装 Chromium
         if: runner.os == 'Windows'
@@ -95,9 +95,6 @@ jobs:
               !(Test-Path -LiteralPath 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')) {
             pnpm exec playwright install --only-shell chromium
           }
-      - name: 浏览器全套验证
-        if: runner.os == 'Linux'
-        run: pnpm test:e2e
       - name: 浏览器离线单页验证
         if: runner.os == 'Windows'
         run: pnpm exec playwright test tests/preview.spec.ts
@@ -107,3 +104,30 @@ jobs:
       - name: 浏览器轻量启动、多标签页和本机社区验证
         if: runner.os != 'Linux'
         run: pnpm exec playwright test tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
+
+  # Each shard keeps one browser worker on its own standard Linux runner.
+  # Split by Playwright's test file groups so port 5176 stays isolated.
+  browser:
+    name: Linux 浏览器 ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --only-shell chromium
+      - name: 分组验证浏览器操作
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/4

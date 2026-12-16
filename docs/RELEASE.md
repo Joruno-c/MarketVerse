@@ -26,7 +26,7 @@
 
 各桌面包验证时会用 `--status` 检查行情工具能离线启动且不会写入 `.env`。三项常规任务都执行类型检查、静态检查、单元与集成测试、生产构建和本机启动检查。每项浏览器验证使用临时浏览器上下文，测试服务运行在 `127.0.0.1:5176`。浏览器用例应使用演示数据、测试响应和本机社区，避免接入真实市场和外部社区。不要将失败追踪、截图或含撤回密钥的响应作为公开制品。
 
-macOS 无头 Chromium 的软件渲染有时使离线单页整例超过 90 秒。仅在 Mac 任务中为 `tests/preview.spec.ts` 单独提供 180 秒总时限，保留所有交互、断网和错误断言，其他用例沿用原时限。
+macOS 无头 Chromium 的软件渲染有时使离线单页整例超过 90 秒。Mac 的 `tests/preview.spec.ts` 总时限为 180 秒。Intel Mac 的调价、复位和旋转可等待最多 45 秒确认画面更新。操作后仍须核对显示的百分比、实际楼高增幅及复位高度，保留断网和错误检查。其他用例沿用原时限。Linux 浏览器用例由 Playwright 按文件分为四组，在独立的标准运行器上完成。
 
 工作流按 [GitHub 安全建议](https://docs.github.com/en/actions/reference/security/secure-use) 固定完整提交。更新时逐项核对维护仓库的发布记录和对应提交。当前选用 [actions/checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)、[actions/setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0) 和 [pnpm/action-setup v6.1.1](https://github.com/pnpm/action-setup/releases/tag/v6.1.1)。运行器镜像、系统浏览器、系统编译器和签名时间仍会变化。固定依赖不能保证两次构建逐字节相同。
 

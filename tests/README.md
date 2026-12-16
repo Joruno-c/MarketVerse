@@ -2,8 +2,12 @@
 
 在仓库根目录安装依赖后，选择需要验证的操作。Playwright 默认在 `127.0.0.1:5176` 启动测试服务，回归和性能测试请分开运行。
 
+GitHub 在四台独立的 Linux 标准运行器上分组运行完整浏览器测试。要复现某一组，可运行 `pnpm test:e2e --shard=1/4`，把分子换成 1 到 4。每组都用同一个测试端口，在本机请逐组运行。普通的 `pnpm test:e2e` 会一次执行所有用例。
+
 | 验证目标                                       | 命令                                              |
 | ---------------------------------------------- | ------------------------------------------------- |
+| 三地 500 家公司、按挂牌查看与榜首榜尾对比      | `pnpm test:e2e tests/capitals.spec.ts`            |
+| 方向键、WASD、平移、旋转与输入焦点             | `pnpm test:e2e tests/navigation.spec.ts`          |
 | 全部浏览器操作                                 | `pnpm test:e2e`                                   |
 | 收盘估值、A 股跨年提醒与两种画质的撤楼过程     | `pnpm test:e2e tests/consistency.spec.ts`         |
 | 初次订阅、完整分钟、历史可比量与日频活动       | `pnpm test:e2e tests/activity.spec.ts`            |
