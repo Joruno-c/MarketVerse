@@ -1,27 +1,30 @@
 # MarketVerse — Build Your Financial Empire
 
-**v2.0.0-rc.9 · 开源候选版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
+**v2.0.0 · 正式版**　把美股、港股、A 股和加密资产画成可探索的 3D 城市。你可以按行业逛街区、用本地账本建一座自己的城，沿时间轴回看每一笔投资带来的变化。社区只展示你主动确认分享的外观。
 
-**[下载体验 ↗](https://github.com/Joruno-c/MarketVerse/releases)**　·　**[从源码开发](#从源码开发)**　·　[首次启动与排错](docs/START.md)　·　[验证范围](docs/VERIFICATION.md)
+**[在线逛城市展馆](https://marketverse-cities.perfectcube2.chatgpt.site)**　·　**[下载体验 ↗](https://github.com/Joruno-c/MarketVerse/releases)**　·　**[从源码开发](#从源码开发)**　·　[首次启动与排错](docs/START.md)　·　[验证范围](docs/VERIFICATION.md)
 
 ## 下载体验
 
-在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 选择候选版，展开 **Assets**。如果没有对应附件，说明该版本尚未提供下载。GitHub 的 `Source code` 和绿色 Code 菜单里的 ZIP 都是源码。
+只想先看一座城市，可以直接在手机或电脑上打开[公网展馆](https://marketverse-cities.perfectcube2.chatgpt.site)。如果要看行情、记账或建设个人城市，请在目标电脑上安装对应的完整桌面包。所有下载都在 [v2.0.0 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.0.0)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
 
-| 你想做什么 | 在附件中找 | 下载后怎么打开 |
+| 平台 | 下载 | 如何打开 |
 | --- | --- | --- |
-| 先看看城市，无需安装 | `-demo.html` | 用浏览器打开。切换四个模拟市场，拖动价格看楼高变化。关闭后重置 |
-| 建自己的城市，Windows x64 | `-win-x64.zip` | 右键选「全部解压」，进入 `MarketVerse`，双击 **启动 MarketVerse.cmd**，保留窗口。已带运行环境 |
+| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
+| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
+| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
+| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
+| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-demo.html) | 用浏览器打开，拖动价格看楼高变化。关闭后重置 |
 
-第一次建议同时下载同版本的 `-START.txt` 和 `SHA256SUMS-*.txt`，按[指南核对文件](docs/START.md)。候选包未签名。画面卡顿可改用 **启动轻量版.cmd**。换电脑时请复制文件，在目标电脑启动。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/SHA256SUMS-v2.0.0.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
 
 **需要个人行情时**，在 Windows 完整包里双击 **配置与检查行情.cmd**。源码版运行 `pnpm setup:feeds`。先在本机设置密钥，再决定是否联网检查。切勿分享含 `.env` 的文件夹。详见[行情配置和额度](docs/DATA_PROVIDERS.md#本机配置工具)。
 
 **第一次看到的是模拟数据。** 离线单页不读写账本。完整应用可在「我的帝国」保存个人城市，点「真实行情」才进入联网报价视图。请核对数据来源和时间，部分品种只有参考价或没有报价。
 
-![RC9 美股之城的模拟行情，右侧显示长期成长基准、成交活动、金融图层与价格图](docs/screenshots/rc9-city.png)
+![维港之城的模拟行情和腾讯滨海连廊双塔图鉴](docs/screenshots/v2-hk.png)
 
-上图为完整应用的模拟市场。也可以先看[单文件离线试玩界面](docs/screenshots/rc5-demo.png)。
+上图为完整应用中的模拟港股。还可以看[苹果环园](docs/screenshots/v2-apple.png)、[茅台酒坊](docs/screenshots/v2-cn.png)、[手机持仓图鉴](docs/screenshots/v2-empire-mobile.png)和[单文件离线试玩](docs/screenshots/rc5-demo.png)。
 
 ## 从源码开发
 
@@ -35,7 +38,7 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-rc.9-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
@@ -43,21 +46,25 @@ pnpm start
 
 ## 桌面安装与城市社区
 
-下表列出源码可构建的桌面包。实际可下载的文件以 Releases 附件为准。各平台完整包都包含本机服务和运行时，城市在默认浏览器中打开。模拟模式不需要联网和密钥。构建结果在 `artifacts/`，具体构建、平台范围和未验证事项见[发布预检](docs/RELEASE.md)与[验证记录](docs/VERIFICATION.md)。
+桌面端使用系统默认浏览器，在本机运行服务。模拟模式不需要联网和密钥。安装、升级和卸载详见 [Windows](docs/WINDOWS.md) 和 [macOS、Linux](docs/UNIX.md)。构建步骤与测试范围见[发布预检](docs/RELEASE.md)和[验证记录](docs/VERIFICATION.md)。
 
-| 平台                   | 选择文件名末尾                         | 使用说明                                                                       |
-| ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
-| Windows x64            | `-setup-win-x64.exe` 或 `-win-x64.zip` | [按用户安装或便携启动](docs/WINDOWS.md)，安装器未签名                          |
-| Linux x64              | `-linux-x64.tar.gz`                    | [启动脚本和桌面菜单](docs/UNIX.md)，已在 Debian 虚拟机验证无图形界面流程       |
-| Apple 芯片 / Intel Mac | `-macos-arm64.zip` / `-macos-x64.zip`  | [应用包和安装方式](docs/UNIX.md)，Apple 芯片通过托管安装和启动，Intel 仅检查包结构，两者均未签名或公证 |
+本机服务启动后，可进入[城市社区](http://127.0.0.1:5173/#community)浏览示例，或从[我的帝国](http://127.0.0.1:5173/#portfolio)点「分享城市外观」。[发布前预览](docs/screenshots/community-preview-2.png)允许检查全部公开字段、隐藏楼数和高度分布。只有主动勾选并确认后才会发布。默认保存在本机，可使用撤回码下架。要让朋友直接打开链接，请主动选择「公网展馆」，核对公开内容后发布，单独保管撤回码。也能离线交换外观文件或配置自己的社区。见[隐私与撤回](docs/COMMUNITY.md)、[搭建社区](docs/COMMUNITY_SERVER.md)和[手机布局](docs/screenshots/community-mobile-2.png)。
 
-本机服务启动后，可进入[城市社区](http://127.0.0.1:5173/#community)浏览示例，或从[我的帝国](http://127.0.0.1:5173/#portfolio)点「分享城市外观」。[发布前预览](docs/screenshots/community-preview-2.png)允许检查全部公开字段、隐藏楼数和高度分布。只有主动勾选并确认后才会发布。默认保存在本机，可使用撤回码下架。跨设备可以交换外观文件，或自行配置同一台受信任的社区服务。见[隐私与撤回](docs/COMMUNITY.md)、[搭建社区](docs/COMMUNITY_SERVER.md)和[手机布局](docs/screenshots/community-mobile-2.png)。
+![公网展馆中可拖动的示例城市](docs/screenshots/v2-hall.png)
 
-![城市社区中的模拟作品](docs/screenshots/community-2.png)
+[本机展馆示例](docs/screenshots/community-2.png) · [上一版的报价与成交活动面板](docs/screenshots/rc9-city.png)
 
-## 本次更新
+## v2.0 正式版
 
-- **下载与启动**　[离线单页和 Windows 完整包](#下载体验)都能在另一台电脑直接使用。交付目录仅保留这两个文件、中文首次指南和 SHA-256 清单。生成前会用包内的 Node.js 检查普通和轻量启动。
+- **市值 500**　在左侧打开[市值街区](http://127.0.0.1:5173/#landmarks-US)。美股、A 股、港股各有 500 家公司，默认按公司排名，可改按挂牌。输入 `#500` 跳至榜尾，或选「跨排名对比」把 25 栋不同体量的楼放在一起。离线榜单固定在 2026 年 12 月 15 日美股、16 日 A 股和港股的参考快照。详见[数据和局限](docs/TOP500.md)。
+- **公司建筑**　在市场详情、全市场目录或个人持仓展开「建筑图鉴」。旋转模型，切换昼夜，看看苹果的环形内院、腾讯的空中连廊和茅台的酒坊屋脊。共 1,592 条挂牌有独立造型。楼牌优先展示本地品牌图形和网站图标，缺图时在榜单中使用 67 种行业图形。详见[建筑设计](docs/BUILDINGS.md)。
+
+![美股街区跨排名对比，按同一尺度展示 25 家公司的楼高和占地](docs/screenshots/v2-capitals.png)
+
+- **跨设备分享**　[公网展馆](https://marketverse-cities.perfectcube2.chatgpt.site)支持公开链接、匿名外观文件和凭码撤回。私人账本和行情配置始终保留在本机。
+- **下载与启动**　[桌面包与离线单页](#下载体验)可独立分发，附中文首次指南和 SHA-256 清单。
+### 同时保留的行情与观察功能
+
 - **读懂成交活动**　点选建筑，查看[成交活动](docs/ACTIVITY.md)卡片。它区分分钟相对量、单分钟成交量、日成交数据和中性背景。首次使用不把日成交量当作分钟放量。开发者可按[数据源说明](docs/DATA_PROVIDERS.md)单独测试已授权账户。
 - **持续观察楼高**　市场视图的[长期成长](docs/GROWTH.md)保留原有基准，缩小大幅涨跌的显示比例。在[全市场版图](docs/WORLD.md)开启「长期观察」，可在本机保留已访问资产的起始报价。个人城市仍按持仓价值建楼。
 - **收盘与跨日**　收到可用收盘价后，个人估值和楼高同步更新。遇到交易日历缺失、报价过期或拆股待核对时，按[验证记录](docs/VERIFICATION.md)中的不同情况处理。
@@ -134,7 +141,7 @@ pnpm start
 
 ## 俯瞰城市与摄影
 
-左键拖动旋转，右键平移，滚轮缩放。通过天气菜单切换本机模拟的晴、多云、雨、雪或雾，可随时定格车流和行人。点相机选择横幅、竖幅或方形构图，预览后保存到本机。照片不含操作界面，建筑和标识可能透露持仓。详见[视角与摄影](docs/EXPLORATION.md)、[模拟天气](docs/WEATHER.md)、[建筑构造](docs/BUILDINGS.md)和[街道细节](docs/STREETS.md)。
+方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。通过天气菜单切换本机模拟的晴、多云、雨、雪或雾，可随时定格车流和行人。点相机选择横幅、竖幅或方形构图，预览后保存到本机。照片不含操作界面，建筑和标识可能透露持仓。详见[视角与摄影](docs/EXPLORATION.md)、[模拟天气](docs/WEATHER.md)、[建筑构造](docs/BUILDINGS.md)和[街道细节](docs/STREETS.md)。
 
 ![无需 WebGL 的轻量城市模拟夜景](docs/screenshots/light.png)
 
@@ -151,7 +158,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.0.0-rc.9-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-rc.9-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.0.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　使用 Node.js 24 和 pnpm 11。仓库锁定 pnpm 11.25.0，未安装时可先执行 `npm install -g pnpm@11.25.0`。在仓库根目录运行以下命令。
 
@@ -188,7 +195,7 @@ pnpm start
 
 ## 探索城市和管理持仓
 
-- 左键拖动旋转，右键拖动平移，滚轮缩放。触屏支持单指旋转和双指操作。底部工具可复位、显示标签、切换日景和全景。按 Esc 退出全景。「显示设置」可切换涨跌配色、画质和减少动效。
+- 方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。触屏支持单指旋转和双指操作。底部工具可复位、显示标签、切换日景和全景。按 Esc 退出全景。「显示设置」可切换涨跌配色、画质和减少动效。
 - 打开「我的帝国」查看示例城市，点击「新建城市」创建独立账本。用「添加持仓」录入已有资产的数量和成本，用「记录交易」登记买入、卖出、入金、出金、股息和费用。程序只记账，不向券商发单。
 - 真实模式下，先打开持仓所在的各个市场，再查看组合。只要有一项未平仓资产缺少报价或所需汇率，组合就会暂停估值并列出缺项。模拟报价不会补入真实估值。
 - 切换到手动布局，将楼体拖到空地即可保存。切回自动布局会保留手动位置。可以修改八个建筑等级的起始门槛，或在压力测试中观察价格变动对城市的影响。
@@ -205,7 +212,7 @@ pnpm start
 
 | 城市     | 高度                                                                                   | 占地与造型                               | 颜色                                                             |
 | -------- | -------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
-| 全球市场 | 基准市值确定起点，可比价格相对基准的变化决定高度。缺市值以 6.50 起步，模拟可选当前市值 | 行业决定轮廓，日均成交额可用时影响占地   | 涨跌决定楼体颜色，相对价格控制装饰，分钟 RVOL 控制窗灯和人车密度 |
+| 全球市场 | 基准市值确定起点，可比价格相对基准的变化决定高度。缺市值以 6.50 起步，模拟可选当前市值 | 市值视图按市值分五档调整占地与装饰，价格视图保留原有地块   | 涨跌决定楼体颜色，相对价格控制装饰，分钟 RVOL 控制窗灯和人车密度 |
 | 我的帝国 | 数量 × 原币单价 × 美元折算率，再按本城的固定门槛映射高度                               | 行业建筑、ETF 双塔、加密科技塔、现金金库 | 当日涨跌或持仓损益，现金使用独立外观                             |
 
 价格变化不会重排地块。楼高经过压缩，不能直接用于比较市值比例。楼体上的图形和简称帮助辨认资产，蓝灰色背景建筑仅作环境装饰。详见[行业建筑](docs/BUILDINGS.md)、[街道和工地](docs/STREETS.md)和[标识来源及许可](docs/MARKS.md)。
@@ -224,9 +231,10 @@ pnpm start
 | `pnpm package:unix`                       | 构建 Linux x64 和两种 Mac 包                                                                    |
 | `pnpm package:source`                     | 按源码清单生成不含本机数据的开源 ZIP                                                            |
 | `pnpm package:demo`                       | 生成一个离线模拟城市 HTML 文件                                                                   |
-| `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，只整理通过启动检查的 Windows x64 完整包、离线单页、首次指南与校验清单 |
+| `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，整理 Windows 安装版和便携版、两种 Mac 包、Linux 包、单页、指南与校验清单 |
 | `pnpm setup:feeds` | 在本机配置个人授权和港股来源。`pnpm verify:feeds --status` 只看配置状态，不联网 |
 | `pnpm verify:feeds`                       | [行情源自检](docs/DATA_PROVIDERS.md)会联网。默认仅查公开源，已有个人授权时可在本机追加 `--personal` |
+| `pnpm build:exhibit`、`pnpm preview:exhibit` | 构建公网展馆，或在 5188 端口预览临时副本，退出后清空展品 |
 | `pnpm community`                          | 启动独立的本机社区进程，默认使用 8790 端口                                                      |
 | `pnpm exec playwright install chromium`   | 没有受支持的浏览器时安装测试浏览器                                                              |
 | `pnpm test:e2e`                           | 在 5176 端口验证城市交互、存储、账本和导入导出                                                  |

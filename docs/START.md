@@ -4,22 +4,27 @@
 
 进入 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases)，展开对应版本的 **Assets**。找不到下表中的附件时，该版本尚未提供相应下载。GitHub 自动生成的 `Source code` 和仓库的 `Download ZIP` 都需要先构建。已有同版本本机文件时，可以直接核对。
 
-| 文件名后缀 | 适合谁 | 下一步 |
-| --- | --- | --- |
-| `-demo.html` | 想离线试玩四个模拟市场 | 用浏览器打开，所有修改随页面关闭而清除 |
-| `-win-x64.zip` | 用 Windows x64 建个人城市 | [全部解压并启动](#windows-便携版)，无需另装 Node.js |
-| `-START.txt` | 第一次打开程序 | 阅读简短步骤、验证范围与限制 |
-| `SHA256SUMS-*.txt` | 核对上述文件 | 下载与程序同版本的清单，按下方方法比对 |
+| 文件名后缀                             | 适合谁                    | 下一步                                                       |
+| -------------------------------------- | ------------------------- | ------------------------------------------------------------ |
+| `-demo.html`                           | 想离线试玩四个模拟市场    | 用浏览器打开，所有修改随页面关闭而清除                       |
+| `-setup-win-x64.exe`                   | Windows x64 当前用户安装  | 核对摘要后运行[安装程序](WINDOWS.md)，从开始菜单启动         |
+| `-macos-arm64.zip` 或 `-macos-x64.zip` | Apple 芯片或 Intel Mac    | 解压后打开 [MarketVerse.app](UNIX.md)，没有 Apple 签名或公证 |
+| `-linux-x64.tar.gz`                    | GNU/Linux x64             | 解压后在 MarketVerse 目录运行 [./MarketVerse.sh](UNIX.md)    |
+| `-win-x64.zip`                         | 用 Windows x64 建个人城市 | [全部解压并启动](#windows-便携版)，无需另装 Node.js          |
+| `-START.txt`                           | 第一次打开程序            | 阅读简短步骤、验证范围与限制                                 |
+| `SHA256SUMS-*.txt`                     | 核对上述文件              | 下载与程序同版本的清单，按下方方法比对                       |
 
 在下载目录打开 PowerShell，执行下面的命令。检查其他文件或版本时，替换为实际文件名。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\MarketVerse-v2.0.0-rc.9-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\MarketVerse-v2.0.0-win-x64.zip'
 ```
 
 把结果中的 Hash 与清单里**同名文件**的 64 个字符逐一核对，字母大小写可忽略。Linux 可用 `sha256sum 文件名`，macOS 可用 `shasum -a 256 文件名`。内容不符请停止使用并重新从可信来源获取。校验值不能代替开发者签名，请保留系统安全防护。
 
 ## 在另一台电脑直接预览
+
+浏览或分享匿名城市可直接访问[公网展馆](https://marketverse-cities.perfectcube2.chatgpt.site)。桌面端默认是本机社区，分享前请选择「公网展馆」并确认发布范围，再转发作品链接。不要把撤回码发给访客。[查看分享说明](COMMUNITY.md)。
 
 只看模拟城市，可以把文件名以 `-demo.html` 结尾的单个文件复制到另一台电脑，用浏览器打开。离线演示内置四个示例市场。拖动价格滑块看楼高变化，点击「预览分享外观」比较访客视角。文件不读取真实持仓或行情，也不连接社区。源码用户可运行 `pnpm package:demo` 生成文件。
 
@@ -53,7 +58,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\MarketVerse-v2.0.0-rc.9-win-x64.z
 
 ## 其他桌面包
 
-Windows x64 还支持[桌面安装](WINDOWS.md)。Apple 芯片和 Intel Mac、Linux x64 各有独立的[安装与卸载说明](UNIX.md)。历史版本在 macOS 15 的 Apple 芯片托管环境测试过临时安装和启动，Intel 仍需原生验证。Windows 安装程序未签名，Mac 应用未进行开发者签名和公证。各平台是否有现成文件以对应版本的附件为准。
+Windows x64 还支持[桌面安装](WINDOWS.md)。Apple 芯片和 Intel Mac、Linux x64 各有独立的[安装与卸载说明](UNIX.md)。各系统的启动、安装与卸载测试见[验证记录](VERIFICATION.md)。Windows 安装程序未签名，Mac 应用未进行开发者签名和公证。各平台是否有现成文件以对应版本的附件为准。
 
 ## 找到自己的公司
 
@@ -92,7 +97,7 @@ Windows x64 还支持[桌面安装](WINDOWS.md)。Apple 芯片和 Intel Mac、Li
 
 ## 俯瞰城市
 
-拖动旋转，右键平移，滚轮缩放。点相机可以在市场、个人城市或回放时拍照。天气面板可以切换昼夜、暂停车流。详见[视角与摄影](EXPLORATION.md)和[天气](WEATHER.md)。
+方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。点相机可以在市场、个人城市或回放时拍照。天气面板可以切换昼夜、暂停车流。详见[视角与摄影](EXPLORATION.md)和[天气](WEATHER.md)。
 
 ## 回看城市建设
 
@@ -105,7 +110,9 @@ Windows x64 还支持[桌面安装](WINDOWS.md)。Apple 芯片和 Intel Mac、Li
 ## 看实时楼高和行业建筑
 
 - 进入后默认显示离线美股示例。点顶栏的「真实行情」进入加密之城。点行情状态查看来源、覆盖数量与外汇日期。点「返回模拟」可离线浏览全部 192 项资产。
-- 拖动旋转，滚轮放大。点楼体或标识查看报价。左上角选择行业，会将视角移到该街区。可查看[行业建筑清单](BUILDINGS.md)和[标识来源](MARKS.md)。
+- 从侧栏打开 **市值 500**。默认按发行人排名，按「按公司 ⇄」切换到挂牌排名。选择美股、A 股或港股，按行业浏览或输入 `#500` 跳到指定名次。选择「跨排名对比」可在同一屏比较榜首和榜尾，选择「500 栋一组」可连续平移看完整片街区。手机上点右上角「图鉴」查看单栋说明和标识来源。
+- 这是离线参考榜单，美股快照取自 2026 年 12 月 15 日，A 股和港股取自 16 日。行情刷新不会改变名单。详见[市值口径和局限](TOP500.md)。楼高使用各地本币换算的压缩尺度，不同市场不能直接按楼高比市值。
+- 方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。点楼体或标识查看报价。左上角选择行业，会将视角移到该街区。可查看[行业建筑清单](BUILDINGS.md)和[标识来源](MARKS.md)。
 - 实价模式只使用已加载的报价。打开「我的帝国」时，如果示例城市缺价，可以新建空白城市，先从已加载的 BTC 建起。请另外备份自己的交易记录，详见[存档说明](BACKUPS.md)。
 - 详见[数据源与更新频率](DATA_PROVIDERS.md)、[股票授权配置](EQUITIES.md)、[汇率](FX.md)和[估值与记账](ACCOUNTING.md)。
 

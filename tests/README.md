@@ -2,20 +2,22 @@
 
 在仓库根目录安装依赖后，选择需要验证的操作。Playwright 默认在 `127.0.0.1:5176` 启动测试服务，回归和性能测试请分开运行。
 
-| 验证目标 | 命令 |
-| --- | --- |
-| 全部浏览器操作 | `pnpm test:e2e` |
-| 收盘估值、A 股跨年提醒与两种画质的撤楼过程 | `pnpm test:e2e tests/consistency.spec.ts` |
-| 初次订阅、完整分钟、历史可比量与日频活动 | `pnpm test:e2e tests/activity.spec.ts` |
-| 长期楼高、切换尺度、版图记忆与跨日拆股核对 | `pnpm test:e2e tests/long-growth.spec.ts` |
-| 快照过期、重试和港股来源隔离 | `pnpm test:e2e tests/quotes.spec.ts` |
-| 跨页管理长期观察、移除前的版本核对 | `pnpm test:e2e tests/observation-manager.spec.ts` |
-| 无 WebGL 时的轻量模式 | `pnpm test:e2e tests/light.spec.ts` |
-| 个人城市的时间轴 | `pnpm test:e2e tests/replay.spec.ts` |
-| 两个标签页记账和调整布局时防止旧数据覆盖新流水 | `pnpm test:e2e tests/concurrency.spec.ts` |
-| 社区发布、访问和撤回 | `pnpm test:e2e tests/community.spec.ts` |
-| 断网打开单文件试玩 | `pnpm test:e2e tests/preview.spec.ts` |
-| 测量街区拖动、缩放和绘制速度 | `pnpm benchmark` |
+| 验证目标                                       | 命令                                              |
+| ---------------------------------------------- | ------------------------------------------------- |
+| 全部浏览器操作                                 | `pnpm test:e2e`                                   |
+| 收盘估值、A 股跨年提醒与两种画质的撤楼过程     | `pnpm test:e2e tests/consistency.spec.ts`         |
+| 初次订阅、完整分钟、历史可比量与日频活动       | `pnpm test:e2e tests/activity.spec.ts`            |
+| 长期楼高、切换尺度、版图记忆与跨日拆股核对     | `pnpm test:e2e tests/long-growth.spec.ts`         |
+| 快照过期、重试和港股来源隔离                   | `pnpm test:e2e tests/quotes.spec.ts`              |
+| 跨页管理长期观察、移除前的版本核对             | `pnpm test:e2e tests/observation-manager.spec.ts` |
+| 无 WebGL 时的轻量模式                          | `pnpm test:e2e tests/light.spec.ts`               |
+| 个人城市的时间轴                               | `pnpm test:e2e tests/replay.spec.ts`              |
+| 两个标签页记账和调整布局时防止旧数据覆盖新流水 | `pnpm test:e2e tests/concurrency.spec.ts`         |
+| 市场与持仓的建筑图鉴、窄屏                     | `pnpm test:e2e tests/landmarks.spec.ts`           |
+| 独立公网展馆的临时副本与跨浏览器撤回           | `pnpm test:e2e tests/exhibit.spec.ts`             |
+| 社区发布、访问和撤回                           | `pnpm test:e2e tests/community.spec.ts`           |
+| 断网打开单文件试玩                             | `pnpm test:e2e tests/preview.spec.ts`             |
+| 测量街区拖动、缩放和绘制速度                   | `pnpm benchmark`                                  |
 
 浏览器场景使用 [Playwright 配置](../playwright.config.ts) 匹配 `*.spec.ts`。性能测试通过[独立配置](../playwright.bench.ts)匹配 `*.bench.ts`，对比结果时请记录浏览器、渲染器和分辨率，详见[性能记录](../docs/PERFORMANCE.md)。
 
