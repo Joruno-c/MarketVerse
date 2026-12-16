@@ -4,9 +4,10 @@ import { request as https } from 'node:https'
 import { isIP } from 'node:net'
 import { parsePublicCity, postId, removalKey } from '@marketverse/shared'
 import { createCommunity } from './index'
-import { communityHandler, Failure, json, root, type Action, type Selection } from './http'
+import { Failure, json, root, type Action, type Selection } from './http'
 
 const responseLimit = 16 * 1024
+const officialOrigin = 'https://marketverse-cities.perfectcube2.chatgpt.site'
 
 // Reject paths before URL normalization can erase them. Nothing in a client
 // request gets to choose a server, port, scheme or arbitrary subpath.
@@ -125,7 +126,11 @@ async function receive(action: Action, response: IncomingMessage) {
 function outbound(action: Action) {
   let path = root,
     method = 'GET'
-  const headers: Record<string, string> = { 'X-MarketVerse': '1', Accept: 'application/json' }
+  const headers: Record<string, string> = {
+    'X-MarketVerse': '1',
+    Accept: 'application/json',
+    'Accept-Encoding': 'identity',
+  }
   let body: string | undefined
   if (action.kind === 'list') {
     path += '?limit=' + action.limit
@@ -146,28 +151,37 @@ function outbound(action: Action) {
   return { path, method, headers, body }
 }
 
-export function createCommunityGateway(options: { directory?: string; upstream?: string } = {}) {
-  const origin = configuredOrigin(options.upstream ?? '')
+function destination(origin: string | null) {
   const namespace = createHash('sha256')
     .update(origin ?? 'local')
     .digest('hex')
     .slice(0, 32)
-  const localPort = origin?.startsWith('http:') ? Number(new URL(origin).port || 80) : undefined
-  const select: Selection = (port) => {
-    if (origin === undefined || (localPort !== undefined && localPort === port))
-      throw new Failure(503, '社区地址配置无效，请检查本机设置。')
-    return { origin, namespace }
+  return { origin, namespace }
+}
+
+export function createCommunityGateway(options: { directory?: string; upstream?: string } = {}) {
+  const local = destination(null)
+  const official = destination(officialOrigin)
+  const configured = configuredOrigin(options.upstream ?? '')
+  const custom = configured ? destination(configured) : undefined
+  const localPort = configured?.startsWith('http:')
+    ? Number(new URL(configured).port || 80)
+    : undefined
+  const targets: Selection['targets'] = (port) => {
+    const invalidCustom =
+      configured === undefined || (localPort !== undefined && localPort === port)
+    return { local, official, custom: invalidCustom ? undefined : custom, invalidCustom }
   }
-  if (origin === null) return createCommunity({ directory: options.directory }, select)
   const active = new Set<ClientRequest>()
   let closed = false
-  async function dispatch(action: Action, cancelled: () => boolean) {
-    if (!origin || closed) throw fail()
+  async function relay(origin: string, action: Action, cancelled: () => boolean) {
+    if (closed) throw fail()
     if (cancelled()) return
     if (active.size >= 12) throw new Failure(429, '社区请求较多，请稍后重试。', 2)
     const { path, method, headers, body } = outbound(action)
-    const send = localPort === undefined ? https : http
-    if (localPort) headers.Host = '127.0.0.1:' + localPort
+    const loopback = origin.startsWith('http:')
+    const send = loopback ? http : https
+    if (loopback) headers.Host = '127.0.0.1:' + localPort
     // Native HTTP requests have no redirect or cookie handling. Never forward
     // the user's headers, original JSON, source address, or a browser URL.
     const req = send(origin + path, {
@@ -197,9 +211,11 @@ export function createCommunityGateway(options: { directory?: string; upstream?:
       active.delete(req)
     }
   }
+  const community = createCommunity({ directory: options.directory }, { targets, relay })
   function close() {
     closed = true
+    community.close()
     for (const req of active) req.destroy(fail())
   }
-  return { handle: communityHandler(dispatch, select), close }
+  return { handle: community.handle, close }
 }

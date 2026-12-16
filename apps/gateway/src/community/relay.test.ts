@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempDisposableSync, readdirSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type RequestOptions, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCommunityGateway } from './relay'
 import { startCommunity } from './server'
 
@@ -16,9 +16,18 @@ const token = '9'.repeat(64)
 const canary = 'SENSITIVE-LOCAL-VALUE'
 const root = '/api/community/cities'
 const config = '/api/community/config'
+const targets = '/api/community/targets'
+const official = 'https://marketverse-cities.perfectcube2.chatgpt.site'
+// Fail closed in every test. Mock HTTPS at the transport boundary, leaving
+// request reconstruction and response validation in the real relay.
+const https = vi.hoisted(() =>
+  vi.fn<(url: string, options: RequestOptions) => ReturnType<typeof request>>(),
+)
+vi.mock('node:https', () => ({ request: https }))
 const namespace = (name: string) => createHash('sha256').update(name).digest('hex').slice(0, 32)
 let temp: ReturnType<typeof mkdtempDisposableSync>
 beforeEach(() => {
+  https.mockReset()
   temp = mkdtempDisposableSync(join(tmpdir(), 'MarketVerse 中继 '))
 })
 afterEach(async () => {
@@ -67,6 +76,59 @@ async function gateway(upstream?: string) {
   return { origin, endpoint, settings, headers, list, publish, revoke, close: api.close }
 }
 describe('社区网关的本机和可选中继模式', () => {
+  it('按每次选择隔离本机、自定义和公网展馆，读取目标不联网', async () => {
+    const custom = await listen(startCommunity({ port: 0, directory: join(temp.path, 'custom') }))
+    const app = await gateway(custom)
+    expect((await fetch(app.origin + targets)).status).toBe(403)
+    const choices = await (await fetch(app.origin + targets, { headers: header })).json()
+    expect(choices).toEqual({
+      local: { origin: null, namespace: namespace('local') },
+      official: { origin: official, namespace: namespace(official) },
+      custom: app.settings,
+      invalidCustom: false,
+    })
+    expect(readdirSync(temp.path)).toEqual([])
+    const local = { ...header, 'X-MarketVerse-Community': choices.local.namespace }
+    const online = { ...header, 'X-MarketVerse-Community': choices.official.namespace }
+    const get = (headers: Record<string, string>) => fetch(app.endpoint, { headers })
+    expect(await (await get(local)).json()).toEqual({ cities: [], more: false })
+    expect((await get({ ...online, 'X-MarketVerse-Community': official })).status).toBe(409)
+    expect((await fetch(app.endpoint + '?url=' + official, { headers: online })).status).toBe(404)
+    expect(
+      (await fetch(app.endpoint, { headers: online, method: 'POST', body: canary })).status,
+    ).toBe(415)
+    expect(https).not.toHaveBeenCalled()
+    expect(readdirSync(temp.path)).toEqual(['local'])
+
+    const server = await listen(startCommunity({ port: 0, directory: join(temp.path, 'official') }))
+    https.mockImplementation((url, options) =>
+      request(server + url.slice(official.length), options),
+    )
+    const publish = await fetch(app.endpoint, {
+      headers: { ...online, 'Content-Type': 'application/json' },
+      method: 'POST',
+      body: JSON.stringify(post),
+    })
+    expect(publish.status).toBe(201)
+    const saved = await publish.json()
+    expect(await (await get(online)).json()).toEqual({ cities: [saved.city], more: false })
+    expect(await (await get(local)).json()).toEqual({ cities: [], more: false })
+    expect(await (await app.list()).json()).toEqual({ cities: [], more: false })
+    expect(https.mock.calls.map(([url]) => url)).toEqual([
+      official + root,
+      official + root + '?limit=24',
+    ])
+    expect(JSON.stringify(https.mock.calls)).not.toContain(saved.token)
+    const removed = await fetch(app.endpoint + '/' + saved.city.id, {
+      headers: { ...online, Authorization: 'Bearer ' + saved.token },
+      method: 'DELETE',
+    })
+    expect(removed.status).toBe(200)
+    expect(https.mock.calls.at(-1)).toMatchObject([
+      official + root + '/' + saved.city.id,
+      { method: 'DELETE', headers: { Authorization: 'Bearer ' + saved.token } },
+    ])
+  })
   it('空配置使用本地库，配置只读且每个城市请求检查来源标识', async () => {
     const local = await gateway('  ')
     expect(local.settings).toEqual({ origin: null, namespace: namespace('local') })
@@ -149,6 +211,10 @@ describe('社区网关的本机和可选中继模式', () => {
       selected = createCommunityGateway({ directory: temp.path, upstream })
       expect((await fetch(own + config, { headers: header })).status).toBe(503)
       expect((await fetch(own + root, { headers: header })).status).toBe(503)
+      const choices = await (await fetch(own + targets, { headers: header })).json()
+      expect(choices.invalidCustom).toBe(true)
+      expect(choices.custom).toBeUndefined()
+      expect(choices.local.origin).toBeNull()
     }
     selected.close()
     expect(readdirSync(temp.path)).toEqual([])
@@ -186,7 +252,10 @@ describe('社区网关的本机和可选中继模式', () => {
       ['', { ...postInit, body: JSON.stringify(post) + ' '.repeat(1025) }],
       ['', { ...postInit, headers: { ...headers, Authorization: authorization } }],
       ['', { ...postInit, headers: { ...headers, Origin: 'https://outside.invalid' } }],
-      ['', { ...postInit, headers: { ...headers, 'X-MarketVerse-Community': namespace('local') } }],
+      [
+        '',
+        { ...postInit, headers: { ...headers, 'X-MarketVerse-Community': namespace('unknown') } },
+      ],
       ['?limit=2&before=' + canary, { headers }],
       ['?url=' + remote, { headers }],
       [

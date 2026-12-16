@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#091522" />
+    <title>城市展馆 · MarketVerse</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/hall.css" />
+    <script defer src="/hall.js"></script>
+  </head>
+  <body>
+    <header>
+      <a id="brand" href="/" aria-label="MarketVerse 城市展馆首页"
+        ><img src="/mark.svg" width="33" height="33" alt="" />MarketVerse</a
+      >
+      <span class="divider">城市展馆</span>
+      <div class="links">
+        <button id="privacy">分享说明</button>
+        <a class="download" href="https://github.com/Joruno-c/MarketVerse/releases" rel="noreferrer"
+          >下载桌面版</a
+        >
+        <button class="primary" id="open">展出城市</button>
+      </div>
+    </header>
+    <main>
+      <section class="world" aria-label="城市互动模型">
+        <div id="stage"><canvas id="canvas"></canvas></div>
+        <div class="title">
+          <span id="badge">示例城市</span>
+          <h1 id="city">云港</h1>
+          <div id="sub"></div>
+        </div>
+        <div class="icons">
+          <button id="day" aria-label="切换昼夜"></button>
+          <button id="motion" aria-label="暂停动效"></button>
+          <button id="full" aria-label="全景浏览"></button>
+        </div>
+        <div id="pick" hidden></div>
+        <div class="camera" role="group" aria-label="调整视角">
+          <button id="out" title="缩小" aria-label="缩小"></button>
+          <button id="in" title="放大" aria-label="放大"></button>
+          <button id="rotate" title="旋转" aria-label="旋转"></button>
+          <button id="reset" title="复位" aria-label="复位"></button>
+        </div>
+        <div id="actions" hidden>
+          <button id="link">复制链接</button><button id="remove">撤回</button>
+        </div>
+        <div id="feedback" role="status" hidden></div>
+        <span class="hint">方向键、WASD 或拖动平移 · Shift 拖动旋转 · 滚轮缩放</span>
+      </section>
+      <aside>
+        <div class="line">
+          <h2>探索城市</h2>
+          <button id="refresh" aria-label="刷新展馆" title="刷新展馆"></button>
+        </div>
+        <nav aria-label="作品来源">
+          <button id="latest" aria-pressed="true">公开作品</button>
+          <button id="mine" aria-pressed="false">我发布的</button>
+        </nav>
+        <div class="scroll">
+          <p id="state" role="status">正在读取公开作品…</p>
+          <div id="posts" class="grid"></div>
+          <button id="more" hidden>加载更多</button>
+          <h3>示例城市</h3>
+          <div id="examples" class="grid"></div>
+        </div>
+        <footer>仅展示匿名外观，楼群不代表资产净值。<button id="info">了解隐私</button></footer>
+      </aside>
+    </main>
+    <dialog id="panel" aria-labelledby="modalTitle">
+      <div class="line">
+        <h2 id="modalTitle"></h2>
+        <button id="close" title="关闭" aria-label="关闭"></button>
+      </div>
+      <div id="content"></div>
+      <p id="issue" role="alert"></p>
+    </dialog>
+    <template id="guide">
+      <p>
+        在桌面版「我的帝国」选择「分享城市外观」，勾选「隐藏规模」或「隐藏高低分布」后可进一步弱化特征。选择公网展馆直接发布，或导出匿名外观，再在这里打开文件。
+      </p>
+      <p>
+        公开内容只有预设作品名与风格、昼夜、排序后的楼高档位和版本号。展馆生成随机编号与 UTC
+        日期。形态仍可能被认出。请勿上传私人备份。
+      </p>
+      <p>
+        所有访客都可查看和复制公开作品。服务会处理网络请求，应用数据库不保存来源 IP
+        或私人账本。每位持码人都能撤回该作品，撤回无法清除他人保存的副本。
+      </p>
+      <p>
+        本浏览器通过本地撤回码识别「我发布的」。换设备前请分开保管作品链接和撤回码。遗失撤回码可通过项目维护者申请核查，请勿在公开讨论中提供密钥。
+      </p>
+      <p>
+        <a href="https://github.com/Joruno-c/MarketVerse" rel="noreferrer">访问开源项目</a> ·
+        <a href="/credits" target="_blank" rel="noreferrer">软件许可</a>
+      </p>
+    </template>
+    <template id="upload">
+      <p>使用桌面版「分享城市外观」导出的 .city.json 文件。原文件只在此浏览器解析。</p>
+      <label class="file"
+        >打开匿名外观<input id="file" type="file" accept=".json,application/json"
+      /></label>
+      <section id="check" hidden>
+        <div class="preview"></div>
+        <p id="summary"></p>
+        <details>
+          <summary>查看全部发送字段</summary>
+          <pre></pre>
+        </details>
+        <label class="agree"
+          ><input id="agree" type="checkbox" />我同意在公网发布以上外观。托管平台可见 IP
+          地址，任何人都能查看和复制作品。楼群仍可能被认出，撤回无法删除他人保存的副本。</label
+        >
+        <button class="primary wide" id="send" disabled>确认公开展出</button>
+      </section>
+    </template>
+    <template id="saved">
+      <p>作品已可通过链接访问。请将作品链接和撤回码分开保管，勿将撤回码发送给其他人。</p>
+      <label>公开链接<input id="url" type="text" readonly /></label>
+      <button id="copyurl">复制公开链接</button>
+      <label>秘密撤回码<input id="secret" type="password" autocomplete="off" readonly /></label>
+      <button id="showcode">显示撤回码</button> <button id="copycode">复制撤回码</button>
+      <p id="persistence"></p>
+    </template>
+    <template id="withdraw">
+      <p>撤回后，展馆和原链接将不再显示这座城市。其他人已经保存的副本仍可能存在。</p>
+      <label
+        >撤回码<input
+          id="code"
+          type="password"
+          autocomplete="off"
+          maxlength="64"
+          placeholder="请输入发布时的 64 位撤回码"
+      /></label>
+      <button id="delete" class="wide danger">确认撤回</button>
+    </template>
+    <noscript>互动展馆需要启用 JavaScript。你也可以下载桌面版使用本机城市。</noscript>
+  </body>
+</html>

@@ -2,7 +2,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { parseCityPost, removalKey, type CityPost } from '@marketverse/shared'
 import { pageSize } from './store'
 
-export type Selection = (localPort?: number) => { origin: string | null; namespace: string }
+type Destination = { origin: string | null; namespace: string }
+export type Selection = {
+  targets: (localPort?: number) => {
+    local: Destination
+    official: Destination
+    custom?: Destination
+    invalidCustom: boolean
+  }
+  relay: (origin: string, action: Action, cancelled: () => boolean) => Promise<unknown>
+}
 export type Action =
   | { kind: 'list'; limit: number; before?: string }
   | { kind: 'detail'; id: string }
@@ -153,14 +162,26 @@ export function communityHandler(
     try {
       checkAccess(req)
       const url = req.url ?? ''
+      let run = dispatch
       if (select) {
-        const configuration = select(req.socket.localPort)
-        if (req.method === 'GET' && url === '/api/community/config') return send(200, configuration)
-        if (req.headers['x-marketverse-community'] !== configuration.namespace)
-          throw new Failure(409, '社区配置已变化，请重新打开社区。')
+        const targets = select.targets(req.socket.localPort)
+        if (req.method === 'GET' && url === '/api/community/targets') return send(200, targets)
+        const { local, official, custom, invalidCustom } = targets
+        const namespace = req.headers['x-marketverse-community']
+        const target = [local, official, custom].find((t) => t && t.namespace === namespace)
+        // Keep the original single-target configuration endpoint for older clients.
+        const config = req.method === 'GET' && url === '/api/community/config'
+        if (invalidCustom && (config || !target))
+          throw new Failure(503, '社区地址配置无效，请检查本机设置。')
+        if (config) return send(200, custom ?? local)
+        if (!target) throw new Failure(409, '社区配置已变化，请重新打开社区。')
+        // Bind the destination before awaiting a request body. Another tab
+        // selecting a different gallery cannot affect this operation.
+        const { origin } = target
+        if (origin) run = (action, cancelled) => select.relay(origin, action, cancelled)
       }
       const execute = async (action: Action) => {
-        const result = await dispatch(action, () => req.aborted || res.destroyed)
+        const result = await run(action, () => req.aborted || res.destroyed)
         if (result !== undefined) send(action.kind === 'publish' ? 201 : 200, result)
       }
       const listing = page.exec(url)

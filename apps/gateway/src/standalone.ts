@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
         : 'no-cache',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://marketverse-cities.perfectcube2.chatgpt.site/api/community/; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     })
     res.end(req.method === 'HEAD' ? undefined : body)
   } catch {
