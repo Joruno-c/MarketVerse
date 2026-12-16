@@ -11,6 +11,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  rmdirSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -37,6 +38,9 @@ for (const entry of [
   'MarketVerse/NUL.txt',
   'MarketVerse/LPT1',
   'MarketVerse/.env',
+  'MarketVerse/.env.local',
+  'MarketVerse/docs/.env',
+  'MarketVerse/dist/.settings/file',
   'MarketVerse/readme ',
   'MarketVerse/MarketVerse.exe',
   'MarketVerse/test\u0000.md',
@@ -134,7 +138,21 @@ assert.deepEqual(readdirSync(folder), ['runtime'])
 assert.equal(existsSync(registry), false)
 unlinkSync(runtime)
 
+// A configuration alone must prevent a reinstall. Other versions stay intact.
+const existing = join(folder, '.env')
+writeFileSync(existing, 'local-only')
+run(target, [], 1)
+assert.equal(readFileSync(existing, 'utf8'), 'local-only')
+assert.equal(existsSync(launcher), false)
+unlinkSync(existing)
+rmdirSync(folder)
+const old = join(profile, 'Local', 'Programs', 'MarketVerse', '0.0.0-previous')
+mkdirSync(old)
+const previous = join(old, 'MarketVerse.exe')
+writeFileSync(previous, 'previous')
+
 run(target, ['--desktop'])
+assert.equal(readFileSync(previous, 'utf8'), 'previous')
 run(launcher, ['--verify'])
 run(launcher, ['--probe'])
 run(launcher, ['--probe-light'])
@@ -209,6 +227,7 @@ for (let i = 0; i < 50 && existsSync(folder); i++) await wait(100)
 assert.equal(existsSync(folder), false)
 assert.equal(existsSync(startMenu), false)
 assert.equal(existsSync(desktop), false)
+assert.equal(readFileSync(previous, 'utf8'), 'previous')
 
 run(target, [])
 assert.equal(existsSync(desktop), false)
@@ -225,6 +244,7 @@ run(launcher, ['--verify'], 1)
 await uninstall()
 assert.equal(existsSync(join(runtime, 'node.exe')), false)
 for (const path of retained) assert.equal(readFileSync(path, 'utf8'), '用户添加或修改')
+assert.equal(readFileSync(previous, 'utf8'), 'previous')
 run(target, [], 1)
 assert.equal(existsSync(launcher), false)
 for (const path of retained) assert.equal(readFileSync(path, 'utf8'), '用户添加或修改')

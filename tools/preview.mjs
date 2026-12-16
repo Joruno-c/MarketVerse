@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { log } from 'node:console'
 import { createHash } from 'node:crypto'
 import {
@@ -11,6 +12,7 @@ import {
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { version } from './launcher.mjs'
+import { inspectSource } from './source.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
 const read = (path) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
@@ -58,7 +60,7 @@ export async function buildDemo() {
   ]
     .join('\n')
     .replaceAll('--', '—')
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -100,9 +102,11 @@ export async function buildDemo() {
 <div class="end"><button id="privacy">预览分享外观</button>
 <p>此文件只演示外观，无法发布作品。所有调整都在本页完成，重新打开即重置。</p></div>
 </aside></main>
-<footer><span>拖动旋转，双指或滚轮缩放。键盘可用方向键、加减键和 Home 键。</span><span>MarketVerse ${version} · 轻量模式</span></footer>
+<footer><span>方向键、WASD 或鼠标拖动平移，Shift 拖动旋转。滚轮或双指缩放。选中画布后用加减键缩放，Home 复位。</span><span>MarketVerse ${version} · 轻量模式</span></footer>
 <!-- ${license} -->
 <script>${js}</script></body></html>`
+  inspectSource('demo.html', Buffer.from(html), root)
+  return html
 }
 
 if (import.meta.main) {

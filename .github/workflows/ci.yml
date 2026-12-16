@@ -56,9 +56,12 @@ jobs:
       - name: 校验源码归档清单
         if: runner.os == 'Linux'
         run: pnpm package:source
-      - name: 制作 Windows 便携包
+      - name: 制作 Windows 便携包及三个 macOS、Linux 归档
         if: runner.os == 'Windows'
-        run: pnpm package:win
+        run: |
+          pnpm package:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm package:unix
       - name: 隔离验证 Windows 安装和卸载
         if: runner.os == 'Windows'
         run: node tools/windows/test.mjs
@@ -71,10 +74,10 @@ jobs:
       - name: 生成离线单页
         if: runner.os == 'Windows'
         run: pnpm package:demo
-      - name: 检查普通与轻量启动，整理本机候选目录
+      - name: 检查普通与轻量启动，编译并自检 Windows 安装程序
         if: runner.os == 'Windows'
         run: pnpm package:release
-      - name: 复核四个候选文件
+      - name: 离线核对八个交付文件和安装器编译记录
         if: runner.os == 'Windows'
         run: pnpm verify:release
       - name: 验证 Unix 归档、独立启动和本机健康接口
@@ -95,6 +98,12 @@ jobs:
       - name: 浏览器全套验证
         if: runner.os == 'Linux'
         run: pnpm test:e2e
-      - name: 浏览器离线单页、轻量启动、多标签页和本机社区验证
+      - name: 浏览器离线单页验证
+        if: runner.os == 'Windows'
+        run: pnpm exec playwright test tests/preview.spec.ts
+      - name: Mac 软件渲染离线单页验证
+        if: runner.os == 'macOS'
+        run: pnpm exec playwright test tests/preview.spec.ts --timeout=180000
+      - name: 浏览器轻量启动、多标签页和本机社区验证
         if: runner.os != 'Linux'
-        run: pnpm exec playwright test tests/preview.spec.ts tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
+        run: pnpm exec playwright test tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts

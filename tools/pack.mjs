@@ -1,18 +1,13 @@
 import { log } from 'node:console'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { unzipSync, zipSync } from 'fflate'
 import { version } from './launcher.mjs'
+import { checkedPath, inspectSource } from './source.mjs'
+import { ensureDirectory } from './unix/runtime.mjs'
 
 // https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
 const nodeBuild = 'node-v24.24.0-win-x64'
@@ -58,6 +53,7 @@ export function releaseFiles(directory) {
     'docs/EQUITIES.md',
     'docs/FX.md',
     'docs/BUILDINGS.md',
+    'docs/TOP500.md',
     'docs/MARKS.md',
     'docs/ACCOUNTING.md',
     'docs/screenshots/holding-value.png',
@@ -82,38 +78,18 @@ export function releaseFiles(directory) {
     'dist/web/mark.svg',
     'dist/web/index.html',
   ])
-  const templates = new Map([
-    [
-      'examples/quotes.example.csv',
-      'b773cecb12f0445182f4d6f76d9ad83093348b66517933350af3077dadf4fe5f',
-    ],
-    [
-      'examples/corporate.example.csv',
-      'f6a131916e12c3676904fd9041dbeee204099bf9f6c40856b42c827ad5bc49a4',
-    ],
-  ])
   const files = {}
   for (const path of paths) {
-    const source = join(root, path)
-    if (realpathSync(source) !== source || !lstatSync(source).isFile()) {
-      throw new Error(`便携包只接受构建目录内的普通文件，无法读取 ${path}。`)
-    }
-    const bytes = readFileSync(source)
-    // A local user may have accidentally edited a template in place.
-    if (
-      templates.has(path) &&
-      sha256(bytes.toString().replaceAll('\r\n', '\n').trim()) !== templates.get(path)
-    ) {
-      throw new Error('请恢复未填入个人资料的原始 CSV 模板。')
-    }
+    const bytes = readFileSync(checkedPath(root, path))
+    // A comment or a new option in an edited template may itself contain private data.
     if (
       path === '.env.example' &&
-      /^[ \t]*\w*(?:KEY|TOKEN|SECRET|PASSWORD|_FILE|USER_AGENT|COMMUNITY_SERVER)\w*[ \t]*=[ \t]*[^\s#]/im.test(
-        bytes.toString(),
-      )
+      sha256(bytes.toString().replaceAll('\r\n', '\n')) !==
+        '9d0d7cd0c1abb1cfe2949b3a4f6739b187a27f3913582e101ce82b7dc08f07cd'
     ) {
-      throw new Error('请清空 .env.example 中的凭据、身份信息及文件路径。')
+      throw new Error('请恢复原始 .env.example，勿加入凭据、身份信息或文件路径。')
     }
+    if (!/\.(woff2|webp)$/.test(path)) inspectSource(path, bytes, root)
     if (path.startsWith('dist/web/') && /\.(html|css|js)$/.test(path)) {
       for (const match of bytes
         .toString()
@@ -133,6 +109,21 @@ export function releaseFiles(directory) {
   return files
 }
 
+// Refuse to wrap an older service in a newly named ZIP, even when building a
+// standalone package without the full release smoke test.
+export function currentBundle(directory) {
+  const root = realpathSync(directory)
+  const pkg = JSON.parse(readFileSync(checkedPath(root, 'package.json'), 'utf8'))
+  const files = releaseFiles(root)
+  if (
+    !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ||
+    pkg.version !== version ||
+    !files['MarketVerse/dist/MarketVerse.mjs'].includes('version: "' + version + '"')
+  )
+    throw new Error('请同步更新版本号和启动器，再运行 pnpm build。')
+  return files
+}
+
 export function verifiedRuntime(bytes) {
   if (sha256(bytes) !== zipHash) throw new Error('Node.js 压缩包的 SHA-256 校验失败。')
   const exe = `${nodeBuild}/node.exe`
@@ -149,7 +140,8 @@ export function verifiedRuntime(bytes) {
 
 async function windowsRuntime() {
   const cache = `artifacts/node/${nodeBuild}.zip`
-  if (existsSync(cache)) return verifiedRuntime(readFileSync(cache))
+  ensureDirectory(join(process.cwd(), 'artifacts', 'node'))
+  if (existsSync(cache)) return verifiedRuntime(readFileSync(checkedRuntime(process.cwd())))
   const response = await globalThis.fetch(nodeURL, {
     redirect: 'error',
     signal: globalThis.AbortSignal.timeout(120000),
@@ -157,7 +149,6 @@ async function windowsRuntime() {
   if (!response.ok) throw new Error(`下载 Node.js 失败（HTTP ${response.status}）。`)
   const bytes = new Uint8Array(await response.arrayBuffer())
   const runtime = verifiedRuntime(bytes)
-  mkdirSync('artifacts/node', { recursive: true })
   writeFileSync(cache, bytes, { flag: 'wx' })
   return runtime
 }
@@ -168,29 +159,40 @@ function portableZip(files) {
 
 // Reconstruct the exact package from the current allowlist and the pinned,
 // cached runtime. Do not trust names, extra entries or a checksum beside a ZIP.
-export function windowsZip(directory) {
+function checkedRuntime(directory) {
   const runtime = join(directory, 'artifacts', 'node', nodeBuild + '.zip')
-  if (!lstatSync(runtime).isFile() || realpathSync(runtime) !== runtime) {
+  const stat = lstatSync(runtime)
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1 ||
+    stat.size > 64 << 20 ||
+    realpathSync(runtime) !== runtime
+  ) {
     throw new Error('请保留打包时校验过的 Windows 运行时缓存。')
   }
-  return portableZip({ ...releaseFiles(directory), ...verifiedRuntime(readFileSync(runtime)) })
+  return runtime
+}
+
+export function windowsZip(directory) {
+  return portableZip({
+    ...currentBundle(directory),
+    ...verifiedRuntime(readFileSync(checkedRuntime(directory))),
+  })
 }
 
 function writeZip(files, suffix) {
   const path = `artifacts/MarketVerse-v${version}-${suffix}.zip`
   const bytes = portableZip(files)
-  if (existsSync(path) && !lstatSync(path).isFile()) throw new Error(`无法写入 ${path}。`)
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (stat && (!stat.isFile() || stat.nlink !== 1)) throw new Error(`无法写入 ${path}。`)
   writeFileSync(path, bytes)
   log(`${path}  SHA-256 ${sha256(bytes)}`)
 }
 
 if (import.meta.main) {
   process.chdir(join(import.meta.dirname, '..'))
-  if (JSON.parse(readFileSync('package.json', 'utf8')).version !== version) {
-    throw new Error('请同步更新应用与启动器的版本号。')
-  }
-  const files = releaseFiles('.')
-  mkdirSync('artifacts', { recursive: true })
+  const files = currentBundle('.')
+  ensureDirectory(join(process.cwd(), 'artifacts'))
   writeZip(files, 'portable')
   if (process.argv.includes('--win-x64')) {
     writeZip({ ...files, ...(await windowsRuntime()) }, 'win-x64')

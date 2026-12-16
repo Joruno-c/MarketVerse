@@ -4,8 +4,9 @@ import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { version as launcher } from '../launcher.mjs'
-import { releaseFiles } from '../pack.mjs'
+import { version } from '../launcher.mjs'
+import { currentBundle } from '../pack.mjs'
+import { checkedPath } from '../source.mjs'
 import { archive, sha, verifyArchive } from './archives.mjs'
 import { ensureDirectory, runtime, targets } from './runtime.mjs'
 import { launchers } from './launchers.mjs'
@@ -13,12 +14,7 @@ import { icon, macIcon } from './icon.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..', '..'))
 const artifacts = join(root, 'artifacts')
-const text = (path) => {
-  const file = join(root, path)
-  if (realpathSync(file) !== file || !lstatSync(file).isFile())
-    throw new Error('拒绝打包链接：' + path)
-  return readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
-}
+const text = (path) => readFileSync(checkedPath(root, path), 'utf8').replace(/\r\n/g, '\n')
 
 export function layout(bundle, node, target, version) {
   const mac = target.startsWith('macos-')
@@ -80,25 +76,38 @@ export function layout(bundle, node, target, version) {
   return packaged
 }
 
-async function build(bundle, version, target, verify) {
+export function unixName(target, version) {
+  if (!targets.includes(target)) throw new Error('不支持的桌面包目标。')
+  return (
+    'MarketVerse-v' + version + '-' + target + (target.startsWith('macos-') ? '.zip' : '.tar.gz')
+  )
+}
+
+// Rebuild from trusted inputs even for verification. A matching directory
+// listing alone would not reject appended data or changed archive headers.
+export async function unixArchive(bundle, version, target, offline = true) {
   const mac = target.startsWith('macos-')
-  const content = layout(bundle, await runtime(artifacts, target, verify), target, version)
-  const name = 'MarketVerse-v' + version + '-' + target + (mac ? '.zip' : '.tar.gz')
+  const content = layout(bundle, await runtime(artifacts, target, offline), target, version)
+  const bytes = archive(content, mac)
+  verifyArchive(bytes, content, mac)
+  return bytes
+}
+
+async function build(bundle, version, target, verify) {
+  const name = unixName(target, version)
   const path = join(artifacts, name)
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (stat) {
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > 192 << 20)
       throw new Error('拒绝处理异常归档：' + name)
   }
+  const bytes = await unixArchive(bundle, version, target, verify)
   if (!verify) {
-    const bytes = archive(content, mac)
-    verifyArchive(bytes, content, mac)
     const temp = join(artifacts, name + '.' + randomUUID() + '.tmp')
     writeFileSync(temp, bytes, { flag: 'wx' })
     renameSync(temp, path)
   }
-  const bytes = readFileSync(path)
-  verifyArchive(bytes, content, mac)
+  if (!readFileSync(path).equals(bytes)) throw new Error('归档与本次构建不一致：' + name)
   log(name + '  SHA-256 ' + sha(bytes))
 }
 
@@ -108,14 +117,7 @@ if (import.meta.main) {
   })
   if (values.target !== undefined && !targets.includes(values.target))
     throw new Error('请选择 --target ' + targets.join(' 或 '))
-  const { version } = JSON.parse(text('package.json'))
-  const bundle = releaseFiles(root)
-  if (
-    !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ||
-    launcher !== version ||
-    !bundle['MarketVerse/dist/MarketVerse.mjs'].toString().includes('version: "' + version + '"')
-  )
-    throw new Error('请同步更新版本号和启动器，再运行 pnpm build。')
+  const bundle = currentBundle(root)
   ensureDirectory(artifacts)
   for (const target of values.target ? [values.target] : targets)
     await build(bundle, version, target, values.verify)

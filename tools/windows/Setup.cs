@@ -119,6 +119,9 @@ internal static class Setup
             {
                 try
                 {
+                    // A previous uninstall may have preserved settings or user files.
+                    // Never enable them implicitly in a new installation.
+                    Home.Free(Home.Root);
                     Home.Free(Home.Exe);
                     int links = desktop ? 4 : 3;
                     Home.CheckRegistration(links);

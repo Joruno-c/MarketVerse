@@ -60,13 +60,16 @@ export function ensureDirectory(path) {
 }
 
 export async function runtime(artifacts, target, offline) {
+  if (!targets.includes(target)) throw new Error('不支持的 Node.js 运行时目标。')
   const cache = join(artifacts, 'node')
+  if (offline && !existsSync(cache)) throw new Error('请保留已校验的运行时缓存。')
   ensureDirectory(cache)
   const name = nameOf(target) + '.tar.gz'
   const path = join(cache, name)
   if (existsSync(path)) {
     const file = lstatSync(path)
-    if (!file.isFile() || file.size > limit) throw new Error('Node.js 缓存类型或长度错误。')
+    if (!file.isFile() || file.nlink !== 1 || file.size > limit || realpathSync(path) !== path)
+      throw new Error('Node.js 缓存类型或长度错误。')
     return verifiedRuntime(readFileSync(path), target)
   }
   if (offline) throw new Error('离线复核缺少已校验的官方归档：' + name)

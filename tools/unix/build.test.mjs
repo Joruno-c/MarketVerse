@@ -100,7 +100,7 @@ test('拒绝隐藏配置与越界路径', () => {
 })
 
 function fixture(t, mac = false) {
-  const base = resolve(import.meta.dirname, '../../artifacts')
+  const base = resolve(import.meta.dirname, '../../.cache')
   mkdirSync(base, { recursive: true })
   const prefix = realpathSync(base) + sep + 'unix-test-'
   const root = mkdtempSync(prefix)
@@ -130,6 +130,7 @@ test('Linux 安装保留空格，拒绝重装和跨版本卸载，保留新增�
   assert(!existsSync(join(dest, '.env')))
   assert(readFileSync(menu, 'utf8').includes('Exec="' + join(dest, 'MarketVerse.sh') + '"'))
   assert.throws(() => manage(input, false), /已经存在/)
+  assert.throws(() => manage({ ...input, version: '2.0.0' }, false), /已经存在/)
   assert.throws(() => manage({ ...input, version: '0.1.0' }, true), /安装记录/)
   writeFileSync(menu, 'custom')
   writeFileSync(join(dest, '.env'), 'local')
@@ -148,6 +149,8 @@ test('macOS 安装拒绝损坏的源包，完整卸载仅移除本次安装目�
   assert.throws(() => manage({ ...input, files: [['../secret']] }, false), /非法/)
   const { dest } = manage(input, false)
   assert.equal(dest, join(input.home, 'Applications', 'MarketVerse'))
+  assert.throws(() => manage({ ...input, version: '2.0.0' }, false), /已经存在/)
+  assert.throws(() => manage({ ...input, version: '2.0.0' }, true), /安装记录/)
   assert.equal(manage(input, true).remaining, false)
   assert(!existsSync(dest))
   assert(existsSync(join(input.home, 'Applications')))

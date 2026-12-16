@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { log } from 'node:console'
 import { once } from 'node:events'
 import {
@@ -153,6 +153,7 @@ async function unix(folder, options) {
   const installed = join(options.env.HOME, mac ? 'Applications' : '.local/share', 'MarketVerse')
   const entry = (name) => name + (mac ? '.command' : '.sh')
   const start = mac ? 'MarketVerse.app/Contents/MacOS/MarketVerse' : entry('MarketVerse')
+  if (mac) run('/usr/bin/plutil', '-lint', join(portable, 'MarketVerse.app/Contents/Info.plist'))
   const checkFeeds = (root) =>
     offlineStatus(
       join(root, entry('Feeds')),
@@ -163,10 +164,25 @@ async function unix(folder, options) {
   checkFeeds(portable)
   await launch(join(portable, start), [], options)
   run(join(portable, entry('Install')), '--yes')
+  const repeated = spawnSync(join(portable, entry('Install')), ['--yes'], {
+    ...options,
+    timeout: 30000,
+    encoding: 'utf8',
+  })
+  assert.ifError(repeated.error)
+  assert.equal(repeated.status, 1)
+  assert.match(repeated.stderr, /目标目录已经存在/)
+  const menus = mac
+    ? []
+    : ['marketverse.desktop', 'marketverse-light.desktop'].map((name) =>
+        join(options.env.HOME, '.local/share/applications', name),
+      )
+  for (const menu of menus) assert.ok(readFileSync(menu, 'utf8').includes(installed))
   checkFeeds(installed)
   await launch(join(installed, entry('Light')), [], options, true)
   run(join(installed, entry('Uninstall')), '--yes')
   assert(!existsSync(installed))
+  for (const menu of menus) assert(!existsSync(menu))
   log('临时用户安装和卸载通过', target)
 }
 

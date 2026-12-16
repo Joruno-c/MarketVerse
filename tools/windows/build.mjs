@@ -16,6 +16,8 @@ import {
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
+import { windowsZip } from '../pack.mjs'
+import { checkedPath } from '../source.mjs'
 import { appIcon } from './icon.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -25,6 +27,23 @@ const nodeSha = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const quote = (value) => JSON.stringify(value)
 const versionPattern = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/
+const inputs = ['Shared.cs', 'Desktop.cs', 'Setup.cs', 'application.manifest']
+
+// The Framework compiler emits a fresh timestamp and module ID on every build.
+// Preserve the verified original and its inputs instead of rewriting the PE.
+export function installerRecord(version, zip, exe) {
+  if (exe.toString('ascii', 0, 2) !== 'MZ' || !zip.length || !exe.includes(zip))
+    throw Error('安装程序缺少本次完整的 Windows ZIP。')
+  const sources = Object.fromEntries(
+    [...inputs, 'icon.mjs', 'build.mjs'].map((file) => [
+      file,
+      sha(readFileSync(checkedPath(import.meta.dirname, file))),
+    ]),
+  )
+  return Buffer.from(
+    JSON.stringify({ version, sources, payload: sha(zip), setup: sha(exe) }) + '\n',
+  )
+}
 
 export function targetVersion(args) {
   if (!args.length) return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
@@ -48,7 +67,10 @@ export function validateName(name) {
     )
       throw Error('压缩包路径无效：' + name)
   }
-  if (/^(?:MarketVerse\.exe|\.env|\.cache|\.links)(?:$|\/)/i.test(relative))
+  if (
+    /^(?:MarketVerse\.exe)(?:$|\/)/i.test(relative) ||
+    (relative !== '.env.example' && relative.split('/').some((part) => part.startsWith('.')))
+  )
     throw Error('压缩包与本机保留路径重名。')
   return relative
 }
@@ -81,7 +103,10 @@ export function inventory(bytes, version) {
     'dist/THIRD_PARTY_NOTICES.txt',
     'tools/launcher.mjs',
     'dist/MarketVerse.mjs',
+    'dist/Community.mjs',
+    'dist/Feeds.mjs',
     'dist/web/index.html',
+    '.env.example',
     'docs/START.md',
   ]
   for (const path of required) {
@@ -98,8 +123,9 @@ export function inventory(bytes, version) {
   })
 }
 
-export function buildWindows({ version, sandbox }) {
-  if (process.platform !== 'win32') throw Error('请在 Windows x64 下构建安装程序。')
+export function buildWindows({ version, sandbox, verifiedZip }) {
+  if (process.platform !== 'win32' || process.arch !== 'x64')
+    throw Error('请在 Windows x64 下构建安装程序。')
   const match = typeof version === 'string' && versionPattern.exec(version)
   if (!match || version.length > 48 || match.slice(1, 4).some((n) => +n > 65534))
     throw Error('版本号格式不正确。')
@@ -112,9 +138,19 @@ export function buildWindows({ version, sandbox }) {
   )
   const base = 'MarketVerse-v' + version
   const portable = join(artifacts, base + '-win-x64.zip')
-  if (!lstatSync(portable).isFile() || realpathSync(portable) !== portable)
+  const stat = lstatSync(portable)
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1 ||
+    stat.size > 192 << 20 ||
+    realpathSync(portable) !== portable
+  )
     throw Error('请先在当前工作区生成完整 Windows ZIP。')
+  if (!sandbox && lstatSync(join(artifacts, base), { throwIfNoEntry: false }))
+    throw Error('已存在同版本的交付目录，保留原始安装程序。请使用 pnpm verify:release。')
   const bytes = readFileSync(portable)
+  if (!bytes.equals(verifiedZip ?? windowsZip(root)))
+    throw Error('Windows ZIP 与本次构建或官方运行时不一致。')
   const files = inventory(bytes, version)
   mkdirSync(cache, { recursive: true })
   if (realpathSync(cache) !== cache) throw Error('拒绝使用重定向缓存目录。')
@@ -184,8 +220,8 @@ export function buildWindows({ version, sandbox }) {
       ),
       '};',
     ]
-    for (const file of ['Shared.cs', 'Desktop.cs', 'Setup.cs', 'application.manifest'])
-      copyFileSync(join(import.meta.dirname, file), join(temp, file))
+    for (const file of inputs)
+      copyFileSync(checkedPath(import.meta.dirname, file), join(temp, file))
     writeFileSync(join(temp, 'payload.zip'), bytes)
     writeFileSync(join(temp, 'MarketVerse.ico'), appIcon())
     const release = join(temp, 'Release.cs')
@@ -211,10 +247,15 @@ export function buildWindows({ version, sandbox }) {
       timeout: 90000,
       env: { ...process.env, TEMP: temp, TMP: temp },
     })
-    const hash = sha(readFileSync(exe))
+    const setup = readFileSync(exe)
+    const hash = sha(setup)
+    const record = installerRecord(version, bytes, setup)
+    const previous = lstatSync(target, { throwIfNoEntry: false })
+    if (previous && (!previous.isFile() || previous.nlink !== 1 || realpathSync(target) !== target))
+      throw Error('安装程序输出文件异常。')
     renameSync(exe, target)
     log(target + '  SHA-256 ' + hash)
-    return { target, files }
+    return { target, files, record, setup }
   } finally {
     // This is a private, freshly-created build tree, never an installation.
     if (realpathSync(temp) === temp && temp.startsWith(join(cache, 'win-build-')))

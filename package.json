@@ -2,7 +2,7 @@
   "name": "marketverse",
   "description": "用三维城市浏览全球市场，在本机管理投资组合、回放建造过程并分享城市外观。",
   "private": true,
-  "version": "2.0.0-rc.9",
+  "version": "2.0.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
@@ -17,6 +17,8 @@
     "installer:win": "node tools/windows/build.mjs",
     "package:unix": "node tools/unix/build.mjs",
     "community": "node dist/Community.mjs serve",
+    "build:exhibit": "node tools/exhibit.mjs",
+    "preview:exhibit": "node tools/exhibit.mjs --preview",
     "preview": "node tools/launcher.mjs --no-open",
     "gateway": "tsx apps/gateway/src/index.ts",
     "setup:feeds": "tsx apps/gateway/src/verifyFeeds.ts --setup",

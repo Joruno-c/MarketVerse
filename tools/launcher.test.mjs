@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { once } from 'node:events'
-import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join, resolve, sep } from 'node:path'
 import test from 'node:test'
@@ -13,7 +13,7 @@ test('轻量入口仅设置本机渲染选项，保持端口与浏览器存储�
   assert.equal(launchAddress(['--light', '--no-open']), 'http://127.0.0.1:5173/?renderer=cpu')
   assert.equal(launchAddress(['--light=https://example.org']), 'http://127.0.0.1:5173/')
 })
-import { releaseFiles, verifiedRuntime } from './pack.mjs'
+import { currentBundle, releaseFiles, verifiedRuntime } from './pack.mjs'
 
 async function listen(server, port = 0) {
   server.listen(port, '127.0.0.1')
@@ -95,7 +95,7 @@ test('拒绝其他服务、旧版本、重定向和异常响应', async (t) => {
 })
 
 test('仅打包指定文件和页面实际引用的资源，保留中文文件名', (t) => {
-  const base = resolve(import.meta.dirname, '../artifacts')
+  const base = resolve(import.meta.dirname, '../.cache')
   mkdirSync(base, { recursive: true })
   const prefix = base + sep + 'launcher-test-'
   const root = mkdtempSync(prefix)
@@ -135,6 +135,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
     'docs/EQUITIES.md': '',
     'docs/FX.md': '',
     'docs/BUILDINGS.md': '',
+    'docs/TOP500.md': '',
     'docs/MARKS.md': '',
     'docs/ACCOUNTING.md': '',
     'docs/screenshots/holding-value.png': '',
@@ -151,9 +152,9 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
     'docs/WEATHER.md': '',
     'docs/BACKUPS.md': '',
     LICENSE: '',
-    '.env.example': 'API_KEY=\nOTHER_KEY=',
+    '.env.example': readFileSync('.env.example', 'utf8').replace(/\r?\n/g, '\r\n'),
     'dist/THIRD_PARTY_NOTICES.txt': '',
-    'dist/MarketVerse.mjs': '',
+    'dist/MarketVerse.mjs': 'version: "' + version + '"',
     'dist/Feeds.mjs': '',
     'dist/Community.mjs': '',
     'dist/web/mark.svg': '',
@@ -163,6 +164,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
   }
   for (const [path, content] of Object.entries({
     ...entries,
+    'package.json': JSON.stringify({ version }),
     '.env': 'API_KEY=test',
     'dist/web/assets/stale-12345678.js': '',
     'dist/web/assets/backup.marketverse.json': '',
@@ -170,9 +172,9 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
   })) {
     const file = join(root, path)
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, content)
+    writeFileSync(file, path.endsWith('.png') ? readFileSync(path) : content)
   }
-  const zip = unzipSync(zipSync(releaseFiles(root)))
+  const zip = unzipSync(zipSync(currentBundle(root)))
   assert.equal(
     Buffer.from(zip['MarketVerse/启动轻量版.cmd']).toString('utf8'),
     '@echo off\r\nchcp 65001 >nul\r\n',
@@ -183,12 +185,20 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
       .map((path) => 'MarketVerse/' + path)
       .sort(),
   )
+  writeFileSync(join(root, 'dist/MarketVerse.mjs'), 'version: "0.0.1"')
+  assert.throws(() => currentBundle(root), /pnpm build/)
+  writeFileSync(join(root, 'dist/MarketVerse.mjs'), entries['dist/MarketVerse.mjs'])
   writeFileSync(join(root, '.env.example'), 'API_KEY=test')
   assert.throws(() => releaseFiles(root), /凭据/)
   writeFileSync(join(root, '.env.example'), 'WORLD_QUOTES_FILE=C:/demo.csv')
   assert.throws(() => releaseFiles(root), /文件路径/)
-  writeFileSync(join(root, '.env.example'), 'WORLD_QUOTES_FILE=')
+  writeFileSync(join(root, '.env.example'), entries['.env.example'] + '# edited locally')
+  assert.throws(() => releaseFiles(root), /原始 .env.example/)
+  writeFileSync(join(root, '.env.example'), entries['.env.example'])
   writeFileSync(join(root, 'examples/quotes.example.csv'), '个人报价')
-  assert.throws(() => releaseFiles(root), /原始 CSV 模板/)
+  assert.throws(() => releaseFiles(root), /示例文件/)
+  writeFileSync(join(root, 'examples/quotes.example.csv'), entries['examples/quotes.example.csv'])
+  linkSync(join(root, 'docs/START.md'), join(root, 'private.txt'))
+  assert.throws(() => releaseFiles(root), /链接/)
   assert.throws(() => verifiedRuntime(Buffer.from('wrong zip')), /SHA-256/)
 })
