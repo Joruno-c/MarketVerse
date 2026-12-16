@@ -217,12 +217,11 @@ function Playback({ p, initial, eventId, full, action, save, close }: Props) {
         e.target.closest('input,button,select,textarea,[contenteditable]')
       )
         return
+      // The focused range handles its own arrow keys. Elsewhere they pan the city.
       if (e.code === 'Space') {
         e.preventDefault()
         toggle()
       }
-      if (e.key === 'ArrowLeft' && index > 0) seek(index - 1)
-      if (e.key === 'ArrowRight' && index < last) seek(index + 1)
     }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('keydown', key)
@@ -230,7 +229,7 @@ function Playback({ p, initial, eventId, full, action, save, close }: Props) {
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('keydown', key)
     }
-  }, [toggle, index, last, full, close, drawer, seek])
+  }, [toggle, full, close, drawer])
   const pick = useCallback((id: string) => {
     select(id)
     play(false)

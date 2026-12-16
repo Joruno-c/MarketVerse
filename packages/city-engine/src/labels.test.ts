@@ -68,9 +68,13 @@ it('标签达到上限后停止遍历，换序、遮挡、收紧上限时正确�
 })
 
 it('调试面板变高或收起时通知标签重新排版，退出城市后停止监听', () => {
-  const panel = {}
+  const panel = { name: '.lab-panel' }
+  const toggle = { name: '.lm-toggle' }
   const root = {
-    parentElement: { querySelector: (s: string) => (s === '.lab-panel' ? panel : null) },
+    parentElement: {
+      querySelectorAll: (s: string) =>
+        [panel, toggle].filter((el) => s.split(',').includes(el.name)),
+    },
   } as unknown as HTMLElement
   const observe = vi.fn(),
     disconnect = vi.fn(),
@@ -89,6 +93,7 @@ it('调试面板变高或收起时通知标签重新排版，退出城市后停�
   try {
     const stop = watchLabelPanel(root, refresh)
     expect(observe).toHaveBeenCalledWith(panel)
+    expect(observe).toHaveBeenCalledWith(toggle)
     resize()
     resize()
     expect(refresh).toHaveBeenCalledTimes(2)

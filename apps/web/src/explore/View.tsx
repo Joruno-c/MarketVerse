@@ -509,7 +509,7 @@ export function City({
       {help && (
         <Modal title="城市摄影" close={() => explain(false)}>
           <p>
-            拖动旋转，滚轮或双指缩放。
+            用方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转。触屏可单指旋转，滚轮或双指缩放。
             选择画幅和色调，白色圆钮拍摄，预览满意后保存到本机。眼睛按钮可以隐藏楼体标识。
           </p>
           <p>

@@ -21,9 +21,11 @@ test('禁用 WebGL 后自动选择轻量模式，拖动、右键平移、降雨�
   for (const button of ['left', 'right'] as const) {
     const before = await camera()
     await page.mouse.move(605, 411)
+    if (button === 'left') await page.keyboard.down('Shift')
     await page.mouse.down({ button })
     await page.mouse.move(733, 457, { steps: 8 })
     await page.mouse.up({ button })
+    if (button === 'left') await page.keyboard.up('Shift')
     await expect(city).not.toHaveAttribute('data-camera', before)
     await expect(city).toHaveAttribute('data-settled', 'true')
     const now = (await camera()).split(',')

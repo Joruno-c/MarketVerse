@@ -23,20 +23,20 @@ export function measureControls(root: HTMLElement) {
   const bounds = root.getBoundingClientRect()
   const boxes = Array.from(
     root.parentElement?.querySelectorAll(
-      '.city-title,.stress,.legend,.detail,.camera,.time-dock,.replay-heading,.drawer-btn,.lab-heading,.lab-panel,.lab-strip,.at-tools,.at-zone',
+      '.city-title,.stress,.legend,.detail,.camera,.time-dock,.replay-heading,.drawer-btn,.lab-heading,.lab-panel,.lab-strip,.at-tools,.at-zone,.lm-heading,.lm-toggle,.lm-dock',
     ) ?? [],
     (node) => node.getBoundingClientRect(),
   )
   return { bounds, boxes }
 }
 
-// Expanding the growth panel changes the space available for labels without
-// moving the camera or resizing the city. Wake even a reduced-motion view.
+// Floating controls can change size without moving the camera or resizing
+// the city. Wake even a reduced-motion view.
 export function watchLabelPanel(root: HTMLElement, refresh: () => void) {
-  const panel = root.parentElement?.querySelector('.lab-panel')
-  if (!panel) return
+  const panels = root.parentElement?.querySelectorAll('.lab-panel,.lm-heading,.lm-toggle,.lm-dock')
+  if (!panels?.length) return
   const observer = new ResizeObserver(refresh)
-  observer.observe(panel)
+  panels.forEach((panel) => observer.observe(panel))
   return () => observer.disconnect()
 }
 
@@ -197,11 +197,13 @@ export function Labels({ props, priority }: { props: CityProps; priority: Tower[
               <>
                 <b>{t.symbol}</b>
                 <span className={t.change === 0 ? '' : t.change > 0 ? 'up' : 'down'}>
-                  {t.level
-                    ? 'Lv.' + t.level
-                    : t.changeMissing
-                      ? '—'
-                      : (t.change > 0 ? '+' : '') + t.change.toFixed(2) + '%'}
+                  {t.rank
+                    ? '#' + t.rank
+                    : t.level
+                      ? 'Lv.' + t.level
+                      : t.changeMissing
+                        ? '—'
+                        : (t.change > 0 ? '+' : '') + t.change.toFixed(2) + '%'}
                 </span>
               </>
             )}

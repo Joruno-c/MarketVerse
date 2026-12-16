@@ -36,11 +36,20 @@ export function projection(
   const study = p.showGrowth && p.towers.length === 4
   const pad = panel && !narrow ? Math.min(w * 0.36, (325 * w) / cssWidth) : 0
   const usable = panel && narrow ? h * 0.67 : h
+  const compactCap = p.capView && (h * cssWidth) / w < 500
+  const marketSpan = p.capView ? (compactCap ? 34 : 26) : 25
   const scale =
     eye.zoom *
-    Math.min((w - pad) / (study ? 14 : 18), usable / (study ? 18.3 : p.personal ? 20.2 : 25))
+    Math.min(
+      (w - pad) / (study ? 14 : 18),
+      usable / (study ? 18.3 : p.personal ? 20.2 : marketSpan),
+    )
   const cx = (w - pad) * 0.5,
-    cy = p.construction ? h * (narrow ? 0.415 : 0.464) : study && narrow ? h * 0.433 : usable * 0.51
+    cy = p.construction
+      ? h * (narrow ? 0.415 : 0.464)
+      : study && narrow
+        ? h * 0.433
+        : usable * (compactCap ? 0.59 : p.capView ? 0.56 : 0.51)
   const { x: fx, y: fy, z: fz } = eye
   const project = (x: number, y: number, z: number) => {
     const a = x - fx,

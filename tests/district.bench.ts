@@ -30,7 +30,10 @@ async function sample(page: Page, city: Locator, drag: boolean) {
       throw Error('没有找到可操作的楼群画面')
     }, drag)
   await page.mouse.move(pos.x, pos.y)
-  if (drag) await page.mouse.down()
+  if (drag) {
+    await page.keyboard.down('Shift')
+    await page.mouse.down()
+  }
   try {
     // Schedule locally so the browser automation transport does not throttle input.
     return await city.evaluate(
@@ -105,7 +108,10 @@ async function sample(page: Page, city: Locator, drag: boolean) {
       { pos, drag },
     )
   } finally {
-    if (drag) await page.mouse.up()
+    if (drag) {
+      await page.mouse.up()
+      await page.keyboard.up('Shift')
+    }
   }
 }
 

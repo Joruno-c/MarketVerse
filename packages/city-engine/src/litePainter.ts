@@ -4,6 +4,7 @@ import { departureTrack, TowerMotion } from './towerMotion'
 import { pitch, type Tower } from './layout'
 import { arrange, measureControls, watchLabelPanel } from './labels'
 import { Navigation, command } from './liteControls'
+import { cameraHint } from './cameraKeys'
 import { Facades } from './liteFacades'
 import { MotionBudget } from './liteMotion'
 import { canRest, RestClock } from './liteRest'
@@ -135,10 +136,7 @@ export function mount(
   document.addEventListener('visibilitychange', visibility)
   canvas.tabIndex = 0
   canvas.style.cursor = 'grab'
-  canvas.setAttribute(
-    'aria-label',
-    '城市俯视图。拖动旋转，右键平移，方向键和加减键调整视角，Home 键复位。',
-  )
+  canvas.setAttribute('aria-label', cameraHint + '加减键缩放，Home 键复位。')
   frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
   command(nav.eye, p)
   function update(next: CityProps, ranked: Tower[]) {

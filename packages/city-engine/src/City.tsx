@@ -5,6 +5,7 @@ import type { DividendFlight, MetricOverlay } from './financeLayers'
 import type { Market } from '@marketverse/shared'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
+import { bindCameraKeys, cameraHint } from './cameraKeys'
 import {
   useEffect,
   useLayoutEffect,
@@ -54,6 +55,8 @@ export interface CityProps {
   motion?: { structure: number; crowd: number }
   labelLimit?: number
   showGrowth?: boolean
+  /** Leave room above the tallest market-cap towers without resetting the orbit. */
+  capView?: boolean
   dividend?: DividendFlight
   overlay?: MetricOverlay
   onMove?: (id: string, to: Grid) => void
@@ -201,12 +204,12 @@ function Scene(props: ViewProps) {
   const captured = useRef<PhotoRequest | undefined>(undefined)
   const lastLabel = useRef('')
   useLayoutEffect(() => {
-    if (!el.current || !showGrowth || !panel || !labels || photo) return
+    if (!el.current || !(props.capView || (showGrowth && panel)) || !labels || photo) return
     return watchLabelPanel(el.current, () => {
       lastLabel.current = ''
       invalidate()
     })
-  }, [el, showGrowth, panel, labels, photo, invalidate])
+  }, [el, showGrowth, panel, props.capView, labels, photo, invalidate])
   const quality = useMemo(() => new MotionResolution(), [])
   useEffect(() => {
     if (!running) return
@@ -292,12 +295,14 @@ function Scene(props: ViewProps) {
   const compactStudy = square && panel && size.width <= 800 && size.height > 500
   const aim = square ? squareCenter : look
   const eyeHome = square ? squareView : home
+  const marketSpan = props.capView ? (size.height < 500 ? 34 : 26) : 24.5
+  const capOffset = props.capView ? size.height * 0.065 : 0
   const baseline = Math.max(
     10,
     Math.min(
       compactStudy
         ? (size.height - 350) / 14
-        : size.height / (square ? 18.75 : building ? 22 : personal ? 19 : 24.5),
+        : size.height / (square ? 18.75 : building ? 22 : personal ? 19 : marketSpan),
       (size.width - (panel && size.width > 800 ? 300 : 0)) / (square ? 12.5 : 18),
     ),
   )
@@ -313,14 +318,14 @@ function Scene(props: ViewProps) {
         : building
           ? size.height * (size.width <= 800 ? 0.104 : 0.056)
           : size.width <= 800 && panel
-            ? size.height * (personal ? 0.141 : 0.08)
-            : 0,
+            ? size.height * (personal ? 0.141 : 0.08) - capOffset
+            : -capOffset,
       size.width,
       size.height,
     )
     cam.updateProjectionMatrix()
     invalidate()
-  }, [cam, size, panel, invalidate, personal, building, compactStudy])
+  }, [cam, size, panel, invalidate, personal, building, compactStudy, capOffset])
   const lastView = useRef<{ scene: string; baseline: number; aim: T.Vector3 } | undefined>(
     undefined,
   )
@@ -419,7 +424,33 @@ function Scene(props: ViewProps) {
     } else tween.current = { to, eye, zoom: cam.zoom }
     invalidate()
   }, [anchor, cam, invalidate, reduced])
-  const pointer = useRef<{ x: number; y: number; id?: string } | undefined>(undefined)
+  const pointer = useRef<
+    { x: number; y: number; id?: string; pointerId: number; moved: boolean } | undefined
+  >(undefined)
+  useEffect(() => {
+    const canvas = gl.domElement
+    canvas.tabIndex = 0
+    canvas.setAttribute('aria-label', cameraHint)
+    return bindCameraKeys(canvas, (dx, dy) => {
+      const c = controls.current
+      if (!c?.enabled || pointer.current) return
+      tween.current = null
+      const eye = cam.position.clone().sub(c.target)
+      const yaw = Math.atan2(eye.x, eye.z)
+      const vertical = Math.max(0.15, eye.y / eye.length())
+      const u = dx / cam.zoom,
+        v = dy / (cam.zoom * vertical)
+      const shift = new T.Vector3(
+        u * Math.cos(yaw) + v * Math.sin(yaw),
+        0,
+        -u * Math.sin(yaw) + v * Math.cos(yaw),
+      )
+      cam.position.add(shift)
+      c.target.add(shift)
+      c.update()
+      invalidate()
+    })
+  }, [gl, cam, invalidate, scene])
   useEffect(() => {
     pointer.current = undefined
     setDrop(null)
@@ -454,12 +485,22 @@ function Scene(props: ViewProps) {
     let down = pointer.current
     if (onMove && down?.id) c.enabled = false
     const begin = (ev: PointerEvent) => {
-      if (ev.button !== 0) return
-      pointer.current = down = { x: ev.clientX, y: ev.clientY, id: pick(ev) }
-      if (onMove && down.id) {
-        c.enabled = false
-        canvas.setPointerCapture(ev.pointerId)
+      if (ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) return
+      if (!ev.isPrimary) {
+        if (down) down.moved = true
+        return
       }
+      pointer.current = down = {
+        x: ev.clientX,
+        y: ev.clientY,
+        id: pick(ev),
+        pointerId: ev.pointerId,
+        moved: false,
+      }
+      // A pan can end over a toolbar or outside the canvas. Always receive
+      // its release, otherwise the stale pointer blocks subsequent key pans.
+      canvas.setPointerCapture(ev.pointerId)
+      if (onMove && down.id) c.enabled = false
     }
     const place = () => {
       const pos = ray.ray.intersectPlane(plane, ground)
@@ -475,6 +516,10 @@ function Scene(props: ViewProps) {
       }
     }
     const move = (ev: PointerEvent) => {
+      if (down) {
+        if (ev.pointerId !== down.pointerId) return
+        if (Math.hypot(down.x - ev.clientX, down.y - ev.clientY) >= 6) down.moved = true
+      }
       if (ev.buttons && !(onMove && down?.id)) return
       const id = pick(ev)
       canvas.style.cursor = id ? (onMove ? 'move' : 'pointer') : 'grab'
@@ -488,12 +533,12 @@ function Scene(props: ViewProps) {
       }
     }
     const end = (ev: PointerEvent) => {
-      if (!down) return
+      if (!down || ev.pointerId !== down.pointerId) return
       c.enabled = true
       setDrop(null)
       const id = pick(ev)
       if (ev.type === 'pointerup') {
-        if (Math.hypot(down.x - ev.clientX, down.y - ev.clientY) < 6) {
+        if (!down.moved && Math.hypot(down.x - ev.clientX, down.y - ev.clientY) < 6) {
           if (id && id === down.id) onSelect(id)
         } else if (down.id && onMove) {
           const p = place()
@@ -506,12 +551,14 @@ function Scene(props: ViewProps) {
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', end)
     canvas.addEventListener('pointercancel', end)
+    canvas.addEventListener('lostpointercapture', end)
     return () => {
       c.enabled = true
       canvas.removeEventListener('pointerdown', begin, true)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', end)
       canvas.removeEventListener('pointercancel', end)
+      canvas.removeEventListener('lostpointercapture', end)
     }
   }, [gl, cam, geometry, onSelect, onMove, towers, radius, signs, photo])
   useFrame((state, delta) => {
@@ -638,6 +685,8 @@ function Scene(props: ViewProps) {
       frame.version +
       '_' +
       panel +
+      '_' +
+      capOffset +
       (showGrowth ? '_' + frame.busyVersion : '')
     if (lastLabel.current === labelKey) return
     lastLabel.current = labelKey
@@ -677,6 +726,7 @@ function Scene(props: ViewProps) {
       {drop && <Marker t={drop} valid={drop.valid} />}
       <OrbitControls
         ref={controls}
+        mouseButtons={{ LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.PAN }}
         enableDamping={!reduced}
         dampingFactor={0.16}
         zoomSpeed={0.85}

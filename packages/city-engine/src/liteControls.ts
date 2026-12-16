@@ -1,6 +1,7 @@
 import type { CityProps } from './City'
 import { hit, type Aerial, type Eye, type Visible, home } from './liteProjection'
 import { pitch, type Grid } from './layout'
+import { bindCameraKeys } from './cameraKeys'
 
 export type Lot = Grid & { valid: boolean }
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
@@ -76,14 +77,15 @@ export class Navigation {
       canvas.setPointerCapture(e.pointerId)
       const xy = toLocal(e)
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      const id = p.photo ? undefined : hit(this.rows, xy.x, xy.y)?.id
+      const id =
+        p.photo || e.button !== 0 || e.shiftKey ? undefined : hit(this.rows, xy.x, xy.y)?.id
       if (touches.size === 1)
         start = {
           id,
           p: e.pointerId,
           x: e.clientX,
           y: e.clientY,
-          pan: e.button !== 0 || e.shiftKey,
+          pan: e.button !== 0 || (e.pointerType !== 'touch' && !e.shiftKey && !(id && p.onMove)),
           moved: false,
         }
       else {
@@ -97,6 +99,20 @@ export class Navigation {
       this.movingUntil = performance.now() + 140
       redraw()
     }
+    const pan = (dx: number, dy: number) => {
+      const f = this.view
+      if (!f || !canvas.clientWidth || !canvas.clientHeight) return
+      const eye = this.eye
+      const limit = f.radius - pitch
+      const du = (dx * canvas.width) / (canvas.clientWidth * f.scale),
+        dv = (dy * canvas.height) / (canvas.clientHeight * f.scale * f.up)
+      eye.x = clamp(eye.x + du * f.cos + dv * f.sin, -limit, limit)
+      eye.z = clamp(eye.z - du * f.sin + dv * f.cos, -limit, limit)
+      motion()
+    }
+    const unbind = bindCameraKeys(canvas, (dx, dy) => {
+      if (!touches.size) pan(dx, dy)
+    })
     const move = (e: PointerEvent) => {
       const f = this.view,
         p = state()
@@ -137,12 +153,7 @@ export class Navigation {
         this.drop = { x, z, valid }
         redraw()
       } else if (start.pan) {
-        const limit = f.radius - pitch
-        const du = (dx * canvas.width) / (canvas.clientWidth * f.scale),
-          dv = (dy * canvas.height) / (canvas.clientHeight * f.scale * f.up)
-        eye.x = clamp(eye.x - du * f.cos - dv * f.sin, -limit, limit)
-        eye.z = clamp(eye.z + du * f.sin - dv * f.cos, -limit, limit)
-        motion()
+        pan(-dx, -dy)
       } else {
         eye.yaw -= dx * 0.0055
         eye.tilt = clamp(eye.tilt + dy * 0.004, 0.18, 1.38)
@@ -152,14 +163,7 @@ export class Navigation {
     const end = (e: PointerEvent) => {
       if (!touches.delete(e.pointerId)) return
       const p = state()
-      if (
-        !p.photo &&
-        start &&
-        start.p === e.pointerId &&
-        e.type === 'pointerup' &&
-        start.id &&
-        !start.pan
-      ) {
+      if (!p.photo && start && start.p === e.pointerId && e.type === 'pointerup' && start.id) {
         if (!start.moved) p.onSelect(start.id)
         else if (this.drop?.valid) p.onMove?.(start.id, { x: this.drop.x, z: this.drop.z })
       }
@@ -173,19 +177,11 @@ export class Navigation {
       motion()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.target !== canvas) return
+      if (e.target !== canvas || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
       switch (e.key) {
-        case 'ArrowRight':
-          this.eye.yaw += 0.14
-          break
-        case 'ArrowLeft':
-          this.eye.yaw -= 0.14
-          break
-        case 'ArrowUp':
         case '+':
           this.eye.zoom = zoom(this.eye.zoom * 1.15)
           break
-        case 'ArrowDown':
         case '-':
           this.eye.zoom = zoom(this.eye.zoom / 1.15)
           break
@@ -196,7 +192,7 @@ export class Navigation {
           return
       }
       e.preventDefault()
-      motion(e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+      motion()
     }
     const forbid = (e: Event) => e.preventDefault()
     canvas.addEventListener('contextmenu', forbid)
@@ -204,14 +200,17 @@ export class Navigation {
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', end)
+    canvas.addEventListener('pointercancel', end)
     canvas.addEventListener('lostpointercapture', end)
     canvas.addEventListener('wheel', wheel, { passive: false })
     return () => {
+      unbind()
       canvas.removeEventListener('contextmenu', forbid)
       canvas.removeEventListener('keydown', key)
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', end)
+      canvas.removeEventListener('pointercancel', end)
       canvas.removeEventListener('lostpointercapture', end)
       canvas.removeEventListener('wheel', wheel)
     }
