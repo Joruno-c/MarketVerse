@@ -5,6 +5,9 @@
 | 验证目标 | 命令 |
 | --- | --- |
 | 全部浏览器操作 | `pnpm test:e2e` |
+| 收盘估值、A 股跨年提醒与两种画质的撤楼过程 | `pnpm test:e2e tests/consistency.spec.ts` |
+| 初次订阅、完整分钟、历史可比量与日频活动 | `pnpm test:e2e tests/activity.spec.ts` |
+| 长期楼高、切换尺度、版图记忆与跨日拆股核对 | `pnpm test:e2e tests/long-growth.spec.ts` |
 | 无 WebGL 时的轻量模式 | `pnpm test:e2e tests/light.spec.ts` |
 | 个人城市的时间轴 | `pnpm test:e2e tests/replay.spec.ts` |
 | 社区发布、访问和撤回 | `pnpm test:e2e tests/community.spec.ts` |
