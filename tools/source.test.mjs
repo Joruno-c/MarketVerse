@@ -19,6 +19,7 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     '.env.example',
     'pnpm-lock.yaml',
     '启动 MarketVerse.cmd',
+    '配置与检查行情.cmd',
     'apps/web/src/community/Service.tsx',
     'apps/gateway/src/community/relay.test.ts',
     'packages/market-engine/src/server/world/source.ts',

@@ -105,6 +105,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
   })
   const entries = {
     '启动 MarketVerse.cmd': 'echo',
+    '配置与检查行情.cmd': 'echo',
     '启动轻量版.cmd': '\uFEFF@echo off\nchcp 65001 >nul\n',
     'tools/launcher.mjs': '',
     'docs/START.md': '说明',
@@ -153,6 +154,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
     '.env.example': 'API_KEY=\nOTHER_KEY=',
     'dist/THIRD_PARTY_NOTICES.txt': '',
     'dist/MarketVerse.mjs': '',
+    'dist/Feeds.mjs': '',
     'dist/Community.mjs': '',
     'dist/web/mark.svg': '',
     'dist/web/index.html': '<script src="/assets/index-12345678.js"></script>',

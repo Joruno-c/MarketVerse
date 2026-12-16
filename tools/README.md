@@ -5,6 +5,7 @@
 | 要做什么 | 命令 | 入口 |
 | --- | --- | --- |
 | 构建网页和本机服务 | `pnpm build` | [服务端构建](build.mjs) |
+| 检查本机配置或按需联网验证 | `pnpm setup:feeds` | [行情配置与验收](../apps/gateway/src/verifyFeeds.ts) |
 | 打开完整应用 | `pnpm start` | [启动器](launcher.mjs) |
 | 生成可单独打开的模拟城市 HTML | `pnpm package:demo` | [离线试玩](preview.mjs) |
 | 核对文件清单并生成源码 ZIP | `pnpm package:source` | [源码打包](source.mjs) |

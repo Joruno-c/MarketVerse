@@ -29,6 +29,7 @@ export function releaseFiles(directory) {
   const paths = new Set([
     '启动 MarketVerse.cmd',
     '启动轻量版.cmd',
+    '配置与检查行情.cmd',
     'tools/launcher.mjs',
     'docs/START.md',
     'docs/UNIX.md',
@@ -75,6 +76,7 @@ export function releaseFiles(directory) {
     'LICENSE',
     '.env.example',
     'dist/MarketVerse.mjs',
+    'dist/Feeds.mjs',
     'dist/Community.mjs',
     'dist/THIRD_PARTY_NOTICES.txt',
     'dist/web/mark.svg',

@@ -4,6 +4,7 @@ import { build } from 'esbuild'
 await build({
   entryPoints: {
     MarketVerse: 'apps/gateway/src/standalone.ts',
+    Feeds: 'apps/gateway/src/verifyFeeds.ts',
     Community: 'apps/gateway/src/community/standalone.ts',
   },
   outdir: 'dist',

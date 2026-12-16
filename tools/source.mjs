@@ -108,6 +108,7 @@ const fixed = new Set([
   'vitest.config.ts',
   '启动 MarketVerse.cmd',
   '启动轻量版.cmd',
+  '配置与检查行情.cmd',
   'apps/web/index.html',
   'apps/web/public/mark.svg',
   'apps/web/vite.config.ts',
