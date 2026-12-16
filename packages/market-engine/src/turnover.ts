@@ -2,7 +2,7 @@ import type { ActivityInfo, CorporateData, IndicatorInfo, Quote } from '@marketv
 import { z } from 'zod'
 import { quotes } from './demo'
 import { shareTurnover } from './indicators'
-import { marketSession, MINUTE } from './session'
+import { marketSession, MINUTE, tradingHours } from './session'
 
 type StockMarket = Exclude<Quote['market'], 'CRYPTO'>
 type ShareUnit = '股' | '份'
@@ -37,20 +37,9 @@ function latestSession(m: StockMarket, now: number) {
   const day = Math.floor(now / DAY) * DAY
   for (let i = 0; i <= 16; i++) {
     const start = day - i * DAY
-    const morning = marketSession(m, start + (m === 'US' ? 15 : 2) * hour)
-    if (morning === 'Unknown') return
-    if (morning !== 'Open') continue
-    // NY is UTC−4 or UTC−5 on a trading day, depending on DST.
-    const easternOpen = marketSession(m, start + 13.5 * hour) === 'Open' ? 13.5 : 14.5
-    const open = start + (m === 'US' ? easternOpen : 1.5) * hour
-    if (now < open) continue
-    const close =
-      m === 'US'
-        ? open + (marketSession(m, open + 4 * hour) === 'Open' ? 6.5 : 3.5) * hour
-        : m === 'HK'
-          ? start + (marketSession(m, start + 5 * hour) === 'Open' ? 8 : 4) * hour
-          : start + 7 * hour
-    return { start, open, close }
+    const hours = tradingHours(m, start)
+    if (hours === 'Unknown') return
+    if (typeof hours === 'object' && now >= hours.open) return hours
   }
 }
 const catalogue = new Map(quotes.map((q) => [q.id, q]))

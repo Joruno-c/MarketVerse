@@ -8,7 +8,9 @@ import type {
   MinuteWindow,
   Quote,
 } from '@marketverse/shared'
-import { comparableStarts, marketSession, MINUTE } from './session'
+import { dateOnly } from '@marketverse/shared'
+import { comparableStarts, mainlandCalendarStatus, marketSession, MINUTE } from './session'
+import { dailyActivity } from './activityView'
 
 export type ActivityOptions = {
   /** UTC ms in both modes. Live feeds ignore all Demo overrides. */
@@ -174,7 +176,11 @@ function liveVolume(q: Quote, now: number, afterSplit?: string): Observation {
       return missing('分钟样本已过期', 'Stale')
     return missing('分钟成交量无效，已丢弃异常样本', 'Invalid')
   }
-  if (!q.minutes) return missing(q.mode === 'delayed' ? '此快照无分钟量' : '尚无完整分钟量')
+  if (!q.minutes) {
+    if (q.market === 'CRYPTO' && (Number.isFinite(q.turnover24h) || Number.isFinite(q.volume)))
+      return missing('尚无完整分钟量。滚动 24 小时数据不能用于同分钟比较。')
+    return missing(q.mode === 'delayed' ? '此快照无分钟量' : '尚无完整分钟量')
+  }
   if (
     !sameSeries(q.minutes, minuteSeries(q)) ||
     (q.splitFactor !== undefined && (!Number.isFinite(q.splitFactor) || q.splitFactor <= 0))
@@ -220,9 +226,20 @@ function quality(
     return 'Invalid'
   if (connection !== 'Connected') return 'Stale'
   if (q.mode === 'demo') return 'Fresh'
-  if (marketStatus === 'Unknown') return 'Stale'
+  // If the only gap is the CN calendar, assess an explicitly timed quote
+  // by age. An upstream Unknown or a daily label cannot use this fallback.
   if (
-    marketStatus === 'Open' &&
+    marketStatus === 'Unknown' &&
+    (q.market !== 'CN' ||
+      mainlandCalendarStatus(now) !== 'expired' ||
+      q.marketStatus !== undefined ||
+      dateOnly(q.source) ||
+      !/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(q.timestamp) ||
+      at > now)
+  )
+    return 'Stale'
+  if (
+    (marketStatus === 'Open' || marketStatus === 'Unknown') &&
     now - at > (q.mode === 'live' ? 180000 : q.market === 'HK' ? 4 * 86400000 : 3600000)
   )
     return 'Stale'
@@ -255,10 +272,18 @@ export function activityFor(q: Quote, options: ActivityOptions = {}): ActivityIn
     observation.rvol = observation.activity = undefined
     if (observation.volumeQuality === 'Fresh') observation.volumeQuality = 'Stale'
     observation.reason =
-      connection !== 'Connected' ? '连接中断，活动已冻结' : '非连续交易时段或市场状态未知'
+      connection !== 'Connected' ? '连接中断，暂停成交活动' : '非连续交易时段或市场状态未知'
   }
+  if (
+    !demo &&
+    q.market === 'CN' &&
+    connection === 'Connected' &&
+    mainlandCalendarStatus(now) === 'expired' &&
+    marketSession('CN', now) === 'Unknown'
+  )
+    observation.reason = 'A 股交易日历未覆盖当前日期，暂停同分钟成交量比较'
   const priceQuality = quality(q, at, now, connection, options, marketStatus)
-  return {
+  const info: ActivityInfo = {
     mode: demo ? 'Demo' : q.mode === 'live' ? 'Live' : 'Delayed',
     marketStatus,
     connection,
@@ -269,4 +294,6 @@ export function activityFor(q: Quote, options: ActivityOptions = {}): ActivityIn
     unit: crypto ? q.symbol : q.kind === 'etf' ? '份' : '股',
     ...observation,
   }
+  if (!demo) info.daily = dailyActivity(q, info, now)
+  return info
 }

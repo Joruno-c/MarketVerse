@@ -26,9 +26,12 @@ export function matchingView<T extends { quote: Quote }>(q: Quote, view?: T) {
     q.mode !== reference.mode ||
     q.splitFactor !== reference.splitFactor ||
     q.price !== reference.price ||
-    (Number.isFinite(q.volume) &&
-      Number.isFinite(reference.volume) &&
-      q.volume !== reference.volume) ||
+    // Current holdings retain the original quote. A field that disappears
+    // at the same timestamp must not borrow the previous quantity or amount.
+    // Both materializers use NaN for an absent daily field.
+    !Object.is(q.volume, reference.volume) ||
+    !Object.is(q.turnover, reference.turnover) ||
+    !Object.is(q.turnover24h, reference.turnover24h) ||
     !(q.price > 0) ||
     !Number.isFinite(q.price) ||
     Date.parse(q.timestamp) !== Date.parse(reference.timestamp)

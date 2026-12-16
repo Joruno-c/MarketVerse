@@ -43,6 +43,8 @@ export function valuation(
         return (
           (q.mode === 'live' || q.mode === 'delayed') &&
           available(q.price) &&
+          (q.splitFactor === undefined ||
+            (available(q.splitFactor) && available(q.price * q.splitFactor))) &&
           origin?.currency === q.currency &&
           origin.symbol === q.symbol &&
           origin.kind === q.kind &&

@@ -119,6 +119,10 @@ export function adjust(value: Inputs, change: Partial<Inputs>) {
   next.peak = next.base === value.base ? Math.max(value.peak, spot) : Math.max(next.base, spot)
   return limits.parse(next)
 }
+export function priceForMultiple(value: Inputs, percent: number) {
+  const price = Number(((value.base * percent) / 100 / (value.split ? 2 : 1)).toFixed(4))
+  return price >= 1 && price <= 500 ? price : undefined
+}
 export function splitDemo(value: Inputs) {
   const id = 'demo-20261211'
   const updated = applySplit(
@@ -141,6 +145,7 @@ export function labPoint(
   sim: Sim,
   holding: boolean,
   gain: Gain = value.gain,
+  longTerm = false,
 ) {
   const item = names[i % names.length]
   const asset =
@@ -160,10 +165,10 @@ export function labPoint(
     marketStatus: sim.marketStatus,
   })
   const baseHeight = baseSize('US', i < 4 ? 600e9 : item.marketCap)
-  const goal = target(comparable, value.base, baseHeight, gain)!
+  const goal = target(comparable, value.base, baseHeight, gain, longTerm && !holding)!
   const amount = positionValue(String(value.quantity), String(value.price), String(value.fx))
   const height = holding ? positionHeight(amount) : goal.height
-  const peak = target(value.peak, value.base, baseHeight, gain)!.height
+  const peak = target(value.peak, value.base, baseHeight, gain, longTerm && !holding)!.height
   const busy = info.activity ?? activityScale(value.rvol)!
   const tower: Tower = {
     ...plot(i < 4 ? (i + 2) % 4 : i),

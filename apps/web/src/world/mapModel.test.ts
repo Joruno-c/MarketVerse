@@ -276,6 +276,8 @@ describe('街区与热力图', () => {
       ]),
     )
     const shown = district([b, a], models)
+    const pending = district([marked(a, { change: -50 })], models)[0]
+    expect(pending).toMatchObject({ height: 18, change: 3, changeMissing: false })
     expect(shown[0]).toMatchObject({
       id: b.id,
       x: 0,

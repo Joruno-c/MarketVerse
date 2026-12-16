@@ -28,6 +28,39 @@
 .by-height {
   pointer-events: auto;
 }
+.city-title > div.price-scale {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: calc(100vw - 28px);
+  margin-top: 9px;
+  padding: 3px;
+  background: #0b192dec;
+  border: 1px solid #7192bc44;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #b3c7df;
+  pointer-events: auto;
+}
+.price-scale button {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+.price-scale button:hover {
+  color: white;
+}
+.price-scale button[aria-pressed='true'] {
+  background: #214b57;
+  color: #93f3db;
+  font-weight: 600;
+}
+.price-scale small {
+  font-size: 11px;
+  margin: 3px 8px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .feed-badge {
   margin-top: 11px;
   pointer-events: auto;
@@ -40,6 +73,12 @@
 }
 .feed-badge:hover {
   border-color: #53dccc;
+}
+.calendar-flag {
+  display: block;
+  color: #ffcc82;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .feed-badge span {
   height: 12px;

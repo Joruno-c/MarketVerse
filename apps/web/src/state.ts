@@ -31,6 +31,7 @@ type Settings = {
   day: boolean
   reverse: boolean
   high: boolean
+  longTerm: boolean
   labels: boolean
   adaptive: boolean
   autoEvents: boolean
@@ -48,6 +49,7 @@ export const usePrefs = create<Settings & { set: (patch: Partial<Settings>) => v
       day: false,
       reverse: false,
       high: true,
+      longTerm: false,
       adaptive: true,
       autoEvents: false,
       autoFilings: false,

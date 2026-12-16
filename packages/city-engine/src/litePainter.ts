@@ -1,6 +1,6 @@
 import { positionFlag } from './flag'
 import type { CityProps } from './City'
-import { TowerMotion } from './towerMotion'
+import { departureTrack, TowerMotion } from './towerMotion'
 import { pitch, type Tower } from './layout'
 import { arrange, measureControls } from './labels'
 import { Navigation, command } from './liteControls'
@@ -82,8 +82,6 @@ export function mount(
     frontKey = '',
     labelsKey = ''
   let captured: PhotoRequest | undefined
-  let old: Tower[] = [],
-    retract = 1
   const budget = new MotionBudget()
   const rest = new RestClock()
   let controls: ReturnType<typeof measureControls> | undefined
@@ -133,29 +131,21 @@ export function mount(
     'aria-label',
     '城市俯视图。拖动旋转，右键平移，方向键和加减键调整视角，Home 键复位。',
   )
-  frame.retarget(p.scene, p.towers, !!p.personal, p.reduced)
+  frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
   command(nav.eye, p)
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
-    if (next.towers !== p.towers || next.scene !== p.scene || next.reduced !== p.reduced) {
-      if (next.scene === p.scene && next.construction && !next.reduced) {
-        const wanted = new Set(next.towers.map((t) => t.id))
-        const gone = frame.rows.filter((t) => !wanted.has(t.id))
-        if (gone.length) {
-          old = gone
-          retract = 0
-        }
-      } else {
-        old = []
-        retract = 1
-      }
-      frame.retarget(next.scene, next.towers, !!next.personal, next.reduced)
-    }
+    const track = departureTrack(next)
+    const retarget =
+      next.towers !== p.towers ||
+      next.scene !== p.scene ||
+      next.reduced !== p.reduced ||
+      track !== departureTrack(p)
+    if (retarget) frame.retarget(next.scene, next.towers, !!next.personal, next.reduced, track)
     command(nav.eye, next, p)
     if (
-      next.scene !== p.scene ||
+      retarget ||
       next.high !== p.high ||
-      next.towers !== p.towers ||
       next.day !== p.day ||
       next.construction !== p.construction ||
       next.weather !== p.weather ||
@@ -243,10 +233,11 @@ export function mount(
     force = false
     if (running) seconds += delta
     const moving = frame.tick(delta, p.construction ? { structure: 0.17, crowd: 0.4 } : p.motion)
-    if (retract < 1) {
-      retract = Math.min(1, retract + delta * 2.6)
-      if (retract === 1) old = []
+    if (frame.collapse < 1) {
+      frame.advanceDeparture(delta)
+      if (frame.collapse === 1) floorKey = ''
     }
+    const { leaving: old, collapse: retract } = frame
     const targets = old.length
       ? [
           ...frame.rows,
@@ -369,6 +360,7 @@ export function mount(
         }
         ctx.drawImage(skyline.canvas, 0, 0)
       }
+      if (old.length) nav.rows = nav.rows.filter(({ t }) => frame.byId.has(t.id))
       atmosphere(ctx, f, seconds)
       progress = overlays(ctx, f, frame, seconds, now)
       if (p.overlay?.vwapHeight !== undefined && p.labels && !p.photo) {
@@ -424,6 +416,8 @@ export function mount(
     info.camera = signature
     const settled = !moving && !interacting && !recovery && retract === 1
     info.settled = String(settled)
+    if (old.length) info.departingHeight = targets[frame.rows.length].height.toFixed(5)
+    else if (info.departingHeight) delete info.departingHeight
     info.drawnHeight = row?.height.toFixed(5) ?? ''
     info.drawnBusy = row?.busy?.toFixed(5) ?? ''
     info.drawnLuxury = row?.luxury?.toFixed(5) ?? ''

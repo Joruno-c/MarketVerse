@@ -10,8 +10,9 @@ import {
   type PositionPoint,
 } from '@marketverse/portfolio-engine'
 import { useMarkets } from '../growth/store'
-import { Quality } from '../growth/Metrics'
+import { ActivityReadout, Quality } from '../growth/Metrics'
 import { InsightCard } from '../insights/Panel'
+import { matchingView } from '../insights/matching'
 import type { Offer } from '../corporate/data'
 import { designCity, dollars, plain } from './model'
 import { sign } from '../state'
@@ -96,7 +97,8 @@ export function PositionView({
   stress: boolean
 }) {
   const { quote: q, quantity, avgPrice, unrealized, fx } = h
-  const view = useMarkets().get(q.id)
+  const stored = useMarkets().get(q.id)
+  const view = matchingView(q, stored)
   const change = trace?.change
   return (
     <div className="held-info" data-testid={'held-' + q.symbol}>
@@ -129,9 +131,6 @@ export function PositionView({
           </button>
         </div>
       )}
-      {q.mode === 'demo' && view && view.anchor.source !== q.source && (
-        <div>金融图层按原始模拟行情计算，不含本城练习拆股。</div>
-      )}
       <InsightCard q={q} onReceive={stress ? undefined : onDividend} />
       <div className="holding-formula">
         <b>楼高依据 · 持仓价值</b>
@@ -157,24 +156,26 @@ export function PositionView({
         )}
         {stress && projected && <div>压力测试楼高按 {dollars(projected.value)} 预览</div>}
       </div>
-      {view && (
+      {view ? (
         <>
           <div>
             {view.frozen
               ? view.frozen
               : '相对成长基准 ' + (view.growthReturn * 100).toFixed(2) + '%'}{' '}
-            · 装饰 {view.grade + 1} 档
+            {view.hasTrustedAnchor && '· 装饰 ' + (view.grade + 1) + ' 档'}
           </div>
-          <div>
-            分钟相对量{' '}
-            {view.info.rvol === undefined ? '数据不足' : view.info.rvol.toFixed(2) + ' 倍'} ·{' '}
-            {view.info.samples} 个样本
-          </div>
+          <ActivityReadout info={view.info} />
           <details className="holding-quality">
             <summary>查看行情来源与数据质量</summary>
             <Quality info={view.info} />
           </details>
         </>
+      ) : q.mode === 'demo' && q.source === '本地拆股演示' ? (
+        <div>本城已按模拟拆股调整单价，暂不显示原始模拟行情的指标。街景使用中性背景。</div>
+      ) : stored?.quote.source === q.source ? (
+        <div>当前报价与指标记录不一致，暂不显示成长、装饰与分钟相对量。街景使用中性背景。</div>
+      ) : (
+        <div>成长、装饰与分钟相对量 · 该来源暂不提供此指标。街景使用中性背景。</div>
       )}
       <div>
         {q.source} ·{' '}

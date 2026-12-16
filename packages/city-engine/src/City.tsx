@@ -16,7 +16,7 @@ import {
 } from 'react'
 import * as T from 'three'
 import { cityBackground, createTowers } from './buildings'
-import { modelKey, TowerMotion } from './towerMotion'
+import { departureTrack, modelKey, TowerMotion } from './towerMotion'
 import { peakLines } from './silhouette'
 import { pitch, type Tower, type Grid } from './layout'
 import { createStreets } from './streets'
@@ -41,6 +41,8 @@ export interface CityProps {
   panel: boolean
   follow?: Grid & { height: number }
   construction?: { sites: Grid[]; crane?: Grid & { height: number } }
+  /** Only animate removals between complete views of the same portfolio or replay track. */
+  departureTrack?: string
   benchmark?: boolean
   weather?: Weather
   animated?: boolean
@@ -244,10 +246,8 @@ function Scene(props: ViewProps) {
   useEffect(() => signs.dispose, [signs])
   // Keep outgoing geometry out of hit testing and labels. A newly occupied plot
   // must never contain both the previous building and its replacement.
-  const prior = useRef<Tower[]>([])
   const frame = useMemo(() => new TowerMotion(), [])
-  const [leaving, setLeaving] = useState<Tower[]>([])
-  const collapse = useRef(1)
+  const [leaving, setLeaving] = useState(frame.leaving)
   const departing = useMemo(() => {
     const rows = new TowerMotion()
     rows.retarget('departure', leaving, false, true)
@@ -263,20 +263,12 @@ function Scene(props: ViewProps) {
   useRelease(departures)
   const staging = props.construction
   const building = Boolean(staging)
+  const track = departureTrack(props)
   useLayoutEffect(() => {
-    const occupied = new Set(towers.map((t) => t.x + ',' + t.z))
-    const removed =
-      building && !reduced ? prior.current.filter((t) => !occupied.has(t.x + ',' + t.z)) : []
-    prior.current = building ? towers : []
-    collapse.current = removed.length ? 0 : 1
-    if (removed.length) setLeaving(removed.map((t) => frame.byId.get(t.id) ?? t))
-    else setLeaving((current) => (current.length ? [] : current))
+    frame.retarget(scene, towers, !!personal, reduced, track)
+    setLeaving(frame.leaving)
     invalidate()
-  }, [towers, building, reduced, invalidate, frame])
-  useLayoutEffect(() => {
-    frame.retarget(scene, towers, !!personal, reduced)
-    invalidate()
-  }, [frame, towers, scene, reduced, personal, invalidate])
+  }, [frame, towers, scene, reduced, personal, track, invalidate])
   const target = towers.find((t) => t.id === selected)
   const worksite = useMemo(
     () => (staging ? createConstruction(staging.sites, towers, staging.crane, day) : new T.Group()),
@@ -548,16 +540,11 @@ function Scene(props: ViewProps) {
       motion ?? (building ? replayMotion : undefined),
     )
     roads.current?.userData.update?.(seconds.current, view, running, frame)
-    if (collapse.current < 1 && departures.userData.load) {
-      collapse.current = Math.min(1, collapse.current + Math.min(0.085, delta) * 2.6)
-      // A closed position retracts through the same fixed-size floor grid.
-      const remaining = Math.max(0.001, 1 - collapse.current ** 2)
-      departing.rows.forEach((t, i) => {
-        t.height = leaving[i].height * remaining
-        t.version++
-      })
+    if (frame.collapse < 1 && departures.userData.load) {
+      frame.advanceDeparture(Math.min(0.085, delta))
+      departing.retract(leaving, frame.collapse)
       departures.userData.load(view, departing)
-      if (collapse.current === 1) setLeaving([])
+      if (frame.collapse === 1) setLeaving(frame.leaving)
       invalidate()
     }
     geometry.userData.load(view, frame)
@@ -611,7 +598,10 @@ function Scene(props: ViewProps) {
     gl.render(state.scene, view)
     root.dataset.camera = signature
     root.dataset.ready = 'true'
-    root.dataset.settled = String(!tier && !moving && collapse.current === 1 && !tween.current)
+    root.dataset.settled = String(!tier && !moving && frame.collapse === 1 && !tween.current)
+    if (frame.collapse < 1 && departing.rows.length)
+      root.dataset.departingHeight = departing.rows[0].height.toFixed(5)
+    else if (root.dataset.departingHeight) delete root.dataset.departingHeight
     const row = frame.byId.get(selected)
     root.dataset.drawnHeight = row?.height.toFixed(5) ?? ''
     root.dataset.drawnBusy = row?.busy?.toFixed(5) ?? ''

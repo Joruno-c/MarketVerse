@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useLayoutEffect, useRef, useState } from 'react'
-import { priceHeight } from './priceHeight'
-import { quotes, activityFor } from '@marketverse/market-engine'
+import { emptyPlotHeight, priceHeight } from './priceHeight'
+import { priceIssue } from './priceIssue'
+import { quotes, activityFor, activityView } from '@marketverse/market-engine'
 import {
   dateOnly,
   type ActivityInfo,
@@ -31,6 +32,8 @@ import {
 export interface GrowthView extends Tower {
   quote: Quote
   anchor: AnchorRecord
+  hasTrustedAnchor: boolean
+  longTerm: boolean
   point: AnchorPoint
   info: ActivityInfo
   growthReturn: number
@@ -85,6 +88,12 @@ function date(q: Quote, time: string) {
     calendars.set(q.market, fmt)
   }
   return fmt.format(new Date(time))
+}
+export function growthDate(view?: GrowthView, at: 'point' | 'last' | 'quote' = 'point') {
+  if (!view?.hasTrustedAnchor) return
+  const time =
+    at === 'last' ? view.anchor.last.time : at === 'quote' ? view.quote.timestamp : view.point.time
+  return Number.isFinite(Date.parse(time)) ? date(view.quote, time) : undefined
 }
 function scopeFor(q: Quote): AnchorScope {
   const basis =
@@ -154,44 +163,49 @@ function initial(q: Quote, t: Tower, scope: AnchorScope, atlas: boolean): Anchor
   }
 }
 
-export function evolve(r: AnchorRecord, q: Quote, info: ActivityInfo, request?: Request) {
+export function evolve(
+  r: AnchorRecord,
+  q: Quote,
+  info: ActivityInfo,
+  request?: Request,
+  longTerm = false,
+) {
   let anchor = r
-  const day = date(q, q.timestamp)
-  const demo = q.mode === 'demo'
-  const stale = !demo && Date.parse(q.timestamp) < Date.parse(r.last.time)
-  const reason =
-    info.connection !== 'Connected'
-      ? '连接中断'
-      : info.marketStatus === 'Halted'
-        ? '已停牌'
-        : info.marketStatus === 'Break'
-          ? '午间休市'
-          : info.marketStatus === 'Closed'
-            ? '已休市'
-            : info.marketStatus === 'Auction'
-              ? '集合竞价'
-              : undefined
-  let frozen = reason ?? (info.priceQuality !== 'Fresh' || stale ? '报价待更新' : undefined)
+  const day = Number.isFinite(Date.parse(q.timestamp)) ? date(q, q.timestamp) : undefined
+  let frozen: string | undefined = priceIssue(r, q, info)
   const raw = anchor.basis === 'reviewed'
+  const changedBasis =
+    (raw && q.splitFactor !== undefined) ||
+    (anchor.basis === 'split' && q.splitFactor === undefined)
+  if (!day) frozen = '报价时间无效'
+  else if (changedBasis && !frozen) frozen = '拆股口径已变，请核对来源并等待同口径报价'
   let factor = raw ? r.last.factor : (q.splitFactor ?? 1)
-  const needsReview = raw && !stale && day !== date(q, r.last.time)
+  const needsReview = raw && day !== undefined && day !== date(q, r.last.time)
   if (needsReview && !frozen) {
     if (
       typeof request === 'object' &&
       positive(request.ratio) &&
       positive(factor * request.ratio) &&
+      r.confirmations.length < 4096 &&
       !r.confirmations.some((c) => c.day === day)
     ) {
       factor *= request.ratio
+    } else frozen = '待核对拆股口径'
+  }
+  const comparable = q.price * factor
+  if (
+    !positive(q.price) ||
+    !positive(factor) ||
+    !positive(comparable) ||
+    [r.start, r.alternate].some((p) => p && !positive((comparable / (p.price * p.factor)) * 100))
+  )
+    frozen = '价格口径无效'
+  if (!frozen) {
+    if (needsReview && typeof request === 'object')
       anchor = {
         ...anchor,
         confirmations: [...r.confirmations, { day, ratio: request.ratio, at: q.timestamp }],
       }
-    } else frozen = '待核对拆股口径'
-  }
-  if (!positive(q.price) || !positive(factor) || !positive(q.price * factor))
-    frozen = '价格口径无效'
-  if (!frozen) {
     const last = {
       time: q.timestamp,
       price: q.price,
@@ -202,7 +216,7 @@ export function evolve(r: AnchorRecord, q: Quote, info: ActivityInfo, request?: 
       anchor = { ...anchor, alternate: capture(q, factor), active: 'alternate' }
     if (request === 'start' || (request === 'alternate' && anchor.alternate))
       anchor = { ...anchor, active: request }
-    if (request === 'gain') anchor = { ...anchor, gain: anchor.gain === 1 ? 2 : 1 }
+    if (request === 'gain' && !longTerm) anchor = { ...anchor, gain: anchor.gain === 1 ? 2 : 1 }
     if (
       r.start.high < last.price * last.factor ||
       last.time !== r.last.time ||
@@ -223,10 +237,16 @@ export function evolve(r: AnchorRecord, q: Quote, info: ActivityInfo, request?: 
   }
   const point = anchor[anchor.active]!
   const p = anchor.last.price * anchor.last.factor
-  const goal = target(p, point.price * point.factor, point.baseHeight, anchor.gain)
+  const goal = target(p, point.price * point.factor, point.baseHeight, anchor.gain, longTerm)
   if (!goal) return
   const high = Math.max(point.high, p)
-  const peak = target(high, point.price * point.factor, point.baseHeight, anchor.gain)?.height
+  const peak = target(
+    high,
+    point.price * point.factor,
+    point.baseHeight,
+    anchor.gain,
+    longTerm,
+  )?.height
   const layers: KnowledgeLayers = {
     direction:
       anchor.last.change === null
@@ -242,23 +262,36 @@ export function evolve(r: AnchorRecord, q: Quote, info: ActivityInfo, request?: 
     goal,
     layers,
     frozen,
-    pendingBasis: raw && day !== date(q, anchor.last.time),
+    pendingBasis: changedBasis || (raw && day !== date(q, anchor.last.time)),
     needsReview: needsReview && frozen === '待核对拆股口径',
   }
 }
 
+type GrowthMode = boolean | 'atlas' | 'atlas-long'
 export class GrowthBook {
   private rows = new Map<string, Row>()
-  constructor(private readonly ephemeral: boolean | 'atlas' = false) {}
+  constructor(private readonly mode: GrowthMode = false) {}
+  private get persistent() {
+    return this.mode === false || this.mode === 'atlas-long'
+  }
+  private get namespace() {
+    return this.mode === 'atlas-long' ? 'atlas' : 'private'
+  }
   private getStored(s: AnchorScope): StoredAnchor {
-    if (this.ephemeral) return { raw: null }
+    if (!this.persistent) return { raw: null }
     try {
-      return readAnchor(s, window.localStorage)
+      return readAnchor(s, window.localStorage, this.namespace)
     } catch {
       return { raw: null, error: '本机存储被禁用，成长记录仅本页有效。' }
     }
   }
-  update(data: Quote[], feeds: Feeds, now: number, request?: { id: string; action: Request }) {
+  update(
+    data: Quote[],
+    feeds: Feeds,
+    now: number,
+    request?: { id: string; action: Request },
+    longTerm = this.mode === 'atlas-long',
+  ) {
     const views = new Map<string, GrowthView>()
     let wait = Infinity
     for (const [market, ids] of slots) {
@@ -267,27 +300,15 @@ export class GrowthBook {
       const feed = feeds[market]
       const plots = marketLayout(rows, 'price', market === 'CRYPTO' ? ids : (feed?.slots ?? ids))
       rows.forEach((q, i) => {
-        if (!Number.isFinite(Date.parse(q.timestamp))) return
         const scope = scopeFor(q)
-        const key = anchorKey(scope)
+        const key = anchorKey(scope, this.namespace)
         let past = this.rows.get(key)
-        // The map is a session preview. A new daily observation without a
-        // comparable split basis starts a new reference rather than applying
-        // an unverified overnight ratio. Never reset the private growth book.
-        if (
-          past &&
-          this.ephemeral === 'atlas' &&
-          scope.basis === 'reviewed' &&
-          feed?.connection === 'Connected' &&
-          positive(q.price) &&
-          Date.parse(q.timestamp) > Date.parse(past.view.anchor.last.time) &&
-          date(q, q.timestamp) !== date(q, past.view.anchor.last.time)
-        )
-          past = undefined
+        const validTime = Number.isFinite(Date.parse(q.timestamp))
         const stored = past?.stored ?? this.getStored(scope)
+        if (!validTime && !past && !stored.record) return
         const connection = feed?.connection
         const missing = connection === 'Connected' && feed?.frozen?.some((row) => row.id === q.id)
-        let info = activityFor(q, { connection })
+        let info = activityFor(q, { connection, now: validTime ? undefined : Date.now() })
         if (missing) {
           info = {
             ...info,
@@ -295,6 +316,7 @@ export class GrowthBook {
             volumeQuality: 'Missing',
             volumeTime: undefined,
             volume: undefined,
+            daily: undefined,
             samples: 0,
             mean: undefined,
             rvol: undefined,
@@ -302,6 +324,18 @@ export class GrowthBook {
             reason: '本次行情未返回该资产，保留上一笔报价',
           }
         }
+        // Only a trusted new observation may replace an Atlas session basis.
+        // The private book always requires explicit cross-day confirmation.
+        if (
+          past &&
+          this.mode === 'atlas' &&
+          validTime &&
+          scope.basis === 'reviewed' &&
+          connection === 'Connected' &&
+          !priceIssue(past.view.anchor, q, info) &&
+          date(q, q.timestamp) !== date(q, past.view.anchor.last.time)
+        )
+          past = undefined
         if (
           !stored.record &&
           !past &&
@@ -313,72 +347,104 @@ export class GrowthBook {
         const r =
           past?.view.anchor ??
           stored.record ??
-          initial(q, plots[i], scope, this.ephemeral === 'atlas')
-        const result = evolve(r, q, info, request?.id === q.id ? request.action : undefined)
+          initial(q, plots[i], scope, typeof this.mode === 'string')
+        const result = evolve(
+          r,
+          q,
+          info,
+          request?.id === q.id ? request.action : undefined,
+          longTerm,
+        )
         if (!result) return
         const { anchor, point, goal, layers, frozen, needsReview } = result
         const split = anchor.confirmations.filter((c) => c.ratio !== 1).at(-1)
-        if (split && !missing) info = activityFor(q, { connection, afterSplit: split.day })
-        if (needsReview)
+        if (split && !missing && validTime)
+          info = activityFor(q, { connection, afterSplit: split.day })
+        if (result.pendingBasis)
           info = {
             ...info,
             rvol: undefined,
             activity: undefined,
             volumeQuality: 'Stale',
+            daily: undefined,
             reason: '拆股口径待确认',
           }
-        const clock = past?.clock ?? new FinishClock(goal.luxury)
+        const rescaled = past && past.view.longTerm !== longTerm
+        const clock = past && !rescaled ? past.clock : new FinishClock(goal.luxury)
         const stage = clock.observe(goal.luxury, now, !!frozen)
         if (stage.since !== undefined) wait = Math.min(wait, stage.since + 5001 - now)
-        const activityOK =
-          info.connection === 'Connected' &&
-          info.volumeQuality === 'Fresh' &&
-          !['Closed', 'Break', 'Halted', 'Auction'].includes(info.marketStatus)
-        const busy = activityOK && info.activity !== undefined ? info.activity : past?.view.busy
+        // A missing Demo tick can pause the animation. Real streets must never
+        // inherit a previous minute's surge or convert daily totals to RVOL.
+        const previous =
+          missing && info.mode === 'Demo' && info.marketStatus === 'Open' ? past?.view : undefined
+        if (info.daily && Date.parse(q.timestamp) < Date.parse(anchor.last.time))
+          info = { ...info, daily: undefined, reason: '报价早于上一笔，暂停日频展示' }
+        const activity = activityView(info)
+        // A first, untrusted observation is a placeholder for this frame only.
+        const hasTrustedAnchor = !frozen || !!past || !!stored.record
         const view: GrowthView = {
           ...plots[i],
           quote: q,
           ...goal,
           ...stage,
           anchor,
+          hasTrustedAnchor,
+          longTerm,
           point,
           info,
           frozen,
           needsReview,
           pendingBasis: result.pendingBasis,
-          layers,
-          change: anchor.last.change ?? 0,
-          changeMissing: anchor.last.change === null,
+          layers: hasTrustedAnchor ? layers : {},
+          change: hasTrustedAnchor ? (anchor.last.change ?? 0) : 0,
+          changeMissing: !hasTrustedAnchor || anchor.last.change === null,
           x: anchor.x,
           z: anchor.z,
           width: anchor.width,
           seed: anchor.seed,
-          busy,
-          activity: activityOK ? (info.rvol ?? 1) : (past?.view.activity ?? 1),
-          grade: stage.grade,
-          direction:
-            past && past.view.height !== goal.height
+          busy: activity.busy ?? previous?.busy,
+          activity: activity.rvol ?? previous?.activity ?? 1,
+          grade: hasTrustedAnchor ? stage.grade : 0,
+          direction: rescaled
+            ? undefined
+            : past && past.view.height !== goal.height
               ? goal.height - past.view.height
               : past?.view.direction,
         }
+        if (!hasTrustedAnchor && typeof this.mode === 'string') {
+          view.height = emptyPlotHeight
+          view.luxury = 0
+        }
         let saved = stored
-        if (!this.ephemeral && !stored.error && anchor !== stored.record) {
+        if (!frozen && this.persistent && !stored.error && anchor !== stored.record) {
           try {
-            saved = writeAnchor(anchor, stored, window.localStorage)
+            saved = writeAnchor(anchor, stored, window.localStorage, this.namespace)
           } catch {
             saved = { ...stored, error: '未保存成长记录' }
           }
         }
         view.error = saved.error
-        this.rows.set(key, { view, clock, stored: saved })
+        if (hasTrustedAnchor) this.rows.set(key, { view, clock, stored: saved })
         views.set(q.id, view)
       })
     }
     return { views, wait }
   }
 }
-export function useGrowth(data: Quote[], feeds: Feeds, ephemeral: boolean | 'atlas' = false) {
-  const book = useMemo(() => new GrowthBook(ephemeral), [ephemeral])
+export function useGrowth(
+  data: Quote[],
+  feeds: Feeds,
+  ephemeral: boolean | 'atlas' = false,
+  longTerm = false,
+) {
+  const standard = useMemo(() => new GrowthBook(ephemeral), [ephemeral])
+  const atlas = useMemo(
+    () => (ephemeral === 'atlas' ? new GrowthBook('atlas-long') : undefined),
+    [ephemeral],
+  )
+  // Keep the session intact while Atlas long-term observation is active.
+  // In the market view both scales always read the same financial basis.
+  const book = longTerm && atlas ? atlas : standard
   const [models, update] = useState<Markets>(new Map())
   const [event, send] = useState<{ id: string; action: Request }>()
   const handled = useRef<typeof event>(undefined)
@@ -393,6 +459,7 @@ export function useGrowth(data: Quote[], feeds: Feeds, ephemeral: boolean | 'atl
       feeds,
       performance.now(),
       handled.current === event ? undefined : event,
+      longTerm,
     )
     handled.current = event
     update(views)
@@ -400,7 +467,30 @@ export function useGrowth(data: Quote[], feeds: Feeds, ephemeral: boolean | 'atl
       const timeout = setTimeout(() => advance((i) => i + 1), Math.max(1, wait))
       return () => clearTimeout(timeout)
     }
-  }, [data, feeds, book, event, step])
+  }, [data, feeds, book, event, step, longTerm])
   return { models, send }
 }
 export type ChangeAnchor = ReturnType<typeof useGrowth>['send']
+
+const atlasPreference = 'marketverse.atlas.longTerm'
+export function useAtlasGrowth(data: Quote[], feeds: Feeds) {
+  const [longTerm, select] = useState(() => {
+    try {
+      return window.localStorage.getItem(atlasPreference) === '1'
+    } catch {
+      return false
+    }
+  })
+  const growth = useGrowth(data, feeds, 'atlas', longTerm)
+  function setLongTerm(next: boolean) {
+    select(next)
+    try {
+      if (next) window.localStorage.setItem(atlasPreference, '1')
+      else window.localStorage.removeItem(atlasPreference)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return { ...growth, longTerm, setLongTerm }
+}

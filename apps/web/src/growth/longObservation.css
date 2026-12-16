@@ -1,0 +1,50 @@
+.at-observation {
+  margin-block: 12px;
+  border-block: 1px solid var(--edge);
+  padding-block: 10px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.at-observation-title,
+.at-observation-review,
+.at-observation-review label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.at-observation-title {
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.at-observation-title strong {
+  color: #e4efff;
+  font-weight: 550;
+}
+.at-observation button,
+.at-observation input {
+  min-height: 32px;
+  border-radius: 7px;
+  border: 1px solid #38557a;
+  padding-inline: 8px;
+  color: #b4d6ff;
+  font-size: inherit;
+}
+.at-observation input {
+  width: 78px;
+  background: #071020;
+}
+.at-observation button:disabled {
+  opacity: 0.55;
+}
+.at-observation summary {
+  cursor: pointer;
+  padding-block: 3px;
+  color: var(--flash);
+}
+.at-observation-review {
+  padding-bottom: 5px;
+}

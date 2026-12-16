@@ -1,7 +1,9 @@
 import { scaled } from '@marketverse/city-engine'
 import type { Market } from '@marketverse/shared'
 
-/** Session-only map height, in the quoted currency. No share count or market
+export const emptyPlotHeight = 2.15
+
+/** Initial map height, in the quoted currency. No share count or market
  * cap is inferred. Display-only instruments never enter the portfolio model. */
 export function priceHeight(market: Market, price: number) {
   const crypto = market === 'CRYPTO'

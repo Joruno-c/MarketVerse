@@ -54,16 +54,20 @@ export type AnchorScope = Pick<
   AnchorRecord,
   'id' | 'source' | 'exchange' | 'market' | 'currency' | 'basis'
 >
-export function anchorKey(scope: AnchorScope) {
+type AnchorBook = 'private' | 'atlas'
+export function anchorKey(scope: AnchorScope, book: AnchorBook = 'private') {
+  // A change in a provider's split coverage must not silently start a new
+  // Atlas history. The full basis is retained and checked before advancing.
+  const equity = scope.basis === 'reviewed' || scope.basis === 'split'
   return (
-    'marketverse.growth.1.' +
+    (book === 'atlas' ? 'marketverse.atlas.1.' : 'marketverse.growth.1.') +
     JSON.stringify([
       scope.market,
       scope.id,
       scope.exchange,
       scope.currency,
       scope.source,
-      scope.basis,
+      book === 'atlas' && equity ? 'equity' : scope.basis,
     ])
   )
 }
@@ -72,13 +76,17 @@ export interface StoredAnchor {
   raw: string | null
   error?: string
 }
-export function readAnchor(scope: AnchorScope, storage: Pick<Storage, 'getItem'>): StoredAnchor {
+export function readAnchor(
+  scope: AnchorScope,
+  storage: Pick<Storage, 'getItem'>,
+  book: AnchorBook = 'private',
+): StoredAnchor {
   try {
-    const raw = storage.getItem(anchorKey(scope))
+    const key = anchorKey(scope, book)
+    const raw = storage.getItem(key)
     if (raw === null) return { raw }
     const result = record.safeParse(JSON.parse(raw))
-    if (result.success && anchorKey(result.data) === anchorKey(scope))
-      return { record: result.data, raw }
+    if (result.success && anchorKey(result.data, book) === key) return { record: result.data, raw }
   } catch {
     /* Inform the caller, never overwrite a corrupt or newer version. */
   }
@@ -88,10 +96,11 @@ export function writeAnchor(
   value: AnchorRecord,
   prior: StoredAnchor,
   storage: Pick<Storage, 'getItem' | 'setItem'>,
+  book: AnchorBook = 'private',
 ): StoredAnchor {
   if (prior.error) return prior
   try {
-    const key = anchorKey(value)
+    const key = anchorKey(value, book)
     if (storage.getItem(key) !== prior.raw)
       return { ...prior, error: '其他页面已调整成长记录，请刷新后再试。' }
     const raw = JSON.stringify(record.parse(value))

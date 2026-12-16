@@ -645,6 +645,20 @@
   height: 34px;
   border-radius: 7px;
 }
+.at-scale {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  top: 60px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #97e8d9;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 .at-full .at-stage {
   position: fixed;
   inset: 0;

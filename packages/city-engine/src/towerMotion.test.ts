@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
-import { modelKey, TowerMotion } from './towerMotion'
+import { departureTrack, modelKey, TowerMotion } from './towerMotion'
 import { building, storefront, surfaces } from './architecture'
 import { createTowers } from './buildings'
 import { peakLines } from './silhouette'
@@ -72,6 +72,59 @@ it('按资产 ID 追踪当前画面，重排、空仓和切换城市不会串楼
   expect(frame.byId.size).toBe(0)
 })
 
+it('同城清仓从当下画面撤楼，行情更新不重启，持仓恢复立即取消离场', () => {
+  const frame = new TowerMotion()
+  const stock = parcel()
+  const cash = parcel({ id: 'cash', kind: 'cash', x: 1 })
+  const update = (rows: Tower[]) => frame.retarget('个人', rows, true, false, '模拟')
+  update([stock, cash])
+  update([high, cash])
+  frame.tick(0.15)
+  const drawn = frame.rows[0].height
+  expect(drawn).toBeGreaterThan(stock.height)
+  expect(drawn).toBeLessThan(high.height)
+  expect(frame.leaving).toHaveLength(0)
+  update([cash])
+  expect(frame.byId.has(stock.id)).toBe(false)
+  expect(frame.leaving).toMatchObject([{ id: stock.id, height: drawn }])
+  frame.advanceDeparture(0.1)
+  const departing = frame.leaving
+  update([{ ...cash, height: 10 }])
+  expect(frame.leaving).toBe(departing)
+  expect(frame.collapse).toBeCloseTo(0.26)
+  update([])
+  expect(frame.leaving).toHaveLength(2)
+  expect(frame.leaving.find((t) => t.id === stock.id)?.height).toBeCloseTo(drawn * (1 - 0.26 ** 2))
+  update([stock, cash])
+  expect(frame.leaving).toHaveLength(0)
+  expect(frame.collapse).toBe(1)
+  update([])
+  expect(frame.leaving).toHaveLength(2)
+  frame.advanceDeparture(1)
+  expect(frame.leaving).toHaveLength(0)
+  expect(frame.collapse).toBe(1)
+})
+
+it('跨城、切换行情、未估值、减少动效、移动地块或原址替换均不触发撤楼动画', () => {
+  const t = parcel()
+  const exit = (scene: string, track?: string, reduced = false, targets: Tower[] = []) => {
+    const frame = new TowerMotion()
+    frame.retarget('个人', [t], true, false, '模拟')
+    frame.retarget(scene, targets, true, reduced, track)
+    expect(frame.leaving).toHaveLength(0)
+  }
+  exit('另一座城', '模拟')
+  exit('个人', '真实')
+  exit('个人')
+  exit('个人', '模拟', true)
+  exit('个人', '模拟', false, [{ ...t, z: 2 }])
+  exit('个人', '模拟', false, [{ ...t, id: '另一只股票' }])
+  const frame = new TowerMotion()
+  frame.retarget('市场', [t], false, false)
+  frame.retarget('市场', [], false, false)
+  expect(frame.leaving).toHaveLength(0)
+})
+
 function aerial() {
   const camera = new T.OrthographicCamera(-14, 14, 14, -14, 0.01, 100)
   camera.position.set(0, 14, 22)
@@ -79,6 +132,40 @@ function aerial() {
   camera.updateMatrixWorld()
   return camera
 }
+
+it('回放清仓从离场时的高度连续收回，两个相邻步骤都更新同一实例矩阵', () => {
+  const camera = aerial()
+  const frame = new TowerMotion()
+  const lot = Object.freeze(parcel({ height: 8 }))
+  const replay = new TowerMotion()
+  const track = departureTrack({ construction: { sites: [lot] } })
+  replay.retarget('回放', [lot], true, false, track)
+  replay.retarget('回放', [], true, false, track)
+  const leaving = replay.leaving
+  expect(leaving).toHaveLength(1)
+  frame.retarget('departure', leaving, false, true)
+  const group = createTowers(JSON.parse(modelKey(leaving)), '', true, false, true, lot, false)
+  group.userData.load(camera, frame)
+  const matrix = (group.children[0] as T.InstancedMesh).instanceMatrix
+  const body = building(lot, false, false, false).flatMap((p, i) => (p.mount === 'body' ? [i] : []))
+  const roof = () =>
+    Math.max(...body.map((i) => matrix.array[16 * i + 13] + 0.5 * matrix.array[16 * i + 5]))
+  expect(roof()).toBeCloseTo(8, 5)
+  for (const [progress, height] of [
+    [0.5, 6],
+    [0.75, 3.5],
+    [1, 0.008],
+  ]) {
+    const before = matrix.version
+    frame.retract(leaving, progress)
+    group.userData.load(camera, frame)
+    expect(roof()).toBeCloseTo(height, 5)
+    expect(matrix.version).toBeGreaterThan(before)
+  }
+  const last = frame.appearanceVersion
+  frame.retract(leaving, 1)
+  expect(frame.appearanceVersion).toBe(last)
+})
 
 it('同一缓冲区完成楼体升降，门厅尺寸不变，拾取只命中当前楼层', () => {
   const camera = aerial()

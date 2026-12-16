@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { fx, quotes } from '@marketverse/market-engine'
+import { activityFor, fx, quotes } from '@marketverse/market-engine'
 import {
   appendSplit,
   buildHistory,
@@ -129,9 +129,11 @@ it('全球市场确认拆股价格口径只提示持有人检查，不主动修�
   const market = { ...q, price: 50, mode: 'live' as const, source: '测试源', timestamp: effective }
   const anchor = {
     source: market.source,
+    last: { time: effective, price: market.price, factor: 2 },
     confirmations: [{ at: effective, day: '2026-03-09', ratio: 2 }],
   }
-  const views = new Map([[q.id, { anchor, quote: market } as GrowthView]])
+  const info = activityFor(market, { now: Date.parse(effective) })
+  const views = new Map([[q.id, { anchor, quote: market, info } as GrowthView]])
   expect(reviewMarks(p, summarize(p, [market], fx), views)).toMatchObject({
     ratio: 2,
     holding: { quantity: '10' },

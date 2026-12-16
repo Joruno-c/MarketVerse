@@ -2,6 +2,7 @@ import type { Market } from '@marketverse/shared'
 import { Radio, RefreshCw, ChevronRight, ArrowUpDown } from 'lucide-react'
 import { type useFeeds } from './feeds'
 import { cities } from './state'
+import { CalendarNotice } from './growth/CalendarNotice'
 
 type Info = ReturnType<typeof useFeeds>
 export function SourceBadge({
@@ -32,6 +33,7 @@ export function SourceBadge({
       ) : (
         '正在连接'
       )}
+      {market === 'CN' && <CalendarNotice compact />}
       <span />
       <ArrowUpDown size={13} />
       外汇
@@ -52,6 +54,7 @@ export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
             ? state.rows[0].source + ' · ' + state.rows.length + ' / ' + state.expected + ' 项'
             : '等待数据源响应')}
       </p>
+      {market === 'CN' && <CalendarNotice />}
       {market === 'CRYPTO' ? (
         <p>
           Kraken 美元现货成交推送，本机约每 1.2 秒读取一次。涨跌幅按滚动 24

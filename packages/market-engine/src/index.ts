@@ -1,6 +1,7 @@
 export { quotes, fx, history, tick, demoTime, demoSource, type HistoryRange } from './demo'
 export { investable, instrumentOf, quoteFor } from './instruments'
 export { materialize } from './listings'
+export { activityView } from './activityView'
 export {
   automaticTurnover,
   turnoverSource,
@@ -24,7 +25,12 @@ export {
   sameSeries,
   type ActivityOptions,
 } from './activity'
-export { marketSession, comparableStarts } from './session'
+export {
+  marketSession,
+  comparableStarts,
+  mainlandCalendar,
+  mainlandCalendarStatus,
+} from './session'
 export { normalizeQuote } from './normalize'
 export {
   demoProvider,

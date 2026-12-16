@@ -491,6 +491,51 @@
   padding: 8px 10px;
   margin: 11px 0 7px;
 }
+.activity-readout {
+  --activity-color: #b7c9df;
+  display: grid;
+  gap: 3px;
+  margin-block: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0817289e;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  color: #b9cde4;
+  overflow-wrap: anywhere;
+}
+.activity-readout[data-kind='relative'] {
+  --activity-color: #76dbcd;
+}
+.activity-readout[data-kind='minute'] {
+  --activity-color: #ffce81;
+}
+.activity-readout[data-kind='daily'] {
+  --activity-color: #91caff;
+}
+.activity-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  color: var(--activity-color);
+}
+.activity-head strong {
+  color: #e4f1ff;
+  font-size: 12px;
+}
+.activity-track {
+  background: #384d65;
+  height: 3px;
+  border-radius: 3px;
+  margin: 2px 0;
+}
+.activity-track > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--activity-color);
+}
 .growth-facts {
   margin-top: 4px;
   gap: 3px;

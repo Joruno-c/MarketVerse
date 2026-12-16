@@ -19,6 +19,13 @@ export interface ActivityInfo {
   rvol?: number
   activity?: number
   reason?: string
+  /** One observed session, display only. Never a minute sample or a street signal. */
+  daily?: {
+    measure: 'volume' | 'turnover'
+    value: number
+    unit: string
+    period: string
+  }
 }
 /** UTC minute START in milliseconds. Volume always belongs to just that minute. */
 export type MinutePoint = { start: number; volume: number; revision?: number }

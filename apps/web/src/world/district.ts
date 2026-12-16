@@ -1,7 +1,7 @@
 import { investable, quoteFor } from '@marketverse/market-engine'
 import { marketLayout, type Tower } from '@marketverse/city-engine'
 import type { WorldItem } from '@marketverse/shared'
-import { priceHeight } from '../growth/priceHeight'
+import { emptyPlotHeight, priceHeight } from '../growth/priceHeight'
 import { coordinate } from './mapModel'
 import { buildingIndustry } from './businessTheme'
 
@@ -17,7 +17,16 @@ export function district(rows: WorldItem[], models: ReadonlyMap<string, Tower>):
     const q = item.quote,
       at = coordinate(i, rows.length, market === 'HK')
     const t = known.get(id)
-    if (t && q) return { ...t, ...at, industry }
+    if (t && q) {
+      const model = models.get(id)
+      return {
+        ...t,
+        ...at,
+        industry,
+        change: model?.change ?? t.change,
+        changeMissing: model?.changeMissing ?? t.changeMissing,
+      }
+    }
     return {
       id,
       symbol,
@@ -34,7 +43,10 @@ export function district(rows: WorldItem[], models: ReadonlyMap<string, Tower>):
       width: 1.96,
       // Missing quotes share one low, neutral building height. Keep enough
       // room for the company's emblem and the industry silhouette.
-      height: q && q.price > 0 && Number.isFinite(q.price) ? priceHeight(market, q.price) : 2.15,
+      height:
+        q && q.price > 0 && Number.isFinite(q.price)
+          ? priceHeight(market, q.price)
+          : emptyPlotHeight,
       changeMissing: q?.change === undefined,
       change: q?.change ?? 0,
       activity: 0,

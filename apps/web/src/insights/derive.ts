@@ -61,19 +61,32 @@ export function useReading(view?: GrowthView) {
     return { info: turnover ? { ...info, turnover, turnoverReason: undefined } : info, source }
   }, [view, entry, published])
 }
-export type PriceBasis = { base: number; factor: number; height: number; gain: Gain }
+export type PriceBasis = {
+  base: number
+  factor: number
+  height: number
+  gain: Gain
+  longTerm?: boolean
+}
 export function priceBasis(view: GrowthView): PriceBasis | undefined {
-  if (view.frozen) return
+  if (view.frozen || !view.hasTrustedAnchor) return
   return {
     base: view.point.price * view.point.factor,
     factor: view.anchor.last.factor,
     height: view.point.baseHeight,
     gain: view.anchor.gain,
+    longTerm: view.longTerm,
   }
 }
 export function referenceHeight(info: IndicatorInfo, basis?: PriceBasis) {
   if (!info.vwap || !basis) return
-  return target(info.vwap.price * basis.factor, basis.base, basis.height, basis.gain)
+  return target(
+    info.vwap.price * basis.factor,
+    basis.base,
+    basis.height,
+    basis.gain,
+    basis.longTerm,
+  )
 }
 export function amplitudeCap(frequency: string) {
   return frequency === '1 分钟' ? 0.02 : 0.08

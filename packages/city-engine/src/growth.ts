@@ -14,11 +14,19 @@ export function baseSize(market: Market, cap: number | null) {
   const high = market === 'CRYPTO' ? 2.8e12 : market === 'US' ? 5e12 : 4e12
   return 3.2 + 7.2 * Math.pow(scaled(cap, low, high), 1.45)
 }
-export function target(price: number, basePrice: number, baseHeight: number, gain: Gain) {
+export function target(
+  price: number,
+  basePrice: number,
+  baseHeight: number,
+  gain: Gain,
+  longTerm = false,
+) {
   if (![price, basePrice, baseHeight].every(positive) || ![1, 2].includes(gain)) return undefined
   const ratio = price / basePrice
   if (!positive(ratio)) return undefined
-  const raw = ratio ** gain
+  // Long-term growth approaches the same limits gradually. The quote ratio,
+  // visual gain preference and financial basis remain independent.
+  const raw = longTerm ? 1 + (ratio >= 1 ? 0.8 : 0.4) * ((ratio - 1) / (ratio + 1)) : ratio ** gain
   const multiplier = Math.min(1.8, Math.max(0.6, raw))
   const height = baseHeight * multiplier
   if (!positive(height)) return undefined
@@ -26,8 +34,8 @@ export function target(price: number, basePrice: number, baseHeight: number, gai
     height,
     multiplier,
     growthReturn: ratio - 1,
-    bound: raw >= 1.8 ? '封顶' : raw <= 0.6 ? '保底' : undefined,
-    luxury: Math.max(0, Math.min(1, 0.5 + 2.5 * Math.log(ratio))),
+    bound: longTerm ? undefined : raw >= 1.8 ? '封顶' : raw <= 0.6 ? '保底' : undefined,
+    luxury: longTerm ? ratio / (1 + ratio) : Math.max(0, Math.min(1, 0.5 + 2.5 * Math.log(ratio))),
   }
 }
 export interface TierState {

@@ -30,6 +30,7 @@ import {
   adjust,
   starting,
   labPoint,
+  priceForMultiple,
   presets,
   splitDemo,
   LabFinishes,
@@ -165,6 +166,8 @@ export default function Lab({ close }: { close: () => void }) {
   )
   const [sim, change] = useState<Sim>(initialSim)
   const [holding, toggle] = useState(false)
+  const [longScale, chooseScale] = useState(false)
+  const longTerm = longScale && !holding
   const [page, view] = useState<'price' | 'conditions' | 'indicators'>(
     dedicated ? 'indicators' : 'price',
   )
@@ -181,8 +184,8 @@ export default function Lab({ close }: { close: () => void }) {
   const setSim = (patch: Partial<Sim>) => change((s) => ({ ...s, ...patch }))
   const input = values[selected]
   const data = useMemo(
-    () => values.slice(0, size).map((v, i) => labPoint(i, v, sim, holding)),
-    [values, size, sim, holding],
+    () => values.slice(0, size).map((v, i) => labPoint(i, v, sim, holding, v.gain, longTerm)),
+    [values, size, sim, holding, longTerm],
   )
   const p = data[selected],
     q = p.q
@@ -201,7 +204,13 @@ export default function Lab({ close }: { close: () => void }) {
   const basis =
     holding || frozen
       ? undefined
-      : { base: input.base, height: p.baseHeight, factor: input.split ? 2 : 1, gain: input.gain }
+      : {
+          base: input.base,
+          height: p.baseHeight,
+          factor: input.split ? 2 : 1,
+          gain: input.gain,
+          longTerm,
+        }
   const overlay = page === 'indicators' ? mapMetrics(q.id, study, visible, basis) : undefined
   const state = useMemo(() => {
     const at = performance.now()
@@ -251,6 +260,7 @@ export default function Lab({ close }: { close: () => void }) {
     change(initialSim)
     write(values.map((_, i) => starting(i)))
     toggle(false)
+    chooseScale(false)
     trace(false)
     customise({})
     useLayers.getState().reset()
@@ -447,7 +457,7 @@ export default function Lab({ close }: { close: () => void }) {
                   </b>
                 </div>
                 <div>
-                  <small>目标高度</small>
+                  <small>{longTerm ? '长期目标高度' : '目标高度'}</small>
                   <b data-testid="lab-height">{p.tower.height.toFixed(2)}</b>
                 </div>
                 <div>
@@ -605,21 +615,70 @@ export default function Lab({ close }: { close: () => void }) {
                         onChange={(rvol) => patch({ rvol })}
                       />
                     </div>
-                    <div className="lab-between">
-                      视觉增益 {holding ? '· 持仓模式停用' : (p.goal.bound ?? '· 未触限')}
-                      <Segment>
-                        {([1, 2] as const).map((gain) => (
-                          <button
-                            disabled={holding || frozen}
-                            aria-pressed={input.gain === gain}
-                            key={gain}
-                            onClick={() => patch({ gain })}
-                          >
-                            {gain}×
-                          </button>
-                        ))}
-                      </Segment>
-                    </div>
+                    {longTerm ? (
+                      <div className="lab-between">
+                        <span data-testid="lab-long-height">
+                          楼高 {(p.goal.multiplier * 100).toFixed(1)}%
+                        </span>
+                        <Segment>
+                          {[135, 200, 500].map((percent) => {
+                            const price = priceForMultiple(input, percent)
+                            return (
+                              <button
+                                key={percent}
+                                disabled={price === undefined || frozen || auto}
+                                data-testid={'lab-multiple-' + percent}
+                                aria-pressed={input.price === price}
+                                title={
+                                  price === undefined
+                                    ? '模拟价格超过 500，请调低基准价格'
+                                    : '可比价设为基准的 ' + percent + '%'
+                                }
+                                onClick={() => price !== undefined && patch({ price })}
+                              >
+                                {percent / 100}×
+                              </button>
+                            )
+                          })}
+                        </Segment>
+                      </div>
+                    ) : (
+                      <div className="lab-between">
+                        视觉增益 {holding ? '· 持仓模式停用' : (p.goal.bound ?? '· 未触限')}
+                        <Segment>
+                          {([1, 2] as const).map((gain) => (
+                            <button
+                              disabled={holding || frozen}
+                              aria-pressed={input.gain === gain}
+                              key={gain}
+                              onClick={() => patch({ gain })}
+                            >
+                              {gain}×
+                            </button>
+                          ))}
+                        </Segment>
+                      </div>
+                    )}
+                    <label className="growth-toggle">
+                      <input
+                        data-testid="lab-long-scale"
+                        type="checkbox"
+                        checked={longTerm}
+                        disabled={holding || frozen}
+                        onChange={() => {
+                          reset(new LabFinishes())
+                          chooseScale(!longScale)
+                        }}
+                      />
+                      全城使用长期成长尺度
+                    </label>
+                    {longTerm && (
+                      <p>
+                        倍数按可比价格相对基准计算，楼高以起点为 100%。
+                        {priceForMultiple(input, 500) === undefined &&
+                          '模拟价格上限为 500，可调低基准后再试。'}
+                      </p>
+                    )}
                     <label className="growth-toggle">
                       <input
                         type="checkbox"
@@ -730,7 +789,10 @@ export default function Lab({ close }: { close: () => void }) {
                         type="checkbox"
                         checked={holding}
                         disabled={frozen}
-                        onChange={() => toggle(!holding)}
+                        onChange={() => {
+                          if (longScale) reset(new LabFinishes())
+                          toggle(!holding)
+                        }}
                       />
                       按模拟持仓价值显示楼高
                     </label>
@@ -805,9 +867,9 @@ export default function Lab({ close }: { close: () => void }) {
                   时观察街道、门厅和窗灯。点击楼宇或对比卡可换楼。
                 </p>
                 <p>
-                  基准日为 2026-12-10，当日涨跌固定与前收盘 100
-                  比较。相对成长按可比价格除以基准价格，楼高按 1 或 2 次方缩放到 60% 至
-                  180%。装饰只反映价格表现，越过档位边界 0.02 并持续 5 秒再换档。
+                  基准日为 2026-12-10，当日涨跌固定与前收盘 100 比较。短期按可比价格比的 1 或 2
+                  次方缩放楼高，限制在起点的 60% 至 180%。长期逐渐接近相同上下限，选择 1.35×、2×、5×
+                  可调整当前楼的可比价格。 装饰只反映价格表现，越过档位边界 0.02 并持续 5 秒再换档。
                 </p>
                 <Quality info={p.info} />
                 <p>

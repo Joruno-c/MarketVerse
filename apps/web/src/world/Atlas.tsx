@@ -63,7 +63,9 @@ import { Flag, Modal } from '../Controls'
 import { Renderer } from '../explore/Renderer'
 import { City, StudioTools } from '../explore/View'
 import { immersive, useStudio } from '../explore/studio'
-import { GrowthContext, useGrowth } from '../growth/store'
+import { GrowthContext, growthDate, useAtlasGrowth } from '../growth/store'
+import { LongObservation } from '../growth/LongObservation'
+import { CalendarNotice } from '../growth/CalendarNotice'
 import {
   ranges,
   type CryptoMeasure,
@@ -553,19 +555,30 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
   )
   const quotes = useMemo(
     () =>
-      block
-        .filter(investable)
-        .filter((i) => i.quote)
-        .map(quoteFor),
-    [block],
+      view === 'sectors'
+        ? []
+        : block
+            .filter(investable)
+            .filter((i) => i.quote)
+            .map(quoteFor),
+    [block, view],
   )
   const feeds = useMemo(
     () => ({
-      [market]: { rows: quotes, connection: error ? ('Offline' as const) : ('Connected' as const) },
+      [market]: {
+        rows: quotes,
+        connection: error
+          ? ('Offline' as const)
+          : status?.stream === 'retrying'
+            ? ('Reconnecting' as const)
+            : ('Connected' as const),
+      },
     }),
-    [quotes, market, error],
+    [quotes, market, error, status?.stream],
   )
-  const { models } = useGrowth(quotes, feeds, 'atlas')
+  const { models, send, longTerm, setLongTerm } = useAtlasGrowth(quotes, feeds)
+  const growth = models.get(id)
+  const since = growthDate(growth)
   const towers = useMemo(() => district(block, models), [models, block])
   const districtName = filters.fundTheme
     ? filters.fundTheme + ' · ' + (filters.category || '基金')
@@ -612,8 +625,11 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
     consult(id)
     reveal(true)
   }, [])
+  const inspector = useRef<HTMLDivElement>(null)
   const enter = (sector: string, q?: WorldItem) => {
     if (!sector) return
+    // The entry button is below the quote. Surface the selected asset and its basis again.
+    inspector.current?.scrollTo({ top: 0, behavior: 'instant' })
     filter({
       sector,
       ...(q ? { query: '', industry: filters.sector === sector ? filters.industry : '' } : {}),
@@ -875,7 +891,10 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
               onClick={() => describe(true)}
             >
               <i className={error || status?.partial ? 'partial' : ''} />
-              {info}
+              <span>
+                {info}
+                {market === 'CN' && <CalendarNotice compact />}
+              </span>
               <Info size={13} />
             </button>
           </div>
@@ -1265,6 +1284,14 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                         <ChevronLeft size={15} />
                         <b>{districtName}</b> 第 {number(page + 1)} 区 · {block.length} 栋
                       </button>
+                      <div className="at-scale glass" data-testid="atlas-scale">
+                        {longTerm ? '长期观察' : '本次会话 · 价格成长'}
+                        {longTerm &&
+                          since &&
+                          current &&
+                          ' · ' + current.symbol + ' 自 ' + since + ' 起'}
+                        {longTerm && !since && (current?.quote ? ' · 尚无可信基准' : ' · 等待报价')}
+                      </div>
                       <div className="at-tools glass">
                         <button title="缩小" onClick={() => command({ action: 'out' })}>
                           <Minus size={16} />
@@ -1381,9 +1408,17 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
               )}
             </div>
           </div>
-          <div className="at-inspector" key={source + id}>
+          <div className="at-inspector" ref={inspector} key={source + id}>
             {current && view !== 'sectors' ? (
               <AssetDetail
+                observation={
+                  <LongObservation
+                    longTerm={longTerm}
+                    setLongTerm={setLongTerm}
+                    v={growth}
+                    send={send}
+                  />
+                }
                 tower={towers.find((t) => t.id === current.id)}
                 sameCode={sharedCodes?.get(current.id)}
                 openCode={(entry) => {
@@ -1442,6 +1477,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
               {status?.source}
               {asOf && <small>{asOf}</small>}
             </div>
+            {market === 'CN' && <CalendarNotice />}
             <PriceCoverage
               events={eventControl}
               filings={filings}
@@ -1485,7 +1521,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                 已归类包括行业及基金、债券等品种类别。热力图每格代表一个代码，颜色表示涨跌幅，分组面积主要按资产数量分配。灰蓝代表缺少涨跌，不等于平盘。
               </p>
               <p>
-                城市仅绘制当前街区。首笔有效报价按市值建立基准楼高，缺市值时按原币价格的对数设定。同源报价在有效交易时段内按价格比的平方调整楼高。没有拆股口径的股票跨日重建临时基准。只有目录的地块使用等高的蓝色低层建筑，有价的只读证券按最新原币价格的对数显示楼高。天气与街景为本机模拟。
+                城市仅绘制当前街区。首笔可信报价按市值建立基准楼高，缺市值时按原币价格的对数设定。会话模式按可比价格比的平方调整楼高，刷新后重建。没有拆股口径的股票跨日重建临时基准。开启长期观察后，浏览过的可估值资产单独在本机保留基准，楼高随价格平缓变化，遇到拆股口径不明时保留可信状态并等待核对。收盘后可接收有效的新价，街景停止跟随成交量。只有目录的地块使用等高的蓝色低层建筑，有价的只读证券按最新原币价格的对数显示楼高。天气与街景为本机模拟。
               </p>
             </details>
             <button

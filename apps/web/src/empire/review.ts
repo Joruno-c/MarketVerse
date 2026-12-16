@@ -6,10 +6,11 @@ import {
   type Portfolio,
   type Summary,
 } from '@marketverse/portfolio-engine'
-import { quotes } from '@marketverse/market-engine'
+import { activityFor, quotes } from '@marketverse/market-engine'
 import { dateOnly } from '@marketverse/shared'
+import { priceIssue } from '../growth/priceIssue'
 import type { GrowthView } from '../growth/store'
-import { sameListing } from '../insights/matching'
+import { matchingView, sameListing } from '../insights/matching'
 
 type Check = { issue: string; holding: Holding; ratio?: number; at?: string; day?: string }
 
@@ -39,12 +40,22 @@ export function reviewMarks(
         issue:
           q.symbol + ' 待核对拆股。请到全球市场选择该资产，打开「成长基准与行情状态」确认价格口径',
       }
-    if (
-      sameSource &&
-      market.frozen &&
-      (market.anchor.last.price !== q.price || market.info.connection !== 'Connected')
-    )
-      return { holding, issue: q.symbol + ' ' + market.frozen + '，等待可信报价' }
+    if (sameSource) {
+      const info = matchingView(q, market)?.info ?? activityFor(q)
+      const reason = priceIssue(market.anchor, q, info)
+      const last = market.anchor.last
+      // An unchanged, already accepted mark survives a break or a halt.
+      // A new mark must pass the price checks even if its value is unchanged.
+      const retained =
+        market.hasTrustedAnchor &&
+        ['Break', 'Halted', 'Auction'].includes(info.marketStatus) &&
+        info.connection === 'Connected' &&
+        info.priceQuality === 'Fresh' &&
+        last.price === q.price &&
+        Date.parse(last.time) === Date.parse(q.timestamp) &&
+        (q.splitFactor === undefined || last.factor === q.splitFactor)
+      if (reason && !retained) return { holding, issue: q.symbol + ' ' + reason + '，等待可信报价' }
+    }
     // A provider freeze or pending basis is source-specific. Confirmed actions
     // also matter when a newer mark comes from another feed for this listing.
     if (!market.anchor.confirmations.length) continue

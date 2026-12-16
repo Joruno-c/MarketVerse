@@ -1,9 +1,18 @@
 import type { Tower } from './layout'
+import type { CityProps } from './City'
 
 export type Drawn = Tower & { version: number }
 export type Motion = { structure: number; crowd: number }
 const defaultMotion: Motion = { structure: 0.6, crowd: 2 }
 type Pair = { goal: Tower; now: Drawn }
+const remainingHeight = (progress: number) => Math.max(0.001, 1 - progress ** 2)
+
+export function departureTrack({
+  departureTrack,
+  construction,
+}: Pick<CityProps, 'departureTrack' | 'construction'>) {
+  return departureTrack ?? (construction ? 'replay' : undefined)
+}
 
 // Prices and activity never change topology. All reusable building shells
 // use a common rest height so stepping backwards is exactly reversible.
@@ -50,13 +59,25 @@ export class TowerMotion {
   rows: Drawn[] = []
   private pending: Pair[] = []
   private scene?: string
+  private track?: string
+  leaving: Tower[] = []
+  collapse = 1
   private revision = 0
   get appearanceVersion() {
     return this.revision
   }
   version = 0
   busyVersion = 0
-  retarget(scene: string, targets: Tower[], animateNew: boolean, reduced: boolean) {
+  // The batch checks the scene revision before inspecting individual towers.
+  private updateAppearance(now: Drawn, height = now.height) {
+    if (height !== now.height) {
+      this.version++
+      if (height < 2 || now.height < 2) this.busyVersion++
+      now.height = height
+    }
+    now.version = ++this.revision
+  }
+  retarget(scene: string, targets: Tower[], animateNew: boolean, reduced: boolean, track?: string) {
     const same = scene === this.scene
     this.scene = scene
     const old = same ? new Map(this.byId) : new Map<string, Drawn>()
@@ -85,7 +106,8 @@ export class TowerMotion {
         !unfinished(now, previous) &&
         Object.is(now.change, previous.change) &&
         now.changeMissing === previous.changeMissing
-      now.version = sameAppearance ? previous.version : ++this.revision
+      if (sameAppearance) now.version = previous.version
+      else this.updateAppearance(now)
       if (
         !samePlot ||
         now.busy !== previous.busy ||
@@ -96,8 +118,47 @@ export class TowerMotion {
       if (unfinished(now, goal)) this.pending.push({ now, goal })
       return now
     })
+    const next = reduced ? undefined : track
+    if (same && next && next === this.track) this.removeVacant(old)
+    else if (this.leaving.length) {
+      this.leaving = []
+      this.collapse = 1
+    }
+    this.track = next
     this.version++
     if (changed) this.busyVersion++
+  }
+  private removeVacant(old: Map<string, Drawn>) {
+    const gone = [...old.values()].filter((t) => !this.byId.has(t.id))
+    if (!gone.length && !this.leaving.length) return
+    const occupied = new Set(this.rows.map((t) => t.x + ',' + t.z))
+    const vacant = (t: Tower) => !this.byId.has(t.id) && !occupied.has(t.x + ',' + t.z)
+    const removed = gone.filter(vacant)
+    if (removed.length) {
+      // Rapid replay can remove another lot while the first is still shrinking.
+      const ratio = remainingHeight(this.collapse)
+      const prior = this.leaving.filter(vacant).map((t) => ({ ...t, height: t.height * ratio }))
+      this.leaving = [...prior, ...removed]
+      this.collapse = 0
+    } else if (!this.leaving.every(vacant)) {
+      // A quote refresh preserves the current animation. Reopening a position cancels its exit.
+      this.leaving = this.leaving.filter(vacant)
+      if (!this.leaving.length) this.collapse = 1
+    }
+  }
+  advanceDeparture(dt: number) {
+    if (this.collapse === 1) return
+    this.collapse = Math.min(1, this.collapse + dt * 2.6)
+    if (this.collapse === 1) this.leaving = []
+  }
+  retract(leaving: readonly Tower[], progress: number) {
+    // Use the height visible at departure, not the previous animation step.
+    const remaining = remainingHeight(progress)
+    for (const start of leaving) {
+      const now = this.byId.get(start.id)
+      const height = start.height * remaining
+      if (now && height !== now.height) this.updateAppearance(now, height)
+    }
   }
   tick(dt: number, motion: Motion = defaultMotion) {
     if (!this.pending.length) return false
@@ -107,11 +168,6 @@ export class TowerMotion {
     for (const pair of this.pending) {
       const { now, goal } = pair
       const h = approach(now.height, goal.height, k, 0.001)
-      if (h !== now.height) {
-        this.version++
-        if (h < 2 || now.height < 2) this.busyVersion++
-      }
-      now.height = h
       if (now.luxury !== undefined && goal.luxury !== undefined)
         now.luxury = approach(now.luxury, goal.luxury, k, 0.001)
       if (now.grade !== undefined && goal.grade !== undefined)
@@ -120,7 +176,7 @@ export class TowerMotion {
         now.busy = approach(now.busy, goal.busy, people, 0.009)
         this.busyVersion++
       }
-      now.version = ++this.revision
+      this.updateAppearance(now, h)
       if (unfinished(now, goal)) this.pending[pending++] = pair
     }
     this.pending.length = pending

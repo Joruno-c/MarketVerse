@@ -14,7 +14,10 @@ import { MatchedCalendar } from './CalendarPanel'
 import { FilingPanel, type FilingControl } from './FilingPanel'
 import { CalendarPanel } from './CalendarPanel'
 import { quoteDate } from './quoteDate'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useMarkets } from '../growth/store'
+import { ActivityReadout } from '../growth/Metrics'
+import { matchingView } from '../insights/matching'
 import { ArrowUpRight, Building2, ChartNoAxesCombined, Star, X } from 'lucide-react'
 import { investable, quoteFor } from '@marketverse/market-engine'
 import {
@@ -68,6 +71,7 @@ function MissingUS({ item }: { item: WorldItem }) {
 }
 
 export function AssetDetail({
+  observation,
   item,
   tower,
   sameCode,
@@ -85,6 +89,7 @@ export function AssetDetail({
   close,
 }: {
   item: WorldItem
+  observation?: ReactNode
   sameCode?: readonly WorldItem[]
   tower?: Tower
   openCode?: (item: WorldItem) => void
@@ -101,6 +106,9 @@ export function AssetDetail({
   close: () => void
 }) {
   const { stars, set } = usePrefs()
+  const stored = useMarkets().get(item.id)
+  const activity =
+    item.quote && investable(item) ? matchingView(quoteFor(item), stored)?.info : undefined
   const [series, read] = useState<WorldHistory>(),
     [error, fail] = useState(''),
     [active, go] = useState(false)
@@ -269,6 +277,8 @@ export function AssetDetail({
       ) : (
         <p className="at-note">暂无有效报价，低层建筑仅标记地块。</p>
       )}
+      {observation}
+      <ActivityReadout info={activity} />
       {!q && source === 'public' && <MissingUS item={item} />}
       {!q && source === 'public' && item.bjArchive && <BeijingArchive item={item} />}
       {source === 'public' && item.cnPrevious && !q && <MainlandPrevious item={item} />}

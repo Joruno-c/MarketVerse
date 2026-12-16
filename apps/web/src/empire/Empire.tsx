@@ -402,6 +402,7 @@ function PortfolioView({
         selected={focus}
         onSelect={select}
         scene={p.id}
+        departureTrack={summary && shock === null ? frame?.key : undefined}
         day={day}
         high={high}
         reverse={reverse}

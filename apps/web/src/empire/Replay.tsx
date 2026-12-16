@@ -277,6 +277,7 @@ function Playback({ p, initial, eventId, full, action, save, close }: Props) {
         follow={anchor}
         cameraAction={action}
         scene={p.id + '-history'}
+        departureTrack={mode}
         panel={!full && last >= 0}
         selected={focus}
         onSelect={pick}

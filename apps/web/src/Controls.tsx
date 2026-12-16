@@ -256,8 +256,15 @@ export function AssetPanel({
       <dl className="stats">
         {[
           ['市值', amount(q.marketCap)],
-          [crypto ? '24h 成交量' : '成交量', Number.isFinite(q.volume) ? compact(q.volume) : '—'],
-          crypto ? ['24h 成交额（估）', amount(q.turnover24h)] : ['日均成交额', amount(q.turnover)],
+          [
+            crypto ? '24h 成交量' : q.mode === 'demo' ? '模拟成交量' : '日累计成交量',
+            Number.isFinite(q.volume) ? compact(q.volume) : '—',
+          ],
+          ...(crypto
+            ? [['24h 成交额（估）', amount(q.turnover24h)]]
+            : q.mode === 'demo'
+              ? [['模拟日均成交额', amount(q.turnover)]]
+              : []),
           q.mode === 'demo' ? ['相对成交量', q.rvol.toFixed(2) + '×'] : ['报价币种', q.currency],
           ['所属市场', cities[q.market][0]],
         ].map(([k, v]) => (

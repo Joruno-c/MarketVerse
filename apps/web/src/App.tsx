@@ -37,7 +37,7 @@ import { useFeeds } from './feeds'
 import { FeedStatus, SourceBadge } from './FeedStatus'
 import { Flag, AssetPanel, AssetRow, SearchBox, SelectMenu, Modal } from './Controls'
 
-import { GrowthContext, useGrowth } from './growth/store'
+import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
 import { stagedInstrument } from './world/assets'
 const Atlas = lazy(() => import('./world/Atlas'))
@@ -152,6 +152,7 @@ function Markets() {
     day,
     reverse,
     high,
+    longTerm,
     reduced,
     labels,
     stars,
@@ -225,7 +226,14 @@ function Markets() {
         : simulated,
     [real, feeds.markets, simulated],
   )
-  const { models, send } = useGrowth(marketData, feeds.markets, benchmark || view === 'tour')
+  const heightByCap = !real && cap
+  const longPrice = longTerm && !heightByCap && !empire && !benchmark
+  const { models, send } = useGrowth(
+    marketData,
+    feeds.markets,
+    benchmark || view === 'tour',
+    longPrice,
+  )
   const [outline, trace] = useState(false)
   const local = useMemo(
     () =>
@@ -234,7 +242,6 @@ function Markets() {
         : simulated.filter((q) => q.market === market),
     [market, real, simulated, snapshot],
   )
-  const heightByCap = !real && cap
   const currentId = selected === 'first' ? (local[0]?.id ?? '') : selected
   const layout = useMemo(() => {
     if (benchmark && !real) {
@@ -275,6 +282,10 @@ function Markets() {
   const active = towers.some((t) => t.id === currentId)
     ? local.find((q) => q.id === currentId)
     : undefined
+  const since = active && growthDate(models.get(active.id))
+  const basis = heightByCap ? '按市值查看体量' : longPrice ? '长期成长' : '短期价格成长'
+  const observation =
+    longPrice && active ? (since ? active.symbol + ' · 自 ' + since + ' 起' : '等待可信报价') : ''
   function filterCity(industry: string, direction: string) {
     setSector(industry)
     setFilter(direction)
@@ -450,7 +461,12 @@ function Markets() {
           </button>
         </aside>
         <section className={'stage ' + (!full && (empire || active) ? 'panel-open' : '')}>
-          {full && <div className="simulation-badge">{real ? '真实行情' : '模拟行情'}</div>}
+          {full && (
+            <div className="simulation-badge">
+              {real ? '真实行情' : '模拟行情'}
+              {!empire && ' · ' + basis + (observation && ' · ' + observation)}
+            </div>
+          )}
           {empire ? (
             <Suspense fallback={<div className="glass no-matches">加载个人城市…</div>}>
               <Empire
@@ -511,6 +527,29 @@ function Markets() {
                           <ChartNoAxesColumn size={15} />
                           {cap ? '按市值' : '按价格'}
                         </button>
+                      )}
+                    </div>
+                    <div className="price-scale" role="group" aria-label="市场楼高尺度">
+                      {heightByCap ? (
+                        <small>{basis}</small>
+                      ) : (
+                        <>
+                          <button
+                            data-testid="short-scale"
+                            aria-pressed={!longPrice}
+                            onClick={() => set({ longTerm: false })}
+                          >
+                            短期价格
+                          </button>
+                          <button
+                            data-testid="long-scale"
+                            aria-pressed={longPrice}
+                            onClick={() => set({ longTerm: true })}
+                          >
+                            长期成长
+                          </button>
+                          {observation && <small data-testid="market-since">{observation}</small>}
+                        </>
                       )}
                     </div>
                     {real && (
@@ -755,14 +794,15 @@ function Markets() {
               <>
                 <p>
                   每栋彩色建筑代表一项资产。默认由基准市值确定初始楼高，再按相对基准的可比价格成长。缺少市值时统一起步。加密实价使用滚动
-                  24 小时涨跌幅。模拟模式还可以按市值切换高度。楼高不用于比较跨市场估值。
+                  24
+                  小时涨跌幅。短期价格放大日常变化，长期成长让涨至两倍、五倍的楼高仍有区别。切换尺度不重置基准，不改变收益或持仓市值。模拟模式还可以按市值切换高度。楼高不用于比较跨市场估值。
                 </p>
                 <p>
                   金融总部有阶梯和柱廊，科技楼带芯片，能源设施有储罐。楼体展示品牌图标或专属简称徽章。蓝灰色背景建筑只作装饰。
                 </p>
                 <p>
                   <b className="up">上涨</b> 与 <b className="down">下跌</b>{' '}
-                  的颜色随涨跌幅加深。楼高与装饰根据可比价格更新。窗户亮灯、车流和行人密度表示同一分钟的相对成交活动，缺少样本时保留上次活动或中性街景。
+                  的颜色随涨跌幅加深。楼高与装饰根据可比价格更新。灯光、车流和行人优先跟随分钟相对量。历史不足时按上一个完整分钟的成交量变化，暂不能比较放量。只有日频数据或缺少可靠成交量时，街景保持中性。
                 </p>
               </>
             )}
