@@ -111,12 +111,20 @@ async function build(bundle, version, target, verify) {
   log(name + '  SHA-256 ' + sha(bytes))
 }
 
-if (import.meta.main) {
+export function buildOptions(args) {
+  // A normal build may populate its cache. Pass an explicit false here:
+  // unixArchive defaults to offline verification for release auditing.
   const { values } = parseArgs({
-    options: { target: { type: 'string' }, verify: { type: 'boolean' } },
+    args,
+    options: { target: { type: 'string' }, verify: { type: 'boolean', default: false } },
   })
   if (values.target !== undefined && !targets.includes(values.target))
     throw new Error('请选择 --target ' + targets.join(' 或 '))
+  return values
+}
+
+if (import.meta.main) {
+  const values = buildOptions()
   const bundle = currentBundle(root)
   ensureDirectory(artifacts)
   for (const target of values.target ? [values.target] : targets)

@@ -14,12 +14,34 @@ import {
 } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import process from 'node:process'
+import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { archive, sha, verifyArchive } from './archives.mjs'
-import { layout } from './build.mjs'
+import { buildOptions, layout } from './build.mjs'
 import { manage } from './install.mjs'
 import { launchers } from './launchers.mjs'
-import { targets, verifiedRuntime } from './runtime.mjs'
+import { runtime as loadRuntime, targets, verifiedRuntime } from './runtime.mjs'
+
+test('空缓存首次构建可获取运行时，显式复核保持离线', async (t) => {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'marketverse-cache-check-')))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('已请求官方运行时')
+  })
+  assert.equal(buildOptions([]).verify, false)
+  for (const target of targets) {
+    const verify = buildOptions(['--verify', '--target', target])
+    const build = buildOptions(['--target', target])
+    assert.equal(verify.verify, true)
+    assert.equal(build.verify, false)
+    const before = fetch.mock.callCount()
+    await assert.rejects(loadRuntime(directory, target, verify.verify), /缓存|离线复核/)
+    assert.equal(fetch.mock.callCount(), before)
+    await assert.rejects(loadRuntime(directory, target, build.verify), /已请求官方运行时/)
+    assert.equal(fetch.mock.callCount(), before + 1)
+    assert.match(fetch.mock.calls[before].arguments[0], /^https:\/\/nodejs\.org\/dist\//)
+  }
+})
 
 const bundle = {
   'MarketVerse/test.cmd': Buffer.from('skip'),
