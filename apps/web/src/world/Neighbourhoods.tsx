@@ -4,6 +4,7 @@ import { miniature } from '@marketverse/city-engine'
 import { quotes } from '@marketverse/market-engine'
 import type { Market, WorldItem } from '@marketverse/shared'
 import { Flag } from '../Controls'
+import { ObservationManager } from '../growth/ObservationManager'
 import { cities, markets } from '../state'
 import { countChanges } from './mapModel'
 import './districts.css'
@@ -114,9 +115,12 @@ export function Lobby() {
           <Radio size={16} />
           选定后才联网查询该市场。建筑为示意图，实际覆盖以数据源为准。
         </div>
-        <a className="ds-local" href="#atlas-file-CN">
-          打开本机行情 CSV
-        </a>
+        <div className="ds-local-actions">
+          <a className="ds-local" href="#atlas-file-CN">
+            打开本机行情 CSV
+          </a>
+          <ObservationManager />
+        </div>
       </div>
     </main>
   )

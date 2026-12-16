@@ -3,7 +3,6 @@ import { emptyPlotHeight, priceHeight } from './priceHeight'
 import { priceIssue } from './priceIssue'
 import { quotes, activityFor, activityView } from '@marketverse/market-engine'
 import {
-  dateOnly,
   type ActivityInfo,
   type Quote,
   type Market,
@@ -11,6 +10,8 @@ import {
 } from '@marketverse/shared'
 import {
   anchorKey,
+  anchorTradingDay as date,
+  atlasPreferenceKey,
   readAnchor,
   writeAnchor,
   type AnchorRecord,
@@ -72,23 +73,6 @@ const slots = new Map(
     quotes.filter((q) => q.market === m).map((q) => q.id),
   ]),
 )
-const calendars = new Map<Market, Intl.DateTimeFormat>()
-function date(q: Quote, time: string) {
-  if (dateOnly(q.source)) return time.slice(0, 10)
-  let fmt = calendars.get(q.market)
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat('sv-SE', {
-      timeZone: {
-        US: 'America/New_York',
-        CN: 'Asia/Shanghai',
-        HK: 'Asia/Hong_Kong',
-        CRYPTO: 'UTC',
-      }[q.market],
-    })
-    calendars.set(q.market, fmt)
-  }
-  return fmt.format(new Date(time))
-}
 export function growthDate(view?: GrowthView, at: 'point' | 'last' | 'quote' = 'point') {
   if (!view?.hasTrustedAnchor) return
   const time =
@@ -436,20 +420,28 @@ export function useGrowth(
   feeds: Feeds,
   ephemeral: boolean | 'atlas' = false,
   longTerm = false,
+  selectAtlas?: (active: false) => void,
 ) {
   const standard = useMemo(() => new GrowthBook(ephemeral), [ephemeral])
   const atlas = useMemo(
-    () => (ephemeral === 'atlas' ? new GrowthBook('atlas-long') : undefined),
-    [ephemeral],
+    () => (ephemeral === 'atlas' && longTerm ? new GrowthBook('atlas-long') : undefined),
+    [ephemeral, longTerm],
   )
-  // Keep the session intact while Atlas long-term observation is active.
+  // Keep the session intact, but reopen the persistent book from disk after
+  // each pause. Removed observations must not resurface from a cached book.
   // In the market view both scales always read the same financial basis.
-  const book = longTerm && atlas ? atlas : standard
+  const book = atlas ?? standard
   const [models, update] = useState<Markets>(new Map())
   const [event, send] = useState<{ id: string; action: Request }>()
   const handled = useRef<typeof event>(undefined)
   const [step, advance] = useState(0)
   useLayoutEffect(() => {
+    // A storage event from a different tab may still be in the event queue.
+    if (atlas && !atlasEnabled()) {
+      handled.current = event
+      selectAtlas?.(false)
+      return
+    }
     if (!data.length) {
       update(new Map())
       return
@@ -467,30 +459,54 @@ export function useGrowth(
       const timeout = setTimeout(() => advance((i) => i + 1), Math.max(1, wait))
       return () => clearTimeout(timeout)
     }
-  }, [data, feeds, book, event, step, longTerm])
+  }, [data, feeds, book, atlas, event, step, longTerm, selectAtlas])
   return { models, send }
 }
 export type ChangeAnchor = ReturnType<typeof useGrowth>['send']
 
-const atlasPreference = 'marketverse.atlas.longTerm'
+function atlasEnabled() {
+  try {
+    return window.localStorage.getItem(atlasPreferenceKey) === '1'
+  } catch {
+    return false
+  }
+}
+export function saveAtlasPreference(next: boolean) {
+  try {
+    const storage = window.localStorage
+    const prior = storage.getItem(atlasPreferenceKey)
+    if (prior !== null && prior !== '1') return false
+    if (next) storage.setItem(atlasPreferenceKey, '1')
+    else storage.removeItem(atlasPreferenceKey)
+    return storage.getItem(atlasPreferenceKey) === (next ? '1' : null)
+  } catch {
+    return false
+  }
+}
 export function useAtlasGrowth(data: Quote[], feeds: Feeds) {
-  const [longTerm, select] = useState(() => {
-    try {
-      return window.localStorage.getItem(atlasPreference) === '1'
-    } catch {
-      return false
+  const [longTerm, select] = useState(atlasEnabled)
+  // Pausing applies across tabs. Opting in elsewhere never starts recording
+  // an already-open session in the background.
+  useLayoutEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === null || (event.key === atlasPreferenceKey && event.newValue !== '1'))
+        select(false)
     }
-  })
-  const growth = useGrowth(data, feeds, 'atlas', longTerm)
+    function restore() {
+      if (!atlasEnabled()) select(false)
+    }
+    window.addEventListener('storage', sync)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [])
+  const growth = useGrowth(data, feeds, 'atlas', longTerm, select)
   function setLongTerm(next: boolean) {
-    select(next)
-    try {
-      if (next) window.localStorage.setItem(atlasPreference, '1')
-      else window.localStorage.removeItem(atlasPreference)
-      return true
-    } catch {
-      return false
-    }
+    const saved = saveAtlasPreference(next)
+    select(next && saved)
+    return saved
   }
   return { ...growth, longTerm, setLongTerm }
 }

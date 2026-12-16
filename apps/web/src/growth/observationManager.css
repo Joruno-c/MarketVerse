@@ -1,0 +1,194 @@
+.ds-local-actions,
+.obm-controls,
+.obm-name,
+.obm-actions,
+.obm-pages,
+.obm-pause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.ds-local-actions {
+  margin-top: 12px;
+  gap: 4px 20px;
+}
+.ds-local-actions .ds-local {
+  margin: 0;
+  line-height: 42px;
+}
+.obm-open,
+.at-observation .obm-open {
+  min-height: 38px;
+  color: #9ac8ff;
+  padding: 0 10px;
+  border: 1px solid #37557b;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.at-observation .obm-open {
+  margin-top: 8px;
+}
+.modal:has(.obm) {
+  width: min(590px, 94vw);
+  overscroll-behavior: contain;
+  scrollbar-color: #405575 transparent;
+}
+.obm {
+  font-size: 13px;
+  color: #b6c8df;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.obm h3,
+.obm strong {
+  font-size: 15px;
+  color: #eaf2ff;
+  font-weight: 600;
+}
+.obm-controls {
+  margin-top: 16px;
+  color: #9dc7fc;
+}
+.obm-controls button {
+  margin-left: auto;
+}
+.obm input,
+.obm button {
+  padding-inline: 10px;
+  border-radius: 8px;
+  border: 1px solid #354b69;
+  min-height: 36px;
+  color: #bdd9ff;
+  white-space: nowrap;
+}
+.obm-open:hover,
+.obm button:not(:disabled):hover {
+  background: #407eda26;
+  border-color: #5785c4;
+}
+.obm input {
+  width: 100%;
+  margin-block: 6px;
+  background: #080f1c;
+  color: white;
+  min-height: 40px;
+}
+.obm input::placeholder {
+  color: #92a5c0;
+}
+.obm-pause {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: #2445725e;
+}
+.obm-pause span {
+  flex: 1 1 175px;
+}
+.obm-pause button {
+  background: #162949;
+  border-color: #4f79b3;
+}
+.obm .obm-notice:not(:empty) {
+  color: #ffd193;
+  margin: 8px 0;
+}
+.obm-message {
+  color: #a3d0ff;
+}
+.obm ul {
+  list-style: none;
+  padding: 0;
+}
+.obm li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.obm-item {
+  padding: 12px 0;
+}
+.obm-name {
+  line-height: 1.4;
+  gap: 3px 10px;
+}
+.obm-source,
+.obm-name span,
+.obm dt {
+  font-size: 12px;
+  color: #a2b5cd;
+}
+.obm-source {
+  color: #9bc7ff;
+  margin-top: 2px;
+}
+.obm dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 5px 10px;
+  margin-top: 6px;
+}
+.obm dd {
+  color: #e1edff;
+  font-weight: 520;
+}
+.obm time {
+  white-space: nowrap;
+}
+.obm-pages,
+.obm-actions {
+  margin-top: 16px;
+  justify-content: space-between;
+}
+.obm-actions {
+  justify-content: flex-end;
+}
+.obm-actions .obm-remove {
+  border-color: #a85261;
+  background: #591f33;
+  color: #ffd9dc;
+}
+.obm-actions .obm-remove:not(:disabled):hover {
+  background: #822639;
+  border-color: #ee8795;
+}
+@media (max-width: 550px) {
+  .modal:has(.obm) .modal-inner {
+    padding: 14px;
+  }
+  .obm button,
+  .obm-open,
+  .at-observation .obm-open {
+    min-height: 44px;
+  }
+  .obm input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .obm li {
+    display: block;
+    position: relative;
+  }
+  .obm li button {
+    position: absolute;
+    inset: 9px 0 auto auto;
+  }
+  .obm li:has(button) .obm-name,
+  .obm li:has(button) .obm-source {
+    padding-right: 58px;
+  }
+  .obm dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 370px) {
+  .obm dt span {
+    display: none;
+  }
+  .obm time {
+    display: block;
+  }
+}

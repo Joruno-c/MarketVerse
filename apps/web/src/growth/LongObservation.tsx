@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { tiers } from '@marketverse/city-engine'
-import { money, pct, sign, unit } from '../state'
+import { pct, sign, unit } from '../state'
 import { growthDate, type ChangeAnchor, type GrowthView } from './store'
+import { ObservationManager, observationPrice as price, pauseWarning } from './ObservationManager'
 import './longObservation.css'
-
-const price = (n: number) => (n < 1e-10 ? n.toPrecision(5) : money(n))
 
 function Review({ v, send }: { v: GrowthView; send: ChangeAnchor }) {
   const [ratio, edit] = useState('')
@@ -53,7 +52,12 @@ export function LongObservation({
   v?: GrowthView
   send: ChangeAnchor
 }) {
-  const [preferenceError, warn] = useState(false)
+  const [preferenceError, warn] = useState('')
+  function choose(next: boolean) {
+    const saved = setLongTerm(next)
+    warn(saved ? '' : next ? '观察模式未能保存，本页仍仅使用本次会话。' : pauseWarning)
+    return saved
+  }
   const start = growthDate(v)
   return (
     <section className="at-observation" aria-label="版图楼高" data-testid="atlas-growth">
@@ -69,7 +73,7 @@ export function LongObservation({
           type="button"
           data-testid="atlas-growth-toggle"
           aria-pressed={longTerm}
-          onClick={() => warn(!setLongTerm(!longTerm))}
+          onClick={() => choose(!longTerm)}
         >
           {longTerm ? '切回本次会话' : '开启长期观察'}
         </button>
@@ -122,14 +126,15 @@ export function LongObservation({
       )}
       {preferenceError && (
         <p role="status" className="at-note">
-          观察模式未能保存，刷新后请重新选择。
+          {preferenceError}
         </p>
       )}
       <p>
         {longTerm
-          ? '版图基准按资产和来源保存在本机。切回会话会暂停记录，保留原基准。'
+          ? '切回会话会暂停此浏览器内各版图页面的长期记录，保留原基准。'
           : '开启后，本机会保存所浏览街区内可估值资产的可信基准，刷新后继续观察。'}
       </p>
+      <ObservationManager setLongTerm={choose} />
     </section>
   )
 }
