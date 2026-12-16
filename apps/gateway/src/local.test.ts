@@ -28,7 +28,7 @@ it('guards the gateway, exposes only allowlisted feeds and never sends secrets t
   const base = await setup(mock)
   expect(await (await fetch(base + 'health')).json()).toEqual({
     app: 'MarketVerse',
-    version: '2.0.0-rc.7',
+    version: '2.0.0-rc.8',
   })
   const path = base + 'markets/US'
   expect((await fetch(path)).status).toBe(403)

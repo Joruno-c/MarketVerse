@@ -14,49 +14,51 @@ import { version } from './launcher.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
 const read = (path) => readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n')
-const result = await build({
-  absWorkingDir: root,
-  entryPoints: ['apps/web/src/standalone.ts'],
-  bundle: true,
-  write: false,
-  minify: true,
-  format: 'iife',
-  target: 'es2022',
-  platform: 'browser',
-  charset: 'utf8',
-  metafile: true,
-  legalComments: 'inline',
-  define: { 'process.env.NODE_ENV': '"production"' },
-})
-const output = Object.values(result.metafile.outputs)
-if (
-  output.length !== 1 ||
-  output[0].imports.length ||
-  Object.entries(output[0].inputs).some(
-    ([file, stats]) =>
-      stats.bytesInOutput &&
-      /(?:^|\/)(?:server|gateway|storage|service\.ts|portfolio-engine)(?:\/|$)/.test(file),
+
+export async function buildDemo() {
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: ['apps/web/src/standalone.ts'],
+    bundle: true,
+    write: false,
+    minify: true,
+    format: 'iife',
+    target: 'es2022',
+    platform: 'browser',
+    charset: 'utf8',
+    metafile: true,
+    legalComments: 'inline',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  })
+  const output = Object.values(result.metafile.outputs)
+  if (
+    output.length !== 1 ||
+    output[0].imports.length ||
+    Object.entries(output[0].inputs).some(
+      ([file, stats]) =>
+        stats.bytesInOutput &&
+        /(?:^|\/)(?:server|gateway|storage|service\.ts|portfolio-engine)(?:\/|$)/.test(file),
+    )
   )
-)
-  throw Error('离线预览只能包含模拟数据和本地绘制模块。')
-const js = result.outputFiles[0].text.trim()
-if (
-  /<\/script|\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|fetch\s*\()/i.test(
-    js,
+    throw Error('离线预览只能包含模拟数据和本地绘制模块。')
+  const js = result.outputFiles[0].text.trim()
+  if (
+    /<\/script|\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|fetch\s*\()/i.test(
+      js,
+    )
   )
-)
-  throw Error('离线脚本需要人工复核。')
-const hash = createHash('sha256').update(js).digest('base64')
-const css = read('apps/web/src/standalone.css')
-const mark = read('apps/web/public/mark.svg')
-const license = [
-  read('LICENSE'),
-  read('packages/city-engine/node_modules/react/LICENSE'),
-  read('packages/market-engine/node_modules/zod/LICENSE'),
-]
-  .join('\n')
-  .replaceAll('--', '—')
-const html = `<!doctype html>
+    throw Error('离线脚本需要人工复核。')
+  const hash = createHash('sha256').update(js).digest('base64')
+  const css = read('apps/web/src/standalone.css')
+  const mark = read('apps/web/public/mark.svg')
+  const license = [
+    read('LICENSE'),
+    read('packages/city-engine/node_modules/react/LICENSE'),
+    read('packages/market-engine/node_modules/zod/LICENSE'),
+  ]
+    .join('\n')
+    .replaceAll('--', '—')
+  return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -101,11 +103,16 @@ const html = `<!doctype html>
 <footer><span>拖动旋转，双指或滚轮缩放。键盘可用方向键、加减键和 Home 键。</span><span>MarketVerse ${version} · 轻量模式</span></footer>
 <!-- ${license} -->
 <script>${js}</script></body></html>`
-const dir = join(root, 'artifacts')
-if (!existsSync(dir)) mkdirSync(dir)
-if (!lstatSync(dir).isDirectory() || realpathSync(dir) !== dir) throw Error('预览输出目录异常。')
-const path = join(dir, 'MarketVerse-v' + version + '-demo.html')
-if (existsSync(path) && (!lstatSync(path).isFile() || lstatSync(path).nlink !== 1))
-  throw Error('预览输出文件异常。')
-writeFileSync(path, html)
-log('已生成离线互动预览', path)
+}
+
+if (import.meta.main) {
+  const html = await buildDemo()
+  const dir = join(root, 'artifacts')
+  if (!existsSync(dir)) mkdirSync(dir)
+  if (!lstatSync(dir).isDirectory() || realpathSync(dir) !== dir) throw Error('预览输出目录异常。')
+  const path = join(dir, 'MarketVerse-v' + version + '-demo.html')
+  if (existsSync(path) && (!lstatSync(path).isFile() || lstatSync(path).nlink !== 1))
+    throw Error('预览输出文件异常。')
+  writeFileSync(path, html)
+  log('已生成离线互动预览', path)
+}

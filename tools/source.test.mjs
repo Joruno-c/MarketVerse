@@ -28,6 +28,8 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'tools/unix/build.test.mjs',
     'tools/ci-smoke.mjs',
     'tools/preview.mjs',
+    'tools/release.mjs',
+    'tools/release.test.mjs',
     'tools/source.mjs',
     'tools/source.test.mjs',
     'docs/COMMUNITY.md',

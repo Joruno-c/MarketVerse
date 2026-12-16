@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
-import { releaseFiles } from './pack.mjs'
+import { releaseFiles, windowsZip } from './pack.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -90,20 +90,36 @@ async function launch(command, args, options, light = false) {
   }
 }
 
-// Never run a production setup executable or a shell association on Windows.
-// Compare the portable ZIP to the allowlisted files and use the CI Node binary.
+// Never run an installer or invoke a shell association on Windows.
+// Only write allowlisted names, including in a temporary directory.
+function extractVerified(folder, files) {
+  for (const [name, data] of Object.entries(files)) {
+    const file = join(folder, name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, data, { flag: 'wx' })
+  }
+  return join(folder, 'MarketVerse')
+}
+
 async function windows(folder, options) {
   assert.equal(process.arch, 'x64')
   const portable = unzipSync(readFileSync(prefix + 'portable.zip'))
   const allowed = releaseFiles(root)
   assert.deepEqual(Object.keys(portable).sort(), Object.keys(allowed).sort())
-  for (const [name, data] of Object.entries(allowed)) {
+  for (const [name, data] of Object.entries(allowed))
     assert(Buffer.from(portable[name]).equals(data), name)
-    const file = join(folder, name)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, portable[name], { flag: 'wx' })
-  }
-  await launch(process.execPath, [join(folder, 'MarketVerse', 'tools', 'launcher.mjs')], options)
+  const slim = extractVerified(join(folder, '精简'), portable)
+  await launch(process.execPath, [join(slim, 'tools', 'launcher.mjs')], options)
+
+  // Byte equality includes ZIP headers and the exact checksum-pinned Node binary.
+  const bytes = readFileSync(prefix + 'win-x64.zip')
+  assert(bytes.equals(windowsZip(root)), 'Windows 完整包与本次构建或官方运行时不一致。')
+  const full = extractVerified(join(folder, '完整 便携版'), unzipSync(bytes))
+  const runtime = join(full, 'runtime', 'node.exe')
+  const entry = join(full, 'tools', 'launcher.mjs')
+  await launch(runtime, [entry], options)
+  await launch(runtime, [entry, '--light'], options, true)
+  return bytes
 }
 
 async function unix(folder, options) {
@@ -132,7 +148,7 @@ async function unix(folder, options) {
   log('临时用户安装和卸载通过', target)
 }
 
-if (import.meta.main) {
+export async function smoke() {
   const scratch = mkdtempDisposableSync(join(realpathSync(tmpdir()), 'MarketVerse CI '))
   try {
     const home = join(scratch.path, '临时 用户')
@@ -150,8 +166,10 @@ if (import.meta.main) {
       env.WINDIR = process.env.WINDIR
     }
     const run = process.platform === 'win32' ? windows : unix
-    await run(scratch.path, { cwd: scratch.path, env })
+    return await run(scratch.path, { cwd: scratch.path, env })
   } finally {
     scratch.remove()
   }
 }
+
+if (import.meta.main) await smoke()

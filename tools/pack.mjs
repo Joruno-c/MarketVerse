@@ -160,9 +160,23 @@ async function windowsRuntime() {
   return runtime
 }
 
+function portableZip(files) {
+  return zipSync(files, { mtime: new Date(2026, 0, 1) })
+}
+
+// Reconstruct the exact package from the current allowlist and the pinned,
+// cached runtime. Do not trust names, extra entries or a checksum beside a ZIP.
+export function windowsZip(directory) {
+  const runtime = join(directory, 'artifacts', 'node', nodeBuild + '.zip')
+  if (!lstatSync(runtime).isFile() || realpathSync(runtime) !== runtime) {
+    throw new Error('请保留打包时校验过的 Windows 运行时缓存。')
+  }
+  return portableZip({ ...releaseFiles(directory), ...verifiedRuntime(readFileSync(runtime)) })
+}
+
 function writeZip(files, suffix) {
   const path = `artifacts/MarketVerse-v${version}-${suffix}.zip`
-  const bytes = zipSync(files, { mtime: new Date(2026, 0, 1) })
+  const bytes = portableZip(files)
   if (existsSync(path) && !lstatSync(path).isFile()) throw new Error(`无法写入 ${path}。`)
   writeFileSync(path, bytes)
   log(`${path}  SHA-256 ${sha256(bytes)}`)

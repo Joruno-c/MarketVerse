@@ -121,6 +121,8 @@ const fixed = new Set([
     'launcher.test',
     'pack',
     'preview',
+    'release',
+    'release.test',
     'source',
     'source.test',
   ].map((name) => 'tools/' + name + '.mjs'),
