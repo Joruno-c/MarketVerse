@@ -1,6 +1,9 @@
 import { fundFamily, fundShape } from './fundShape'
+import { companyPlan } from './companyDesign'
+import { companyShape, glazing } from './companyShapes'
 import { buildingDesign, isDebtDesign, type BuildingDesign } from './industry'
 import { industryShape } from './industryShapes'
+import { stockShape } from './stockShapes'
 import { pitch, seedOf, type Tower } from './layout'
 
 // Bottom X/Z and top X/Z scales are bounded by the picking and culling box.
@@ -82,6 +85,7 @@ export const surfaces = {
   editor: -19,
   rack: -20,
   cooler: -21,
+  enamel: -22,
 } as const
 const {
   solid,
@@ -226,10 +230,27 @@ function portalFrame(t: Tower, side: Front): Piece[] {
   })
 }
 
-export function building(t: Tower, selected: boolean, reverse: boolean, simple: boolean) {
+export function building(
+  t: Tower,
+  selected: boolean,
+  reverse: boolean,
+  simple: boolean,
+  pooled = false,
+) {
   const parts: Piece[] = []
-  const seed = (t.seed ?? seedOf(t.id)) % 1000
-  const design = buildingDesign(t)
+  const company = companyPlan(t)
+  const identity = company && !pooled ? seedOf(t.id) : (t.seed ?? seedOf(t.id))
+  const seed = identity % 1000
+  const design = company?.form ?? buildingDesign(t)
+  // Fit each workshop as a whole. Scaling the attachments with the shafts
+  // keeps the edges of skylights, walkways and process pipes in contact.
+  // The quadratic remapping is monotone, fixes both endpoints and applies
+  // to intermediate floors only. Neither quote nor camera is an input.
+  const fit = company?.form !== undefined && !(company.bespoke && design === '云计算中心')
+  const parcelScale = fit ? 0.865 + (identity & 1023) * (0.135 / 1023) : 1
+  const bias = fit ? (((identity >>> 10) & 1023) / 1023 - 0.5) * 0.53 : 0
+  const glazingStyle = [glazing.lattice, glazing.ribbon, glazing.circuit, 3][(identity >>> 20) & 3]
+  const levelAt = (y: number) => y + y * (1 - y) * bias
   const change = tintChange(t)
   const tint = tintFor(change, reverse)
   const strength = selected ? 1 : Math.min(1, 0.19 + Math.abs(change) * 0.23)
@@ -250,17 +271,12 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
   // decorative trims stay thin even on very tall assets.
   function add(y: number, h: number, w: number, d: number, opts: Finish) {
     const { x = 0, z = 0, yaw = 0, round = false, color = tint, skin = style } = opts
+    const width = y + h <= floor + 1e-8 ? t.width : t.width * parcelScale
+    const finish = fit && skin === 3 ? glazingStyle : skin
     parts.push({
-      pos: [
-        t.x * pitch + x * t.width,
-        y + h / 2,
-        t.z * pitch + z * t.width,
-        w * t.width,
-        h,
-        d * t.width,
-      ],
+      pos: [t.x * pitch + x * width, y + h / 2, t.z * pitch + z * width, w * width, h, d * width],
       attr: [
-        skin + (round ? curveFlag : 0),
+        finish + (round ? curveFlag : 0),
         skin === lobby ? lobbyVariant(t, design) : seed,
         strength,
         Number.isFinite(t.activity) ? Math.min(t.activity, 2.5) : 1,
@@ -280,8 +296,9 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
   // Every occupied volume uses [0,1] above the podium. Keep silhouettes at
   // low detail, excluding the separate caps, machinery, louvers and lights.
   function volume(low: number, high: number, w: number, d: number, opts: Volume = {}) {
-    const y = floor + low * rise,
-      span = (high - low) * rise
+    const start = levelAt(low)
+    const y = floor + start * rise,
+      span = (levelAt(high) - start) * rise
     const cap = simple ? undefined : opts.cap
     const lip = cap === undefined ? 0 : Math.min(step, span * 0.32)
     add(y, span - lip, w, d, opts)
@@ -310,7 +327,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
     }
   }
   function belt(level: number, w: number, d: number, opts: Finish = light) {
-    if (!simple) add(floor + level * rise - step / 2, step, w, d, opts)
+    if (!simple) add(floor + levelAt(level) * rise - step / 2, step, w, d, opts)
   }
   function antenna(x: number, z: number, h = 0.48) {
     if (simple) return
@@ -369,10 +386,14 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
       flare,
     }
   }
-  switch (design) {
+  // Old standalone model examples carry just a ticker. A fully qualified
+  // listing goes through companyPlan and cannot claim these by name alone.
+  const example = t.kind === 'stock' && !t.id.includes(':') ? t.symbol : undefined
+  const form = company?.theme ?? (company?.plan ? { company: company.plan } : design)
+  switch (form) {
     case '圆环研发楼': {
       // A seamless ring of glass wraps the recessed executive floor.
-      const ring = t.symbol === 'AAPL'
+      const ring = example === 'AAPL'
       const drum = ring ? 0.855 : 0.721
       const ledge = ring ? 0.69 : 0.57
       volume(0, ledge, drum, drum, { ...radial, skin: 1, cap: edge })
@@ -404,13 +425,16 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
     case '云计算中心': {
       // Each hall presents its service rack to a different street. Keep
       // the service gallery, vents and racks on the existing box budget.
-      volume(0, 0.34, 0.963, 0.963, { skin: 3, cap: edge })
+      const interconnect = company?.bespoke && t.symbol === 'EQIX'
+      const start = interconnect ? 0.19 : 0.34
+      const ends = interconnect ? [1, 0.944, 0.654, 0.582] : [1, 0.91, 0.842, 0.713 + drift]
+      volume(0, start, 0.963, 0.963, { skin: 3, cap: edge })
       for (let i = 0; i < 4; i++) {
         const x = i % 2 ? 0.241 : -0.241,
-          z = i > 1 ? 0.241 : -0.241
-        const end = [1, 0.91, 0.842, 0.713 + drift][i]
+          z = (i > 1 ? 0.241 : -0.241) + (interconnect ? 0.06 : 0)
+        const end = ends[i]
         const wing: Wing | undefined = simple ? undefined : [1, x, z]
-        volume(0.34, end, 0.407, 0.407, {
+        volume(start, end, 0.407, interconnect ? (i > 1 ? 0.287 : 0.527) : 0.407, {
           x,
           z,
           wing,
@@ -419,7 +443,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
         })
         if (!simple) {
           if (i > 0)
-            volume(end, end + 0.043, 0.332, 0.332, {
+            volume(end, end + 0.043, 0.332, interconnect && i > 1 ? 0.257 : 0.332, {
               x,
               z,
               wing,
@@ -429,7 +453,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
           const side = i === 0 || i === 3
           const rx = side ? Math.sign(x) * 0.457 : x
           const rz = side ? z : Math.sign(z) * 0.457
-          volume(0.361, end - 0.039, 0.31, 0.036, {
+          volume(start + 0.021, end - 0.039, interconnect && i === 3 ? 0.23 : 0.31, 0.036, {
             x: rx,
             z: rz,
             yaw: side ? Math.PI / 2 : 0,
@@ -440,7 +464,11 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
         }
       }
       if (!simple)
-        volume(0.454, 0.587, 0.118, 0.887, { skin: atrium, color: pearl, wing: [1, 0, 0] })
+        volume(interconnect ? 0.31 : 0.454, interconnect ? 0.406 : 0.587, 0.118, 0.887, {
+          skin: atrium,
+          color: pearl,
+          wing: [1, 0, 0],
+        })
       break
     }
     case '双塔传媒': {
@@ -482,7 +510,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
         volume(0.411, 0.514, 0.306, 0.562, { x, z: 0.174, profile: taper(0.23, 1), skin: atrium })
         if (!simple) {
           volume(0.012, 0.171, 0.238, 0.019, { x, z: 0.49, skin: vent, color: steel })
-          volume(0.171, 0.191, 0.263, 0.086, { x, z: 0.504, ...metal, color: brass })
+          volume(0.171, 0.191, 0.263, 0.065, { x, z: 0.493, ...metal, color: brass })
           volume(0.632, 0.94, 0.031, 0.049, { x, z: -0.108, ...light })
         }
       }
@@ -627,7 +655,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
     }
     case '信息技术': {
       // A recessed light channel separates the service blade from the core.
-      const blade = t.symbol === 'AVGO' || (t.symbol !== 'NVDA' && seed % 3 === 1)
+      const blade = example === 'AVGO' || (example !== 'NVDA' && seed % 3 === 1)
       const side = blade ? 0.63 : 0.88
       const x = blade ? -0.15 * mirror : 0
       volume(0, 0.94, side, 0.86, { x, skin: 1, cap: edge })
@@ -658,7 +686,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
         belt(0.74, side + 0.015, 0.88, { x, ...metal, color: dark })
       }
       antenna(x - side * 0.325, -0.28)
-      if (t.symbol === 'NVDA' && !simple)
+      if (example === 'NVDA' && !simple)
         for (const i of [-1, 1])
           volume(0.16, 0.79, 0.071, 0.261, {
             x: i * 0.454,
@@ -934,7 +962,7 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
       volume(0.53 + drift * 2, 1, 0.87, 0.63, {
         z: -0.122,
         skin: 0,
-        cap: t.symbol === 'WMT' ? solar : solid,
+        cap: example === 'WMT' ? solar : solid,
         profile: variant === 2 ? taper(0.737) : undefined,
       })
       if (!simple) {
@@ -1207,7 +1235,9 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
       break
     }
     default:
-      industryShape(design, shapeBuilder())
+      if (typeof form === 'string') industryShape(form, shapeBuilder())
+      else if ('company' in form) companyShape(form.company, shapeBuilder())
+      else stockShape(form, shapeBuilder())
   }
   if (!simple && t.luxury !== undefined && t.kind !== 'cash') {
     // Keep the lobby and structural awning in every state.
@@ -1226,10 +1256,11 @@ export function building(t: Tower, selected: boolean, reverse: boolean, simple: 
         profile,
         round,
       } = roof
-      const span = Math.min(w * (profile?.[2] ?? 1), d * (profile?.[3] ?? 1)) / t.width
+      const width = t.width * parcelScale
+      const span = Math.min(w * (profile?.[2] ?? 1), d * (profile?.[3] ?? 1)) / width
       const shoulder = {
-        x: (x - t.x * pitch) / t.width,
-        z: (z - t.z * pitch) / t.width,
+        x: (x - t.x * pitch) / width,
+        z: (z - t.z * pitch) / width,
         yaw,
         round,
       }

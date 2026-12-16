@@ -1,0 +1,174 @@
+import { matchesInstrument } from '@marketverse/shared'
+import { expect, it } from 'vitest'
+import { building, type Piece } from './architecture'
+import { companyDesign, companyPlan, modelTitle } from './companyDesign'
+import { capDimensions, type Tower } from './layout'
+import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
+import { topCompanies, type LandmarkRow } from './topCompanies'
+
+function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
+  const market =
+    exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
+  const currency = { HK: 'HKD', CN: 'CNY', US: 'USD' }[market]
+  const id = [exchange, kind, symbol.replaceAll('$', '_'), currency].join(':')
+  // Read-only assets retain their full ID when the world map uses the
+  // stock drawing class. Rendering must not turn them into stock listings.
+  return {
+    id,
+    symbol,
+    name,
+    market,
+    kind: 'stock',
+    sector: '',
+    x: 0,
+    z: 0,
+    height: 4.6,
+    width: 2.76,
+    activity: 0,
+    change: 0,
+  }
+}
+
+it('三地市值前五百名均有独立公司方案，扩展名次逐项核对交易所、代码和资产类别', () => {
+  const ids = new Set<string>()
+  const titles = new Set<string>()
+  const descriptions = new Set<string>()
+  const ranks: Record<string, number[]> = { US: [], HK: [], CN: [] }
+  for (const row of topCompanies) {
+    const t = listing(row)
+    const [, exchange, theme, variant, title, intro, name, rank, kind, cap] = row
+    const data = { ...t, kind, exchange }
+    const currency = t.market === 'CN' ? 'CNY' : t.market === 'HK' ? 'HKD' : 'USD'
+    if (kind === 'stock') expect(matchesInstrument({ ...data, kind, currency }), t.id).toBe(true)
+    expect(name && title && intro && Number.isFinite(cap) && cap > 0, t.id).toBe(true)
+    expect(Number.isInteger(variant) && variant >= 0 && variant < 4096, t.id).toBe(true)
+    expect(Object.hasOwn(stockThemes, theme), t.id).toBe(true)
+    const plan = companyPlan(t)
+    expect(plan?.bespoke, t.id).toBe(true)
+    expect(companyDesign(data)?.title, t.id).toBe(modelTitle(t))
+    titles.add(modelTitle(t))
+    descriptions.add(plan!.inspiration)
+    if (plan?.theme) {
+      expect(plan.title, t.id).toBe(title)
+      expect(plan.inspiration, t.id).toBe(intro + stockFeatures(theme, variant))
+    }
+    ids.add(t.id)
+    ranks[t.market].push(rank)
+  }
+  expect(ids.size).toBe(topCompanies.length)
+  expect(titles.size).toBe(topCompanies.length)
+  expect(descriptions.size).toBe(topCompanies.length)
+  for (const [market, order] of Object.entries(ranks)) {
+    expect(order.length, market).toBeGreaterThanOrEqual(500)
+    expect(order.sort((a, b) => a - b)).toEqual(
+      Array.from({ length: order.length }, (_, i) => i + 1),
+    )
+  }
+})
+
+it('只读公司从名单精确匹配，错市场、错代码及同名基金不借用专属楼型', () => {
+  const rows = topCompanies.filter((r) => r[8] === 'security')
+  expect(rows.length).toBeGreaterThan(0)
+  for (const row of rows) {
+    const t = listing(row)
+    expect(companyDesign(t)?.bespoke, t.id).toBe(true)
+    expect(companyDesign({ ...t, kind: 'security' })).toEqual(companyDesign(t))
+    expect(companyDesign({ ...t, kind: 'etf' })).toBeUndefined()
+    expect(companyDesign({ ...t, symbol: 'ZZZZX' + t.symbol })).toBeUndefined()
+    expect(companyDesign({ ...t, market: t.market === 'US' ? 'HK' : 'US' })).toBeUndefined()
+    expect(companyDesign({ ...t, id: 'UNKNOWN' + t.id })).toBeUndefined()
+  }
+})
+
+// Ignore yaw, horizontal position, colours, logos and tiny differences in
+// floating-point coordinates. The actual volumes must carry the identity.
+function section(parts: Piece[]) {
+  return parts
+    .map(
+      ({ pos: [, y, , w, h, d], round, profile }) =>
+        [y, w, h, d, ...(profile ?? [])].map((v) => v.toFixed(4)).join(',') + Number(round),
+    )
+    .join('/')
+}
+
+it('全名单等高等宽比较时近景和远景分别有独立几何，刷新报价、行业或场景种子不换楼', () => {
+  for (const simple of [true, false]) {
+    const sections = new Map<string, string>()
+    for (const row of topCompanies) {
+      const t = listing(row)
+      const signature = section(building(t, false, false, simple))
+      const changed = {
+        ...t,
+        sector: '其他',
+        industry: '汽车',
+        change: -9.2,
+        activity: 2,
+        seed: 520,
+      }
+      expect(section(building(changed, true, true, simple)), t.id).toBe(signature)
+      expect(sections.get(signature), t.id).toBeUndefined()
+      sections.set(signature, t.id)
+    }
+    expect(sections.size).toBe(topCompanies.length)
+  }
+})
+
+function validGeometry(t: Tower, simple: boolean) {
+  const parts = building(t, true, false, simple)
+  if (parts.length > (simple ? 6 : 39) || parts.filter((p) => !p.stage).length > (simple ? 6 : 24))
+    return false
+  let top = 0
+  for (const {
+    id,
+    mount,
+    yaw,
+    round,
+    profile,
+    pos: [x, y, z, w, h, d],
+  } of parts) {
+    if (mount === 'body') top = Math.max(top, y + h / 2)
+    const c = Math.abs(Math.cos(yaw)),
+      s = Math.abs(Math.sin(yaw))
+    const span = (a: number, b: number) => (round ? Math.hypot(a * c, b * s) : a * c + b * s) / 2
+    if (!(
+      id === t.id &&
+      Math.min(w, h, d) > 0 &&
+      y >= h / 2 - 1e-8 &&
+      y + h / 2 <= t.height + 0.551 &&
+      Math.abs(x) + span(w, d) < 1.455 &&
+      Math.abs(z) + span(d, w) < 1.455 &&
+      (!profile || profile.every((v) => v > 0 && v <= 1))
+    ))
+      return false
+  }
+  return Math.abs(top - t.height) < 1e-7
+}
+
+it('全名单按施工、常规、最高成长和真实市值四档检查楼高、地块、拾取标识与实例预算', () => {
+  for (const row of topCompanies) {
+    const t = listing(row)
+    const states = [
+      { ...t, height: 0.16 },
+      t,
+      { ...t, height: 18.72, grade: 4, luxury: 1, level: 5 },
+      { ...t, ...capDimensions(t.market, row[9]) },
+    ]
+    for (const simple of [true, false])
+      for (const state of states)
+        expect(
+          validGeometry(state, simple),
+          [state.id, simple, state.height, state.width].join(' '),
+        ).toBe(true)
+  }
+})
+
+it('主题参数在 4096 种组合内可逆，连续方案同时变化基座、立面与设备', () => {
+  const set = new Set<string>()
+  for (let variant = 0; variant < 4096; variant++)
+    set.add(Object.values(stockParameters(variant)).join(','))
+  expect(set.size).toBe(4096)
+  const eight = Array.from({ length: 8 }, (_, i) => stockParameters(i))
+  expect(new Set(eight.map((p) => p.base)).size).toBe(8)
+  expect(new Set(eight.map((p) => p.shoulder)).size).toBe(8)
+  expect(new Set(eight.map((p) => p.equipment)).size).toBeGreaterThan(1)
+})

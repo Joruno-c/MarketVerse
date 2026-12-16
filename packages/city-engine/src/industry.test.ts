@@ -561,13 +561,18 @@ it('四城软件园区在近景共用代码灯墙，远景仅保留双翼、悬�
     ['HK', 'stock', 'HKEX:stock:0046.HK:HKD', '0046.HK', '信息技术', '信息技术服务'],
     ['CRYPTO', 'crypto', 'COINLORE:crypto:C64697:USD', 'OGN', '商业服务', 'business platform'],
   ] as const) {
-    const t = { ...sample, market, kind, id, symbol, sector, industry, seed: undefined }
+    const source = { ...sample, market, kind, id, symbol, sector, industry, seed: undefined }
+    expect(buildingDesign(source)).toBe('软件园区')
+    // The listed software companies can now have their own architecture.
+    // Exercise the same industry fallback with unassigned listing IDs.
+    const example = { CN: '688997.SH', US: 'SOFTEXAMPLE', HK: '99997.HK', CRYPTO: symbol }[market]
+    const t = { ...source, id: id.replace(symbol, example), symbol: example }
     expect(buildingDesign(t)).toBe('软件园区')
     const near = building(t, true, false, false)
     const far = building(t, true, false, true)
     expect(near).toHaveLength(22)
     expect(far).toHaveLength(6)
-    expect([...near, ...far].every((p) => !p.round && p.id === id)).toBe(true)
+    expect([...near, ...far].every((p) => !p.round && p.id === t.id)).toBe(true)
     expect(near.filter((p) => p.attr[0] === surfaces.editor)).toHaveLength(2)
     expect(far.every((p) => !p.wing && p.attr[0] !== surfaces.editor)).toBe(true)
     for (const cap of [surfaces.chip, surfaces.solar]) {

@@ -1,16 +1,7 @@
-import { buildingDesign } from './industry'
-import { fundFamily } from './fundShape'
 import { Facades } from './liteFacades'
 import { home, projection, visible } from './liteProjection'
 import type { Tower } from './layout'
 import type { CityProps } from './City'
-
-export function modelTitle(t: Tower) {
-  const form = buildingDesign(t)
-  if (form !== '指数基金') return form
-  const theme = fundFamily(t)
-  return theme ? theme + '双塔' : '基金双塔'
-}
 
 // Draw on demand. Only the identity, design and seed are taken from the
 // active plot. Neither price nor traffic changes the comparative scale.

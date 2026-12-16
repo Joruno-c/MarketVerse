@@ -2,6 +2,7 @@ import * as T from 'three'
 import { editorSlot, facadeAtlas, serverSlot } from './facadeAtlas'
 import { interiorAtlas } from './interiorAtlas'
 import { curveFlag, surfaces } from './architecture'
+import { glazing } from './companyShapes'
 
 // One source for the CPU surface IDs and their GLSL equivalents.
 const finishes = Object.entries(surfaces)
@@ -122,6 +123,7 @@ export function facadeMaterial(day: boolean, high = true) {
       #endif
     }
     vec3 special(int finish, bool curved, vec3 normal, vec3 slate, float face){
+      if(finish==ENAMEL) return tint*(.38+.67*face+.12*lightMode);
       if(finish==RACK || finish==COOLER){
         bool fan=finish==COOLER;
         if(fan && cap<.8)return tint*face*.73;
@@ -323,6 +325,25 @@ export function facadeMaterial(day: boolean, high = true) {
       col+=metal*(roof*.54+rib*.23*(1.-distant))*smoothstep(1.,3.9,finishLevel.y);
       col+=slate*(.178*strip+roof*.22+.14*sill*(1.-distant));
       col+=tint*amount*(strip*(.429+.29*v.y)+roof*.73+pow(v.y,9.)*.19);
+      // Structure on top of the office glazing. The pattern belongs to
+      // the facade, never to an individual window instance or a quote.
+      if(style>=${glazing.lattice}.){
+        vec2 grid=v*max(vec2(1.),floor(vec2(w,size.y)*1.58+.5));
+        float mark;
+        if(style==${glazing.lattice}.){
+          vec2 crossBars=abs(fract(vec2(grid.x+grid.y,grid.x-grid.y)+.5)-.5);
+          mark=stripe(min(crossBars.x,crossBars.y),.029);
+        }else if(style==${glazing.ribbon}.){
+          mark=stripe(fract(grid.y+.5)-.5,.066);
+        }else{
+          float rail=stripe(abs(fract(grid.x)-.5)-.165,.022);
+          float joint=stripe(fract(grid.y)-.5,.069);
+          mark=max(rail,joint*step(abs(fract(grid.x)-.5),.23));
+        }
+        vec3 accent=mix(vec3(.48,.67,.82),vec3(.91,.96,.99),lightMode);
+        if(style==${glazing.circuit}.) accent=vec3(.99,.72,.41);
+        col=mix(col,accent*face,.66*mark*(1.-distant));
+      }
       #ifdef INTERIOR
       // Dark transoms with a narrow sun-facing lip and an inset shadow.
       float lip=stripe(g.y-yGap,.018);

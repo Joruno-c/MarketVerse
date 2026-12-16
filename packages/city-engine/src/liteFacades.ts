@@ -15,12 +15,62 @@ import { editorWall } from './editorWall'
 import { serverPlate } from './serverPlate'
 import { drawMark } from './marks'
 import { buildingDesign } from './industry'
+import { companyPlan } from './companyDesign'
+import { glazing } from './companyShapes'
 import { fundFamily } from './fundShape'
 import { pitch, seedOf, type Tower } from './layout'
 import type { Aerial, Point, Visible } from './liteProjection'
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Sheet = HTMLCanvasElement
+
+// Interpolate along the actual edges, so the braces meet at the corners
+// even on a tapered face. One path per wall, only for settled close-ups.
+function facadePattern(
+  ctx: Pen,
+  day: boolean,
+  skin: number,
+  l: Point,
+  r: Point,
+  a: Point,
+  b: Point,
+  w: number,
+  h: number,
+  scale: number,
+) {
+  const across = Math.max(1, Math.round(w * 1.58))
+  const rows = Math.max(1, Math.round(h * 1.58))
+  const line = (x: number, y: number, u: number, v: number) => {
+    const left = r.x + (l.x - r.x) * x
+    const top = r.y + (l.y - r.y) * x
+    const right = r.x + (l.x - r.x) * u
+    const end = r.y + (l.y - r.y) * u
+    ctx.moveTo(left + (b.x + (a.x - b.x) * x - left) * y, top + (b.y + (a.y - b.y) * x - top) * y)
+    ctx.lineTo(right + (b.x + (a.x - b.x) * u - right) * v, end + (b.y + (a.y - b.y) * u - end) * v)
+  }
+  ctx.beginPath()
+  if (skin === glazing.ribbon) {
+    for (let i = 1; i < rows; i++) line(0, i / rows, 1, i / rows)
+  } else {
+    for (let i = 0; i < across; i++) {
+      if (skin === glazing.circuit) {
+        const x = (i + 0.335) / across,
+          u = (i + 0.665) / across
+        line(x, 0, x, 1)
+        line(u, 0, u, 1)
+        for (let j = 0; j < rows; j++) line(x, (j + 0.5) / rows, u, (j + 0.5) / rows)
+      } else {
+        for (let j = 0; j < rows; j++) {
+          line(i / across, j / rows, (i + 1) / across, (j + 1) / rows)
+          line((i + 1) / across, j / rows, i / across, (j + 1) / rows)
+        }
+      }
+    }
+  }
+  ctx.strokeStyle = skin === glazing.circuit ? '#ffbe72c9' : day ? '#eafaffb5' : '#8ac6ebb5'
+  ctx.lineWidth = Math.max(0.9, scale * (skin === glazing.ribbon ? 0.054 : 0.026))
+  ctx.stroke()
+}
 
 // Crane braces share a single path, including the rungs. Interpolate both
 // edges so the diagonals follow the mast's taper instead of its bounding box.
@@ -367,6 +417,8 @@ export class Facades {
         }
         ctx.restore()
       }
+      if (close && skin >= glazing.lattice && delta > 7 && height > 9)
+        facadePattern(ctx, day, skin, l, r, a, b, round ? 0 : i % 2 ? d : w, h, f.scale)
       if (detail && delta > 4 && !edge) {
         // Wall reflections replace the active path, even across a restore().
         if (glass) polygon(ctx, [l, r, b, a])
@@ -468,7 +520,13 @@ export class Facades {
       }
       return
     }
-    if (detail && width > 14 && d * f.scale > 9 && skin !== surfaces.garden) {
+    if (
+      detail &&
+      width > 14 &&
+      d * f.scale > 9 &&
+      skin !== surfaces.garden &&
+      skin !== surfaces.enamel
+    ) {
       // Recessed roofs, photovoltaic fins, water tanks and landing markings.
       const a = top[0],
         b = top[1],
@@ -545,7 +603,10 @@ export class Facades {
     // every raster and can evict older views while these lots remain live.
     let tag = this.designs.get(t)
     if (!tag || tag.tint !== tint || tag.size !== size || tag.day !== day) {
-      const design = tag?.design ?? buildingDesign(t)
+      // A stock with a dedicated plan cannot borrow a neighbour's silhouette.
+      // Other distant stocks still share their industry's low-detail tile.
+      const company = tag ? undefined : companyPlan(t)
+      const design = tag?.design ?? (company?.bespoke ? t.id : (company?.form ?? buildingDesign(t)))
       // The two resolver landmarks intentionally have opposite skylines.
       const shape = design === '域名解析塔' ? design + '-' + t.symbol : design
       const key = shape + '-' + tint + '-' + size + '-' + Number(day)
@@ -557,7 +618,10 @@ export class Facades {
     if (!tile) {
       if (this.miniatures.size >= 96) this.miniatures.delete(this.miniatures.keys().next().value!)
       const normalized = miniatureModel(t, design, size)
-      tile = { pen: miniaturePen(size), parts: building(normalized, false, f.p.reverse, true) }
+      tile = {
+        pen: miniaturePen(size),
+        parts: building(normalized, false, f.p.reverse, true, design !== t.id),
+      }
       this.miniatures.set(key, tile)
     }
     if (!tile.view || !reuseMiniature(tile.view, f, half, (2 * t.height) / (t.width * size))) {
