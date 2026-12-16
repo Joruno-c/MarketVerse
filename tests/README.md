@@ -12,6 +12,7 @@
 | 跨页管理长期观察、移除前的版本核对 | `pnpm test:e2e tests/observation-manager.spec.ts` |
 | 无 WebGL 时的轻量模式 | `pnpm test:e2e tests/light.spec.ts` |
 | 个人城市的时间轴 | `pnpm test:e2e tests/replay.spec.ts` |
+| 两个标签页记账和调整布局时防止旧数据覆盖新流水 | `pnpm test:e2e tests/concurrency.spec.ts` |
 | 社区发布、访问和撤回 | `pnpm test:e2e tests/community.spec.ts` |
 | 断网打开单文件试玩 | `pnpm test:e2e tests/preview.spec.ts` |
 | 测量街区拖动、缩放和绘制速度 | `pnpm benchmark` |

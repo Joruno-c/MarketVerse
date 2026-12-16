@@ -295,19 +295,52 @@ test('建筑图鉴按需打开，键盘换角度、昼夜和标识只改变模�
   await page.keyboard.press('Enter')
   await expect(model).toBeVisible()
   await expect(study).toContainText('统一高度')
-  const image = () => model.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-  const initial = await image()
-  expect(initial.length).toBeGreaterThan(8000)
+  // 在独立画布读取截图，避免频繁读取原画布导致浏览器中途切换绘制方式。
+  const frames = await model.evaluateHandle((el: HTMLCanvasElement) => {
+    const { width, height } = el
+    const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
+    let before: Uint8ClampedArray | undefined
+    return async (save: boolean) => {
+      if (el.width !== width || el.height !== height) throw Error('模型尺寸改变')
+      const copy = new Image()
+      copy.src = el.toDataURL()
+      await copy.decode()
+      ctx.clearRect(0, 0, width, height)
+      ctx.drawImage(copy, 0, 0)
+      const { data } = ctx.getImageData(0, 0, width, height)
+      // 画布挂载后才绘制。透明的空画布也能生成很长的 PNG。
+      if (data[3] !== 255) return null
+      if (save) before = data
+      if (!before) throw Error('缺少模型基准图')
+      // 硬件绘制时边缘的色值偶尔相差 1。逐像素检查，单独统计这种舍入差异。
+      let changed = 0
+      let rounding = 0
+      for (let i = 0; i < data.length; i += 4) {
+        let delta = 0
+        for (let k = i; k < i + 4; k++) delta = Math.max(delta, Math.abs(data[k] - before[k]))
+        if (delta > 1) changed++
+        else if (delta === 1) rounding++
+      }
+      return { changed, rounding }
+    }
+  })
+  const save = () => frames.evaluate((capture) => capture(true))
+  const compare = () => frames.evaluate((capture) => capture(false))
+  const changed = async () => (await compare())?.changed ?? -1
+  await expect.poll(save).not.toBeNull()
   await study.getByTitle('向左旋转 45 度').press('Enter')
-  await expect(study).toContainText('315°')
-  await expect.poll(async () => (await image()) !== initial).toBe(true)
+  await expect(study.locator('output')).toHaveText('315°')
+  await expect.poll(changed).toBeGreaterThan(10_000)
   await study.getByTitle('向右旋转 45 度').click()
-  await expect.poll(async () => (await image()) === initial).toBe(true)
+  await expect(study.locator('output')).toHaveText('0°')
+  await expect.poll(changed).toBe(0)
+  expect((await compare())?.rounding).toBeLessThanOrEqual(32)
   await study.getByTitle('切换到夜间模型').click()
-  await expect.poll(async () => (await image()) !== initial).toBe(true)
-  const night = await image()
+  await expect.poll(changed).toBeGreaterThan(200_000)
+  await expect.poll(save).not.toBeNull()
   await study.getByTitle('显示楼体标识').click()
-  await expect.poll(async () => (await image()) !== night).toBe(true)
+  await expect.poll(changed).toBeGreaterThan(500)
+  await frames.dispose()
   await summary.click()
   await expect(study.locator('canvas')).toHaveCount(0)
   await expect(id('atlas-detail')).toContainText('102.85')
