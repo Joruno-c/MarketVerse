@@ -76,7 +76,7 @@ import {
   type Filters,
   type Order,
 } from './mapModel'
-import { district } from './district'
+import { capCurrency, district, districtCap } from './district'
 import { HeatMap } from './HeatMap'
 import { useAtlas, updateBlock } from './data'
 import { AssetDetail, clock, asPrice, fmt } from './AssetDetail'
@@ -425,6 +425,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
           ? sourceNames[source] + '目录'
           : names[market]
   const [view, move] = useState<PageView>('sectors')
+  const [byCap, setByCap] = useState(false)
   const [filters, setFilters] = useState(initial),
     query = useDeferredValue(filters.query)
   const [size, resize] = useState(25),
@@ -579,7 +580,17 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
   const { models, send, longTerm, setLongTerm } = useAtlasGrowth(quotes, feeds)
   const growth = models.get(id)
   const since = growthDate(growth)
-  const towers = useMemo(() => district(block, models), [models, block])
+  const capView = view === 'city' && byCap
+  const canCompareCaps = useMemo(
+    () => view === 'city' && items.some((item) => districtCap(item) !== undefined),
+    [items, view],
+  )
+  const missingCaps = useMemo(
+    () => (capView ? block.filter((item) => districtCap(item) === undefined).length : 0),
+    [block, capView],
+  )
+  const towers = useMemo(() => district(block, models, capView), [models, block, capView])
+  const currentCap = capView && current ? districtCap(current) : undefined
   const districtName = filters.fundTheme
     ? filters.fundTheme + ' · ' + (filters.category || '基金')
     : filters.industry || filters.sector
@@ -648,6 +659,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
   }
   const navigate = (m: Market, mode: WorldSource) => {
     if (m !== market || mode !== source) {
+      setByCap(false)
       control?.close()
       calendar?.close()
     }
@@ -1256,7 +1268,8 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                 <>
                   <City
                     name={names[market] + ' · ' + districtName + ' · 第 ' + (page + 1) + ' 区'}
-                    priceMode
+                    priceMode={!capView}
+                    capView={capView}
                     towers={towers}
                     scene={market}
                     selected={id}
@@ -1284,13 +1297,47 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                         <ChevronLeft size={15} />
                         <b>{districtName}</b> 第 {number(page + 1)} 区 · {block.length} 栋
                       </button>
-                      <div className="at-scale glass" data-testid="atlas-scale">
-                        {longTerm ? '长期观察' : '本次会话 · 价格成长'}
-                        {longTerm &&
-                          since &&
-                          current &&
-                          ' · ' + current.symbol + ' 自 ' + since + ' 起'}
-                        {longTerm && !since && (current?.quote ? ' · 尚无可信基准' : ' · 等待报价')}
+                      <div className="at-scale glass">
+                        <div className="at-height-switch" role="group" aria-label="街区楼高">
+                          <button
+                            data-testid="atlas-height-price"
+                            aria-pressed={!capView}
+                            onClick={() => setByCap(false)}
+                          >
+                            按价格
+                          </button>
+                          <button
+                            data-testid="atlas-height-cap"
+                            aria-pressed={capView}
+                            disabled={!canCompareCaps && !capView}
+                            title={
+                              canCompareCaps ? '按行情中的原币市值比较' : '当前目录暂无可比市值'
+                            }
+                            onClick={() => setByCap(true)}
+                          >
+                            按市值
+                          </button>
+                        </div>
+                        <span data-testid="atlas-scale" role="status">
+                          {capView ? (
+                            <>
+                              市值 · {capCurrency[market]} · 可比 {block.length - missingCaps}/
+                              {block.length}
+                              {missingCaps > 0 && ' · 其余低层占位'}
+                            </>
+                          ) : (
+                            <>
+                              {longTerm ? '长期观察' : '本次会话 · 价格成长'}
+                              {longTerm &&
+                                since &&
+                                current &&
+                                ' · ' + current.symbol + ' 自 ' + since + ' 起'}
+                              {longTerm &&
+                                !since &&
+                                (current?.quote ? ' · 尚无可信基准' : ' · 等待报价')}
+                            </>
+                          )}
+                        </span>
                       </div>
                       <div className="at-tools glass">
                         <button title="缩小" onClick={() => command({ action: 'out' })}>
@@ -1327,7 +1374,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
             </div>
             <div className="at-bottom">
               <strong>已选范围 {number(found.length)}</strong>
-              {view === 'city' && block.some((i) => !i.quote) && (
+              {view === 'city' && !capView && block.some((i) => !i.quote) && (
                 <span className="at-unpriced" title="等高蓝色低楼仅表示目录项目，没有虚构价格">
                   本区缺价 {block.filter((i) => !i.quote).length} 栋
                 </span>
@@ -1412,12 +1459,33 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
             {current && view !== 'sectors' ? (
               <AssetDetail
                 observation={
-                  <LongObservation
-                    longTerm={longTerm}
-                    setLongTerm={setLongTerm}
-                    v={growth}
-                    send={send}
-                  />
+                  capView ? (
+                    <section
+                      className="at-observation"
+                      aria-label="版图楼高"
+                      data-testid="atlas-cap-details"
+                    >
+                      <strong>
+                        {currentCap === undefined
+                          ? '无可比市值 · 低层占位'
+                          : '市值 · ' + fmt(currentCap) + ' ' + capCurrency[market]}
+                      </strong>
+                      <p>
+                        {market === 'CRYPTO'
+                          ? '仅比较有美元市值的币种。'
+                          : '仅比较本市场以本币报价的普通股。'}
+                        楼高随市值变化，楼宽和装饰分五档。缺值或不适用时统一占位。
+                        切回按价格可查看成长基准。
+                      </p>
+                    </section>
+                  ) : (
+                    <LongObservation
+                      longTerm={longTerm}
+                      setLongTerm={setLongTerm}
+                      v={growth}
+                      send={send}
+                    />
+                  )
                 }
                 tower={towers.find((t) => t.id === current.id)}
                 sameCode={sharedCodes?.get(current.id)}
@@ -1521,7 +1589,12 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                 已归类包括行业及基金、债券等品种类别。热力图每格代表一个代码，颜色表示涨跌幅，分组面积主要按资产数量分配。灰蓝代表缺少涨跌，不等于平盘。
               </p>
               <p>
-                城市仅绘制当前街区。首笔可信报价按市值建立基准楼高，缺市值时按原币价格的对数设定。会话模式按可比价格比的平方调整楼高，刷新后重建。没有拆股口径的股票跨日重建临时基准。开启长期观察后，浏览过的可估值资产单独在本机保留基准，楼高随价格平缓变化，遇到拆股口径不明时保留可信状态并等待核对。收盘后可接收有效的新价，街景停止跟随成交量。只有目录的地块使用等高的蓝色低层建筑，有价的只读证券按最新原币价格的对数显示楼高。天气与街景为本机模拟。
+                城市仅绘制当前街区。默认按价格成长。首笔可信报价按市值建立基准楼高，缺市值时按原币价格的对数设定。会话模式按可比价格比的平方调整楼高，刷新后重建。没有拆股口径的股票跨日重建临时基准。开启长期观察后，浏览过的可估值资产单独在本机保留基准，楼高随价格平缓变化，遇到拆股口径不明时保留可信状态并等待核对。收盘后可接收有效的新价，街景停止跟随成交量。只有目录的地块使用等高的蓝色低层建筑，有价的只读证券按最新原币价格的对数显示楼高。天气与街景为本机模拟。
+              </p>
+              <p>
+                按市值时使用当前行情提供的原币市值，更新时间以各项来源为准。美股和加密资产用美元，港股用港元，A
+                股用人民币。缺少有效市值、非本币柜台和非普通股证券统一显示为低层占位。基金规模和
+                Kraken 成交额不参与比较。切换楼高不会重置价格成长基准。
               </p>
             </details>
             <button

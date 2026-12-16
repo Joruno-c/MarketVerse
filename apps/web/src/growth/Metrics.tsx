@@ -1,10 +1,10 @@
 import { InsightCard } from '../insights/Panel'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, Info, Layers3 } from 'lucide-react'
-import { tiers } from '@marketverse/city-engine'
+import { capDimensions, positive, tiers } from '@marketverse/city-engine'
 import { activityView } from '@marketverse/market-engine'
 import type { ActivityInfo, Quote } from '@marketverse/shared'
-import { pct, sign, money, unit } from '../state'
+import { compact, pct, sign, money, unit } from '../state'
 import { Modal } from '../Controls'
 import type { GrowthView, ChangeAnchor } from './store'
 import './growth.css'
@@ -134,6 +134,8 @@ export function MarketStats({
   const draw = v.hasTrustedAnchor && v.layers.drawdown
   const Arrow = (v.direction ?? 0) > 0 ? ArrowUp : ArrowDown
   const locked = !!v.frozen || !!v.error
+  const dimensions = cap && positive(q.marketCap) ? capDimensions(q.market, q.marketCap) : undefined
+  const details = cap ? '市值体量与行情状态' : '成长基准与行情状态'
   return (
     <>
       <div className="market-growth">
@@ -141,7 +143,7 @@ export function MarketStats({
           <span>
             <Layers3 size={14} />
             {cap
-              ? '市值体量 · 直接映射'
+              ? '市值体量 · ' + (dimensions ? tiers[dimensions.grade] : '市值缺失')
               : v.longTerm
                 ? '长期成长'
                 : '价格成长 · ' + a.gain + ' 倍增益'}
@@ -149,7 +151,26 @@ export function MarketStats({
           </span>
           <ChevronRight size={15} />
         </button>
-        {v.hasTrustedAnchor ? (
+        {cap ? (
+          dimensions ? (
+            <div className="growth-facts">
+              <span>
+                楼高 <b>{dimensions.height.toFixed(2)}</b>
+              </span>
+              <span>
+                楼宽 <b>{dimensions.width.toFixed(2)}</b>
+              </span>
+              <span>
+                装饰{' '}
+                <b>
+                  {dimensions.grade + 1} / {tiers.length} 档
+                </b>
+              </span>
+            </div>
+          ) : (
+            <div className="growth-notice">暂无有效市值，仅保留低层占位。</div>
+          )
+        ) : v.hasTrustedAnchor ? (
           <div className="growth-facts">
             <span>
               相对基准{' '}
@@ -162,7 +183,7 @@ export function MarketStats({
               {v.next !== undefined ? ' · 观察中' : ''}
             </span>
             <span>
-              {!cap && v.direction !== undefined && <Arrow size={12} />}
+              {v.direction !== undefined && <Arrow size={12} />}
               {a.last.time.slice(0, 10)} · {sessions[v.info.marketStatus]}
             </span>
           </div>
@@ -170,17 +191,47 @@ export function MarketStats({
           <div className="growth-notice">等待首笔可信报价建立基准</div>
         )}
         <ActivityReadout info={v.info} />
-        {(v.error || v.frozen || v.point.cap === null) && (
+        {!cap && (v.error || v.frozen || v.point.cap === null) && (
           <div className="growth-notice">
             {v.error ?? v.frozen ?? '基准市值缺失 · 使用统一起始高度'}
           </div>
         )}
         <button className="growth-more" onClick={() => show(true)}>
-          成长基准与行情状态
+          {details}
         </button>
         {open && (
-          <Modal title={q.symbol + ' · 成长基准与行情状态'} close={() => show(false)}>
-            {v.hasTrustedAnchor && (
+          <Modal title={q.symbol + ' · ' + details} close={() => show(false)}>
+            {cap && (
+              <>
+                {dimensions ? (
+                  <div className="growth-summary">
+                    <div>
+                      市值{' '}
+                      <strong>
+                        {unit(q)}
+                        {compact(q.marketCap)}
+                      </strong>
+                    </div>
+                    <div>
+                      外观 <strong>{tiers[dimensions.grade]}</strong>
+                    </div>
+                    <div>
+                      楼高 <strong>{dimensions.height.toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      楼宽 <strong>{dimensions.width.toFixed(2)}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="growth-notice">市值缺失，仅显示低层占位，不评定装饰等级。</p>
+                )}
+                <p>
+                  楼高按本市场的原币市值计算，最高 16.65。市值越大，楼体越高，楼宽和装饰分五档提升。
+                  筛选行业或翻页不会改变同一市值的楼高。切回价格模式后，原有成长基准继续生效。
+                </p>
+              </>
+            )}
+            {!cap && v.hasTrustedAnchor && (
               <>
                 <div className="growth-summary">
                   <div>
@@ -219,13 +270,11 @@ export function MarketStats({
                       : a.basis === 'split'
                         ? '原始价乘已确认累计拆股倍数。'
                         : '原始报价，跨交易日需核对拆股。'}{' '}
-                  {cap
-                    ? '当前市值模式直接映射最新市值。'
-                    : v.longTerm
-                      ? '长期按可比价格比平滑缩放，楼高逐渐接近起点的 60% 或 180%。价格翻倍时楼高约为起点的 127%。'
-                      : '楼高按可比价格比的 ' +
-                        a.gain +
-                        ' 次方变化，最低为起始高度的 60%，最高 180%。'}
+                  {v.longTerm
+                    ? '长期按可比价格比平滑缩放，楼高逐渐接近起点的 60% 或 180%。价格翻倍时楼高约为起点的 127%。'
+                    : '楼高按可比价格比的 ' +
+                      a.gain +
+                      ' 次方变化，最低为起始高度的 60%，最高 180%。'}
                 </p>
                 <p>
                   装饰度 {Math.round(v.luxury * 100)}% · {tiers[v.grade]}
@@ -233,13 +282,13 @@ export function MarketStats({
                 </p>
               </>
             )}
-            {v.frozen && (
+            {!cap && v.frozen && (
               <p className="growth-notice">
                 {v.frozen}，
                 {v.hasTrustedAnchor ? '保留最后可信的金融体量。' : '等待首笔可信报价建立基准。'}
               </p>
             )}
-            {v.needsReview && (
+            {!cap && v.needsReview && (
               <form
                 className="growth-confirm"
                 onSubmit={(e) => {
@@ -267,13 +316,13 @@ export function MarketStats({
                 </button>
               </form>
             )}
-            {v.hasTrustedAnchor && (
+            {!cap && v.hasTrustedAnchor && (
               <div className="growth-choices">
                 {!v.longTerm && (
                   <button
                     className="outline-btn"
                     data-testid="gain"
-                    disabled={locked || cap}
+                    disabled={locked}
                     onClick={() => send({ id: q.id, action: 'gain' })}
                   >
                     视觉增益 {a.gain}× 切至 {3 - a.gain}×

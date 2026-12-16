@@ -21,6 +21,7 @@ export interface Tower extends Grid {
   busy?: number
   peak?: number
   growthLabel?: string
+  rank?: number
 }
 
 export const pitch = 4.6
@@ -54,6 +55,26 @@ const offsets = [
   [-1, -1],
 ]
 export type HeightMode = 'price' | 'cap'
+
+// Fixed in the market's native currency. Neither the current page nor the
+// price-growth anchor participates in a capitalization comparison.
+const capScale: Record<Market, { unit: number; ceiling: number }> = {
+  US: { unit: 20e9, ceiling: 5e12 },
+  HK: { unit: 10e9, ceiling: 4e12 },
+  CN: { unit: 30e9, ceiling: 3.5e12 },
+  CRYPTO: { unit: 1e8, ceiling: 2.8e12 },
+}
+// Width is part of the mesh key. Only rebuild when crossing a finish tier.
+const capWidths = [1.52, 1.78, 2.05, 2.35, 2.65]
+export function capDimensions(market: Market, cap: number) {
+  if (!Number.isFinite(cap) || cap <= 0)
+    return { height: 1.15, width: capWidths[0], grade: 0, luxury: 0 }
+  const { unit, ceiling } = capScale[market]
+  const luxury = Math.log1p(Math.min(cap, ceiling) / unit) / Math.log1p(ceiling / unit)
+  const grade = Math.min(capWidths.length - 1, Math.floor(capWidths.length * luxury))
+  return { height: 1.65 + 15 * luxury ** 1.25, width: capWidths[grade], grade, luxury }
+}
+
 export function marketLayout(
   quotes: Quote[],
   mode: HeightMode = 'price',
@@ -61,8 +82,6 @@ export function marketLayout(
   targets?: ReadonlyMap<string, Partial<Tower>>,
 ): Tower[] {
   const market = quotes[0]?.market
-  const max = market === 'US' ? 5e12 : market === 'CRYPTO' ? 2.8e12 : 4e12
-  const min = market === 'CRYPTO' ? 1e8 : 1e10
   const size = Math.ceil(Math.sqrt(quotes.length))
   const positions = new Map(slots?.map((id, i) => [id, i]))
   return quotes.map((q, index) => {
@@ -87,13 +106,14 @@ export function marketLayout(
           ? (i % size) - Math.floor(size / 2)
           : bx * 2 + ox + (market === 'HK' && bx > 0 ? 1 : 0)),
       z: state?.z ?? (wide ? Math.floor(i / size) - Math.floor(size / 2) : bz * 2 + oz),
-      height:
-        mode === 'price'
-          ? (state?.height ?? 6.5)
-          : 1.45 + 10.45 * Math.pow(scaled(q.marketCap, min, max), 1.45),
-      width:
-        state?.width ??
-        (!Number.isFinite(q.turnover) ? 2.28 : 1.52 + 1.17 * scaled(q.turnover, 4e7, 3e10)),
+      ...(mode === 'cap'
+        ? capDimensions(q.market, q.marketCap)
+        : {
+            height: state?.height ?? 6.5,
+            width:
+              state?.width ??
+              (!Number.isFinite(q.turnover) ? 2.28 : 1.52 + 1.17 * scaled(q.turnover, 4e7, 3e10)),
+          }),
       change: Number.isFinite(q.change) ? q.change : 0,
       activity: state?.activity ?? (Number.isFinite(q.rvol) ? Math.max(0, q.rvol) : 1),
     }

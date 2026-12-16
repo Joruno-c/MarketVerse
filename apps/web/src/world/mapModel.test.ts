@@ -1,11 +1,12 @@
 import { quoteDate } from './quoteDate'
 import { quoteCoverage } from './coverage'
 import { describe, it, expect } from 'vitest'
+import { capDimensions } from '@marketverse/city-engine'
 import type { WorldItem, WorldBatch, RealRow } from '@marketverse/shared'
 import { ranges, matches, initial, countChanges, counts, coordinate } from './mapModel'
 import { groups, divide, cellAt, heat, tiles } from './mosaic'
 import { combine, later } from './data'
-import { district } from './district'
+import { district, districtCap } from './district'
 
 function coin(i: number): WorldItem {
   return {
@@ -305,6 +306,79 @@ describe('街区与热力图', () => {
     expect(display(1e9).height).toBeCloseTo(10.9)
     expect(display(0).height).toBe(2.15)
     expect(display(4)).toMatchObject({ id: security.id, x: 0, z: 0, activity: 0 })
+  })
+})
+describe('街区按市值比较', () => {
+  it('默认按价格成长，切换市值只用当前报价，不改变地块、成长基准或活动量', () => {
+    const low = marked(us, { marketCap: 5e9, price: 110 })
+    const high = marked(us, { marketCap: 4e12, price: 2 })
+    const model = {
+      ...district([low], new Map())[0],
+      height: 9,
+      width: 2,
+      peak: 20,
+      grade: 4,
+      activity: 1.4,
+    }
+    const models = new Map([[us.id, model]])
+    const small = district([low], models, true)[0]
+    const large = district([high], models, true)[0]
+    expect(small).toMatchObject({ ...capDimensions('US', 5e9), activity: 1.4 })
+    expect(large).toMatchObject({ ...capDimensions('US', 4e12), x: small.x, z: small.z })
+    expect(large.height).toBeGreaterThan(small.height)
+    expect(large.peak).toBeUndefined()
+    expect(district([low], models)[0]).toMatchObject({ height: 9, width: 2, peak: 20, grade: 4 })
+  })
+  it('原币股票与全球聚合代币按各市场的固定尺度分档，分页和同行不影响楼高', () => {
+    const cn: WorldItem = {
+      ...us,
+      id: 'SSE:stock:600519.SH:CNY',
+      market: 'CN',
+      symbol: '600519.SH',
+      exchange: 'SSE',
+      currency: 'CNY',
+    }
+    const paprika: WorldItem = {
+      ...coin(2),
+      id: 'PAPRIKA:crypto:eth-ethereum:USD',
+      exchange: 'PAPRIKA',
+    }
+    for (const item of [us, hk, cn, coin(1), paprika]) {
+      const row = marked(item, { marketCap: 2e11 })
+      const expected = capDimensions(item.market, 2e11)
+      expect(districtCap(row)).toBe(2e11)
+      expect(district([row], new Map(), true)[0]).toMatchObject(expected)
+      expect(district([marked(item, { marketCap: 1e13 }), row], new Map(), true)[1]).toMatchObject(
+        expected,
+      )
+    }
+  })
+  it('缺失或异常市值、基金、非普通股、外币柜台及 Kraken 统一占位，不估算市值', () => {
+    const quote = { marketCap: 1e12, turnover24h: 2e12 }
+    const ignored = [
+      us,
+      marked({ ...us, referenceShares: { date: '2026-12-10', count: 500, source: 'AlphaDojo' } }),
+      ...[0, -1, NaN, Infinity].map((marketCap) => marked(us, { marketCap })),
+      marked(us, { ...quote, id: hk.id }),
+      marked(us, { ...quote, price: 0 }),
+      marked({ ...us, id: 'NASDAQ:etf:EX:USD', kind: 'etf', category: 'ETF' }, quote),
+      marked({ ...us, usNonCommon: 'preferred' }, quote),
+      marked({ ...us, kind: 'security' }, quote),
+      marked({ ...hk, category: '存托证券' }, quote),
+      marked({ ...hk, id: 'HKEX:stock:0700.HK:CNY', currency: 'CNY' }, quote),
+      marked({ ...hk, id: 'HKEX:stock:2985.HK:HKD', symbol: '2985.HK' }, quote),
+      marked({ ...coin(3), exchange: 'KRAKEN', id: 'KRAKEN:crypto:BTC:USD' }, quote),
+      marked(coin(4), { turnover24h: 2e12 }),
+    ]
+    for (const item of ignored) {
+      expect(districtCap(item)).toBeUndefined()
+      expect(district([item], new Map(), true)[0]).toMatchObject({
+        id: item.id,
+        ...capDimensions(item.market, NaN),
+        activity: 0,
+        busy: 0,
+      })
+    }
   })
 })
 describe('行情合并', () => {

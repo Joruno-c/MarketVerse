@@ -439,71 +439,6 @@
   overflow-wrap: anywhere;
   margin: 3px 0;
 }
-.at-model {
-  border-block: 1px solid var(--edge);
-  font-size: 13px;
-  margin: 12px 0;
-  color: #a6c0e1;
-}
-.at-model summary,
-.at-angles,
-.at-angles button {
-  display: flex;
-  align-items: center;
-}
-.at-model summary {
-  gap: 7px;
-  padding: 12px 1px;
-  cursor: pointer;
-  list-style: none;
-}
-.at-model summary::-webkit-details-marker {
-  display: none;
-}
-.at-model summary b {
-  margin-left: auto;
-  font-weight: 500;
-  color: #d9ecff;
-}
-.at-model[open] summary svg:last-child {
-  transform: rotate(180deg);
-}
-.at-model canvas {
-  width: 100%;
-  height: auto;
-  border-radius: 9px;
-  vertical-align: middle;
-}
-.at-angles {
-  margin: 8px 0;
-  justify-content: space-around;
-  gap: 3px;
-}
-.at-angles output {
-  min-width: 4ch;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-.at-angles button {
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: #1a2b44;
-  color: #d4e4ff;
-}
-.at-angles button:is(:hover, [aria-pressed='true']) {
-  background: #22598a;
-  color: white;
-}
-.at-model summary:focus-visible,
-.at-angles button:focus-visible {
-  outline: 2px solid #72bdff;
-}
-.at-detail .at-model p {
-  margin-bottom: 12px;
-  color: #a5b8cf;
-}
 .at-price {
   margin-top: 15px;
   gap: 7px;
@@ -649,15 +584,38 @@
   position: absolute;
   z-index: 3;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
   top: 60px;
   left: 14px;
   max-width: calc(100% - 28px);
-  padding: 6px 10px;
+  padding: 4px 10px 4px 4px;
   border-radius: 8px;
   font-size: 12px;
   color: #97e8d9;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+.at-height-switch {
+  pointer-events: auto;
+  display: flex;
+  gap: 2px;
+  color: #c1cfdf;
+}
+.at-height-switch button {
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.at-height-switch button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.at-scale > span {
+  padding-left: 5px;
 }
 .at-full .at-stage {
   position: fixed;
