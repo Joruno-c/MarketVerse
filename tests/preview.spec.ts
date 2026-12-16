@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { arch, platform } from 'node:process'
 import { expect, test } from '@playwright/test'
 test('单文件预览在断网环境下展示四个市场、价高联动和访客外观', async ({ page, context }) => {
   execFileSync(process.execPath, ['tools/preview.mjs'])
@@ -17,10 +18,13 @@ test('单文件预览在断网环境下展示四个市场、价高联动和访�
   })
   await context.setOffline(true)
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  const inspect = (w: number) => page.setViewportSize({ width: w, height: w > 600 ? 820 : 850 })
+  // Establish the desktop viewport before the first raster pass. The four
+  // narrower layouts below still exercise resize with a running city.
+  await inspect(1300)
   await page.goto(path)
   const scene = page.locator('#scene')
   await expect(scene).toHaveAttribute('data-ready', 'true')
-  const inspect = (w: number) => page.setViewportSize({ width: w, height: w > 600 ? 820 : 850 })
   const capture = async (name: string) => {
     if (process.env.MARKETVERSE_CAPTURE_RC === '1')
       await page.screenshot({
@@ -29,20 +33,26 @@ test('单文件预览在断网环境下展示四个市场、价高联动和访�
         animations: 'disabled',
       })
   }
-  await inspect(1300)
   await expect(page.locator('#motion')).toHaveText('开启动效')
   await expect(page.locator('#count')).toHaveText('25 栋')
   await capture('desktop')
   const height = async () => Number(await scene.getAttribute('data-drawn-height'))
+  // Intel Mac's headless software renderer can spend more than 15 s in
+  // a draw. Scope this budget to frame delivery, not the input or its math.
+  const frame = platform === 'darwin' && arch === 'x64' ? { timeout: 45_000 } : {}
   const original = await height()
   expect(original).toBeGreaterThan(1)
+  const before = Date.now()
   await page.locator('#shift').fill('25')
-  await expect.poll(height).toBeCloseTo(original * 1.25, 3)
+  await expect(page.locator('#change')).toHaveText('+25%')
+  await expect.poll(height, frame).toBeCloseTo(original * 1.25, 3)
+  if (platform === 'darwin') console.log('离线调价到确认重绘耗时（毫秒）', Date.now() - before)
   await page.locator('#zero').click()
-  await expect.poll(height).toBeCloseTo(original, 3)
+  await expect(page.locator('#change')).toHaveText('0%')
+  await expect.poll(height, frame).toBeCloseTo(original, 3)
   const old = await scene.getAttribute('data-camera')
   await page.getByRole('button', { name: '旋转' }).click()
-  await expect.poll(() => scene.getAttribute('data-camera')).not.toBe(old)
+  await expect.poll(() => scene.getAttribute('data-camera'), frame).not.toBe(old)
   for (const [m, symbol] of [
     ['HK', '0700.HK'],
     ['CN', '600519.SH'],

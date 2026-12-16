@@ -62,14 +62,23 @@ test('市值对比保留首尾的高度与外观差，搜索框不驱动相机',
   expect(Number(await first.getAttribute('data-height'))).toBeGreaterThan(
     4 * Number(await last.getAttribute('data-height')),
   )
+  const home = await city.getAttribute('data-camera')
   await page.getByTestId('landmark-list').getByRole('button').last().click()
   await expect(page.getByTestId('landmark-detail')).toContainText('DOV')
+  // Detail text precedes the frame that centres the new selection.
+  await expect(city).not.toHaveAttribute('data-camera', home!)
   await expect(city).toHaveAttribute('data-settled', 'true')
+  const focus = await city.getAttribute('data-camera')
   await page.keyboard.press('ArrowRight')
+  await expect(city).not.toHaveAttribute('data-camera', focus!)
   const query = page.getByLabel('搜索公司或排名')
   await query.focus()
   const eye = await city.getAttribute('data-camera')
   await query.press('ArrowLeft')
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
   await expect(city).toHaveAttribute('data-camera', eye!)
   await query.fill('DOV')
   await expect(city).toHaveAttribute('data-count', '1')

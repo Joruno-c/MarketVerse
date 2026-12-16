@@ -14,7 +14,16 @@ async function ready(page: Page) {
 }
 
 async function camera(city: Locator) {
-  return (await city.getAttribute('data-camera'))!
+  // During a hash change the new canvas can replace the previous one between
+  // two locator calls. Require a sample from the currently mounted renderer.
+  let eye: string | null = null
+  await expect
+    .poll(async () => {
+      eye = await city.getAttribute('data-camera')
+      return eye
+    })
+    .toMatch(/^-?\d+(?:\.\d+)?,/)
+  return String(eye)
 }
 
 // Demand rendering may still have a frame queued for the last pointer event.
@@ -174,6 +183,9 @@ test('四个市场、个人城市、成长实验室和匿名展馆均支持键�
   await pan(page, await ready(page), 'ArrowDown')
   for (const route of ['growth', 'community/view/1-3-0-1245']) {
     await page.goto('/?renderer=cpu#' + route)
+    await expect(
+      page.getByTestId(route === 'growth' ? 'lab-exit' : 'community-scene'),
+    ).toBeVisible()
     const city = await ready(page)
     await pan(page, city, 'ArrowUp')
   }
