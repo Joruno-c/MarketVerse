@@ -217,7 +217,7 @@ pnpm start
 | `pnpm dev`                                | 在 127.0.0.1 的 5173 端口启动 Vite 与本机行情接口，支持热更新                                   |
 | `pnpm typecheck`、`pnpm lint`             | TypeScript 严格检查与 ESLint                                                                    |
 | `pnpm test`                               | 运行 Vitest 测试及 Node 启动器、归档与发行文件测试                                               |
-| `pnpm build`                              | 构建 `dist/web`、`dist/MarketVerse.mjs`、`dist/Community.mjs` 与 `dist/THIRD_PARTY_NOTICES.txt` |
+| `pnpm build`                              | 在 `dist/` 构建网页 `web/`、本机服务 `MarketVerse.mjs`、行情工具 `Feeds.mjs`、社区 `Community.mjs` 和声明 `THIRD_PARTY_NOTICES.txt` |
 | `pnpm start`、`pnpm preview`              | 启动已构建的本机服务，后者不自动打开浏览器                                                      |
 | `node tools/pack.mjs`、`pnpm package:win` | 构建完成后生成精简包，后者还生成自带运行环境的 Windows x64 包，输出到 `artifacts/`              |
 | `pnpm installer:win`                      | 在 Windows 上用上一步的完整 ZIP 创建安装程序                                                    |
@@ -255,6 +255,7 @@ pnpm start
 | --- | --- |
 | [启动 MarketVerse.cmd](启动%20MarketVerse.cmd) | Windows 默认入口。源码版要先构建，便携版要先完整解压 |
 | [启动轻量版.cmd](启动轻量版.cmd) | 打开同一个服务的 CPU 渲染视图 |
+| [配置与检查行情.cmd](配置与检查行情.cmd) | 离线查看配置、设置本机密钥和港股来源，可按需联网验证 |
 | [.env.example](.env.example) | 可选行情密钥、本机 CSV 路径和社区地址的空白模板 |
 | [package.json](package.json) | 版本、开发依赖和可用的 pnpm 命令 |
 | [pnpm-workspace.yaml](pnpm-workspace.yaml) | 声明应用、共享包和允许执行构建脚本的依赖 |
@@ -265,7 +266,7 @@ pnpm start
 | [vitest.config.ts](vitest.config.ts) | 在应用和共享包中查找单元测试 |
 | [playwright.config.ts](playwright.config.ts) | 选择测试浏览器、渲染方式和失败截图策略 |
 | [playwright.bench.ts](playwright.bench.ts) | 单独指定性能测试的视口和服务地址 |
-| [.gitattributes](.gitattributes) | 确保 Windows 启动脚本使用 CRLF 换行 |
+| [.gitattributes](.gitattributes) | Windows 命令脚本使用 CRLF，其他文本使用 LF，避免检出设置改变便携包 |
 | [.gitignore](.gitignore) | 阻止未跟踪的本机配置、私人数据和构建产物被常规提交收录 |
 
 本页 [README.md](README.md) 提供项目介绍和启动步骤。参与开发前请看[贡献流程](CONTRIBUTING.md)和[自动化助手协作约定](AGENTS.md)。代码的使用与分发条件见 [MIT 许可证](LICENSE)。

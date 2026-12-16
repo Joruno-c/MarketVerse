@@ -1,2 +1,5 @@
-# 在 Windows 上检出时，启动和行情配置入口都需要 CRLF 换行，以便 cmd.exe 逐行执行。
+# 统一检出文本，避免打包时因个人的 core.autocrlf 设置改变文件内容。
+* text=auto eol=lf
+
+# 启动和行情配置入口需要 CRLF 换行，以便 cmd.exe 逐行执行。
 *.cmd text eol=crlf

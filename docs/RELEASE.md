@@ -10,6 +10,7 @@
 2. 对齐 `package.json`、`tools/launcher.mjs` 与网关 `/api/health` 的版本。保留预发布后缀，不能把候选包改名当作正式版。
 3. 使用 Node.js `24.24.0`、`package.json` 指定的 `pnpm@11.25.0` 和仓库内的 `pnpm-lock.yaml`。核对 `node --version`、`pnpm --version`。浏览器自动化版本也以锁文件为准。
 4. `tools/pack.mjs` 和 `tools/unix/runtime.mjs` 对内置运行时的官方归档与可执行文件做 SHA-256 校验。更新时核对 [Node.js 发行清单](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)、许可及 `tools/windows/build.mjs` 中的相应固定值。首次获取依赖、浏览器和运行时需要联网，无需行情密钥或社区地址。
+5. 使用新检出的源码制包。[换行规则](../.gitattributes)为 Windows 命令脚本保留 CRLF，其他文本使用 LF。旧目录中的文件可能沿用原有换行。若两次构建的 ZIP 校验值不同，可用 `git ls-files --eol` 检查打包的文档、示例、网页入口和启动器。无需改变电脑的全局 Git 设置。
 
 ## 持续集成范围
 
