@@ -68,7 +68,17 @@ jobs:
         run: |
           target=$(node -p "(process.platform === 'darwin' ? 'macos-' : 'linux-') + process.arch")
           pnpm package:unix --target "$target"
-      - name: 验证归档、独立启动和本机健康接口
+      - name: 生成离线单页
+        if: runner.os == 'Windows'
+        run: pnpm package:demo
+      - name: 检查普通与轻量启动，整理本机候选目录
+        if: runner.os == 'Windows'
+        run: pnpm package:release
+      - name: 复核四个候选文件
+        if: runner.os == 'Windows'
+        run: pnpm verify:release
+      - name: 验证 Unix 归档、独立启动和本机健康接口
+        if: runner.os != 'Windows'
         run: node tools/ci-smoke.mjs
 
       - name: 安装 Playwright 无头 Chromium
@@ -85,6 +95,6 @@ jobs:
       - name: 浏览器全套验证
         if: runner.os == 'Linux'
         run: pnpm test:e2e
-      - name: 浏览器轻量启动、多标签页和本机社区验证
+      - name: 浏览器离线单页、轻量启动、多标签页和本机社区验证
         if: runner.os != 'Linux'
-        run: pnpm exec playwright test tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
+        run: pnpm exec playwright test tests/preview.spec.ts tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
