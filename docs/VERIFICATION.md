@@ -2,6 +2,22 @@
 
 [查看主分支最新跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。下文按验证日期保留当时的本地结果。托管检查使用临时用户目录，无法覆盖真实桌面的首次下载和签名提示。
 
+## 2026 年 12 月 17 日 · v2.0.0-rc.9
+
+本地验证使用 Windows x64、Node.js 24.24.0 和 pnpm 11.25.0。验证的是候选版本。GitHub 托管运行器结果以本页顶部的工作流为准。
+
+| 范围 | 实测结果 |
+| --- | --- |
+| 工程 | `pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build` 通过。146 个 Vitest 文件共 1,307 例，Node 启动及打包测试 23 例 |
+| 浏览器 | `MARKETVERSE_GPU=1`、Chrome、`pnpm test:e2e --workers=3 --reporter=line`，128 项通过。另用生成的网页核对 1440 × 900 和 390 × 844 的模拟城市、成长实验室和版图 WebGL 截图。小屏为浏览器模拟 |
+| 网络 | `pnpm verify:feeds --personal` 在选择 EODHD 港股后 7 项通过。Kraken 与 Finnhub 均断开重订并获得完整分钟。ECB、EODHD 公开美股和个人美股、港股、A 股通过。[来源、时间和样本](DATA_PROVIDERS.md#独立行情验收)单列。未验证 Tushare 个人账户 |
+| 真实城市 | 本机服务与 Chrome 实际显示 48 项加密资产及三地各 6 只股票。6 只美股均收到完整分钟。港股与 A 股各查询一批快照，分别按需查看 246 和 242 根未复权日线。浏览器只访问本机，检查到的响应未出现个人密钥 |
+| 行情与观察 | 回归时间偏差、同毫秒成交重放、限流冷却、过期后估值暂停和港股切换来源。另测两个标签页并发修改、保留损坏记录、删除观察前检查原版本。模拟入口不会提交持仓或激活个人数据源 |
+| 性能 | 500 栋街区 495 条射线的桌面拾取中位耗时从 85.2 毫秒降至 7.9 毫秒。这个数字只反映 [CPU 拾取测试](PERFORMANCE.md)，不能用作整帧帧率 |
+| Windows | `package:win` 和 `installer:win` 构建通过。隔离测试通过安装、篡改拒绝、保留用户文件和卸载，未修改真实系统快捷方式与注册表。未签名 |
+| 成品 | `package:demo`、`package:release` 和 `verify:release` 通过。解压完整 ZIP 的 98 个文件到含中文和空格的目录，用内置 Node 启动。验证了 WebGL、轻量模式、刷新保留偏好、Kraken 和美股公开样本。配置工具离线检查、隐藏输入、写入测试配置及切换港股来源均通过。独立 HTML 断网打开，四个市场各 25 栋 |
+| 其他桌面包 | `package:unix` 和 `package:unix --verify` 复核 Linux x64、macOS arm64 与 x64 归档。Windows 本机未启动这些平台的原生图形桌面，不随本次四个候选文件分发 |
+
 ## 2026 年 12 月 16 日 · v2.0.0-rc.8 本机候选
 
 基于 `7c9310b`，本机为 Windows x64。源码检查用 Node.js 24.15.0 与 pnpm 11.25.0，候选包用校验过的 Node.js 24.24.0 构建和运行。未向 GitHub 上传，个人授权验收尚未通过。
