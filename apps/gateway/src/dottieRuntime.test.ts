@@ -45,7 +45,9 @@ let root: string
 const runtime = new LocalRuntime()
 beforeEach(() => {
   temp = mkdtempDisposableSync(join(tmpdir(), 'MarketVerse Dottie '))
-  root = realpathSync(temp.path)
+  // Match fs.promises.realpath in the runtime. Native resolution expands
+  // the 8.3 Windows TEMP alias used by the GitHub hosted runner.
+  root = realpathSync.native(temp.path)
   home.mockReturnValue(root)
   vi.stubEnv('MARKETVERSE_TEST', '')
 })
