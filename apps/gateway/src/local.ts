@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { parseLocalEnv } from './feedSettings'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { createDottie } from './dottie'
 
 export function loopback(req: IncomingMessage) {
   const host = '127.0.0.1:' + req.socket.localPort
@@ -18,6 +19,7 @@ export function loopback(req: IncomingMessage) {
 
 export function createLocalApi(feeds = new Feeds(), world = new World()) {
   let community: ReturnType<typeof createCommunityGateway> | undefined
+  let dottie: ReturnType<typeof createDottie> | undefined
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const send = (code: number, body: unknown) => {
       res.writeHead(code, {
@@ -29,11 +31,21 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       res.end(JSON.stringify(body))
     }
     if (!loopback(req)) return send(403, { error: '仅允许本机访问' })
+    if (req.url?.startsWith('/api/dottie/')) {
+      dottie ??= createDottie()
+      try {
+        return await dottie.handle(req, res, send)
+      } catch {
+        if (!res.headersSent && !res.destroyed) send(503, { code: 'unavailable' })
+        return
+      }
+    }
     if (req.url?.startsWith('/api/community/')) {
       try {
         if (!community) {
           const test = process.env.MARKETVERSE_TEST === '1'
-          const file = !test && existsSync('.env') ? parseLocalEnv(readFileSync('.env', 'utf8')) : {}
+          const file =
+            !test && existsSync('.env') ? parseLocalEnv(readFileSync('.env', 'utf8')) : {}
           community = createCommunityGateway({
             upstream: test
               ? ''
@@ -174,6 +186,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
   return {
     handle,
     close: () => {
+      dottie?.close()
       community?.close()
       feeds.close()
       world.close()

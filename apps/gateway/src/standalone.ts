@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import process from 'node:process'
 import { createLocalApi, loopback } from './local'
 
 const api = createLocalApi()
@@ -46,9 +47,25 @@ const server = createServer(async (req, res) => {
     res.writeHead(404).end()
   }
 })
-server.on('close', api.close)
-server.on('error', () => {
+let closed = false
+function closeApi() {
+  if (closed) return
+  closed = true
+  process.off('SIGINT', stop)
+  process.off('SIGTERM', stop)
   api.close()
+}
+function stop() {
+  // Cancel in-flight local analysis before waiting for open HTTP connections.
+  closeApi()
+  server.close()
+  server.closeAllConnections()
+}
+process.once('SIGINT', stop)
+process.once('SIGTERM', stop)
+server.once('close', closeApi)
+server.on('error', () => {
+  closeApi()
   console.error('无法使用端口 5173，请检查端口占用。')
   process.exitCode = 1
 })
