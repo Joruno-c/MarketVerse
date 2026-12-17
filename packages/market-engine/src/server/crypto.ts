@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import type { RealRow, RealPoint, Quote } from '@marketverse/shared'
+import type { RealRow, RealPoint, Quote, WorldBar } from '@marketverse/shared'
 import { quotes, type HistoryRange } from '../demo'
 import { ProviderError } from '../provider'
 import { MinuteCollector } from './minutes'
+import { krakenCandle } from './world/krakenHistory'
 
 const pairs = new Map(
   quotes.filter((q) => q.market === 'CRYPTO').map((q) => [q.symbol + '/USD', q]),
@@ -185,23 +186,26 @@ const ranges: Record<HistoryRange, [number, number]> = {
   '3M': [240, 90],
   '1Y': [1440, 365],
 }
-export async function fetchCryptoHistory(
+export async function fetchCryptoSeries(
   q: Quote,
   range: HistoryRange,
   request: typeof fetch = fetch,
   now = Date.now(),
-): Promise<RealPoint[]> {
+): Promise<{ points: RealPoint[]; bars?: WorldBar[]; closedBefore: number }> {
   if (pairs.get(q.symbol + '/USD')?.id !== q.id || !Object.hasOwn(ranges, range))
     throw new ProviderError('unsupported')
   const [minutes, days] = ranges[range]
+  const step = minutes * 60
+  const closedBefore = Math.floor(now / 1000 / step) * step
   const since = Math.floor(now / 1000) - days * 86400
   const url =
     'https://api.kraken.com/0/public/OHLC?pair=' +
-    q.symbol +
-    'USD&interval=' +
+    (range === '1Y' ? encodeURIComponent(q.symbol + '/USD') : q.symbol + 'USD') +
+    '&interval=' +
     minutes +
     '&since=' +
-    since
+    since +
+    (range === '1Y' ? '&assetVersion=1' : '')
   try {
     const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(12000) })
     if (response.status === 429) {
@@ -214,27 +218,53 @@ export async function fetchCryptoHistory(
       if (String(payload.error).includes('limit')) throw new ProviderError('throttled', 60000)
       throw new ProviderError('unsupported')
     }
-    const bars = Object.values(payload.result).find(Array.isArray)
-    if (!bars || bars.length > 721) throw new ProviderError('offline')
+    const named = payload.result[q.symbol + '/USD']
+    const bars = range === '1Y' ? named : Object.values(payload.result).find(Array.isArray)
+    if (!Array.isArray(bars) || bars.length > 721) throw new ProviderError('offline')
     const points: RealPoint[] = []
+    const candles: WorldBar[] = []
     for (const bar of bars) {
       if (!Array.isArray(bar)) continue
-      const time = bar[0],
-        value = Number(bar[4])
+      const time = bar[0]
+      const close = bar[4]
+      // Number(true), Number([42]) and hexadecimal strings are not quotes.
+      const value =
+        typeof close === 'string' && close.length <= 48 && /^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(close)
+          ? Number(close)
+          : close
       if (
         Number.isSafeInteger(time) &&
+        time % step === 0 &&
         time >= since &&
-        time <= now / 1000 &&
+        time <= closedBefore &&
         time > (points.at(-1)?.time ?? 0) &&
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
         value > 0 &&
         value < 1e12
-      )
+      ) {
         points.push({ time, value })
+        if (range === '1Y' && time % 86400 === 0 && bar.length === 8) {
+          if (candles.at(-1)?.time !== time - 86400) candles.length = 0
+          const candle = krakenCandle(bar, time, candles.at(-1))
+          if (candle) candles.push(candle)
+          else candles.length = 0
+        } else candles.length = 0
+      }
     }
     if (points.length < 2) throw new ProviderError('unsupported')
-    return points
+    return candles.length >= 2 ? { points, bars: candles, closedBefore } : { points, closedBefore }
   } catch (e) {
     if (e instanceof ProviderError) throw e
     throw new ProviderError('offline')
   }
+}
+
+export async function fetchCryptoHistory(
+  q: Quote,
+  range: HistoryRange,
+  request: typeof fetch = fetch,
+  now = Date.now(),
+): Promise<RealPoint[]> {
+  return (await fetchCryptoSeries(q, range, request, now)).points
 }

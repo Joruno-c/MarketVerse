@@ -6,7 +6,7 @@ import type { Market } from '@marketverse/shared'
 import {
   UsLive,
   KrakenTicker,
-  fetchCryptoHistory,
+  fetchCryptoSeries,
   fetchEquities,
   equityUniverse,
   fetchEquitySeries,
@@ -155,9 +155,7 @@ export class Feeds {
       throw new ProviderError('unsupported')
     const id = q.id + '/' + range
     if (market === 'CRYPTO')
-      return this.load(id, 'kraken', 60000, async () => ({
-        points: await fetchCryptoHistory(q, range, this.request),
-      }))
+      return this.load(id, 'kraken', 60000, () => fetchCryptoSeries(q, range, this.request))
     const { key, vendor, metadata } = this.stockSource(market)
     return this.load(vendor + '/' + id, vendor, 86400000, async () => ({
       ...metadata,

@@ -1,11 +1,14 @@
 import { history, quotes, type HistoryRange } from '@marketverse/market-engine'
-import type { Quote, RealPoint, AdjustedDaily } from '@marketverse/shared'
+import type { Quote, RealPoint, AdjustedDaily, WorldBar } from '@marketverse/shared'
 import { hkVendorTag, type HkVendor } from './hkQuotes'
 
 const spans = { '1D': 86400, '1W': 604800, '1M': 2592000, '3M': 7776000, '1Y': 31536000 }
 
 export function demoPoints(q: Quote, range: HistoryRange): RealPoint[] {
   const values = history(q, range)
+  // The final simulated day must start from the same prior close used
+  // by the quote card, the 1D path and the comparison chart.
+  if (range === '1Y') values[values.length - 2] = q.price / (1 + q.change / 100)
   const end = Date.parse(q.timestamp) / 1000
   const span = range === '1D' && q.market !== 'CRYPTO' ? 23400 : spans[range]
   return values.map((value, i) => ({
@@ -47,9 +50,27 @@ export function visiblePoints(points: RealPoint[], q: Quote, range: HistoryRange
   return [...fresh, { time, value: q.price }]
 }
 
-type CacheEntry = { points: RealPoint[]; expires: number; adjustedDaily?: AdjustedDaily }
+type CacheEntry = {
+  points: RealPoint[]
+  expires: number
+  adjustedDaily?: AdjustedDaily
+  bars?: WorldBar[]
+}
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<RealPoint[]>>()
+const cryptoIntervals = { '1D': 300, '1W': 900, '1M': 3600, '3M': 14400, '1Y': 86400 }
+const cryptoBoundaries = new WeakMap<RealPoint[], number>()
+function intervalStart(range: HistoryRange, now: number) {
+  const step = cryptoIntervals[range]
+  return Math.floor(now / 1000 / step) * step
+}
+
+/** Preserve the gateway's interval boundary across cache hits and midnight.
+ * Invalid or absent in-progress ticks must not remove a valid prior close. */
+export function completedCrypto(points: RealPoint[], range: HistoryRange, now = Date.now()) {
+  const boundary = cryptoBoundaries.get(points) ?? intervalStart(range, now)
+  return points.filter((point) => point.time < boundary)
+}
 let nextCryptoRequest = 0
 const dailyListeners = new Set<() => void>()
 
@@ -82,6 +103,44 @@ export function cachedHistory(path: string, vendor?: HkVendor) {
   return entry && entry.expires > Date.now() ? entry.points : undefined
 }
 
+// Bind optional candles to this exact raw response, including HK vendor and
+// TTL. A late render must not combine closes from one load with a later one.
+export function cachedBars(path: string, points: RealPoint[], vendor?: HkVendor) {
+  const entry = cache.get(historyKey(path, vendor))
+  return entry && entry.points === points && entry.expires > Date.now() ? entry.bars : undefined
+}
+
+export function validatedBars(
+  bars: unknown,
+  points: RealPoint[],
+  crypto: boolean,
+): WorldBar[] | undefined {
+  if (!Array.isArray(bars) || bars.length < 2 || bars.length > points.length || bars.length > 367)
+    return
+  const start = points.length - bars.length
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i]
+    if (
+      !b ||
+      b.time !== points[start + i].time ||
+      b.time % 86400 ||
+      b.close !== points[start + i].value ||
+      ![b.open, b.high, b.low, b.close].every(
+        (v) => Number.isFinite(v) && v > 0 && v <= Number.MAX_SAFE_INTEGER,
+      ) ||
+      b.low > Math.min(b.open, b.close) ||
+      b.high < Math.max(b.open, b.close) ||
+      !Number.isFinite(b.volume) ||
+      b.volume < 0 ||
+      (crypto
+        ? b.volume > 1e25 || (i > 0 && b.time !== bars[i - 1].time + 86400)
+        : !Number.isSafeInteger(b.volume))
+    )
+      return
+  }
+  return bars
+}
+
 // Leave room for the gateway's Kraken pacing. Unmounted charts cancel their own pending timer.
 export function historyDelay(path: string) {
   if (!path.startsWith('/api/history/CRYPTO/') || cachedHistory(path) || inFlight.has(path))
@@ -108,7 +167,7 @@ function parsePoints(points: unknown): RealPoint[] {
     }
     last = point.time
   }
-  return points
+  return points.map(({ time, value }) => ({ time, value }))
 }
 
 function validatedAdjusted(
@@ -145,6 +204,7 @@ function validatedAdjusted(
 async function readHistory(path: string, vendor?: HkVendor) {
   let response: Response
   let data
+  const requestedAt = Date.now()
   try {
     response = await fetch(path, {
       headers: { 'X-MarketVerse': '1' },
@@ -170,14 +230,31 @@ async function readHistory(path: string, vendor?: HkVendor) {
     throw new Error(typeof data?.error === 'string' ? data.error : '历史行情暂不可用')
   }
   const points = parsePoints(data?.points)
+  if (path.startsWith('/api/history/CRYPTO/')) {
+    const range = path.split('/').at(-1) as HistoryRange
+    const step = cryptoIntervals[range]
+    const local = intervalStart(range, requestedAt)
+    const boundary = data?.closedBefore
+    if (
+      boundary !== undefined &&
+      (!Number.isSafeInteger(boundary) || boundary % step || Math.abs(local - boundary) > step)
+    )
+      throw new Error('加密行情的区间边界无效')
+    // Old gateways do not include the boundary. Conservatively exclude the
+    // interval in progress at the moment this browser sent its request.
+    cryptoBoundaries.set(points, boundary === undefined ? local : Math.min(boundary, local))
+  }
   if (hk && points.some((point) => point.time % 86400 !== 0))
     throw new Error('港股日线交易日格式异常')
   const key = historyKey(path, vendor)
   const adjustedDaily = validatedAdjusted(path, data?.adjustedDaily, points)
+  const bars = path.endsWith('/1Y')
+    ? validatedBars(data?.bars, points, path.startsWith('/api/history/CRYPTO/'))
+    : undefined
   const previous = cache.get(key)?.adjustedDaily
   const ttl = path.startsWith('/api/history/CRYPTO/') ? 60_000 : 3600_000
   if (cache.size >= 64) cache.delete(cache.keys().next().value!)
-  cache.set(key, { points, expires: Date.now() + ttl, adjustedDaily })
+  cache.set(key, { points, expires: Date.now() + ttl, adjustedDaily, bars })
   if (adjustedDaily || previous) for (const listener of dailyListeners) listener()
   return points
 }

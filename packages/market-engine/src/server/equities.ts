@@ -1,4 +1,11 @@
-import type { Market, Quote, RealPoint, RealRow, AdjustedDaily } from '@marketverse/shared'
+import type {
+  Market,
+  Quote,
+  RealPoint,
+  RealRow,
+  AdjustedDaily,
+  WorldBar,
+} from '@marketverse/shared'
 import { z } from 'zod'
 import { quotes } from '../demo'
 import { ProviderError } from '../provider'
@@ -229,7 +236,7 @@ export async function fetchEquitySeries(
   request: typeof fetch = fetch,
   full = false,
   hkVendor: HKVendor = 'tushare',
-): Promise<{ points: RealPoint[]; adjustedDaily?: AdjustedDaily }> {
+): Promise<{ points: RealPoint[]; adjustedDaily?: AdjustedDaily; bars?: WorldBar[] }> {
   if (q.market === 'CRYPTO') throw new ProviderError('unsupported')
   const assets = equityUniverse(q.market, key, full)
   if (!assets.length) throw new ProviderError('unconfigured')
@@ -259,14 +266,14 @@ export async function fetchEquitySeries(
   if (!Array.isArray(bars) || bars.length < 2 || bars.length > 367)
     throw new ProviderError('offline')
   const points: RealPoint[] = []
+  const candles: WorldBar[] = []
   const adjusted: RealPoint[] = []
   const date = z.iso.date()
   for (const bar of bars) {
     if (!object(bar)) throw new ProviderError('offline')
     // Some historical responses include identity fields. A different counter
-    // or a non-HKD denomination must not be charted under this HK listing.
+    // or denomination must not be charted under this listing.
     if (
-      q.market === 'HK' &&
       !hkDaily &&
       ((bar.code !== undefined && bar.code !== code) ||
         (bar.currency !== undefined && bar.currency !== asset.currency))
@@ -281,6 +288,26 @@ export async function fetchEquitySeries(
     const time = Date.parse(day.data) / 1000
     if (points.length && points[points.length - 1].time >= time) throw new ProviderError('offline')
     points.push({ time, value })
+    // A bar must be traceable to a raw close. Never impute highs/lows from
+    // neighbouring closes or turn a missing quantity into zero.
+    const open = numeric(bar.open)
+    const high = numeric(bar.high)
+    const low = numeric(bar.low)
+    const volume = numeric(bar.volume)
+    if (
+      !hkDaily &&
+      open !== undefined &&
+      high !== undefined &&
+      low !== undefined &&
+      low > 0 &&
+      low <= Math.min(open, value) &&
+      high >= Math.max(open, value) &&
+      volume !== undefined &&
+      Number.isSafeInteger(volume) &&
+      volume >= 0
+    )
+      candles.push({ time, open, high, low, close: value, volume })
+    else candles.length = 0
     // Keep adjusted closes isolated from the raw chart and tower series.
     // A missing value breaks the comparable run. Never substitute a raw close.
     const adjustedClose = numeric(bar.adjusted_close)
@@ -288,9 +315,10 @@ export async function fetchEquitySeries(
       adjusted.push({ time, value: adjustedClose })
     else adjusted.length = 0
   }
-  if (adjusted.length < 6) return { points }
+  const series = candles.length < 2 ? { points } : { points, bars: candles }
+  if (adjusted.length < 6) return series
   return {
-    points,
+    ...series,
     adjustedDaily: {
       id: q.id,
       source: 'EODHD',

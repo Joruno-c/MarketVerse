@@ -40,7 +40,7 @@ function decimal(value: unknown) {
 // Kraken OHLC tuples are [UTC seconds, O, H, L, C, VWAP, base quantity, trade count].
 // The endpoint documents a zero-trade candle only as an unchanged prior close.
 // Never infer an absent candle or manufacture volume from the price.
-function candle(raw: unknown[], time: number, prior?: WorldBar): WorldBar | undefined {
+export function krakenCandle(raw: unknown[], time: number, prior?: WorldBar): WorldBar | undefined {
   const open = decimal(raw[1]),
     high = decimal(raw[2]),
     low = decimal(raw[3]),
@@ -111,7 +111,7 @@ function series(data: unknown, pair: string, today: number, request: typeof fetc
     previous = time
     if (time === today) continue
     if (bars.at(-1)?.time !== time - day) bars.length = 0
-    const bar = candle(raw, time, bars.at(-1))
+    const bar = krakenCandle(raw, time, bars.at(-1))
     if (bar) bars.push(bar)
     else bars.length = 0
   }
