@@ -1153,9 +1153,6 @@ input[type='checkbox'] {
 .rail .landmarks-open {
   color: #f0c188;
 }
-.rail .community-open {
-  color: #9ec9ff;
-}
 @media (max-width: 800px) {
   .app .rail {
     overflow-x: auto;

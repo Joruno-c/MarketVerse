@@ -17,12 +17,14 @@ export function BuildingStudy({ tower }: { tower: Tower }) {
       onToggle={(e) => {
         const details = e.currentTarget
         setOpen(details.open)
-        if (details.closest('.detail') && matchMedia('(max-width: 800px)').matches) {
+        if (
+          !details.open &&
+          details.closest('.detail') &&
+          matchMedia('(max-width: 800px)').matches
+        ) {
           requestAnimationFrame(() => {
-            if (details.isConnected)
-              details
-                .querySelector('summary')
-                ?.scrollIntoView({ block: details.open ? 'start' : 'nearest' })
+            if (details.isConnected && !details.open)
+              details.querySelector('summary')?.scrollIntoView({ block: 'nearest' })
           })
         }
       }}

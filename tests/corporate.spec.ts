@@ -68,29 +68,13 @@ test('公开行情独立读取股本，公告需核实到账且恢复备份后�
           ],
         },
       })
-    if (pathname === '/api/markets/CRYPTO')
-      return route.fulfill({
-        json: {
-          expected: 1,
-          rows: [
-            {
-              id: 'DEMO:crypto:BTC:USD',
-              price: 67000,
-              source: 'Kraken',
-              mode: 'live',
-              timestamp: now,
-              change: 1,
-            },
-          ],
-        },
-      })
     return route.fulfill({ status: 503, json: { error: '验证用例不请求外网' } })
   })
   await page.goto('/')
   await expect(id('city')).toHaveAttribute('data-ready', 'true', { timeout: 45000 })
   await expect(id('corporate')).toHaveCount(0)
   await id('live').click()
-  await id('market-US').click()
+  await expect(id('asset-symbol')).toHaveText('AAPL')
   await expect(id('corporate')).toContainText('4,500,000')
   await expect(id('read-turnover')).toHaveText('2.50%')
   await id('corporate').click()
@@ -216,29 +200,12 @@ test('本机 CSV 卡片重读、无链接和整份失败提示', async ({ page }
           ],
         },
       })
-    if (path === '/api/markets/CRYPTO')
-      return route.fulfill({
-        json: {
-          expected: 1,
-          rows: [
-            {
-              id: 'DEMO:crypto:BTC:USD',
-              price: 60000,
-              volume: 100,
-              source: 'Kraken',
-              mode: 'live',
-              timestamp: now,
-              change: 1,
-            },
-          ],
-        },
-      })
     return route.fulfill({ status: 503, json: { error: '测试不访问外部网络' } })
   })
   await page.goto('/')
   await expect(id('city')).toHaveAttribute('data-ready', 'true', { timeout: 45000 })
   await id('live').click()
-  await id('market-US').click()
+  await expect(id('asset-symbol')).toHaveText('AAPL')
   await expect(id('corporate')).toContainText('4,200,001')
   await id('corporate').click()
   const dialog = id('corporate-details')

@@ -177,7 +177,7 @@ test('带日期的真实行情测试快照可核对股数和换手率，不改�
   const launch = async () => {
     await page.goto('/')
     await id('live').click()
-    await id('market-US').click()
+    await expect(id('market-US')).toHaveAttribute('aria-pressed', 'true')
     await expect(id('asset-symbol')).toHaveText('AAPL')
     await expect(id('read-turnover')).toHaveText('—')
   }

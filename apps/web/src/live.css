@@ -3,6 +3,85 @@
   height: 47px;
   flex: none;
 }
+.market-breadth {
+  pointer-events: auto;
+  border-radius: 9px;
+  border: 1px solid #7096c440;
+  background: #091628e8;
+  padding: 6px 7px 6px 11px;
+  font-size: 12px;
+  gap: 9px;
+  color: #afc1da;
+  white-space: nowrap;
+}
+.market-breadth:hover {
+  border-color: var(--blue);
+}
+.market-breadth small {
+  font-size: 11px;
+}
+.breadth-stats > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.breadth-stats b {
+  font-weight: 600;
+}
+.breadth-stats [aria-hidden] {
+  gap: 2px;
+  margin-top: 4px;
+}
+.breadth-stats i {
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.detail > .source {
+  margin-top: 9px;
+  line-height: 1.55;
+  color: #adbed7;
+}
+.quote-caution {
+  color: #ffd187;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.result-quote {
+  text-align: right;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.result .result-quote strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.result .result-quote b {
+  font-weight: 510;
+}
+.result > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .market-breadth {
+    gap: 5px;
+    padding: 4px 5px 4px 8px;
+    font-size: 11px;
+  }
+  .breadth-stats > div {
+    gap: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .market-breadth small {
+    display: none;
+  }
+  .result {
+    padding-inline: 6px;
+    gap: 7px;
+  }
+}
 .feed-toggle {
   display: flex;
   align-items: center;

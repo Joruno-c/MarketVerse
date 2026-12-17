@@ -15,6 +15,7 @@ import { BuildingStudy } from './world/BuildingStudy'
 import { Chart } from './Chart'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
+import './mobile-quotes.css'
 export function Flag({ market }: { market: Market }) {
   if (market === 'CRYPTO') return <i className="coin">₿</i>
   return (
@@ -112,7 +113,13 @@ export function AssetRow({ q, choose }: { q: Quote; choose: (q: Quote) => void }
         <strong>{q.symbol}</strong>
         <small>{q.name}</small>
       </div>
-      <span className={sign(q.change)}>{pct(q.change)}</span>
+      <span className="result-quote">
+        <strong>
+          {unit(q)}
+          {money(q.price)}
+        </strong>
+        <b className={sign(q.change)}>{pct(q.change)}</b>
+      </span>
     </button>
   )
 }
@@ -188,6 +195,8 @@ export function BrandMark({ q }: { q: Pick<Quote, 'symbol' | 'name' | 'kind' | '
 export function AssetPanel({
   q,
   tower,
+  unavailable,
+  frozen = false,
   close,
   focus,
   action,
@@ -195,6 +204,8 @@ export function AssetPanel({
 }: {
   q: Quote
   tower?: Tower
+  unavailable?: string
+  frozen?: boolean
   close: () => void
   focus: () => void
   action?: ReactNode
@@ -202,44 +213,98 @@ export function AssetPanel({
 }) {
   const { stars, set } = usePrefs(),
     starred = stars.includes(q.id)
+  const panel = useRef<HTMLElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (!expanded) return
+    const narrow = matchMedia('(max-width: 800px)')
+    const reset = () => {
+      if (!narrow.matches) setExpanded(false)
+    }
+    narrow.addEventListener('change', reset)
+    return () => narrow.removeEventListener('change', reset)
+  }, [expanded])
+  function resizePanel(next: boolean) {
+    panel.current?.scrollTo({ top: 0 })
+    toggle.current?.focus({ preventScroll: true })
+    setExpanded(next)
+  }
   const diff = q.absoluteChange ?? q.price - q.price / (1 + q.change / 100)
   const crypto = q.kind === 'crypto' && q.mode !== 'demo'
   const hkVendor = hkVendorFor(q)
   const amount = (n: number | undefined) =>
     n !== undefined && Number.isFinite(n) ? unit(q) + compact(n) : '—'
   return (
-    <aside className="glass detail">
-      <div className="panel-top">
-        <h2>资产详情</h2>
-        <button
-          className="icon"
-          title={starred ? '取消自选' : '加入自选'}
-          onClick={() =>
-            set({ stars: starred ? stars.filter((x) => x !== q.id) : [...stars, q.id] })
-          }
-        >
-          <Star
-            size={18}
-            fill={starred ? '#ffbb45' : 'none'}
-            color={starred ? '#ffbb45' : undefined}
-          />
-        </button>
-        <button className="icon" title="关闭详情" onClick={close}>
-          <X size={19} />
-        </button>
-      </div>
-      <div className="asset-title">
-        <BrandMark q={q} />
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 data-testid="asset-symbol">{q.symbol}</h3>
-            <em>{q.exchange}</em>
+    <aside
+      ref={panel}
+      id="market-asset-panel"
+      aria-label={q.symbol + ' 行情详情'}
+      className={'glass detail' + (expanded ? ' quote-expanded' : '')}
+      onKeyDown={(e) => {
+        if (!expanded || (e.target as Element).closest('dialog,input,textarea,select')) return
+        // The city camera listens on window. Let arrow keys scroll the sheet instead.
+        if (/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|[wasd])$/i.test(e.key)) e.stopPropagation()
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          resizePanel(false)
+        }
+      }}
+    >
+      <div className="asset-panel-head">
+        <div className="panel-top">
+          <h2>{q.kind === 'stock' ? '个股行情' : '资产行情'}</h2>
+          <button
+            ref={toggle}
+            type="button"
+            className="quote-expand"
+            aria-expanded={expanded}
+            aria-controls="market-asset-panel"
+            onClick={() => resizePanel(!expanded)}
+          >
+            {expanded ? '收起行情' : '展开行情'}
+            <ChevronDown size={14} aria-hidden />
+          </button>
+          <button
+            className="icon"
+            title={starred ? '取消自选' : '加入自选'}
+            onClick={() =>
+              set({ stars: starred ? stars.filter((x) => x !== q.id) : [...stars, q.id] })
+            }
+          >
+            <Star
+              size={18}
+              fill={starred ? '#ffbb45' : 'none'}
+              color={starred ? '#ffbb45' : undefined}
+            />
+          </button>
+          <button className="icon" title="关闭详情" onClick={close}>
+            <X size={19} />
+          </button>
+        </div>
+        <div className="asset-title">
+          <BrandMark q={q} />
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 data-testid="asset-symbol">{q.symbol}</h3>
+              <em>{q.exchange}</em>
+            </div>
+            <p>
+              {q.name} · {q.sector}
+            </p>
           </div>
-          <p>
-            {q.name} · {q.sector}
-          </p>
         </div>
       </div>
+      {unavailable && (
+        <p className="quote-caution" data-testid="quote-fallback">
+          {unavailable} 暂无报价，当前显示 {q.symbol}。
+        </p>
+      )}
+      {frozen && (
+        <p className="quote-caution" data-testid="quote-frozen">
+          报价待更新。下方为上次数据，不计入排行和估值。
+        </p>
+      )}
       <div className="price">
         {unit(q)}
         {money(q.price)} <small>{q.currency}</small>
@@ -250,15 +315,35 @@ export function AssetPanel({
             {diff > 0 ? '+' : ''}
             {Math.abs(diff) < 0.01 ? diff.toPrecision(3) : diff.toFixed(2)}{' '}
             <span>{pct(q.change)}</span>
-            <small>{crypto ? '24 小时' : q.mode === 'demo' ? '今日' : '较昨收'}</small>
+            <small>
+              {frozen ? '上次报价' : crypto ? '24 小时' : q.mode === 'demo' ? '今日' : '较昨收'}
+            </small>
           </>
         ) : (
           '涨跌幅暂无数据'
         )}
       </div>
-      {metrics}
-      {tower?.kind === 'stock' && <BuildingStudy tower={tower} />}
-      <Chart q={q} />
+      <div className="source">
+        <Clock3 size={13} />
+        <div>
+          {q.source} ·{' '}
+          {frozen
+            ? '旧报价'
+            : q.mode === 'demo'
+              ? '模拟数据'
+              : q.mode === 'live'
+                ? '实时行情'
+                : hkVendor === 'tushare'
+                  ? '收盘行情'
+                  : '延迟行情'}
+          <br />
+          <time dateTime={hkVendor === 'tushare' ? q.timestamp.slice(0, 10) : q.timestamp}>
+            {q.timestamp.slice(0, 10)}{' '}
+            {hkVendor === 'tushare' ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
+          </time>
+        </div>
+      </div>
+      {!frozen && <Chart q={q} />}
       <dl className="stats">
         {[
           ['市值', amount(q.marketCap)],
@@ -286,24 +371,18 @@ export function AssetPanel({
           </div>
         ))}
       </dl>
-      <div className="source">
-        <Clock3 size={13} />
-        <div>
-          {q.source} ·{' '}
-          {q.mode === 'demo'
-            ? '模拟数据'
-            : q.mode === 'live'
-              ? '实时行情'
-              : hkVendor === 'tushare'
-                ? '收盘行情'
-                : '延迟行情'}
-          <br />
-          {q.timestamp.slice(0, 10)}{' '}
-          {hkVendor === 'tushare' ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
-        </div>
-      </div>
+      {metrics}
+      {/* A folded sheet must not retain an open model that keeps the camera hidden. */}
+      {tower?.kind === 'stock' && <BuildingStudy key={expanded ? 'full' : 'peek'} tower={tower} />}
       <div className="actions">
-        <button onClick={focus} className={action ? 'outline-btn' : 'primary'} title="定位建筑">
+        <button
+          onClick={() => {
+            if (expanded) resizePanel(false)
+            focus()
+          }}
+          className={action ? 'outline-btn' : 'primary'}
+          title="定位建筑"
+        >
           <LocateFixed size={17} />
           {!action && '定位建筑'}
         </button>

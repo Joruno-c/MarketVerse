@@ -132,6 +132,8 @@ test('城市社区 · 显式同意、两位用户浏览、撤回与离线副本'
 test('城市社区 · 小屏入口、示例和失效的预览', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
+  await expect(page.locator('.rail')).not.toContainText('城市社区')
+  await page.getByRole('button', { name: '帮助', exact: true }).click()
   await page.getByTestId('community').click()
   await ready(page)
   await page.getByRole('button', { name: /栖湖/ }).click()

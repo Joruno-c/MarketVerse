@@ -147,6 +147,7 @@ test('全球市场成长基准、增益、地块与外观种子跨刷新保持�
   expect(await saved()).toEqual(old)
   await page.route('**/api/**', (r) => r.fulfill({ status: 503, json: { error: '测试断线' } }))
   await id('live').click()
+  await expect(id('market-US')).toHaveAttribute('aria-pressed', 'true')
   await expect(id('lab')).toHaveCount(0)
   await expect(id('demo-price')).toHaveCount(0)
 })

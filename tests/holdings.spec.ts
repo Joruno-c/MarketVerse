@@ -82,14 +82,14 @@ test('本机网关测试报价下确认真实持仓拆股，保留拆股后单�
   const timestamp = new Date(Date.now() - 30000).toISOString()
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (!['/api/markets/US', '/api/markets/CRYPTO'].includes(path))
+    if (path !== '/api/markets/US')
       return route.fulfill({ status: 503, json: { error: '无测试报价' } })
     return route.fulfill({
       json: {
         expected: 1,
         rows: [
           {
-            id: path.endsWith('/US') ? 'NASDAQ:stock:NVDA:USD' : 'DEMO:crypto:BTC:USD',
+            id: 'NASDAQ:stock:NVDA:USD',
             mode: 'live',
             source: '本地测试报价',
             price: 50,
@@ -103,7 +103,7 @@ test('本机网关测试报价下确认真实持仓拆股，保留拆股后单�
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await id('live').click()
-  await id('market-US').click()
+  await expect(page.locator('.detail .price')).toContainText('$50.00')
   await expect(id('asset-symbol')).toHaveText('NVDA')
   await page.getByRole('button', { name: '添加至持仓' }).click()
   await id('create-priced-city').click()

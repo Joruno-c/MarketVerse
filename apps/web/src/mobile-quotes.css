@@ -1,0 +1,101 @@
+.asset-panel-head {
+  display: contents;
+}
+.quote-expand {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .asset-panel-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 7px;
+  }
+  .asset-panel-head .asset-title,
+  .asset-panel-head .asset-title > div {
+    display: contents;
+  }
+  .asset-panel-head .brand-mark {
+    grid-row: 1 / 3;
+  }
+  .asset-panel-head .asset-title > div > div {
+    grid-area: 1 / 2;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+  .asset-panel-head h3 {
+    font-size: clamp(16px, 4.6vw, 20px);
+    overflow-wrap: anywhere;
+  }
+  .asset-panel-head .asset-title p {
+    grid-area: 2 / 2 / 3 / -1;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .detail .asset-panel-head .panel-top {
+    position: static;
+    grid-area: 1 / 3;
+    padding: 0;
+  }
+  .asset-panel-head .panel-top .icon {
+    width: 36px;
+    height: 36px;
+  }
+  .asset-panel-head .quote-expand {
+    display: flex;
+    min-height: 36px;
+    gap: 3px;
+    border-radius: 9px;
+    border: 1px solid #92c8ff5e;
+    background: #89bdff20;
+    color: #c0e1ff;
+    padding: 0 7px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .quote-expand[aria-expanded='false'] svg {
+    transform: rotate(180deg);
+  }
+  .quote-expand:is(:hover, [aria-expanded='true']) {
+    background: #89bdff36;
+    color: white;
+  }
+  .stage .detail.quote-expanded {
+    max-height: calc(100% - 20px);
+    z-index: 4;
+    overscroll-behavior: contain;
+    scroll-padding-top: 90px;
+  }
+  .quote-expanded .asset-panel-head {
+    position: sticky;
+    top: -9px;
+    z-index: 4;
+    margin: -9px -14px 0;
+    padding: 9px 14px;
+    background: #101c30;
+    border-bottom: 1px solid var(--line);
+  }
+  .quote-expanded .graph {
+    height: clamp(110px, 21dvh, 230px);
+  }
+  .quote-expanded .ranges button {
+    height: 36px;
+  }
+  .stage:has(> .quote-expanded) > :is(.camera, .city-title) {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 375px) {
+  .asset-panel-head .quote-expand svg {
+    display: none;
+  }
+  .asset-panel-head .panel-top .icon {
+    width: 32px;
+  }
+  .asset-panel-head .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+}

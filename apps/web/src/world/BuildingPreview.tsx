@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { paintStudy, type Tower } from '@marketverse/city-engine'
 import { Moon, RotateCcw, RotateCw, Sun, Tag } from 'lucide-react'
 
@@ -8,6 +8,15 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
   const [marks, setMarks] = useState(false)
   const [failed, fail] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
+  // The lazy canvas changes the scroll range. Align only after it mounts,
+  // never on a stock tick or when the visitor rotates the model.
+  useLayoutEffect(() => {
+    if (matchMedia('(max-width: 800px)').matches)
+      canvas.current
+        ?.closest('.detail .at-model')
+        ?.querySelector('summary')
+        ?.scrollIntoView({ block: 'start' })
+  }, [])
   const { id, kind, market, symbol, name, sector, industry, seed } = tower
   useEffect(() => {
     if (!canvas.current) return

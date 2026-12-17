@@ -1,0 +1,290 @@
+.modal:has(.quote-ranking) {
+  width: min(964px, 96vw);
+  max-height: 94dvh;
+}
+.modal:has(.quote-ranking) .panel-top {
+  margin-bottom: 10px;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.quote-ranking {
+  font-size: 13px;
+}
+.qt-scope,
+.qt-tools,
+.rank-order,
+.qt-summary,
+.qt-tools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.qt-scope,
+.qt-summary {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  color: #aec1db;
+}
+.qt-scope strong {
+  font-size: 15px;
+  color: #f3f6ff;
+}
+.qt-tools {
+  margin: 16px 0 12px;
+}
+.rank-order,
+.qt-tools label,
+.qt-stars {
+  border-radius: 9px;
+  border: 1px solid #ffffff1c;
+  color: #b9cde6;
+  height: 39px;
+}
+.rank-order {
+  padding: 3px;
+  gap: 3px;
+  background: #080f1f;
+}
+.rank-order button {
+  font-weight: 550;
+  min-width: 80px;
+  height: 100%;
+  border-radius: 6px;
+}
+.rank-order button[aria-pressed='true'] {
+  background: #1a3762;
+  color: #cbe2ff;
+}
+.qt-tools label {
+  padding-inline: 11px;
+  margin-left: auto;
+  gap: 6px;
+  background: #17253b;
+}
+.qt-tools input {
+  width: 180px;
+  outline: none;
+  color: white;
+}
+.qt-tools input::placeholder {
+  color: #9aacbf;
+}
+.qt-tools label:focus-within {
+  border-color: #88bdff;
+}
+.qt-stars {
+  padding-inline: 10px;
+}
+.qt-stars[aria-pressed='true'],
+.qt-favorite[aria-pressed='true'] {
+  color: #ffc465;
+}
+.qt-stars[aria-pressed='true'] {
+  background: #49361f;
+}
+.qt-summary {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.qt-summary b {
+  font-weight: 550;
+}
+.qt-scroll {
+  max-height: clamp(155px, 86dvh - 244px, 564px);
+  border-block: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: #445d80 #0a1423;
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+.qt-scroll table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: right;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.qt-scroll :is(td, th) {
+  padding-inline: 10px;
+  border-bottom: 1px solid #ffffff0f;
+  font-weight: 500;
+}
+.qt-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
+  background: #16243a;
+  color: #a4b7d0;
+  font-size: 12px;
+}
+.qt-scroll thead button {
+  height: 36px;
+  gap: 4px;
+  margin-left: auto;
+}
+.qt-scroll th:nth-child(2) button {
+  margin-left: 0;
+}
+.qt-scroll [aria-sort]:not([aria-sort='none']) button,
+.qt-scroll thead button:hover {
+  color: #8fc0ff;
+}
+.qt-scroll tr > :first-child {
+  width: 38px;
+  padding: 0;
+}
+.qt-scroll thead th:first-child svg {
+  margin: auto;
+}
+.qt-scroll tbody tr {
+  --bg-quote: #0f192b;
+  background: var(--bg-quote);
+  cursor: pointer;
+}
+.qt-scroll tbody tr[data-selected='true'] {
+  --bg-quote: #162d4a;
+}
+.qt-scroll tbody tr:is(:hover, :focus-within) {
+  --bg-quote: #203755;
+}
+.qt-favorite {
+  width: 100%;
+  min-height: 44px;
+  color: #7d94b4;
+}
+.qt-favorite:hover {
+  color: #ffca65;
+}
+.qt-asset {
+  display: flex;
+  gap: 10px;
+  height: 54px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.qt-asset .brand-mark {
+  width: 31px;
+  height: 31px;
+}
+.qt-scroll small {
+  display: block;
+  font-size: 11px;
+  color: #a9bbd4;
+  margin-top: 2px;
+}
+.qt-asset small {
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qt-change b {
+  display: inline-block;
+  padding: 4px 7px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 5px;
+  min-width: 70px;
+  text-align: center;
+  font-weight: 620;
+}
+.qt-scroll time {
+  font-size: 12px;
+}
+.qt-scroll .qt-empty {
+  padding: 32px 0;
+  text-align: center;
+}
+.qt-note {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #9bafce;
+}
+@media (max-width: 845px) {
+  .qt-scroll tr > :nth-child(2) {
+    left: 0;
+    position: sticky;
+    box-shadow: 1px 0 #2b3b50;
+  }
+  .qt-scroll tbody th {
+    z-index: 1;
+    background: var(--bg-quote);
+  }
+  .qt-scroll thead tr > :nth-child(2) {
+    z-index: 3;
+  }
+  .qt-note::before {
+    content: '左右滑动查看更多列。';
+  }
+}
+@media (max-width: 720px) {
+  .modal:has(.quote-ranking) .modal-inner {
+    padding: 10px;
+  }
+  .qt-tools {
+    margin: 10px 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rank-order {
+    width: 100%;
+  }
+  .rank-order button {
+    flex: 1;
+  }
+  .qt-tools label {
+    min-width: 0;
+    flex: 1;
+  }
+  .qt-tools input {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .qt-tools input::placeholder {
+    font-size: 13px;
+  }
+  .qt-scope,
+  .qt-summary {
+    font-size: 11px;
+    gap: 3px 8px;
+  }
+  .qt-scope strong {
+    font-size: 13px;
+  }
+  .qt-scroll {
+    max-height: max(142px, 90dvh - 286px);
+  }
+  .qt-scroll table {
+    font-size: 12px;
+  }
+  .qt-scroll :is(th, td) {
+    padding-inline: 5px;
+  }
+  .qt-scroll tr > :first-child {
+    min-width: 32px;
+  }
+  .qt-scroll thead button {
+    gap: 1px;
+    font-size: 11px;
+  }
+  .qt-asset {
+    height: 48px;
+    gap: 5px;
+  }
+  .qt-asset small {
+    max-width: 80px;
+  }
+  .qt-change b {
+    min-width: 60px;
+    padding-inline: 3px;
+  }
+  .qt-asset .brand-mark {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-width: 410px) {
+  .qt-asset .brand-mark {
+    display: none;
+  }
+}

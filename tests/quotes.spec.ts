@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import type { FeedName, RealRow } from '../packages/shared/src'
+import type { FeedName, Market, RealRow } from '../packages/shared/src'
 
 const now = Date.parse('2026-12-11T15:00:00Z')
 const apple: RealRow = {
@@ -27,7 +27,7 @@ const fx = { source: 'ECB', asOf: '2026-12-11', rates: { USD: 1, CNY: 1 / 7.125,
 async function open(
   page: Page,
   replies: Partial<Record<FeedName, (route: Route) => Promise<void>>>,
-  hash = '',
+  start: Market | '#portfolio' = 'US',
   fixedTime?: number,
 ) {
   const calls: string[] = []
@@ -45,14 +45,17 @@ async function open(
     const reply = replies[market]
     if (reply) return reply(route)
     if (market === 'FX') return route.fulfill({ json: fx })
-    if (market === 'CRYPTO') return route.fulfill({ json: { rows: [coin], expected: 48 } })
     return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
   })
-  await page.goto('/?renderer=cpu' + hash)
+  await page.goto('/?renderer=cpu' + (start === '#portfolio' ? start : ''))
   const id = (name: string) => page.getByTestId(name)
-  if (!hash) {
+  if (start !== '#portfolio') {
+    if (start !== 'US') await id('market-' + start).click()
+    expect(calls).toEqual([])
     await id('live').click()
-    await expect(id('feed-status')).toContainText('Kraken 实时')
+    await expect(id('market-' + start)).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => [...new Set(calls.filter((m) => m !== 'FX'))]).toEqual([start])
+    if (start === 'CRYPTO') await expect(id('feed-status')).toContainText('Kraken 实时')
   }
   return { id, calls, dialog: page.getByRole('dialog') }
 }
@@ -86,7 +89,6 @@ test('股票刷新中到期立即退出报价列表，迟到的旧缓存无法�
       })
     },
   })
-  await id('market-US').click()
   await expect(id('feed-status')).toContainText('EODHD 延迟 · 2/2')
   await id('feed-status').click()
   await expect(id('quote-times')).toContainText('2026-12-11 22:45:00 至 22:46:00')
@@ -104,6 +106,9 @@ test('股票刷新中到期立即退出报价列表，迟到的旧缓存无法�
     await expect(id('quote-cache')).toHaveCount(0)
     await expect(id('quote-recovery')).toContainText('已停止使用上次快照估值')
     await expect(dialog).toContainText('2 栋建筑保留上次高度')
+    await expect(id('quote-frozen')).toContainText('不计入排行和估值')
+    await expect(page.locator('.detail .source')).toContainText('旧报价')
+    await expect(page.locator('.detail .chart')).toHaveCount(0)
     await expect(page.locator('footer button')).toHaveCount(0)
   } finally {
     release()
@@ -112,6 +117,7 @@ test('股票刷新中到期立即退出报价列表，迟到的旧缓存无法�
   await expect(page.locator('footer button')).toHaveCount(0)
   await refresh.click()
   await expect(id('quote-coverage')).toContainText('已收到 1/2 · 缺 1 项（AMZN）')
+  await expect(id('quote-frozen')).toHaveCount(0)
   await expect(dialog).toContainText('1 栋建筑保留上次高度')
   await refresh.click()
   await expect(id('quote-mode')).toHaveText('实时')
@@ -148,7 +154,6 @@ test('首次美股实时响应限流后遵守重试时间，授权失效则停�
       })
     },
   })
-  await id('market-US').click()
   await id('feed-status').click()
   await expect(id('quote-recovery')).toContainText('后自动重连')
   await expect(dialog.locator('.quote-summary')).not.toContainText(/EODHD|Finnhub|快照/)
@@ -203,27 +208,30 @@ test('首次美股实时响应限流后遵守重试时间，授权失效则停�
 test('窄屏港股只展示收盘交易日，汇率缺失及恢复独立于股票', async ({ page }, info) => {
   await page.setViewportSize({ width: 360, height: 740 })
   let fxCalls = 0
-  const { id, dialog } = await open(page, {
-    FX: (route) =>
-      route.fulfill({ json: ++fxCalls === 2 ? { ...fx, rates: { USD: 1, CNY: 0 } } : fx }),
-    HK: (route) =>
-      route.fulfill({
-        json: {
-          expected: 6,
-          expires: now + 900_000,
-          rows: [
-            {
-              id: 'HKEX:stock:0700.HK:HKD',
-              mode: 'delayed',
-              source: 'Tushare · 港股日终',
-              timestamp: '2026-12-11T00:00:00.000Z',
-              price: 500,
-            },
-          ],
-        },
-      }),
-  })
-  await id('market-HK').click()
+  const { id, dialog } = await open(
+    page,
+    {
+      FX: (route) =>
+        route.fulfill({ json: ++fxCalls === 2 ? { ...fx, rates: { USD: 1, CNY: 0 } } : fx }),
+      HK: (route) =>
+        route.fulfill({
+          json: {
+            expected: 6,
+            expires: now + 900_000,
+            rows: [
+              {
+                id: 'HKEX:stock:0700.HK:HKD',
+                mode: 'delayed',
+                source: 'Tushare · 港股日终',
+                timestamp: '2026-12-11T00:00:00.000Z',
+                price: 500,
+              },
+            ],
+          },
+        }),
+    },
+    'HK',
+  )
   await id('feed-status').click()
   await expect(id('quote-mode')).toHaveText('日终')
   await expect(id('quote-times')).toContainText('收盘交易日')
@@ -271,7 +279,6 @@ test('个人城市的持仓在股票快照过期后暂停估值，手动刷新�
         },
       }),
   })
-  await id('market-US').click()
   await expect(id('asset-symbol')).toHaveText('AAPL')
   await page.getByRole('button', { name: '添加至持仓' }).click()
   await id('create-priced-city').click()
@@ -313,7 +320,6 @@ test('快照与汇率分别限流，切换市场和刷新其他来源均遵守�
       ++stocks === 1 ? throttled(route) : route.fulfill({ json: { rows: [apple], expected: 1 } }),
     FX: (route) => (++rates === 3 ? throttled(route) : route.fulfill({ json: fx })),
   })
-  await id('market-US').click()
   await id('feed-status').click()
   await expect(id('quote-recovery')).toContainText('后可手动刷新')
   await dialog.getByRole('button', { name: '刷新外汇' }).click()
@@ -365,7 +371,7 @@ test('实时报价领先本机 3 至 5 秒保留原始时间，成交卡只取�
       CRYPTO: (route) => route.fulfill({ json: { rows: [btc], expected: 48 } }),
       US: (route) => route.fulfill({ json: { rows: [aapl], expected: 6 } }),
     },
-    '',
+    'CRYPTO',
     at,
   )
   await expect(id('activity-view')).toContainText('当前分钟成交量 7 BTC')
@@ -399,10 +405,6 @@ test('港股可显式改用 EODHD 延迟报价，显示时分秒及来源单位�
   const { id, dialog } = await open(
     page,
     {
-      CRYPTO: (route) =>
-        route.fulfill({
-          json: { rows: [{ ...coin, timestamp: new Date(hkTime).toISOString() }], expected: 48 },
-        }),
       HK: (route) =>
         licensed
           ? route.fulfill({
@@ -424,7 +426,7 @@ test('港股可显式改用 EODHD 延迟报价，显示时分秒及来源单位�
             })
           : route.fulfill({ status: 503, json: { code: 'unconfigured', hkVendor: 'eodhd' } }),
     },
-    '',
+    'HK',
     hkTime,
   )
   await page.route('**/api/history/HK/0700.HK/1Y', (route) => {
@@ -441,7 +443,6 @@ test('港股可显式改用 EODHD 延迟报价，显示时分秒及来源单位�
       },
     })
   })
-  await id('market-HK').click()
   await expect(page.getByRole('status')).toContainText('EODHD_API_TOKEN')
   await id('feed-status').click()
   await expect(id('quote-recovery')).not.toContainText('TUSHARE_TOKEN')

@@ -68,9 +68,12 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
   const [state, setState] = useState<MarketState>()
   const [attempt, retry] = useState(0)
   const schedule = useRef({ at: 0, auto: false })
-  // Keep a single polling loop after the first explicit US visit. A change of
+  // Keep a single polling loop after the first explicit visit. A change of
   // source or subscription must not restart that loop or bypass a Retry-After.
-  const streaming = market === 'CRYPTO' || (state?.stream && state.issue !== 'unconfigured')
+  const streaming =
+    market === 'CRYPTO'
+      ? selected || !!state?.stream
+      : state?.stream && state.issue !== 'unconfigured'
   const active = enabled && !paused && (selected || !!streaming)
   useEffect(() => {
     if (!enabled) {

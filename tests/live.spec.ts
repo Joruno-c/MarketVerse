@@ -130,6 +130,9 @@ test('离线模拟无需行情请求，按市值与按价格切换保留原有�
 
 test('实时轮询更新价格、图表和楼高，新增资产不挤占地块，汇率可核对', async ({ page }) => {
   const state = await openOffline(page)
+  await page.getByTestId('market-CRYPTO').click()
+  await expect(page.getByTestId('asset-symbol')).toHaveText('BTC')
+  expect(state.calls).toEqual([])
   await page.getByTestId('live').click()
   const btc = page.getByTestId('label-BTC')
   const sol = page.getByTestId('label-SOL')
@@ -154,6 +157,7 @@ test('实时轮询更新价格、图表和楼高，新增资产不挤占地块�
   await expect(dialog).toContainText('ECB')
   await expect(dialog).toContainText('7.12500')
   await expect(dialog).toContainText('7.81200')
+  expect(state.calls).not.toContain('/api/markets/US')
 })
 
 test('股票按需加载日线，缺少授权时清空行情，恢复后可返回模拟', async ({ page }) => {
@@ -161,10 +165,12 @@ test('股票按需加载日线，缺少授权时清空行情，恢复后可返�
   const live = page.getByTestId('live')
   const symbol = page.getByTestId('asset-symbol')
   const source = page.locator('.detail .source')
+  await expect(symbol).toHaveText('NVDA')
   await live.click()
-  await expect(symbol).toHaveText('BTC')
-  await page.getByTestId('market-US').click()
+  // The public sample has no NVDA. Stay on US and show the first priced stock.
+  await expect(page.getByTestId('market-US')).toHaveAttribute('aria-pressed', 'true')
   await expect(symbol).toHaveText('AAPL')
+  await expect(page.getByTestId('quote-fallback')).toContainText(/NVDA.*AAPL/)
   await expect(source).toContainText('EODHD · 公开样本 · 延迟行情')
   await expect(page.locator('.detail .price')).toContainText('$201.77')
   expect(state.calls).not.toContain('/api/history/US/AAPL/1Y')
@@ -189,12 +195,14 @@ test('股票按需加载日线，缺少授权时清空行情，恢复后可返�
   await expect(page.locator('.detail .price')).toContainText('HK$505.75')
   await live.click()
   await expect(live).toHaveAttribute('aria-pressed', 'false')
-  await expect(symbol).toHaveText('NVDA')
+  await expect(page.getByTestId('market-HK')).toHaveAttribute('aria-pressed', 'true')
+  await expect(symbol).toHaveText('0700.HK')
   await expect(source).toContainText('模拟数据')
   await expect(page.getByTestId('feed-status')).toHaveCount(0)
+  expect(state.calls.some((path) => path.includes('/CRYPTO'))).toBe(false)
 })
 
-test('美股实时源只更新已订阅报价，不调用延迟源的日线', async ({ page }) => {
+test('美股切换行情保留选股，只更新已订阅报价，不调用延迟源的日线', async ({ page }) => {
   const state = await openOffline(page)
   const tradingTime = '2026-12-11T15:00:00.000Z'
   await page.clock.setFixedTime(new Date(tradingTime))
@@ -204,6 +212,14 @@ test('美股实时源只更新已订阅报价，不调用延迟源的日线', as
       json: {
         expected: 6,
         rows: [
+          {
+            id: 'NASDAQ:stock:NVDA:USD',
+            mode: 'live',
+            source: 'Finnhub',
+            price: 189,
+            change: 1,
+            timestamp: tradingTime,
+          },
           {
             id: 'NASDAQ:stock:AAPL:USD',
             mode: 'live',
@@ -216,10 +232,18 @@ test('美股实时源只更新已订阅报价，不调用延迟源的日线', as
       },
     }),
   )
-  await page.getByTestId('live').click()
-  await expect(page.getByTestId('asset-symbol')).toHaveText('BTC')
-  await page.getByTestId('market-US').click()
-  await expect(page.getByTestId('feed-status')).toContainText('Finnhub 实时')
+  const search = page.getByPlaceholder('搜索资产代码或名称')
+  const selected = page.getByTestId('asset-symbol')
+  const live = page.getByTestId('live')
+  await search.fill('AAPL')
+  await search.press('Enter')
+  await expect(selected).toHaveText('AAPL')
+  expect(state.calls).toEqual([])
+  await live.click()
+  await expect(page.getByTestId('feed-status')).toContainText('Finnhub 实时 · 2/6')
+  await expect(selected).toHaveText('AAPL')
+  await expect(page.getByTestId('quote-fallback')).toHaveCount(0)
+  await expect(page.locator('.detail .price')).toContainText('$211.00')
   const apple = page.getByTestId('label-AAPL')
   const original = Number(await apple.getAttribute('data-height'))
   expect(original).toBeGreaterThan(0)
@@ -228,4 +252,8 @@ test('美股实时源只更新已订阅报价，不调用延迟源的日线', as
   expect(Number(await apple.getAttribute('data-height'))).toBeGreaterThan(original)
   await expect(page.getByText(/此来源未接入历史日线/)).toBeVisible()
   expect(state.calls.some((path) => path.startsWith('/api/history/US/'))).toBe(false)
+  expect(state.calls.some((path) => path.includes('/CRYPTO'))).toBe(false)
+  await live.click()
+  await expect(page.locator('.detail .source')).toContainText('模拟数据')
+  await expect(selected).toHaveText('AAPL')
 })

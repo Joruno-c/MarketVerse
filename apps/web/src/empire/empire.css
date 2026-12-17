@@ -573,24 +573,20 @@ p[role='alert'] {
   }
 }
 
-.share-skyline {
+.city-sharing {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 36px;
-  margin: 10px 0 2px;
-  border: 1px solid #34537a;
-  border-radius: 8px;
-  color: #9eceff;
-  background: #19335461;
-  font-size: 13px;
+  gap: 18px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
 }
-.share-skyline:disabled {
-  opacity: 0.54;
-  cursor: not-allowed;
+.city-sharing :is(a, button) {
+  color: #aac1da;
+  padding: 12px 0;
 }
-.share-skyline:hover:not(:disabled) {
-  background: #23456e96;
+.city-sharing :is(a, button):hover:not(:disabled) {
+  color: white;
+  text-decoration: underline;
 }
