@@ -1,7 +1,14 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Portfolio } from '@marketverse/portfolio-engine'
 import type { Quote } from '@marketverse/shared'
-import { appearanceSchema, MAX_IMPORT_BYTES, parseBackup, parseCsv, serialize } from './index'
+import {
+  appearanceSchema,
+  MAX_IMPORT_BYTES,
+  parseBackup,
+  parseCsv,
+  readExistingPortfolio,
+  serialize,
+} from './index'
 
 const quote: Quote = {
   id: 'NASDAQ:stock:NVDA:USD',
@@ -35,6 +42,55 @@ const city: Portfolio = {
   thresholds: [1000, 5000, 10000, 25000, 50000, 100000, 500000],
 }
 const read = (text: string) => parseBackup(text, [quote], rates)
+
+afterEach(() => vi.unstubAllGlobals())
+
+it('does not create a database or upgrade an existing schema to read one city', async () => {
+  const abort = vi.fn()
+  const open = vi.fn(() => {
+    const request = { transaction: { abort }, onupgradeneeded: () => {} }
+    queueMicrotask(() => request.onupgradeneeded())
+    return request
+  })
+  vi.stubGlobal('indexedDB', { open })
+  expect(await readExistingPortfolio('', [quote], rates)).toBeUndefined()
+  expect(await readExistingPortfolio('unknown', [quote], rates)).toBeUndefined()
+  expect(open).not.toHaveBeenCalled()
+  expect(await readExistingPortfolio(city.id, [quote], rates)).toBeUndefined()
+  expect(open).toHaveBeenCalledWith('MarketVerse')
+  expect(abort).toHaveBeenCalledOnce()
+})
+
+it('reads only the selected key in a readonly transaction and audits the complete city', async () => {
+  const row: { result: unknown } = { result: city }
+  const get = vi.fn(() => row)
+  const close = vi.fn()
+  const transaction = vi.fn(() => {
+    const tx = { objectStore: () => ({ get }), oncomplete: () => {} }
+    queueMicrotask(() => tx.oncomplete())
+    return tx
+  })
+  vi.stubGlobal('indexedDB', {
+    open: () => {
+      const request = { result: { transaction, close }, onsuccess: () => {} }
+      queueMicrotask(() => request.onsuccess())
+      return request
+    },
+  })
+  const selected = () => readExistingPortfolio(city.id, [quote], rates)
+  expect(await selected()).toEqual(city)
+  expect(transaction).toHaveBeenCalledWith('portfolios', 'readonly')
+  expect(get).toHaveBeenCalledExactlyOnceWith(city.id)
+  expect(close).toHaveBeenCalledOnce()
+  row.result = undefined
+  expect(await selected()).toBeUndefined()
+  row.result = { ...city, id: crypto.randomUUID() }
+  await expect(selected()).rejects.toThrow('所选城市')
+  row.result = { ...city, name: ' ' }
+  await expect(selected()).rejects.toThrow('城市名称')
+  row.result = { ...city, transactions: [city.transactions[1]] }
+  await expect(selected()).rejects.toThrow('现金余额不足')
+})
 
 it('round-trips ledger source strings and coordinates, assigning each import a new city id', () => {
   const text = serialize(city)

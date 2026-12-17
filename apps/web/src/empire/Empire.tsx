@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Plus,
   Pencil,
@@ -65,6 +74,12 @@ import { useMarkets } from '../growth/store'
 import { PositionView, usePositionFrame } from './PositionView'
 import { BuildingStudy } from '../world/BuildingStudy'
 import { reviewMarks } from './review'
+import {
+  citySelectionKey,
+  portfolioFocus,
+  rememberOpenedCity,
+  type PortfolioFocus,
+} from './dottiePortfolio'
 import { SplitEditor } from './SplitEditor'
 import './empire.css'
 
@@ -78,8 +93,8 @@ type Props = {
   action?: { action: CameraAction }
   initial?: string
   exitTour?: () => void
+  onPortfolio?: (value: PortfolioFocus | undefined) => void
 }
-const storageKey = 'marketverse-city-id'
 function message(err: unknown) {
   return err instanceof Error ? err.message : '保存失败，请检查浏览器本地存储权限。'
 }
@@ -120,8 +135,10 @@ function Library(props: Props) {
       }
       if (here) {
         rememberAssets(items.flatMap((p) => p.instruments ?? []))
-        const preferred = localStorage.getItem(storageKey)
-        setKey(items.find((p) => p.id === preferred)?.id ?? items[0].id)
+        const preferred = localStorage.getItem(citySelectionKey)
+        const id = items.find((p) => p.id === preferred)?.id ?? items[0].id
+        rememberOpenedCity(id, preferred)
+        setKey(id)
         setList(items)
       }
     }
@@ -131,7 +148,8 @@ function Library(props: Props) {
     }
   }, [])
   function choose(id: string) {
-    localStorage.setItem(storageKey, id)
+    localStorage.setItem(citySelectionKey, id)
+    rememberOpenedCity(id, id)
     setKey(id)
   }
   async function save(input: Portfolio) {
@@ -166,6 +184,7 @@ function PortfolioView({
   initial,
   full,
   action,
+  onPortfolio,
 }: Props & {
   p: Portfolio
   list: Portfolio[]
@@ -228,6 +247,16 @@ function PortfolioView({
   const { rates, choices, rows, label } = result
   const issue = review?.issue ?? result.issue
   const summary = review ? undefined : result.summary
+  useLayoutEffect(() => () => onPortfolio?.(undefined), [onPortfolio])
+  useLayoutEffect(() => {
+    onPortfolio?.(
+      portfolioFocus(p, result, data, real, !!review, {
+        selected: focus,
+        stress: shock !== null,
+        replay: !!replay,
+      }),
+    )
+  }, [onPortfolio, p, result, data, real, review, focus, shock, replay])
   const projected = review ? undefined : result.projected
   const splitHolding = result.summary?.holdings.find((h) => h.quote.id === splitId)
   const frame = usePositionFrame(p, real, rates, summary, byProfit)

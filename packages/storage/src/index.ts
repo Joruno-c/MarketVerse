@@ -1,4 +1,5 @@
 import { Dexie } from 'dexie'
+import { z } from 'zod'
 import type { FxRates, Quote } from '@marketverse/shared'
 import {
   auditLedger,
@@ -33,6 +34,7 @@ db.version(4).stores({ portfolios: 'id' })
 // v5 adds optional identity-only descriptors for holdings outside the built-in catalogue.
 db.version(5).stores({ portfolios: 'id' })
 const portfolios = db.table<Portfolio, string>('portfolios')
+const cityId = z.uuid()
 
 // Validate both imported and persisted records before exposing them to the UI.
 // The accounting engine checks chronological balances, oversells and FX rules.
@@ -86,6 +88,40 @@ export async function loadPortfolios(quotes: Quote[], rates: FxRates): Promise<P
   return stored
     .map((row) => checkLedger(validate(row), quotes, rates))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+}
+
+/** Read a single selected city without opening the versioned Dexie connection.
+ * A missing database must stay missing, and an older one must not be upgraded. */
+export async function readExistingPortfolio(id: string, quotes: Quote[], rates: FxRates) {
+  if (!cityId.safeParse(id).success) return
+  const stored = await new Promise<unknown>((resolve, reject) => {
+    const request = indexedDB.open(db.name)
+    request.onupgradeneeded = () => {
+      request.transaction!.abort()
+      resolve(undefined)
+    }
+    request.onerror = (event) => {
+      event.preventDefault()
+      reject(request.error)
+    }
+    request.onsuccess = () => {
+      const connection = request.result
+      try {
+        const tx = connection.transaction('portfolios', 'readonly')
+        const row = tx.objectStore('portfolios').get(id)
+        tx.oncomplete = () => resolve(row.result)
+        tx.onabort = () => reject(tx.error)
+      } catch (error) {
+        reject(error)
+      } finally {
+        connection.close()
+      }
+    }
+  })
+  if (stored === undefined) return
+  const city = validate(stored)
+  if (city.id !== id) throw new Error('所选城市与本地记录不符。')
+  return checkLedger(city, quotes, rates)
 }
 
 export async function savePortfolio(
