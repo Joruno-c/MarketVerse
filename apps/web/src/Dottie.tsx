@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { ArrowRight, Bot, SendHorizontal } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { ArrowRight, Bot, SendHorizontal, Sparkles, Compass } from 'lucide-react'
+import type { AnalysisContext } from './DottieAI'
 import { cities } from './state'
 import type { Quote } from '@marketverse/shared'
 import {
@@ -10,12 +11,41 @@ import {
   type Topic,
   type Context,
   type Destination,
-} from './dorothyGuide'
-import './dorothy.css'
+} from './dottieGuide'
+import './dottie.css'
 
-export default function Dorothy(
-  props: Context & { rows: Quote[]; navigate: (to: Destination, focus?: Quote) => void },
-) {
+const DottieAI = lazy(() => import('./DottieAI'))
+type Props = Context & {
+  rows: Quote[]
+  navigate: (to: Destination, focus?: Quote) => void
+  analysis: AnalysisContext
+}
+export default function Dottie(props: Props) {
+  const [ai, choose] = useState(false)
+  return (
+    <div className={'dottie' + (ai ? ' ai-active' : '')} data-testid="dottie">
+      <div className="dt-tabs" role="group" aria-label="Dottie 功能">
+        <button aria-pressed={!ai} onClick={() => choose(false)}>
+          <Compass size={16} />
+          操作向导
+        </button>
+        <button aria-pressed={ai} onClick={() => choose(true)}>
+          <Sparkles size={16} />
+          AI 解读
+        </button>
+      </div>
+      {ai ? (
+        <Suspense fallback={<p>正在打开本机分析…</p>}>
+          <DottieAI {...props} />
+        </Suspense>
+      ) : (
+        <Guide {...props} />
+      )}
+    </div>
+  )
+}
+
+function Guide(props: Props) {
   const [text, edit] = useState('')
   const [topic, setTopic] = useState<Topic | 'unknown'>()
   const { q, market, real, error, frozen, empire, navigate } = props
@@ -35,13 +65,13 @@ export default function Dorothy(
       : ['start', 'chart', 'flow', 'watch', 'portfolio', 'camera']
   const next = reply?.related ?? suggestions
   return (
-    <div className="dorothy" data-testid="dorothy">
+    <>
       <div className="dg-welcome">
         <i>
           <Bot size={27} />
         </i>
         <div>
-          <strong>你好，我是 Dorothy。</strong>
+          <strong>你好，我是 Dottie。</strong>
           <div>
             本机向导 · {empire ? '我的帝国' : cities[market][0] + (q ? ' · ' + q.symbol : '')} ·{' '}
             {real ? '真实行情' : '离线模拟'}
@@ -129,7 +159,7 @@ export default function Dorothy(
         }}
       >
         <input
-          aria-label="向 Dorothy 提问"
+          aria-label="向 Dottie 提问"
           value={text}
           placeholder="问我怎么用 MarketVerse…"
           maxLength={120}
@@ -140,6 +170,6 @@ export default function Dorothy(
         </button>
       </form>
       <small>本机匹配操作指南，不联网、不记录问题。请勿输入密码或密钥。</small>
-    </div>
+    </>
   )
 }

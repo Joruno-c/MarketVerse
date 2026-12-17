@@ -7,7 +7,7 @@ import {
   topics,
   type Context,
   type Topic,
-} from './dorothyGuide'
+} from './dottieGuide'
 const context: Context = {
   market: 'US',
   q: quotes[0],

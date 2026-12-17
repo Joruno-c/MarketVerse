@@ -1,0 +1,376 @@
+.modal:has(.dottie.ai-active) {
+  width: min(860px, 95vw);
+}
+.da-grid {
+  display: grid;
+  grid-template-columns: minmax(215px, 31%) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.da-grid small {
+  display: block;
+  color: #a6bad5;
+  font-size: 12px;
+}
+.da-context {
+  padding: 16px;
+  background: linear-gradient(155deg, #162e48, #121e33 75%);
+  border: 1px solid #759cd32c;
+  border-radius: 16px;
+  min-width: 0;
+}
+.da-title,
+.da-head,
+.da-head span,
+.da-context label,
+.da-quote,
+.da-tags,
+.da-shortcuts,
+.da-compose > div,
+.da-guide,
+.da-intro,
+.da-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.da-title {
+  color: #bddeff;
+  font-weight: 600;
+}
+.da-context select {
+  margin: 12px 0;
+  max-width: 100%;
+  width: 100%;
+  background: #0f1c31;
+  border: 1px solid #354e72;
+  padding: 8px;
+  color: #eef5ff;
+  border-radius: 8px;
+}
+.da-context option {
+  background: #0f1c31;
+}
+.da-quote {
+  margin: 2px 0 12px;
+  gap: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.da-quote .brand-mark {
+  width: 42px;
+  height: 42px;
+}
+.da-quote b {
+  font-size: 21px;
+}
+.da-quote b span {
+  font-size: 11px;
+  color: #a6bad5;
+}
+.da-tags,
+.da-shortcuts {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.da-tags span {
+  background: #224469;
+  color: #b4dcff;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 12px;
+}
+.da-context small + small {
+  margin-top: 6px;
+  color: #ffd69b;
+}
+.da-consent {
+  border-block: 1px solid #314464;
+  padding: 14px 0;
+  margin: 14px 0;
+}
+.da-consent input[type='checkbox'] {
+  appearance: auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+.da-consent label {
+  cursor: pointer;
+  margin-bottom: 5px;
+  color: #e6f1ff;
+  font-weight: 600;
+}
+.da-grid .da-link {
+  color: #8fc5ff;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 28px;
+  margin-top: 5px;
+}
+.da-grid summary {
+  cursor: pointer;
+  color: #94c5ff;
+  font-size: 12px;
+  width: fit-content;
+  min-height: 24px;
+}
+.da-grid summary:focus-visible,
+.dt-tabs button:focus-visible {
+  outline: 2px solid #86caff;
+}
+.da-grid summary:hover,
+.da-link:hover {
+  text-decoration: underline;
+}
+.da-facts {
+  list-style: decimal;
+  padding-left: 25px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #cfdef6;
+  max-height: 220px;
+  overflow: auto;
+  margin: 6px 0;
+  scrollbar-width: thin;
+}
+.da-facts li {
+  padding: 4px 4px 4px 2px;
+  border-top: 1px solid #719ad225;
+}
+.da-facts li::marker {
+  color: #91c2ff;
+  font-variant-numeric: tabular-nums;
+}
+.da-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.da-head,
+.da-compose > div {
+  justify-content: space-between;
+}
+.da-head {
+  min-height: 31px;
+  color: #a9bedc;
+  font-size: 12px;
+}
+.da-head span svg {
+  color: #74dbce;
+}
+.da-head button {
+  color: #aec7ec;
+  min-height: 30px;
+}
+.da-intro,
+.da-guide {
+  align-items: flex-start;
+}
+.da-intro {
+  padding: 24px 18px;
+  gap: 14px;
+  background: radial-gradient(ellipse at top left, #465ac037, transparent 74%), #15233b;
+  border-radius: 4px 15px 15px;
+}
+.da-intro svg {
+  color: #afbdff;
+  margin-top: 3px;
+}
+.da-main strong {
+  color: #f1f6ff;
+  font-size: 16px;
+}
+.da-grid .da-intro p,
+.da-answer section p {
+  line-height: 1.75;
+  margin: 6px 0 0;
+  color: #c3d3eb;
+}
+.da-result {
+  min-height: 154px;
+}
+.da-asked {
+  margin-bottom: 14px;
+  border-left: 2px solid #6487e1;
+  padding-left: 11px;
+  color: #d5e4ff;
+}
+.da-asked small {
+  margin-bottom: 4px;
+}
+.da-answer section {
+  margin: 10px 0;
+}
+.da-answer section p {
+  margin-bottom: 3px;
+}
+.da-guide {
+  background: #1b3546;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: #b5f3ef;
+  font-size: 13px;
+}
+.da-guide svg {
+  margin-top: 3px;
+}
+.da-shortcuts {
+  margin: 2px 0 0;
+  gap: 7px;
+}
+.da-shortcuts button,
+.da-install button {
+  border: 1px solid #3d5479;
+  min-height: 33px;
+  border-radius: 18px;
+  padding: 4px 12px;
+  font-size: 13px;
+  color: #bdd6ff;
+}
+.da-shortcuts button:hover:enabled,
+.da-install button:hover {
+  background: #213758;
+}
+.da-compose {
+  background: #091322;
+  border: 1px solid #47658c;
+  border-radius: 14px;
+  padding: 12px;
+}
+.da-compose:focus-within {
+  border-color: #81bfff;
+}
+.da-compose textarea {
+  resize: vertical;
+  outline: none;
+  width: 100%;
+  min-height: 58px;
+  max-height: 28dvh;
+  background: transparent;
+  color: #f1f6ff;
+  font: inherit;
+  border: 0;
+  display: block;
+}
+.da-compose textarea::placeholder {
+  color: #91a6c6;
+}
+.da-compose > div {
+  margin-top: 8px;
+}
+.da-compose button {
+  background: #3774d9;
+  min-height: 36px;
+  color: white;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 9px;
+}
+.da-compose button:hover:enabled {
+  background: #4081e8;
+}
+.da-grid .da-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.da-note svg {
+  margin-top: 3px;
+}
+.da-warning {
+  color: #ffd1a3;
+  background: #3d2b24;
+  padding: 10px;
+  border-radius: 8px;
+}
+.da-install code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #08111f;
+  color: #a9d8ff;
+  user-select: all;
+  margin: 5px 0 12px;
+  font-size: 13px;
+}
+@media (max-width: 690px) {
+  .da-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .da-context {
+    padding: 12px 14px;
+  }
+  .da-context select {
+    margin: 6px 0;
+  }
+  .da-quote {
+    margin: 5px 0;
+    gap: 9px;
+  }
+  .da-quote b {
+    font-size: 17px;
+  }
+  .da-quote .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+  .da-quote > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .da-consent {
+    margin: 8px 0;
+    padding: 8px 0;
+  }
+  .da-tags {
+    margin: 6px 0;
+  }
+  .da-intro {
+    padding: 14px;
+  }
+  .da-result {
+    min-height: 0;
+  }
+  .da-shortcuts button {
+    padding: 5px 8px;
+  }
+  .da-compose textarea {
+    font-size: 16px;
+  }
+  .da-main {
+    gap: 8px;
+  }
+}
+.da-mark {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #dce9ff;
+}
+.da-mark div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.da-mark span {
+  color: #9ebcdb;
+  flex: none;
+}
+.da-context small.da-weight {
+  color: #bcdeee;
+  margin-top: 4px;
+}
+
+.da-context small.da-gap {
+  color: #ffd79a;
+  margin-top: 8px;
+}

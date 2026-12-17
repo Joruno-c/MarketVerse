@@ -17,7 +17,7 @@
 .asset-analysis button:hover {
   background: #234776;
 }
-.app .dorothy-link {
+.app .dottie-link {
   color: #b5bcff;
 }
 .modal:has(.desk-market) {
@@ -181,7 +181,7 @@
   }
 }
 @media (max-width: 800px) {
-  .app .rail .dorothy-link {
+  .app .rail .dottie-link {
     min-width: 55px;
   }
   .desk-price {

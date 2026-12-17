@@ -49,7 +49,7 @@ const manuals = [
   'COMPARE',
   'FLOWS',
   'WATCH',
-  'DOROTHY',
+  'DOTTIE',
   'COMMUNITY',
   'COMMUNITY_SERVER',
   'CORPORATE',
@@ -126,6 +126,8 @@ const fixed = new Set([
   ...[
     'build',
     'ci-smoke',
+    'dottie',
+    'dottie.test',
     'exhibit',
     'launcher',
     'launcher.test',

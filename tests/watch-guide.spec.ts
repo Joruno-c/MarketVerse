@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('Dorothy 根据当前市场定位图表，输入问题不触发外部请求和交易', async ({ page }) => {
+test('Dottie 根据当前市场定位图表，输入问题不触发外部请求和交易', async ({ page }) => {
   const calls: string[] = []
   await page.route('**/api/**', (r) => {
     calls.push(r.request().url())
@@ -8,8 +8,8 @@ test('Dorothy 根据当前市场定位图表，输入问题不触发外部请求
   })
   await page.goto('/?renderer=cpu')
   const btn = (name: string) => page.getByRole('button', { name, exact: true })
-  await btn('Dorothy').click()
-  const guide = page.getByTestId('dorothy')
+  await btn('Dottie').click()
+  const guide = page.getByTestId('dottie')
   const field = guide.getByRole('textbox')
   await expect(guide).toContainText('NVDA')
   await field.fill('能推荐一只股票吗')
@@ -20,7 +20,7 @@ test('Dorothy 根据当前市场定位图表，输入问题不触发外部请求
   await btn('AAPL · 打开专业图表').click()
   await expect(page.getByLabel('图表证券')).toHaveValue(/:AAPL:/)
   await expect(page.getByTestId('pro-plot')).toBeVisible()
-  await page.getByTitle('询问 Dorothy').click()
+  await page.getByTitle('询问 Dottie').click()
   await expect(guide).toContainText('AAPL')
   await field.fill('找不到图上的资金流向')
   await guide.getByRole('button', { name: '提问', exact: true }).click()
@@ -28,7 +28,7 @@ test('Dorothy 根据当前市场定位图表，输入问题不触发外部请求
   await expect(page.getByTestId('fund-flows')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 320, height: 650 })
-  await btn('Dorothy').click()
+  await btn('Dottie').click()
   await field.fill('怎么回放建造过程')
   await field.press('Enter')
   await expect(guide).toContainText('拉动时间轴')

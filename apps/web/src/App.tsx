@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Globe2,
   Map as MapIcon,
@@ -43,6 +43,8 @@ import { FeedStatus, SourceBadge } from './FeedStatus'
 import { Flag, AssetPanel, SearchBox, SelectMenu, Modal } from './Controls'
 import { MarketBreadth, QuoteRanking } from './MarketPulse'
 import type { Tool } from './AnalysisDesk'
+import type { ChartFocus } from './dottieMarket'
+import type { PortfolioFocus } from './empire/dottiePortfolio'
 import { useMonitor } from './useMonitor'
 import './desk.css'
 
@@ -55,7 +57,7 @@ const Lab = lazy(() => import('./growth/Lab'))
 const Empire = lazy(() => import('./empire/Empire'))
 const Community = lazy(() => import('./community/Community'))
 const AnalysisDesk = lazy(() => import('./AnalysisDesk'))
-const Dorothy = lazy(() => import('./Dorothy'))
+const Dottie = lazy(() => import('./Dottie'))
 const benchmark = new URLSearchParams(location.search).get('benchmark') === '500'
 const all = '全部行业'
 type View = 'world' | 'empire' | 'tour'
@@ -67,7 +69,7 @@ type Pop =
   | '操作指南'
   | '建筑图例'
   | '行情与外汇'
-  | 'Dorothy'
+  | 'Dottie'
 function Footer({
   quotes,
   go,
@@ -214,6 +216,15 @@ function Markets() {
   const [action, command] = useState<{ action: CameraAction }>()
   const [pop, show] = useState<Pop>()
   const [tool, setTool] = useState<Tool>('heat')
+  const chart = useRef<ChartFocus | undefined>(undefined)
+  const portfolioView = useRef<PortfolioFocus | undefined>(undefined)
+  const rememberChart = useCallback((value?: ChartFocus) => {
+    chart.current = value
+  }, [])
+  const rememberPortfolio = useCallback((value?: PortfolioFocus) => {
+    portfolioView.current = value
+  }, [])
+  const [reading, setReading] = useState<{ chart?: ChartFocus; stock?: string }>({})
   const [expanded, maximize] = useState(false)
   const inside = useStudio(immersive)
   const full = expanded || inside
@@ -412,6 +423,15 @@ function Markets() {
     [full ? '退出全景' : '全景模式', full ? Minimize : Maximize, () => maximize(!full), 'full'],
   ] as const
   const latest = monitor.alerts[0]
+  function askDottie() {
+    const context = pop === '行情分析' ? chart.current : undefined
+    setReading({
+      chart: context,
+      stock: context?.id ?? (empire ? portfolioView.current?.selected : active?.id),
+    })
+    show('Dottie')
+  }
+  const subject = data.find((q) => q.id === reading.stock)
   return (
     <GrowthContext.Provider value={models}>
       <main
@@ -525,13 +545,9 @@ function Markets() {
             </button>
           )}
           <div className="grow" />
-          <button
-            className="dorothy-link"
-            title="Dorothy · 本机向导"
-            onClick={() => show('Dorothy')}
-          >
+          <button className="dottie-link" title="Dottie · AI 解读与本机向导" onClick={askDottie}>
             <Bot size={22} />
-            Dorothy
+            Dottie
           </button>
           <button onClick={() => show('建筑图例')}>
             <Layers size={20} />
@@ -552,6 +568,7 @@ function Markets() {
           {empire ? (
             <Suspense fallback={<div className="glass no-matches">加载个人城市…</div>}>
               <Empire
+                onPortfolio={rememberPortfolio}
                 real={real}
                 rates={feeds.fx}
                 data={data}
@@ -794,11 +811,7 @@ function Markets() {
                       </option>
                     ))}
                   </select>
-                  <button
-                    className="icon dorothy-link"
-                    title="询问 Dorothy"
-                    onClick={() => show('Dorothy')}
-                  >
+                  <button className="icon dottie-link" title="询问 Dottie" onClick={askDottie}>
                     <Bot size={19} />
                   </button>
                 </>
@@ -820,6 +833,7 @@ function Markets() {
             {pop === '行情分析' && (
               <Suspense fallback={<p>正在打开看盘工具…</p>}>
                 <AnalysisDesk
+                  onChart={rememberChart}
                   key={market}
                   initial={tool}
                   remember={setTool}
@@ -835,14 +849,22 @@ function Markets() {
                 />
               </Suspense>
             )}
-            {pop === 'Dorothy' && (
+            {pop === 'Dottie' && (
               <Suspense fallback={<p>正在打开本机向导…</p>}>
-                <Dorothy
+                <Dottie
                   rows={available}
-                  market={market}
+                  market={subject?.market ?? market}
                   real={real}
-                  q={active}
-                  frozen={!!active && !available.includes(active)}
+                  q={subject}
+                  frozen={!!reading.stock && !subject}
+                  analysis={{
+                    chart: reading.chart,
+                    data,
+                    monitor,
+                    models,
+                    rates: feeds.fx,
+                    currentPortfolio: () => portfolioView.current,
+                  }}
                   empire={empire}
                   error={snapshot?.error}
                   stars={stars.length}
@@ -923,9 +945,9 @@ function Markets() {
             )}
             {pop === '操作指南' && (
               <>
-                <button className="outline-btn dorothy-link" onClick={() => show('Dorothy')}>
+                <button className="outline-btn dottie-link" onClick={askDottie}>
                   <Bot size={17} />
-                  询问 Dorothy
+                  询问 Dottie
                 </button>
                 <p>
                   「行情分析」可以查看热力图、行业资金和多股对比。个股详情提供专业 K

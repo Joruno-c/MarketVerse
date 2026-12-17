@@ -1,13 +1,13 @@
-.modal:has(.dorothy) {
+.modal:has(.dottie) {
   width: min(486px, 95vw);
   max-height: 94dvh;
 }
-.modal:has(.dorothy) .panel-top {
+.modal:has(.dottie) .panel-top {
   margin-bottom: 12px;
 }
 .dg-welcome,
 .dg-topics,
-.dorothy form {
+.dottie form {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -71,38 +71,64 @@
 .dg-topics button:hover {
   background: #213550;
 }
-.dorothy form {
+.dottie form {
   margin: 18px 0 8px;
   border: 1px solid #4e6795;
   border-radius: 12px;
   background: #0a1322;
   padding: 5px;
 }
-.dorothy form:focus-within {
+.dottie form:focus-within {
   border-color: #8ec2ff;
 }
-.dorothy input {
+.dottie:not(.ai-active) input {
   flex: 1;
   min-width: 0;
   outline: 0;
   padding-left: 6px;
   color: white;
 }
-.dorothy form button {
+.dottie form button {
   height: 36px;
   width: 36px;
   border-radius: 8px;
   background: #316cd1;
 }
-.dorothy small {
+.dottie small {
   color: #9eafc9;
   line-height: 1.6;
 }
 @media (max-width: 500px) {
-  .dorothy input {
+  .dottie:not(.ai-active) input {
     font-size: 16px;
   }
-  .modal:has(.dorothy) .modal-inner {
+  .modal:has(.dottie) .modal-inner {
     padding: 14px;
   }
+}
+
+.dt-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 18px;
+  max-width: 100%;
+  background: #0a1221;
+  border-radius: 12px;
+}
+.dt-tabs button {
+  flex: 1;
+  min-height: 36px;
+  color: #9eb2d2;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.dt-tabs button[aria-pressed='true'] {
+  background: #233c63;
+  color: #f2f6ff;
+  box-shadow: inset 0 0 0 1px #799fec33;
+}
+.dt-tabs button:hover {
+  color: white;
 }
