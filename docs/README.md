@@ -3,7 +3,7 @@
 | 想做什么                       | 推荐阅读顺序                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | 第一次打开城市                 | [本机启动](START.md) → [Windows](WINDOWS.md) 或 [macOS 与 Linux](UNIX.md)                                                               |
-| 体验源码版的行情分析 | [Dorothy 向导](DOROTHY.md) · [专业 K 线与分时](CHARTS.md) · [热力图和多股对比](COMPARE.md) · [行业资金](FLOWS.md) · [自选监控](WATCH.md) |
+| 体验源码版的行情分析 | [Dottie 向导与本机 AI](DOTTIE.md) · [专业 K 线与分时](CHARTS.md) · [热力图和多股对比](COMPARE.md) · [行业资金](FLOWS.md) · [自选监控](WATCH.md) |
 | 找一个市场或行业               | [全市场版图](WORLD.md) → [美股与加密资产](WORLD_US.md) · [A 股与港股](WORLD_ASIA.md)                                                    |
 | 核对报价是否可用               | [供应商与授权](DATA_PROVIDERS.md) → [股票行情](EQUITIES.md) · [外汇](FX.md) · [加密项目标签](CRYPTO_LABELS.md)                          |
 | 读懂一栋楼                     | [行业建筑](BUILDINGS.md) · [三地市值 500](TOP500.md) → [楼高与成长](GROWTH.md) · [交易活跃度](ACTIVITY.md) · [金融指标](INDICATORS.md)                              |
