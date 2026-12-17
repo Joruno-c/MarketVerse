@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import {
   BellRing,
   ChartCandlestick,
@@ -12,6 +12,7 @@ import type { Market, Quote, RealPoint } from '@marketverse/shared'
 import { BrandMark } from './Controls'
 import { money, pct, sign, usePrefs } from './state'
 import type { MonitorActions } from './useMonitor'
+import type { ChartFocus } from './dottieMarket'
 import ProChart from './ProChart'
 import FundFlows from './FundFlows'
 import StockCompare from './StockCompare'
@@ -40,6 +41,7 @@ export default function AnalysisDesk({
   open,
   monitor,
   issue,
+  onChart,
 }: {
   initial: Tool
   remember: (tab: Tool) => void
@@ -52,12 +54,17 @@ export default function AnalysisDesk({
   open: (market: Market) => void
   monitor: MonitorActions
   issue?: string
+  onChart?: (focus: ChartFocus | undefined) => void
 }) {
   const [tab, setTab] = useState<View>(initial === 'intraday' ? 'chart' : initial)
   const [first] = useState(initial)
   const [shown, visit] = useState(new Set([tab]))
   const [id, select] = useState(selected)
   const q = id ? rows.find((x) => x.id === id) : rows[0]
+  useLayoutEffect(() => {
+    if (tab !== 'chart' || !q) onChart?.(undefined)
+  }, [tab, q, onChart])
+  useLayoutEffect(() => () => onChart?.(undefined), [onChart])
   const { stars, set } = usePrefs()
   const starred = q && stars.includes(q.id)
   const props = {
@@ -159,6 +166,7 @@ export default function AnalysisDesk({
             <ProChart
               q={q.mode === 'live' ? { ...q, recent: monitor.minutes.get(q.id) } : q}
               observations={monitor.observations.get(q.id) ?? empty}
+              onChart={tab === 'chart' ? onChart : undefined}
               initialView={first === 'intraday' ? 'intraday' : 'candles'}
             />
           )}

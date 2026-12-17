@@ -1,8 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react'
 import type { Quote, RealPoint } from '@marketverse/shared'
 import { cachedBars, cachedHistory, historyDelay, historyPath, loadHistory } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
+import { historyToken, type ChartFocus } from './dottieMarket'
 import { pct, sign, usePrefs } from './state'
 import {
   aggregate,
@@ -24,6 +33,7 @@ interface ChartProps {
   q: Quote
   observations: RealPoint[]
   initialView?: 'candles' | 'intraday'
+  onChart?: (focus: ChartFocus | undefined) => void
 }
 const labels: Record<Period, string> = {
   intraday: '分时',
@@ -57,12 +67,14 @@ function Plot({
   zone,
   overlay,
   subplot,
+  report,
 }: {
   q: Quote
   rows: Analysis[]
   zone?: Quote['market']
   overlay: Overlay
   subplot: Subplot
+  report: (cursor?: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const graph = useRef<ReturnType<typeof makePlot> | null>(null)
@@ -74,6 +86,15 @@ function Plot({
   const position = Math.min(index ?? last, last)
   const current = rows[position]
   const { stamp, fields, delta, reference } = readout(rows, position, zone)
+  // Moving the pointer to the assistant clears the visible crosshair. Retain
+  // the last inspected time, never its index (a new session may reuse it).
+  const inspected = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (index !== undefined) inspected.current = current.time
+    else if (inspected.current !== undefined && !rows.some((p) => p.time === inspected.current))
+      inspected.current = undefined
+    report(inspected.current)
+  }, [report, rows, index, current.time])
 
   useLayoutEffect(() => {
     const instance = makePlot(host.current!, {
@@ -192,7 +213,7 @@ function Plot({
   )
 }
 
-function Panel({ q, observations, initialView }: ChartProps) {
+function Panel({ q, observations, initialView, onChart }: ChartProps) {
   const demo = q.mode === 'demo',
     crypto = q.market === 'CRYPTO'
   const vendor = hkVendorFor(q)
@@ -257,6 +278,25 @@ function Panel({ q, observations, initialView }: ChartProps) {
   const activeOverlay = intraday ? (average ? '均价' : '无') : overlay
   const zone = intraday ? (demo ? 'CRYPTO' : q.market) : undefined
   const show = rows.length > 1
+  const report = useCallback(
+    (cursor?: number) => {
+      onChart?.({
+        id: q.id,
+        source: q.source,
+        mode: q.mode,
+        splitFactor: q.splitFactor,
+        period,
+        cursor,
+        overlay: activeOverlay,
+        subplot: activeSub,
+        cache: demo || intraday ? undefined : historyToken(raw),
+      })
+    },
+    [onChart, q, period, activeOverlay, activeSub, demo, intraday, raw],
+  )
+  useLayoutEffect(() => {
+    if (!show) report()
+  }, [report, show])
   const source = demo ? '离线模拟' : q.source
   const note = intraday
     ? demo
@@ -352,6 +392,7 @@ function Panel({ q, observations, initialView }: ChartProps) {
             zone={zone}
             overlay={activeOverlay}
             subplot={activeSub}
+            report={report}
           />
           <div className="pc-note">
             {!intraday && !rows[0].bar && <p>缺少完整开高低收与成交量，仅显示收盘线。</p>}
@@ -422,5 +463,5 @@ function Panel({ q, observations, initialView }: ChartProps) {
 
 export default function ProChart(props: ChartProps) {
   const { q, initialView } = props
-  return <Panel key={[q.id, q.mode, q.source, initialView].join('/')} {...props} />
+  return <Panel key={[q.id, q.mode, q.source, q.splitFactor, initialView].join('/')} {...props} />
 }
