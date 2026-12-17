@@ -201,6 +201,7 @@ export function AssetPanel({
   focus,
   action,
   metrics,
+  tools,
 }: {
   q: Quote
   tower?: Tower
@@ -210,6 +211,7 @@ export function AssetPanel({
   focus: () => void
   action?: ReactNode
   metrics?: ReactNode
+  tools?: ReactNode
 }) {
   const { stars, set } = usePrefs(),
     starred = stars.includes(q.id)
@@ -343,6 +345,7 @@ export function AssetPanel({
           </time>
         </div>
       </div>
+      {!frozen && tools}
       {!frozen && <Chart q={q} />}
       <dl className="stats">
         {[
@@ -396,11 +399,13 @@ export function Modal({
   close,
   children,
   wide = false,
+  toolbar,
 }: {
   title: string
   close: () => void
   children: ReactNode
   wide?: boolean
+  toolbar?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -411,6 +416,7 @@ export function Modal({
   return (
     <dialog
       ref={dialog}
+      aria-label={title}
       className={'glass modal ' + (wide ? 'wide' : '')}
       onCancel={close}
       onClick={(e) => {
@@ -420,6 +426,7 @@ export function Modal({
       <div className="modal-inner">
         <div className="panel-top">
           <h2>{title}</h2>
+          {toolbar}
           <button title="关闭" className="icon" onClick={close}>
             <X size={19} />
           </button>

@@ -26,6 +26,10 @@ import {
   ArrowUpDown,
   Blocks,
   Landmark,
+  ChartCandlestick,
+  ChartNoAxesCombined,
+  BellRing,
+  Bot,
 } from 'lucide-react'
 import { Renderer } from './explore/Renderer'
 import { City, StudioTools } from './explore/View'
@@ -36,8 +40,11 @@ import type { Market, Quote } from '@marketverse/shared'
 import { cities, markets, usePrefs, sign, pct, money } from './state'
 import { useFeeds } from './feeds'
 import { FeedStatus, SourceBadge } from './FeedStatus'
-import { Flag, AssetPanel, AssetRow, SearchBox, SelectMenu, Modal } from './Controls'
+import { Flag, AssetPanel, SearchBox, SelectMenu, Modal } from './Controls'
 import { MarketBreadth, QuoteRanking } from './MarketPulse'
+import type { Tool } from './AnalysisDesk'
+import { useMonitor } from './useMonitor'
+import './desk.css'
 
 import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
@@ -47,10 +54,20 @@ const Landmarks = lazy(() => import('./world/Landmarks'))
 const Lab = lazy(() => import('./growth/Lab'))
 const Empire = lazy(() => import('./empire/Empire'))
 const Community = lazy(() => import('./community/Community'))
+const AnalysisDesk = lazy(() => import('./AnalysisDesk'))
+const Dorothy = lazy(() => import('./Dorothy'))
 const benchmark = new URLSearchParams(location.search).get('benchmark') === '500'
 const all = '全部行业'
 type View = 'world' | 'empire' | 'tour'
-type Pop = '自选列表' | '行情表' | '行情排行' | '显示设置' | '操作指南' | '建筑图例' | '行情与外汇'
+type Pop =
+  | '行情分析'
+  | '行情表'
+  | '行情排行'
+  | '显示设置'
+  | '操作指南'
+  | '建筑图例'
+  | '行情与外汇'
+  | 'Dorothy'
 function Footer({
   quotes,
   go,
@@ -196,6 +213,7 @@ function Markets() {
   const [filter, setFilter] = useState('全部涨跌')
   const [action, command] = useState<{ action: CameraAction }>()
   const [pop, show] = useState<Pop>()
+  const [tool, setTool] = useState<Tool>('heat')
   const [expanded, maximize] = useState(false)
   const inside = useStudio(immersive)
   const full = expanded || inside
@@ -246,6 +264,7 @@ function Markets() {
   const snapshot = feeds.markets[market]
   const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
   const data = real ? feeds.data : simulated
+  const monitor = useMonitor(data, stars, real, feeds.markets)
   const marketData = useMemo(
     () =>
       real
@@ -340,14 +359,18 @@ function Markets() {
     select(q.id)
     command({ action: focus ? 'focus' : 'reset' })
   }
-  function openMarket(m: Market) {
+  function openMarket(m: Market, keepDesk = false) {
     viewAs('world')
-    show(undefined)
+    if (!keepDesk) show(undefined)
     setSector(all)
     setFilter('全部涨跌')
     setMarket(m)
     select('first')
     command({ action: 'reset' })
+  }
+  function analyze(target: Tool) {
+    setTool(target)
+    show('行情分析')
   }
   function selectInSector(q: Quote) {
     viewAs('world')
@@ -366,8 +389,9 @@ function Markets() {
   }
   const menus = [
     ['全球市场', Globe2, () => openMarket(market)],
-    ['自选列表', Star, () => show('自选列表')],
+    ['自选列表', Star, () => analyze('watch')],
     ['行情表', TableProperties, () => show('行情表')],
+    ['行情分析', ChartCandlestick, () => analyze('heat')],
     [
       '我的帝国',
       Building2,
@@ -387,7 +411,7 @@ function Markets() {
     [day ? '切换夜景' : '切换日景', day ? Moon : Sun, () => set({ day: !day }), 'day'],
     [full ? '退出全景' : '全景模式', full ? Minimize : Maximize, () => maximize(!full), 'full'],
   ] as const
-  const favorites = data.filter((q) => stars.includes(q.id))
+  const latest = monitor.alerts[0]
   return (
     <GrowthContext.Provider value={models}>
       <main
@@ -459,6 +483,11 @@ function Markets() {
             >
               <Icon size={22} />
               {title}
+              {title === '自选列表' && !!monitor.unread && (
+                <b className="wl-dot" aria-hidden>
+                  {monitor.unread}
+                </b>
+              )}
             </button>
           ))}
           <button
@@ -496,6 +525,14 @@ function Markets() {
             </button>
           )}
           <div className="grow" />
+          <button
+            className="dorothy-link"
+            title="Dorothy · 本机向导"
+            onClick={() => show('Dorothy')}
+          >
+            <Bot size={22} />
+            Dorothy
+          </button>
           <button onClick={() => show('建筑图例')}>
             <Layers size={20} />
             图例
@@ -608,6 +645,22 @@ function Markets() {
                       q={active}
                       unavailable={missing?.symbol}
                       frozen={real && !available.some((q) => q.id === active.id)}
+                      tools={
+                        <div className="asset-analysis">
+                          <button onClick={() => analyze('chart')}>
+                            <ChartCandlestick size={15} />
+                            专业 K 线
+                          </button>
+                          <button onClick={() => analyze('intraday')}>
+                            <Activity size={15} />
+                            分时
+                          </button>
+                          <button onClick={() => analyze('compare')}>
+                            <ChartNoAxesCombined size={15} />
+                            对比
+                          </button>
+                        </div>
+                      }
                       tower={towers.find((t) => t.id === active.id)}
                       metrics={
                         models.has(active.id) && (
@@ -706,8 +759,52 @@ function Markets() {
             ))}
         </section>
         <Footer quotes={sectorRows} go={selectInSector} real={real} market={market} />
+        {!pop && !full && latest && !!monitor.unread && (
+          <div className="wl-toast glass" role="status">
+            <button onClick={() => analyze('watch')}>
+              <BellRing size={17} />
+              <span>
+                {real ? '行情' : '模拟'}提醒 · {latest.symbol} {latest.reasons.join('，')}
+                <small>查看 {monitor.unread} 条新提醒</small>
+              </span>
+            </button>
+            <button onClick={monitor.read}>已读</button>
+          </div>
+        )}
         {pop && (
-          <Modal title={pop === '行情排行' ? '行情表' : pop} close={() => show(undefined)}>
+          <Modal
+            key={pop}
+            title={pop === '行情排行' ? '行情表' : pop}
+            close={() => show(undefined)}
+            toolbar={
+              pop === '行情分析' && (
+                <>
+                  <small className={'desk-mode' + (real ? ' real' : '')}>
+                    {real ? '精选' : '模拟'} · {available.length} 项
+                  </small>
+                  <select
+                    className="desk-market"
+                    value={market}
+                    aria-label="分析市场"
+                    onChange={(e) => openMarket(e.target.value as Market, true)}
+                  >
+                    {markets.map((m) => (
+                      <option key={m} value={m}>
+                        {cities[m][0]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="icon dorothy-link"
+                    title="询问 Dorothy"
+                    onClick={() => show('Dorothy')}
+                  >
+                    <Bot size={19} />
+                  </button>
+                </>
+              )
+            }
+          >
             {pop === '行情与外汇' && <FeedStatus market={market} feeds={feeds} />}
             {(pop === '行情表' || pop === '行情排行') && (
               <QuoteRanking
@@ -720,19 +817,50 @@ function Markets() {
                 choose={selectInSector}
               />
             )}
-            {pop === '自选列表' && (
-              <>
-                {!favorites.length && (
-                  <p>
-                    {real
-                      ? '当前已加载的市场没有可显示的报价。'
-                      : '点击资产详情右上角的星标，将资产加入自选。'}
-                  </p>
-                )}
-                {favorites.map((q) => (
-                  <AssetRow key={q.id} q={q} choose={go} />
-                ))}
-              </>
+            {pop === '行情分析' && (
+              <Suspense fallback={<p>正在打开看盘工具…</p>}>
+                <AnalysisDesk
+                  key={market}
+                  initial={tool}
+                  remember={setTool}
+                  data={data}
+                  real={real}
+                  rows={available}
+                  market={market}
+                  selected={active?.id ?? ''}
+                  choose={go}
+                  open={openMarket}
+                  monitor={monitor}
+                  issue={snapshot?.error}
+                />
+              </Suspense>
+            )}
+            {pop === 'Dorothy' && (
+              <Suspense fallback={<p>正在打开本机向导…</p>}>
+                <Dorothy
+                  rows={available}
+                  market={market}
+                  real={real}
+                  q={active}
+                  frozen={!!active && !available.includes(active)}
+                  empire={empire}
+                  error={snapshot?.error}
+                  stars={stars.length}
+                  navigate={(target, focus) => {
+                    if (focus) go(focus)
+                    if (target === 'locate') return
+                    if (target === 'empire') {
+                      show(undefined)
+                      fromAsset(undefined)
+                      viewAs('empire')
+                    } else if (target === 'help') show('操作指南')
+                    else if (target === 'table') show('行情表')
+                    else if (target === 'status') show('行情与外汇')
+                    else if (target === 'legend') show('建筑图例')
+                    else analyze(target)
+                  }}
+                />
+              </Suspense>
             )}
             {pop === '显示设置' && (
               <>
@@ -795,6 +923,14 @@ function Markets() {
             )}
             {pop === '操作指南' && (
               <>
+                <button className="outline-btn dorothy-link" onClick={() => show('Dorothy')}>
+                  <Bot size={17} />
+                  询问 Dorothy
+                </button>
+                <p>
+                  「行情分析」可以查看热力图、行业资金和多股对比。个股详情提供专业 K
+                  线和分时入口。点「自选列表」为关注的资产设置价格提醒。
+                </p>
                 <p>
                   用方向键、WASD 或鼠标拖动平移。按住 Shift
                   拖动可旋转，滚轮缩放。触摸屏可单指旋转、双指缩放。点击楼体或标签查看资产，按 /

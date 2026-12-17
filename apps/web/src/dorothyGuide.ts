@@ -1,0 +1,224 @@
+import type { Market, Quote } from '@marketverse/shared'
+import type { Tool } from './AnalysisDesk'
+
+export type Destination = Tool | 'table' | 'help' | 'legend' | 'empire' | 'status' | 'locate'
+export type Context = {
+  market: Market
+  q?: Quote
+  real: boolean
+  frozen: boolean
+  empire: boolean
+  stars: number
+  error?: string
+}
+export type Answer = { text: string; link?: [Destination, string]; related?: Topic[] }
+const intents = [
+  [
+    'safety',
+    /选股吗|买哪|买入建议|卖出建议|推荐.*股|能买|该买|该卖|值得买|买不买|涨停预测|会涨|预测|选股建议|荐股|下单|炒股|买点|卖点|抄底|做空|几倍杠杆/,
+  ],
+  ['privacy', /隐私|上传|公开|密码|安全|分享|发布|密钥|个人信息/],
+  [
+    'flow',
+    /资金流|流入|流出|主力|主动买|主动卖|资金面|净额|净占比|行业资金|板块资金|资金去|钱去|资金|flow/,
+  ],
+  ['compare', /多股|对比|比较|谁涨|跑赢|相对表现|compare|vs\b/],
+  ['watch', /自选|提醒|盯盘|监控|星标|收藏|预警|关注|到价|watch/],
+  ['intraday', /分时|盘中|分钟|日内|均价|intraday/],
+  [
+    'chart',
+    /k线|蜡烛|日k|周k|月k|日线|周线|月线|技术指标|布林|均线|成交量|ma(cd)?\b|rsi|boll|开高低收|k图|看图|图表|历史走势|走势/,
+  ],
+  ['heat', /热力|热图|色块|板块|哪些行业|大盘|全局|市场概览|heat/],
+  ['replay', /回看|回放|时间轴|快照记录|建造过程|重播/],
+  [
+    'building',
+    /多高|高度|高楼|大楼|楼高|建筑|倒塌|风雨|光环|刻度|vwap|换手率|波动率|市值|楼顶|装修/,
+  ],
+  ['portfolio', /持仓|记账|组合|帝国|建城|建造|现金|盈亏|成本|流水|存档|csv/],
+  ['camera', /键盘|平移|旋转|移动|视角|缩放|方向键|鼠标|漫游|wasd|镜头|相机|拍照|天气|拖动|拖拽/],
+  [
+    'feed',
+    /断开|网络|加载|权限|连接|切换市场|真实|联网|数据源|延迟|模拟|实时|不更新|过期|刷新|行情源|没.*数据|没有报价|看不到|为什么.*空|汇率|授权/,
+  ],
+  ['table', /搜索|行情表|股票|排行|个股|龙头|查找|涨幅|跌幅|涨跌|成交额|代码|筛选|排序|选股/],
+  ['start', /新手|开始|你是谁|你好|hello|hi\b|帮助|怎么用|介绍|能做|怎么玩|指引|入门|第一次/],
+] as const
+export type Topic = (typeof intents)[number][0]
+export const topics: Record<Topic, string> = {
+  start: '第一次怎么逛？',
+  table: '怎么找一只股票？',
+  chart: '怎么看 K 线？',
+  intraday: '分时为什么没线？',
+  heat: '热力图怎么看？',
+  flow: '行业资金从哪来？',
+  compare: '怎么对比多只股票？',
+  watch: '如何设置到价提醒？',
+  feed: '如何看真实行情？',
+  portfolio: '怎么开始建城？',
+  replay: '如何回放建造过程？',
+  building: '楼高代表什么？',
+  camera: '怎样移动视角？',
+  privacy: '持仓会被公开吗？',
+  safety: '能替我选股吗？',
+}
+export function matchTopic(question: string) {
+  const clean = question
+    .normalize('NFKC')
+    .replace(/[\s·_-]/g, '')
+    .toLowerCase()
+  return intents.find(([, pattern]) => pattern.test(clean))?.[0]
+}
+
+// Resolve only explicit, unambiguous references in the current market.
+// Do not look up the question remotely or treat it as a navigation URL.
+export function mentionedQuote(question: string, rows: Quote[]) {
+  const text = question.normalize('NFKC').toUpperCase()
+  const tokens = new Set(text.match(/[A-Z0-9]+(?:[.-][A-Z0-9]+)*/g))
+  const matches = rows.filter(
+    (q) =>
+      tokens.has(q.symbol.toUpperCase()) ||
+      (/^[0-9]{4,6}\./.test(q.symbol) && tokens.has(q.symbol.split('.')[0])) ||
+      (q.name.length >= 2 && /[\u3400-\u9fff]/.test(q.name) && text.includes(q.name.toUpperCase())),
+  )
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function explain(topic: Topic | undefined, c: Context): Answer {
+  const name = c.q?.symbol || '一只股票'
+  const quote = c.q && !c.frozen
+  const status: Answer['link'] = c.real ? ['status', '检查行情来源'] : ['help', '查看连接说明']
+  const missing = c.frozen || (!quote && c.error)
+  const warning = '这里没有可用的新报价。先检查连接或选择有报价的资产。旧报价只用于保留楼的位置。'
+  switch (topic) {
+    case 'start':
+      return {
+        text: '先用热力图找今天变化明显的行业。点色块里的股票，再点「查看行情」回到它的楼。打开专业 K 线查看历史，想继续跟踪就点星标。',
+        link: ['heat', '从热力图出发'],
+        related: ['chart', 'watch', 'portfolio'],
+      }
+    case 'table':
+      return {
+        text: '在首页按 /，输入代码或公司名。也可以在行情表里点击列名排序，点一行就能定位到那栋楼。表格沿用首页行业筛选，想看更多标的可打开全市场版图。',
+        link: ['table', '打开行情表'],
+        related: ['heat', 'compare', 'watch'],
+      }
+    case 'chart':
+      return missing
+        ? { text: warning, link: status, related: ['feed', 'table'] }
+        : {
+            text:
+              (c.real && c.q?.source.startsWith('Finnhub')
+                ? '当前 Finnhub 报价只提供会话分时。切换到支持历史的来源后再看日线。'
+                : c.real
+                  ? '先点「加载日线」。只有收盘价时显示收盘线，缺少的开盘、最高、最低价不会补造。'
+                  : '先看一根日 K，实体两端是开盘和收盘，影线分别到最高和最低价。') +
+              ' 选日、周或月查看不同周期，悬停或聚焦图表后按左右键读数。MA 是移动平均线，BOLL 是布林带。下方可切换成交量、MACD 或 RSI。',
+            link: ['chart', '打开专业图表'],
+            related: ['intraday', 'compare', 'feed'],
+          }
+    case 'intraday':
+      return missing
+        ? { text: warning, link: status, related: ['feed', 'chart'] }
+        : {
+            text: !c.real
+              ? '模拟分时从演示行情生成。打开分时后，可用左右方向键逐点查看价格和均价。真实模式需要同一市场日的有效采样。'
+              : c.q?.source.startsWith('Tushare')
+                ? '当前来源只有日终数据，不能还原盘中轨迹。可改看收盘线。'
+                : '分时只连同一天取得的价格。至少要有两个不同时间点。' +
+                  (c.q?.mode === 'delayed'
+                    ? '这是延迟快照，等待下一次有效刷新。'
+                    : '等候下一分钟报价。休市或断线期间不会补点。'),
+            link: c.q?.source.startsWith('Tushare')
+              ? ['chart', '看日线']
+              : ['intraday', '打开分时'],
+            related: ['feed', 'chart'],
+          }
+    case 'heat':
+      return {
+        text: '先看颜色辨涨跌，色阶越深，变化越大。面积可按市值或等权展示，缺少市值时用等权查看。点行业名放大，再从下方查看个股。颜色跟随「显示设置」。',
+        link: ['heat', '打开市场热力图'],
+        related: ['flow', 'table', 'compare'],
+      }
+    case 'flow':
+      return {
+        text: '净额等于主动买入额减去主动卖出额。先下载示例 CSV 看格式，再导入你有权使用的同市场明细，按日期查看行业。首页涨跌和成交量无法推算资金方向。导入只在本页保留，刷新后清空。',
+        link: ['flow', '查看行业资金流向'],
+        related: ['heat', 'compare'],
+      }
+    case 'compare':
+      return {
+        text:
+          '用「添加对比证券」选同一市场的标的。曲线从共同起点的 0% 出发，拖动时间游标读出同一时刻的变化。' +
+          (c.real
+            ? '共同采样不足时，等新报价或在来源支持时加载历史。'
+            : '可以先比较近一个月的走势。'),
+        link: ['compare', '开始多股对比'],
+        related: ['chart', 'watch'],
+      }
+    case 'watch':
+      return {
+        text:
+          (c.stars ? '你已关注 ' + c.stars + ' 项。' : '先在个股详情或行情表点亮星标。') +
+          ' 在「自选监控」点铃铛，按原币设置价格上限、下限或涨跌幅。收到新报价并越过门槛时才会提醒。关掉页面就停止监控。' +
+          (!c.real ? ' 回到首页点击「模拟行情」可以播放价格变化。' : ''),
+        link: ['watch', '设置自选提醒'],
+        related: ['feed', 'table'],
+      }
+    case 'feed':
+      return {
+        text: !c.real
+          ? '当前是离线模拟。关闭向导，在首页选好市场，再点「真实行情」才会联网。查看个股旁的来源和时间，实时、延迟和日终数据的更新频率不同。'
+          : (c.error || (c.frozen ? '当前证券缺少新报价。' : '先看个股价格下方的来源和时间。')) +
+            ' 打开「行情与外汇」查看连接状态与可用刷新方式。密钥请只填在本机配置里。',
+        link: status,
+        related: ['intraday', 'privacy'],
+      }
+    case 'portfolio':
+      return {
+        text:
+          '先打开「我的帝国」，核对当前存档和币种，再记录持仓。你也可以回到 ' +
+          name +
+          ' 的详情，点「添加至持仓」。记录只改变本机账本，不会发出交易指令。',
+        link: ['empire', '进入我的帝国'],
+        related: ['replay', 'building', 'privacy'],
+      }
+    case 'replay':
+      return {
+        text: '在「我的帝国」里打开「城市回放」，拉动时间轴看每次记录后的城市。流水按成本和现金重建，想记住当时的估值和布局就保存快照。',
+        link: ['empire', '进入我的帝国'],
+        related: ['portfolio', 'building'],
+      }
+    case 'building':
+      return {
+        text: c.empire
+          ? '个人城市按持仓的美元估值分级。楼体缩小可能是价格下跌，也可能是仓位减少，先对照自己的流水。'
+          : '基准市值影响起始体量，之后用可比价格看楼的成长与回撤。光环表示波动，青色刻度表示换手率。楼高是视觉尺度，不能直接当成投资回报或风险评级。',
+        link: ['legend', '打开建筑图例'],
+        related: ['replay', 'camera'],
+      }
+    case 'camera':
+      return {
+        text: '关闭面板后，用方向键、WASD 或鼠标拖动平移，Shift 加拖动旋转，滚轮缩放。触屏用单指旋转、双指缩放。迷路时点「复位视角」。天气和拍照在场景工具栏。',
+        link: ['help', '查看操作指南'],
+        related: ['building', 'replay'],
+      }
+    case 'privacy':
+      return {
+        text: '账本、自选和提醒保存在本机。联网行情会向对应来源请求市场数据，城市分享须自己发起。分享前请检查外观预览。请勿把密码、密钥或账户信息输入向导。',
+        related: ['feed', 'watch'],
+      }
+    case 'safety':
+      return {
+        text: '我可以带你核对报价、看走势和比较风险，不提供买卖建议，也不能替你下单。先确认当前是模拟还是真实行情，再比较同一段时间的变化。',
+        link: ['compare', '比较历史走势'],
+        related: ['chart', 'feed'],
+      }
+    default:
+      return {
+        text: '我还没找到对应的操作。可以问我「怎么设置到价提醒」「分时为什么没线」，或从下面选一个主题。',
+        link: ['help', '查看操作指南'],
+        related: ['start', 'watch', 'intraday', 'flow', 'replay'],
+      }
+  }
+}
