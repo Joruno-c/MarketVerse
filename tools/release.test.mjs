@@ -69,11 +69,15 @@ test('只交付五个桌面包、单页、中文指南与独立的七项 SHA-256
     './Uninstall.sh',
     '免费',
     '未签名',
-    '模拟',
+    '模拟行情',
     '真实行情',
+    '全市场版图',
+    '市值 500',
+    '公网展馆',
     '验证范围',
   ])
     assert(text.includes(part), part)
+  assert(text.indexOf('真实行情') < text.indexOf('公网展馆'))
   assert.equal(readFileSync(join(folder, sums), 'utf8'), checksums(folder))
   assert.throws(stage, { code: 'EEXIST' })
   for (const name of [windows, demo, ...unixFiles]) unlinkSync(join(out, name))

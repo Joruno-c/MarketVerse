@@ -264,16 +264,6 @@ input[type='checkbox'] {
   color: #8fead4;
   margin: 16px 0;
 }
-#privacy {
-  width: 100%;
-  background: #225ccc;
-  border-color: #3b79ef;
-  font-weight: bold;
-  padding: 12px;
-}
-#privacy:hover {
-  background: #256be7;
-}
 .end {
   border-top: 1px solid #2a3d55;
   padding-top: 17px;

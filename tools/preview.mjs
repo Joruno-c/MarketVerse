@@ -64,11 +64,11 @@ export async function buildDemo() {
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MarketVerse · 离线互动城市</title><style>${css}</style></head>
+<title>MarketVerse · 三维股票行情离线演示</title><style>${css}</style></head>
 <body>
 <header><h1>${mark}MarketVerse</h1>
 <nav aria-label="模拟市场"><button data-market="US">美股</button><button data-market="HK">港股</button><button data-market="CN">A 股</button><button data-market="CRYPTO">加密资产</button></nav>
-<span class="tag">离线演示 · 模拟数据</span></header>
+<span class="tag">离线演示 · 模拟行情</span></header>
 <main>
 <section class="stage" aria-label="互动城市">
 <div id="scene"><canvas id="canvas"></canvas></div>
@@ -81,15 +81,15 @@ export async function buildDemo() {
 <p id="fallback" hidden>画布不可用。请用支持 Canvas 的浏览器打开文件。</p>
 <noscript>请用支持 JavaScript 的浏览器打开此文件。</noscript>
 </section>
-<aside aria-label="场景设置">
+<aside aria-label="模拟行情与外观">
 <div id="private">
-<h2>试着改变楼高</h2>
-<label>点选建筑或从列表选择<select id="asset"></select></label>
+<h2>模拟价格与涨跌幅</h2>
+<label>点选建筑或从列表选择资产<select id="asset"></select></label>
 <div class="measure" aria-live="polite"><div><span id="price"></span> <span id="unit"></span></div><small id="sector"></small></div>
 <div class="line"><label for="shift">相对模拟基准价</label><output id="change" for="shift"></output></div>
 <input type="range" id="shift" min="-40" max="50" step="1" value="0">
 <button id="zero">恢复基准价</button>
-<p>楼高以模拟市值为基础，随你设定的价格同比例变化。楼宽反映模拟成交额。</p>
+<p>拖动滑块模拟涨跌。楼高以模拟市值为基础，随价格同比例变化。楼宽反映模拟成交额。</p>
 </div>
 <div id="visitor" hidden>
 <h2>分享后的城市</h2>
@@ -100,7 +100,7 @@ export async function buildDemo() {
 <p>建筑位置和风格重新生成，代码、数量和价格不展示。保留相对高度时，熟人仍可能认出轮廓。</p>
 </div>
 <div class="end"><button id="privacy">预览分享外观</button>
-<p>此文件只演示外观，无法发布作品。所有调整都在本页完成，重新打开即重置。</p></div>
+<p>本页不联网，无法发布作品，重新打开即重置。要查询真实行情，请使用桌面版。</p></div>
 </aside></main>
 <footer><span>方向键、WASD 或鼠标拖动平移，Shift 拖动旋转。滚轮或双指缩放。选中画布后用加减键缩放，Home 复位。</span><span>MarketVerse ${version} · 轻量模式</span></footer>
 <!-- ${license} -->

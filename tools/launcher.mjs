@@ -114,6 +114,7 @@ async function main() {
       ? 'MarketVerse 已启动。保留此窗口，按 Ctrl+C 可停止服务。'
       : 'MarketVerse 已在运行。',
   )
+  log('默认显示模拟行情。选择美股、港股或 A 股，点击「真实行情」联网查询报价。')
   const address = launchAddress(process.argv.slice(2))
   log(address)
   if (!process.argv.includes('--no-open')) openBrowser(address)
