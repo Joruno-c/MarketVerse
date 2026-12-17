@@ -1,0 +1,208 @@
+.watchlist {
+  font-size: 13px;
+  color: #c7d6eb;
+}
+.wl-top,
+.wl-top button,
+.wl-fields,
+.wl-buttons,
+.wl-event,
+.wl-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.wl-top strong {
+  font-size: 15px;
+  color: #f5f8ff;
+}
+.wl-top span,
+.wl-row small,
+.wl-event small,
+.wl-empty {
+  color: #a4b6d1;
+  font-size: 12px;
+}
+.wl-top button,
+.wl-levels,
+.wl-buttons button {
+  border-radius: 8px;
+  padding: 7px 12px;
+  min-height: 34px;
+  background: #172b48;
+  color: #c8e3ff;
+}
+.wl-top button {
+  margin-left: auto;
+  gap: 6px;
+}
+.modal .wl-desc,
+.wl-history p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 8px 0 14px;
+}
+.wl-error,
+.wl-feedback:not(:empty) {
+  margin: 8px 0;
+  color: #ffbd73;
+}
+.wl-feedback:not(:empty) {
+  color: #68e4c1;
+}
+.wl-empty {
+  justify-content: center;
+  padding: 30px 10px;
+  border: 1px dashed #344762;
+  border-radius: 10px;
+}
+.wl-rows {
+  overflow: auto;
+  max-height: clamp(234px, 44dvh, 460px);
+  scrollbar-width: thin;
+}
+.wl-row,
+.wl-event {
+  border-top: 1px solid var(--line);
+  padding: 10px 3px;
+}
+.wl-line {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.2fr 1fr;
+  align-items: center;
+  gap: 14px;
+}
+.wl-line > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wl-name {
+  text-align: left;
+  justify-content: flex-start;
+  gap: 10px;
+  color: #f4f7ff;
+}
+.wl-name small {
+  display: block;
+}
+.wl-name .brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.wl-name svg {
+  color: #7185a2;
+}
+.wl-name:hover {
+  color: #82bbff;
+}
+.wl-levels {
+  white-space: pre-wrap;
+  background: #132139;
+  color: #bbd1ee;
+  font-size: 12px;
+}
+.wl-levels:has(.lucide-bell-ring) {
+  color: #ffd081;
+  background: #342b20;
+}
+.wl-levels:hover,
+.wl-buttons button:hover,
+.wl-top button:hover {
+  background: #234977;
+}
+.wl-price {
+  text-align: right;
+  padding-right: 18px;
+}
+.wl-price b {
+  color: #f0f6ff;
+  font-size: 15px;
+}
+.wl-edit {
+  border: 1px solid #2a476a;
+  border-radius: 10px;
+  background: #0b1423;
+  padding: 14px;
+  margin: 12px 0 4px;
+}
+.wl-fields label {
+  flex: 1 1 108px;
+  font-size: 12px;
+}
+.wl-fields input {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  height: 36px;
+  border: 1px solid #ffffff22;
+  border-radius: 6px;
+  padding-inline: 10px;
+  color: white;
+  background: #18243a;
+  font-size: 14px;
+}
+.wl-buttons {
+  justify-content: flex-end;
+  margin: 12px 0 8px;
+  gap: 6px;
+}
+.wl-buttons .wl-save {
+  background: #275dbe;
+  color: white;
+}
+.wl-history {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.wl-event {
+  row-gap: 4px;
+}
+.wl-event span {
+  color: #f8cb79;
+}
+.wl-event small {
+  margin-left: auto;
+}
+.wl-history [aria-live] {
+  margin-top: 8px;
+  max-height: 164px;
+  overflow: auto;
+}
+@media (max-width: 700px) {
+  .wl-line {
+    grid-template-columns: 1.25fr 1fr;
+    gap: 8px;
+  }
+  .wl-price {
+    padding-right: 0;
+  }
+  .wl-line small {
+    font-size: 11px;
+  }
+  .wl-name {
+    gap: 6px;
+  }
+  .wl-top {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .wl-top button {
+    margin-left: 0;
+  }
+  .wl-edit {
+    padding: 10px;
+  }
+  .wl-fields input {
+    font-size: 16px;
+  }
+  .wl-buttons button {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .wl-rows {
+    max-height: 56dvh;
+  }
+}

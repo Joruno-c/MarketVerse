@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Market, Quote } from '@marketverse/shared'
+import { alertKey, restoreRules } from './quoteMonitor'
 export const cities: Record<Market, [string, string, string]> = {
   US: ['美股', '美股之城', 'American City'],
   HK: ['港股', '维港之城', 'Harbour City'],
@@ -44,7 +45,7 @@ type Settings = {
 }
 export const usePrefs = create<Settings & { set: (patch: Partial<Settings>) => void }>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       renderer: 'auto',
       day: false,
       reverse: false,
@@ -59,7 +60,19 @@ export const usePrefs = create<Settings & { set: (patch: Partial<Settings>) => v
       labels: true,
       reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       stars: [],
-      set,
+      set: (patch) => {
+        // The atlas uses the same favorites even when the main view is unmounted.
+        if (patch.stars && patch.stars.length < get().stars.length) {
+          try {
+            const saved = localStorage.getItem(alertKey)
+            if (saved)
+              localStorage.setItem(alertKey, JSON.stringify(restoreRules(saved, patch.stars)))
+          } catch {
+            // The active monitor also reports write failures to its settings panel.
+          }
+        }
+        set(patch)
+      },
     }),
     { name: 'marketverse-settings' },
   ),
