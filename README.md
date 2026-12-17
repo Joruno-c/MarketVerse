@@ -1,12 +1,107 @@
-# MarketVerse — Build Your Financial Empire
+<p align="center"><img src="apps/web/public/mark.svg" width="60" alt=""></p>
+<h1 align="center">MarketVerse</h1>
+<p align="center"><strong>Build Your Financial Empire · 建造你的金融帝国</strong></p>
+<p align="center">
+  <a href="#从源码开发">运行最新版</a> ·
+  <a href="#下载体验">下载桌面版</a> ·
+  <a href="#从一座城看懂一只股票">六种看盘工具</a> ·
+  <a href="docs/README.md">使用指南</a> ·
+  <a href="https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml">跨平台验证</a>
+</p>
 
-**MarketVerse 是一款用 3D 城市展示股票行情的桌面应用。** 查美股、港股和 A 股的价格与涨跌幅，按行业比较表现，点一栋楼查看公司详情。你还可以跟踪自选股、查看加密资产行情，用本机账本回看投资组合的变化。
+**如果你能走进自己的投资组合，第一眼会看见什么？**
 
-**[下载桌面版 v2.0.0](#下载体验)** · **[查股票行情](#查股票行情)** · [数据覆盖](docs/WORLD.md) · [首次启动与排错](docs/START.md) · [从源码开发](#从源码开发)
+屏幕上，一家公司可以缩成四个字母和一个不断跳动的数字。屏幕外，晶圆厂还在轮班，码头的吊机正把货物装上船。金融看起来是虚拟的，可数字背后的生意是真的，你为攒下这笔钱花去的时间也是真的。
 
-**先查一只股票**　启动桌面版后，首页默认显示模拟数据。点「真实行情」，选择「美股」，等行情载入后按 `/` 搜索 `AAPL`。无需个人密钥即可查看苹果的公开延迟报价。请同时核对来源、币种和报价时间。
+我做 MarketVerse，是想让这些数字有个看得见的形状。
 
-![源码版的美股模拟行情，左上角显示涨跌分布，右侧显示个股价格与走势](docs/screenshots/quotes-home.png)
+![MarketVerse 美股之城夜景，选中英伟达大楼查看模拟报价和分时走势](docs/screenshots/analysis-home.png)
+
+在美股、港股和 A 股的街区里，一家公司有一栋楼。你可以从整座城的涨跌看起，也可以点亮一块楼牌，查它的价格、成交量和走势。切到「我的帝国」，记下第一笔持仓，你的城市就有了第一块地基。几年后的某一天，沿着时间轴往回走，你还能找到当初那栋不起眼的小楼。
+
+**可风雨来的时候，最高的那栋楼撑得住吗？**
+
+假如它倒了，你的天际线还剩多少？在账本里，仓位集中可能只是一个百分比。在这座城里，它可能是遮住半边天空的一栋楼。打开压力测试，看看价格下跌会怎样改变整座城，再回到账本核对每一笔投入和损益。
+
+> 楼高用来呈现变化。市场城看价格相对基准的涨跌，个人城市看持仓估值。回撤会让楼变矮，“倒塌”是一个关于风险的问题，程序不会预测公司破产或替你交易。本文界面示例使用模拟数据。
+
+## 从一座城看懂一只股票
+
+**当前源码版**在首页增加了「行情分析」和本机向导 Dorothy。[v2.0.0 桌面安装包](#下载体验)保留发布当时的功能。要体验下面的新面板，请按[源码启动步骤](#从源码开发)运行。默认离线模拟，打开真实行情前不需要密钥。
+
+| 先找变化最大的街区 | 再走近一家公司 |
+| :--- | :--- |
+| [![市场热力图，面积按市值分配，颜色表达涨跌](docs/screenshots/analysis-heat.png)](docs/COMPARE.md) | [![专业日 K、均线和成交量，支持十字线读数](docs/screenshots/analysis-kline.png)](docs/CHARTS.md) |
+| **[市场热力图](docs/COMPARE.md)**　切换市值和等权，看看一个板块的颜色是由少数大公司决定，还是许多股票一起涨跌。 | **[专业 K 线](docs/CHARTS.md)**　切换日、周、月，缩放或逐根读数。可叠加 MA、BOLL，查看成交量、MACD 和 RSI。 |
+| [![行业主动买卖额的模拟净流向排行](docs/screenshots/analysis-flow.png)](docs/FLOWS.md) | [![分时走势和逐点均价](docs/screenshots/analysis-minute.png)](docs/CHARTS.md) |
+| **[行业资金流向](docs/FLOWS.md)**　按净额或净占比排次序，点进行业看成分股。真实模式需在本机导入有权使用的主动买卖额 CSV。 | **[分时走势](docs/CHARTS.md)**　追踪本次收到的同日价格。只有一个样本时显示读数，缺少盘中成交时不会用日线拼出分时。 |
+| [![三只股票对齐到同一价格起点后的走势](docs/screenshots/analysis-compare.png)](docs/COMPARE.md) | [![自选股监控，可按原币价格和涨跌幅设置提醒](docs/screenshots/analysis-watch.png)](docs/WATCH.md) |
+| **[多股对比](docs/COMPARE.md)**　选同一市场的 2 至 5 只证券，从第一个共同时间点的 0% 出发，比较同一段时间的表现。 | **[自选股监控](docs/WATCH.md)**　点亮星标，设置上穿、下穿或涨跌幅提醒。只在本页收到新报价时检查，关闭程序后停止。 |
+
+### 和 Dorothy 一起逛
+
+<img align="right" src="docs/screenshots/analysis-guide.png" width="265" alt="Dorothy 引导查看专业图表">
+
+初次打开，先在侧栏点 **Dorothy**。试着问她几句。
+
+- **“苹果的 K 线怎么看？”** 在美股已加载 AAPL 时，点她给出的按钮直达图表。
+- **“为什么分时没线？”** 她会根据行情来源，解释可能是等待新报价、快照过期，还是只有日终数据。
+- **“怎么回看第一栋楼？”** 问她如何回放建造过程，然后去「我的帝国」打开城市回放。
+
+[向导](docs/DOROTHY.md)使用内置操作指南和当前页面状态。无需模型密钥，提问不会发送到外部服务。她不推荐股票，也不代替你操作账本。
+
+<br clear="right">
+
+## 看一座城市从零建起
+
+![模拟个人城市的建造回放与交易时间轴](docs/screenshots/replay.png)
+
+服务启动后，也可直接打开[只读回放示例](http://127.0.0.1:5173/#replay)。示例不打开个人城市库。
+
+1. 进入「我的帝国」→「城市回放」。默认停在最后一笔。点底部中央的播放键从空城开始，或在时间轴上拖动。打开「跟随」，镜头会对准当前地块。
+2. 「建造流水」按记账日期排列。楼高对应当时的持仓成本和现金。灰色地基代表已规划的空地，黄色塔吊标出新建或增高的楼宇。清仓后重新买入会回到原来的地块。
+3. 回到当前城市，点相机图标「保存快照」。在「估值快照」里可以重看保存时的行情、汇率、布局和楼高。模拟和真实行情分开保存。已存快照可以离线查看，未保存时段不推算历史市价。
+4. 首次使用会生成有 11 笔虚构流水、4 张模拟快照的示例城市。升级前已存在的城市保持原账本，可直接回放已有流水。升级与迁移见[存档说明](docs/BACKUPS.md)，详细操作见[城市回放](docs/HISTORY.md)。
+
+<details>
+<summary><strong>个人城市操作、持仓备份和可选的外观分享</strong></summary>
+
+## 探索城市和管理持仓
+
+- 方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。触屏支持单指旋转和双指操作。底部工具可复位、显示标签、切换日景和全景。按 Esc 退出全景。「显示设置」可切换涨跌配色、画质和减少动效。
+- 打开「我的帝国」查看示例城市，点击「新建城市」创建独立账本。用「添加持仓」录入已有资产的数量和成本，用「记录交易」登记买入、卖出、入金、出金、股息和费用。程序只记账，不向券商发单。
+- 真实模式下，先打开持仓所在的各个市场，再查看组合。只要有一项未平仓资产缺少报价或所需汇率，组合就会暂停估值并列出缺项。模拟报价不会补入真实估值。
+- 切换到手动布局，将楼体拖到空地即可保存。切回自动布局会保留手动位置。可以修改八个建筑等级的起始门槛，或在压力测试中观察价格变动对城市的影响。
+- 在「组合报告与流水」中核对配置、资金流和损益。初始现金和持仓成本计入本金。详见[估值与记账](docs/ACCOUNTING.md)。
+- 右侧面板可导出本地 JSON，导入会新建副本。也可预览并追加 CSV 流水。备份是明文，建议放在仓库外。详见[存档说明与 CSV 示例](docs/BACKUPS.md)。
+
+[查看持仓价值变化](docs/screenshots/holding-value.png) · [拆股预览](docs/screenshots/split.png)
+
+![个人投资城市与资产配置](docs/screenshots/empire.png)
+
+### 可选的城市外观分享
+
+从[我的帝国](http://127.0.0.1:5173/#portfolio)点「分享城市外观」，[预览公开字段](docs/screenshots/community-preview-2.png)，选择是否隐藏楼数和高度分布。默认保存在本机。要发给朋友，请选择[公网展馆](https://marketverse-cities.perfectcube2.chatgpt.site)并确认发布，单独保管撤回码。展馆只展示城市外观，不提供股票行情。私人账本和行情配置保留在本机。
+
+[本机社区](http://127.0.0.1:5173/#community) · [本机示例](docs/screenshots/community-2.png) · [公网示例](docs/screenshots/v2-hall.png) · [手机布局](docs/screenshots/community-mobile-2.png) · [隐私与撤回](docs/COMMUNITY.md) · [搭建社区](docs/COMMUNITY_SERVER.md)
+
+</details>
+
+## 从源码开发
+
+安装 Node.js 24 和 pnpm 11.25.0。首次安装依赖需要联网，离线模拟不需要行情密钥。下载并解压源码后，在含有 `package.json` 的目录执行以下命令。也可以先用 `git clone https://github.com/Joruno-c/MarketVerse.git` 克隆仓库并进入 `MarketVerse` 目录。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
+```
+
+启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
+
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-demo.html` 复制到目标电脑即可。
+
+[文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 下载体验
 
@@ -21,6 +116,27 @@
 | 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
 
 请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/SHA256SUMS-v2.0.0.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+
+<details>
+<summary><strong>安装、升级、轻量模式和本机地址打不开时的处理</strong></summary>
+
+## 桌面安装与升级
+
+桌面端使用系统默认浏览器，在本机运行服务。模拟模式不需要联网和密钥。安装、升级和卸载详见 [Windows](docs/WINDOWS.md) 和 [macOS、Linux](docs/UNIX.md)。构建步骤与测试范围见[发布预检](docs/RELEASE.md)和[验证记录](docs/VERIFICATION.md)。
+
+## 打开本机预览
+
+**Windows x64 便携版**　将 `MarketVerse-v2.0.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-portable.zip` 时，请先安装 Node.js 24。
+
+**源码版**　未安装 pnpm 时可先执行 `npm install -g pnpm@11.25.0`，再按[源码启动步骤](#从源码开发)构建并运行。
+
+浏览器未自动打开时，手动访问 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。这个地址只指向当前电脑。请在同一台电脑启动程序并打开页面，直接双击 `index.html` 无法启动行情服务。
+
+- 遇到「拒绝连接」时，重新运行启动文件。若 5173 端口被占用，先关闭占用它的旧服务。可用 [本机健康检查](http://127.0.0.1:5173/api/health) 确认服务版本。
+- 使用支持 Canvas 2D 和 IndexedDB 的现代浏览器。硬件 WebGL 2 可提供更精细的画面。更换浏览器配置文件、端口或主机名会切换存储空间，迁移前请导出城市备份。
+- 按 Ctrl+C 停止服务。更新源码后重新构建。更多启动、打包和故障排查见[本地启动指南](docs/START.md)。
+
+</details>
 
 ## 查股票行情
 
@@ -37,7 +153,7 @@
 
 点城名旁的涨跌分布，可直接打开「涨幅优先」或「跌幅优先」。分布和排行按所选行业内有涨跌幅的报价统计。「仅看上涨」或「仅看下跌」筛选画面里的楼，不改变统计范围。有价格但缺少涨跌幅的股票仍能在「全部行情」中找到。过期报价退出行情表，旧楼只作参考。
 
-查看模拟界面截图　[行情表](docs/screenshots/quotes-table.png) · [手机展开走势](docs/screenshots/quotes-mobile.png) · [日线图示例](docs/screenshots/candles-089.png) · [腾讯双塔](docs/screenshots/v2-hk.png) · [苹果环园](docs/screenshots/v2-apple.png) · [茅台酒坊](docs/screenshots/v2-cn.png) · [手机持仓图鉴](docs/screenshots/v2-empire-mobile.png) · [单文件离线试玩](docs/screenshots/rc5-demo.png)
+查看模拟界面截图　[原版首页](docs/screenshots/quotes-home.png) · [市场入口](docs/screenshots/atlas.png) · [行情表](docs/screenshots/quotes-table.png) · [手机展开走势](docs/screenshots/quotes-mobile.png) · [日线图示例](docs/screenshots/candles-089.png) · [腾讯双塔](docs/screenshots/v2-hk.png) · [苹果环园](docs/screenshots/v2-apple.png) · [茅台酒坊](docs/screenshots/v2-cn.png) · [手机持仓图鉴](docs/screenshots/v2-empire-mobile.png) · [单文件离线试玩](docs/screenshots/rc5-demo.png)
 
 ## 精选行情与实时推送
 
@@ -53,7 +169,10 @@
 
 **配置个人行情**　Windows 完整包双击 **配置与检查行情.cmd**，源码版运行 `pnpm setup:feeds`。按[本机配置说明](docs/DATA_PROVIDERS.md#本机配置工具)设置密钥，重启应用。使用 EODHD 港股还需选择「切换港股来源」。切勿分享含 `.env` 的文件夹。
 
-EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股精选列表只使用 Finnhub 的初始报价和成交推送，不提供历史图。本次以个人账户验证了 Finnhub 美股和 EODHD 美股、港股、A 股。港股默认仍选 Tushare 日终，本次未验证该授权。详见[行情与授权](docs/DATA_PROVIDERS.md)及[报价与成交活动面板示例](docs/screenshots/rc9-city.png)。
+EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股精选列表只使用 Finnhub 的初始报价和成交推送，可以在源码版查看会话分时，未接入历史日线。此前以个人账户验证了 Finnhub 美股和 EODHD 美股、港股、A 股。港股默认仍选 Tushare 日终，此前未验证该授权。详见[行情与授权](docs/DATA_PROVIDERS.md)及[报价与成交活动面板示例](docs/screenshots/rc9-city.png)。
+
+<details>
+<summary><strong>建筑的高度、颜色和街景如何反映行情</strong></summary>
 
 ## 建筑如何表示行情
 
@@ -78,6 +197,11 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 - **公司建筑**　在市场详情、全市场目录或个人持仓展开「建筑图鉴」。旋转模型，切换昼夜，看看苹果的环形内院、腾讯的空中连廊和茅台的酒坊屋脊。共 1,592 条挂牌有独立造型。楼牌优先展示本地品牌图形和网站图标，缺图时在榜单中使用 67 种行业图形。详见[建筑设计](docs/BUILDINGS.md)。
 
 ![美股街区跨排名对比，按同一尺度展示 25 家公司的楼高和占地](docs/screenshots/v2-capitals.png)
+
+</details>
+
+<details>
+<summary><strong>全市场版图、公司资料与其他品种</strong></summary>
 
 ## 查行情、日线与公司资料
 
@@ -105,6 +229,11 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 - **无需独立显卡**　系统会在硬件 WebGL 和轻量城市间自动选择。也可直接[打开轻量模式](http://127.0.0.1:5173/?renderer=cpu#atlas)。两种方式共用行业建筑、标签、空中视角、模拟天气和拍照功能。详见[实测](docs/PERFORMANCE.md)。
 
 ![单一行业的模拟街区](docs/screenshots/atlas-city.png)
+
+</details>
+
+<details>
+<summary><strong>金融图层、分红动画、量价变化和城市摄影</strong></summary>
 
 ## 在一栋楼上读懂三个指标
 
@@ -144,67 +273,10 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 
 ![个人城市建造回放，已完成六笔流水](docs/screenshots/replay.png)
 
-## 看一座城市从零建起
+</details>
 
-服务启动后，也可直接打开[只读回放示例](http://127.0.0.1:5173/#replay)。示例不打开个人城市库。
-
-1. 进入「我的帝国」→「城市回放」。默认停在最后一笔。点底部中央的播放键从空城开始，或在时间轴上拖动。打开「跟随」，镜头会对准当前地块。
-2. 「建造流水」按记账日期排列。楼高对应当时的持仓成本和现金。灰色地基代表已规划的空地，黄色塔吊标出新建或增高的楼宇。清仓后重新买入会回到原来的地块。
-3. 回到当前城市，点相机图标「保存快照」。在「估值快照」里可以重看保存时的行情、汇率、布局和楼高。模拟和真实行情分开保存。已存快照可以离线查看，未保存时段不推算历史市价。
-4. 首次使用会生成有 11 笔虚构流水、4 张模拟快照的示例城市。升级前已存在的城市保持原账本，可直接回放已有流水。升级与迁移见[存档说明](docs/BACKUPS.md)，详细操作见[城市回放](docs/HISTORY.md)。
-
-## 探索城市和管理持仓
-
-- 方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。触屏支持单指旋转和双指操作。底部工具可复位、显示标签、切换日景和全景。按 Esc 退出全景。「显示设置」可切换涨跌配色、画质和减少动效。
-- 打开「我的帝国」查看示例城市，点击「新建城市」创建独立账本。用「添加持仓」录入已有资产的数量和成本，用「记录交易」登记买入、卖出、入金、出金、股息和费用。程序只记账，不向券商发单。
-- 真实模式下，先打开持仓所在的各个市场，再查看组合。只要有一项未平仓资产缺少报价或所需汇率，组合就会暂停估值并列出缺项。模拟报价不会补入真实估值。
-- 切换到手动布局，将楼体拖到空地即可保存。切回自动布局会保留手动位置。可以修改八个建筑等级的起始门槛，或在压力测试中观察价格变动对城市的影响。
-- 在「组合报告与流水」中核对配置、资金流和损益。初始现金和持仓成本计入本金。详见[估值与记账](docs/ACCOUNTING.md)。
-- 右侧面板可导出本地 JSON，导入会新建副本。也可预览并追加 CSV 流水。备份是明文，建议放在仓库外。详见[存档说明与 CSV 示例](docs/BACKUPS.md)。
-
-[查看持仓价值变化](docs/screenshots/holding-value.png) · [拆股预览](docs/screenshots/split.png)
-
-![个人投资城市与资产配置](docs/screenshots/empire.png)
-
-### 可选的城市外观分享
-
-从[我的帝国](http://127.0.0.1:5173/#portfolio)点「分享城市外观」，[预览公开字段](docs/screenshots/community-preview-2.png)，选择是否隐藏楼数和高度分布。默认保存在本机。要发给朋友，请选择[公网展馆](https://marketverse-cities.perfectcube2.chatgpt.site)并确认发布，单独保管撤回码。展馆只展示城市外观，不提供股票行情。私人账本和行情配置保留在本机。
-
-[本机社区](http://127.0.0.1:5173/#community) · [本机示例](docs/screenshots/community-2.png) · [公网示例](docs/screenshots/v2-hall.png) · [手机布局](docs/screenshots/community-mobile-2.png) · [隐私与撤回](docs/COMMUNITY.md) · [搭建社区](docs/COMMUNITY_SERVER.md)
-
-## 桌面安装与升级
-
-桌面端使用系统默认浏览器，在本机运行服务。模拟模式不需要联网和密钥。安装、升级和卸载详见 [Windows](docs/WINDOWS.md) 和 [macOS、Linux](docs/UNIX.md)。构建步骤与测试范围见[发布预检](docs/RELEASE.md)和[验证记录](docs/VERIFICATION.md)。
-
-## 从源码开发
-
-安装 Node.js 24 和 pnpm 11.25.0。首次安装依赖需要联网，离线模拟不需要行情密钥。下载并解压源码后，在含有 `package.json` 的目录执行以下命令。也可以先用 `git clone https://github.com/Joruno-c/MarketVerse.git` 克隆仓库并进入 `MarketVerse` 目录。
-
-```sh
-pnpm install --frozen-lockfile
-pnpm build
-pnpm start
-```
-
-启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
-
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-demo.html` 复制到目标电脑即可。
-
-[文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
-
-![MarketVerse 的四个市场入口](docs/screenshots/atlas.png)
-
-## 打开本机预览
-
-**Windows x64 便携版**　将 `MarketVerse-v2.0.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-portable.zip` 时，请先安装 Node.js 24。
-
-**源码版**　未安装 pnpm 时可先执行 `npm install -g pnpm@11.25.0`，再按[源码启动步骤](#从源码开发)构建并运行。
-
-浏览器未自动打开时，手动访问 [http://127.0.0.1:5173/](http://127.0.0.1:5173/)。这个地址只指向当前电脑。请在同一台电脑启动程序并打开页面，直接双击 `index.html` 无法启动行情服务。
-
-- 遇到「拒绝连接」时，重新运行启动文件。若 5173 端口被占用，先关闭占用它的旧服务。可用 [本机健康检查](http://127.0.0.1:5173/api/health) 确认服务版本。
-- 使用支持 Canvas 2D 和 IndexedDB 的现代浏览器。硬件 WebGL 2 可提供更精细的画面。更换浏览器配置文件、端口或主机名会切换存储空间，迁移前请导出城市备份。
-- 按 Ctrl+C 停止服务。更新源码后重新构建。更多启动、打包和故障排查见[本地启动指南](docs/START.md)。
+<details>
+<summary><strong>过往版本导览</strong></summary>
 
 ## 过往版本导览
 
@@ -222,6 +294,11 @@ pnpm start
 - 三地公开目录共核对 13,053 项参考股本。进入 [A 股版图](http://127.0.0.1:5173/#atlas-CN)，点「收录」再选「北交所股本」，可看 359 家公司的总股本、流通股本和占比。开启整批分红日历可查看原币、每股税前现金及每 10 股送转比例。个人城市只在浏览器中匹配持仓。数据会随来源更新，详见[样本和口径](docs/CORPORATE.md)。
 - 遇到北交所日线尚未更新，可在缺价清单查看[上个交易日的历史成交示例](docs/screenshots/rc2-bj-history.png)。示例使用模拟资料，历史值不进入持仓估值。
 - [航运公司的龙门架和悬空货箱](docs/screenshots/rc3-shipping.png)在轻量图鉴和 WebGL 中均可查看。港股街区的路口增加了黄格标线。对照[白天街景](docs/screenshots/rc2-hk-road.png)和[轻量夜景](docs/screenshots/rc2-hk-road-night.png)。轻量城市复用地面纹理，减少首次缩放的等待时间，详见[性能实测](docs/PERFORMANCE.md)。
+
+</details>
+
+<details>
+<summary><strong>开发与验证命令</strong></summary>
 
 ## 开发与验证
 
@@ -248,6 +325,11 @@ pnpm start
 | `pnpm gateway`                            | 单独运行 8787 端口的旧版模拟接口，正常使用无需此命令                                            |
 
 开发服务与构建后的预览共用 5173 端口，请选用其中一个。Windows 浏览器测试优先使用 Chrome 或 Edge，其余环境使用 Playwright Chromium。集成测试与基准测试需串行运行。默认浏览器自动选择轻量模式，WebGL 专项基准显式使用 SwiftShader。Windows 下在 PowerShell 设置 `$env:MARKETVERSE_GPU='1'` 后运行 `pnpm benchmark`，可请求 Direct3D 11 硬件加速，实际渲染设备以报告为准。设置 `MARKETVERSE_CAPTURE=1` 再运行集成测试可刷新文档截图。
+
+</details>
+
+<details>
+<summary><strong>仓库文件索引与配置说明</strong></summary>
 
 ## 仓库文件索引
 
@@ -284,6 +366,8 @@ pnpm start
 | [.gitignore](.gitignore) | 阻止未跟踪的本机配置、私人数据和构建产物被常规提交收录 |
 
 本页 [README.md](README.md) 提供项目介绍和启动步骤。参与开发前请看[贡献流程](CONTRIBUTING.md)和[自动化助手协作约定](AGENTS.md)。代码的使用与分发条件见 [MIT 许可证](LICENSE)。
+
+</details>
 
 ## 边界与后续路线
 
