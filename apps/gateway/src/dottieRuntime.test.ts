@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chartReading } from '@marketverse/shared'
-import { chartPrompt, composePrompt } from './dottie'
+import { chartPrompt } from './dottie'
 import { completionJob, completionText, engineVersion, LocalRuntime } from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
@@ -140,9 +140,10 @@ it('K 线推理只在标准输入提供资料，短题使用小上下文，长�
   const prompt = chartPrompt(request, reading, false)
   const compact = completionJob('model', prompt, true)
   expect(compact.args.join(' ')).not.toMatch(/4\.71|184\.62|比较收盘价/)
-  expect(compact.stdin).toContain('184.62')
+  expect(compact.stdin).not.toContain('184.62')
+  expect(compact.stdin).toContain(request.question)
   const size = (args: string[]) => Number(args[args.indexOf('--ctx-size') + 1])
-  expect(size(compact.args)).toBe(2048)
+  expect(size(compact.args)).toBe(512)
   const large = chartPrompt(
     { ...request, question: '问'.repeat(400), previous: '题'.repeat(400) },
     reading,
@@ -153,24 +154,19 @@ it('K 线推理只在标准输入提供资料，短题使用小上下文，长�
   expect(size(extended.args)).toBeLessThanOrEqual(6144)
 })
 
-it('Windows 与 Mac 只将行情、组合和问题写入一次性标准输入，输出按完整 JSON 交给网关校验', () => {
-  const input = composePrompt(
-    {
-      market: ['模拟行情', '行情样本甲'],
-      portfolio: ['组合样本乙'],
-      question: '如何理解日 K？\n第二行问题',
-    },
-    false,
-  )
-  const { args, stdin } = completionJob('weights.gguf', input)
-  for (const value of ['行情样本甲', '组合样本乙', '第二行问题']) {
-    expect(stdin).toContain(value)
-    expect(args.join(' ')).not.toContain(value)
+it('Windows 与 Mac 只将问题和候选标签写入一次性标准输入，单行处理，限制输出格式', () => {
+  const input = {
+    market: ['模拟行情', '分时 · 3 个点', '分时均价 · 样本算术均价 123.45。'],
+    portfolio: ['现金占总资产 21.00%。'],
+    question: '分时均价？\n第二行问题',
   }
+  const prompt = chartPrompt(input, chartReading(input)!, false)
+  const { args, stdin } = completionJob('weights.gguf', prompt)
   expect(stdin.split('\n')).toHaveLength(2)
-  expect(args).toContain('-n')
-  expect(args[args.indexOf('-n') + 1]).toBe('-2')
-  const compact = completionJob('weights.gguf', input, true)
+  expect(stdin).toContain('第二行问题')
+  expect(args.join(' ')).not.toContain('分时均价')
+  expect([args, stdin].join(' ')).not.toMatch(/123\.45|21\.00/)
+  const compact = completionJob('weights.gguf', prompt, true)
   expect(compact.stdin).toBe(stdin)
   expect(compact.args).toEqual(
     expect.arrayContaining([
@@ -180,15 +176,21 @@ it('Windows 与 Mac 只将行情、组合和问题写入一次性标准输入，
       '0',
       '--cache-type-k',
       'q8_0',
-      '6144',
+      '512',
     ]),
   )
-  expect(completionJob('weights.gguf', input, false).args).not.toContain('--device')
+  expect(completionJob('weights.gguf', prompt, false).args).not.toContain('--device')
   expect(args).toEqual(
-    expect.arrayContaining(['--single-turn', '--offline', '--no-display-prompt', '--json-schema']),
+    expect.arrayContaining([
+      '--single-turn',
+      '--offline',
+      '--no-display-prompt',
+      '--json-schema',
+      '--no-warmup',
+    ]),
   )
-  expect(completionText('\r\n> {"回答":"模拟"} [end of text]\r\n')).toBe('{"回答":"模拟"}')
-  expect(() => completionText('NOTICE {"回答":true}')).toThrow()
-  expect(() => completionText('{"回答":"未完成')).toThrow()
-  expect(() => completionText('{' + '1'.repeat(6000) + '}')).toThrow()
+  expect(args[args.indexOf('-n') + 1]).toBe('-2')
+  expect(completionText('\r\n> 1 [end of text]\r\n')).toBe('1')
+  for (const raw of ['0', 'NOTICE 1', '{"id":1}', '1 1', '01', '1'.repeat(6001)])
+    expect(() => completionText(raw)).toThrow()
 })

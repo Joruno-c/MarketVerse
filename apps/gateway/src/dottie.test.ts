@@ -1,9 +1,9 @@
 import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
-import { type DottieRequest } from '@marketverse/shared'
+import { chartReading, type DottieRequest } from '@marketverse/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as installer from '../../../tools/dottie.mjs'
-import { composePrompt, createDottie, parseAnalysis } from './dottie'
+import { chartPrompt, createDottie, evidenceSelection } from './dottie'
 import { installationSession } from './dottieInstall'
 import { LocalRuntime, runnerEnv, type LocalModel } from './dottieRuntime'
 import { Feeds, gatewayOptions } from './feeds'
@@ -11,13 +11,22 @@ import { createLocalApi } from './local'
 import { World } from './world'
 
 const sample: DottieRequest = {
-  question: '图表和报价差异怎么看？',
-  market: ['模拟报价 125.80 USD', '日线末点收盘 123.45 USD'],
+  question: '分时均价和成交量呢？',
+  market: [
+    '模拟行情',
+    '分时 · 3 个点',
+    '分时均价 · 样本算术均价 123.45，末点价格 125.80。',
+    '分时成交量 · 缺少分钟量。',
+  ],
 }
-const answer = {
-  overview: '模拟报价高于图表末点。',
-  points: [{ text: '报价 125.80，图表末点 123.45，需核对时间。', refs: [1, 2] }],
-  guide: '打开专业 K 线核对交易日。',
+const pickOne = { focus: 1, related: 1 }
+const answer = chartReading(sample)!.render(pickOne)!
+const response = {
+  model: installer.selectedModel.label,
+  mode: 'chart',
+  selection: pickOne,
+  answer,
+  inferenceMs: expect.any(Number),
 }
 const client = { 'X-MarketVerse': '1' }
 const cleanup: Array<() => void> = []
@@ -65,7 +74,7 @@ async function setup(supported = true, cached = 0) {
   const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
-    complete: vi.fn<LocalModel['complete']>().mockResolvedValue(JSON.stringify(answer)),
+    complete: vi.fn<LocalModel['complete']>().mockResolvedValue('1'),
     close: vi.fn<LocalModel['close']>(),
   }
   const api = createDottie(runtime, installationSession(download))
@@ -203,7 +212,7 @@ it('多个窗口共享安装，取消清理结束前不重复下载，旧进度�
   await verify(await start(), 202, checking)
   onProgress(partial)
   await verify(await progress(), 200, done)
-  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await ask(), 200, response)
   expect(download).toHaveBeenCalledTimes(2)
 })
 
@@ -318,40 +327,71 @@ it('非法 UTF-8、超长请求、额外字段、凭证和越界资料在检查�
   expect(complete).not.toHaveBeenCalled()
 })
 
-it('仅本次明确提供的组合和上一问进入用户消息，后续提问不继承', async () => {
+it('问组合时按本次授权引用，模型只看问题和候选名，不接收数值、持仓明细或无关旧问题', async () => {
   const { ask, complete, status } = await setup()
   const previous = '这段日线的区间是什么？'
-  const holding = '同币种持仓占比 16.25%'
-  const combined = {
-    ...answer,
-    points: [...answer.points, { text: '这项持仓占比 16.25%。', refs: [3] }],
+  const portfolio = [
+    '个人组合（模拟估值）共 4 项持仓。',
+    '现金占总资产 16.25%。',
+    '当前标的占总资产 29.0%。',
+    '按持仓市值计算（不含现金），最大单项占 34.63%。',
+  ]
+  const question = '现金占比和持仓集中度多少？'
+  for (const market of [sample.market, ['没有可用行情。']]) {
+    const result = await (await ask({ market, portfolio, question, previous })).json()
+    expect(result.answer.points).toEqual([
+      { text: portfolio[1], refs: [market.length + 2] },
+      { text: portfolio[3], refs: [market.length + 4] },
+    ])
+    expect(result.mode).toBe('chart')
   }
-  complete.mockResolvedValueOnce(JSON.stringify(combined))
-  await verify(await ask({ ...sample, previous, portfolio: [holding] }), 200, {
-    model: installer.selectedModel.label,
-    answer: combined,
-  })
-  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await ask(), 200, response)
   await verify(await status(), 200, {
     installed: true,
     model: installer.selectedModel.label,
     busy: false,
   })
-  expect(complete).toHaveBeenCalledTimes(2)
-  const [first, second] = complete.mock.calls.map(([input]) => input)
-  expect(first).toMatchObject({
-    stream: false,
-    response_format: { type: 'json_schema' },
-    messages: [
-      { role: 'system', content: expect.not.stringContaining(holding) },
-      { role: 'user', content: expect.stringContaining(holding) },
-    ],
-  })
-  for (const text of [...sample.market, sample.question, previous])
-    expect(JSON.stringify(first)).toContain(text)
-  for (const text of [previous, holding]) expect(JSON.stringify(second)).not.toContain(text)
+  const prompts = complete.mock.calls.map(([input]) => JSON.stringify(input))
+  for (const prompt of prompts) {
+    for (const text of [
+      ...sample.market,
+      ...portfolio,
+      previous,
+      '16.25',
+      '29.0',
+      '123.45',
+      '125.80',
+    ])
+      expect(prompt).not.toContain(text)
+  }
+  expect(prompts[0]).toContain(question)
+  expect(prompts[2]).not.toContain(question)
+  expect(prompts[2]).not.toContain('现金')
 })
-
+it('只有一条匹配依据时直接核对，明确标记未推理，不运行模型也不捏造耗时', async () => {
+  const { ask, complete } = await setup()
+  for (const body of [
+    { ...sample, question: '请解释分时均价' },
+    { market: ['没有可用行情。'], portfolio: ['现金占总资产 50.0%。'], question: '现金占比多少？' },
+  ]) {
+    const reply = await ask(body)
+    expect(reply.status).toBe(200)
+    expect(await reply.json()).toEqual({
+      model: installer.selectedModel.label,
+      mode: 'snapshot',
+      selection: pickOne,
+      inferenceMs: 0,
+      answer: chartReading(body)!.render(pickOne),
+    })
+  }
+  expect(complete).not.toHaveBeenCalled()
+})
+it('不认识的快照不能回退到生成式解读', async () => {
+  const { ask, complete } = await setup()
+  for (const market of [['分时??'], ['日线文字'], ['没有可核对的报价']])
+    await verify(await ask({ market, question: '如何理解？' }), 400, { code: 'invalid' })
+  expect(complete).not.toHaveBeenCalled()
+})
 it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、逆转方向和旧版自由回答', async () => {
   const { ask, complete } = await setup()
   const frame = {
@@ -376,7 +416,7 @@ it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、�
     await verify(await ask(frame), 422, { code: 'unverified' })
   }
   expect(complete).toHaveBeenCalledTimes(12)
-  complete.mockResolvedValueOnce(JSON.stringify(pick))
+  complete.mockResolvedValueOnce('2')
   const result = await (await ask(frame)).json()
   expect(result).toMatchObject({
     mode: 'chart',
@@ -391,49 +431,48 @@ it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、�
   expect(result.inferenceMs).toBeGreaterThanOrEqual(1)
   expect(complete).toHaveBeenCalledTimes(13)
   expect(complete.mock.calls[0][0]).toMatchObject({
-    purpose: 'chart',
-    max_tokens: 40,
+    max_tokens: 8,
     temperature: 0,
   })
 })
 
-it('末根与前一根的量价问题指向实际比较行，保留混合问题和其他周期的解读范围', () => {
-  const input = {
-    question: '结合最近的量价变化，末根日 K 与前一根有什么区别？',
-    market: [...sample.market, '末根日 K 较前一根，收盘价上涨，成交量减少。'],
-  }
-  for (const retry of [false, true]) {
-    const system = (q: DottieRequest) => composePrompt(q, retry).messages[0].content
-    expect(system(input)).toContain('只依据第 3 行')
-    expect(system({ ...input, market: sample.market })).not.toContain('只依据第')
-    expect(system({ ...input, question: '上一根的均线位置如何？' })).not.toContain('只依据第')
-  }
-})
-
-it('只接收约定的 JSON 回答结构，拒绝非整数和缺失的资料编号', () => {
-  expect(parseAnalysis(JSON.stringify(answer), sample.market)).toEqual(answer)
-  for (const value of [
-    null,
-    'text',
-    { ...answer, extra: true },
-    { ...answer, overview: 42 },
-    ...[
-      null,
-      {},
-      { text: '说明', refs: [1], link: 'other' },
-      { text: '说明', refs: ['1'] },
-      { text: '说明', refs: [1.5] },
-      { text: '说明', refs: [3] },
-    ].map((point) => ({ ...answer, points: [point] })),
+it('只允许当前问题的单个数字编号，越界、小数、文本和旧版 JSON 都无效', () => {
+  const reading = chartReading(sample)!
+  for (const raw of [
+    '',
+    '-1',
+    '+1',
+    '1.0',
+    '1e0',
+    '0',
+    '3',
+    '12',
+    '01',
+    '1 1',
+    '"1"',
+    '[1]',
+    JSON.stringify(answer),
+    JSON.stringify(pickOne),
   ])
-    expect(parseAnalysis(JSON.stringify(value), sample.market)).toBeUndefined()
+    expect(evidenceSelection(raw, reading)).toBeUndefined()
+  expect(evidenceSelection(' 1\n', reading)).toEqual(pickOne)
+})
+it('开放问题可带上一次问题，但仍不传递原始行情资料', () => {
+  const input = { ...sample, question: '从哪里看起？', previous: '先核对取样' }
+  const reading = chartReading(input)!
+  for (const retry of [false, true]) {
+    const prompt = chartPrompt(input, reading, retry)
+    expect(prompt.messages[1].content).toContain(input.previous)
+    expect(prompt.messages[1].content).not.toContain('123.45')
+    expect(prompt.response_format.json_schema.schema).toEqual({ type: 'integer', enum: [1, 2] })
+  }
 })
 
 it('数字与引用不符时仅重试一次，失败及引擎报错均不回显原文且能继续提问', async () => {
   const { ask, complete } = await setup()
   const bad = JSON.stringify({ ...answer, points: [{ text: '报价 125.80', refs: [2] }] })
   complete.mockResolvedValueOnce(bad)
-  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await ask(), 200, response)
   expect(complete).toHaveBeenCalledTimes(2)
   complete.mockResolvedValueOnce('PRIVATE-PORTFOLIO-EXAMPLE').mockResolvedValueOnce(bad)
   await verify(await ask(), 422, { code: 'unverified' })
@@ -441,7 +480,7 @@ it('数字与引用不符时仅重试一次，失败及引擎报错均不回显�
   complete.mockRejectedValueOnce(Error('SENSITIVE-LOCAL-VALUE'))
   await verify(await ask(), 503, { code: 'unavailable' })
   expect(complete).toHaveBeenCalledTimes(5)
-  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await ask(), 200, response)
 })
 
 it('两份请求同时通过输入校验时，安装检查完成后仍只允许一次推理', async () => {
@@ -466,8 +505,8 @@ it('两份请求同时通过输入校验时，安装检查完成后仍只允许�
   await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce())
   finishCheck(true)
   await verify(await delayed, 429, { code: 'busy' })
-  finishInference(JSON.stringify(answer))
-  await verify(await active, 200, { model: installer.selectedModel.label, answer })
+  finishInference('1')
+  await verify(await active, 200, response)
   expect(complete).toHaveBeenCalledOnce()
 })
 
@@ -493,7 +532,7 @@ it('忙碌时拒绝排队和安装，断开连接终止推理，关闭服务也�
   clientAbort.abort()
   await expect(first).rejects.toMatchObject({ name: 'AbortError' })
   await vi.waitFor(() => expect(complete.mock.calls[0][1].aborted).toBe(true))
-  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await ask(), 200, response)
   complete.mockImplementationOnce(pending)
   const last = ask()
   await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(3))
