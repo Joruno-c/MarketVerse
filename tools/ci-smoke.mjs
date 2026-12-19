@@ -29,7 +29,14 @@ const host = '127.0.0.1',
 function request(path) {
   return new Promise((resolve, reject) => {
     const req = get(
-      { host, port, path, agent: false, signal: globalThis.AbortSignal.timeout(4000) },
+      {
+        host,
+        port,
+        path,
+        headers: { 'X-MarketVerse': '1' },
+        agent: false,
+        signal: globalThis.AbortSignal.timeout(4000),
+      },
       (res) => {
         if (res.statusCode !== 200) {
           res.destroy()
@@ -50,7 +57,7 @@ function request(path) {
   })
 }
 
-async function launch(command, args, options, light = false) {
+async function launch(command, args, options, light = false, verify) {
   // Refuse to probe or reuse any pre-existing server. Only our own child
   // receives a termination signal, including when a later assertion fails.
   const guard = createServer().listen({ host, port, exclusive: true })
@@ -60,7 +67,7 @@ async function launch(command, args, options, light = false) {
   await closed
   const child = spawn(command, [...args, '--no-open'], {
     ...options,
-    timeout: 30000,
+    timeout: verify ? 35 * 60_000 : 30000,
     stdio: ['ignore', 'pipe', 'inherit'],
     windowsHide: true,
   })
@@ -79,8 +86,13 @@ async function launch(command, args, options, light = false) {
       })
     })
     assert.deepEqual(JSON.parse(await request('/api/health')), { app: 'MarketVerse', version })
+    const dottie = JSON.parse(await request('/api/dottie/status'))
+    assert.equal(dottie.installed, false)
+    assert.equal(dottie.busy, false)
+    assert.match(dottie.model, /Qwen3 8B/)
     assert.match(await request('/'), /<title>MarketVerse/)
     log('启动与健康检查通过', version, address)
+    if (verify) await verify(address)
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit')
@@ -113,6 +125,21 @@ function offlineStatus(entry, args, configRoot, options) {
   assert(!existsSync(join(configRoot, '.env')))
 }
 
+// Exercise only the offline preflight in a fresh test home. A model or a
+// fallback download prompt would make the release depend on local state.
+function offlineDottie(entry, args, options) {
+  const check = spawnSync(entry, [...args, '--check'], {
+    ...options,
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 15000,
+  })
+  assert.ifError(check.error)
+  assert.equal(check.status, 1)
+  assert.match(check.stderr, /检查模式不下载或启动模型/)
+  assert(!existsSync(join(options.env.HOME, '.marketverse', 'dottie')))
+}
+
 async function windows(folder, options) {
   assert.equal(process.arch, 'x64')
   const portable = unzipSync(readFileSync(prefix + 'portable.zip'))
@@ -121,6 +148,7 @@ async function windows(folder, options) {
   for (const [name, data] of Object.entries(allowed))
     assert(Buffer.from(portable[name]).equals(data), name)
   const slim = extractVerified(join(folder, '精简'), portable)
+  offlineDottie(process.execPath, [join(slim, 'tools', 'dottie.mjs')], options)
   await launch(process.execPath, [join(slim, 'tools', 'launcher.mjs')], options)
 
   // Byte equality includes ZIP headers and the exact checksum-pinned Node binary.
@@ -130,12 +158,13 @@ async function windows(folder, options) {
   const runtime = join(full, 'runtime', 'node.exe')
   const entry = join(full, 'tools', 'launcher.mjs')
   offlineStatus(runtime, [join(full, 'dist', 'Feeds.mjs')], full, options)
+  offlineDottie(runtime, [join(full, 'tools', 'dottie.mjs')], options)
   await launch(runtime, [entry], options)
   await launch(runtime, [entry, '--light'], options, true)
   return bytes
 }
 
-async function unix(folder, options) {
+async function unix(folder, options, checkModel) {
   const mac = process.platform === 'darwin'
   const target = (mac ? 'macos-' : 'linux-') + process.arch
   const archive = prefix + target + (mac ? '.zip' : '.tar.gz')
@@ -162,6 +191,7 @@ async function unix(folder, options) {
       options,
     )
   checkFeeds(portable)
+  offlineDottie(join(portable, entry('Dottie')), [], options)
   await launch(join(portable, start), [], options)
   run(join(portable, entry('Install')), '--yes')
   const repeated = spawnSync(join(portable, entry('Install')), ['--yes'], {
@@ -179,14 +209,25 @@ async function unix(folder, options) {
       )
   for (const menu of menus) assert.ok(readFileSync(menu, 'utf8').includes(installed))
   checkFeeds(installed)
+  offlineDottie(join(installed, entry('Dottie')), [], options)
   await launch(join(installed, entry('Light')), [], options, true)
+  if (checkModel) {
+    const { MARKETVERSE_TEST, ...env } = options.env
+    assert.equal(MARKETVERSE_TEST, '1')
+    env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
+    env.LANG = 'en_US.UTF-8'
+    await launch(join(installed, start), [], { ...options, env }, false, (address) =>
+      checkModel({ address, target, archive, home: env.HOME }),
+    )
+    run(join(installed, entry('Dottie')), '--check')
+  }
   run(join(installed, entry('Uninstall')), '--yes')
   assert(!existsSync(installed))
   for (const menu of menus) assert(!existsSync(menu))
   log('临时用户安装和卸载通过', target)
 }
 
-export async function smoke() {
+export async function smoke(checkModel) {
   const scratch = mkdtempDisposableSync(join(realpathSync(tmpdir()), 'MarketVerse CI '))
   try {
     const home = join(scratch.path, '临时 用户')
@@ -204,7 +245,7 @@ export async function smoke() {
       env.WINDIR = process.env.WINDIR
     }
     const run = process.platform === 'win32' ? windows : unix
-    return await run(scratch.path, { cwd: scratch.path, env })
+    return await run(scratch.path, { cwd: scratch.path, env }, checkModel)
   } finally {
     scratch.remove()
   }

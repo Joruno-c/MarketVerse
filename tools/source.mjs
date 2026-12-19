@@ -115,6 +115,8 @@ const fixed = new Set([
   '启动 MarketVerse.cmd',
   '启动轻量版.cmd',
   '配置与检查行情.cmd',
+  '安装 Dottie.cmd',
+  'tools/dottie.d.mts',
   'apps/web/index.html',
   'apps/web/exhibit.html',
   'apps/gateway/exhibit.sql',
@@ -126,6 +128,7 @@ const fixed = new Set([
   ...[
     'build',
     'ci-smoke',
+    'ci-dottie',
     'dottie',
     'dottie.test',
     'exhibit',

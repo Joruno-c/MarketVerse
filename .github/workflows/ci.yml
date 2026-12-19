@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       macos_intel:
-        description: 另加 Intel Mac 原生验证
+        description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 5.1 GB）
         type: boolean
         default: false
 
@@ -24,7 +24,7 @@ jobs:
   verify:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 45 || 25 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel && 60 || matrix.os == 'ubuntu-24.04' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -81,8 +81,11 @@ jobs:
         if: runner.os == 'Windows'
         run: pnpm verify:release
       - name: 验证 Unix 归档、独立启动和本机健康接口
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && !(github.event_name == 'workflow_dispatch' && inputs.macos_intel)
         run: node tools/ci-smoke.mjs
+      - name: 验证 Unix 安装包与 Dottie 本机模型推理
+        if: runner.os != 'Windows' && github.event_name == 'workflow_dispatch' && inputs.macos_intel
+        run: node tools/ci-dottie.mjs --install-and-ask
 
       - name: 安装 Playwright 无头 Chromium
         if: runner.os == 'macOS'
