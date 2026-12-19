@@ -12,6 +12,7 @@ export type DottieAnswer = {
 }
 export const localModel = 'Qwen3 8B · Q4_K_M'
 export const compactModel = 'Qwen3 4B · Q4_K_M'
+export const fastModel = 'Qwen3 0.6B · Q8_0'
 export const dottieQuestionLimit = 400
 export function privateInput(raw: string) {
   return /(?![\n\r\t])\p{Cc}|[\u200b-\u200f\u202a-\u202e\u2066-\u2069]|<\||\|>|<\/?think>|\b(?:sk|ghp)[-_][a-zA-Z0-9_-]{12,}|(?:token|password|api[_ -]?key|密码|密钥|验证码)\s*[:=：]|[\w.+-]+@[\w.-]+\.[a-z]+|https?:\/\//iu.test(

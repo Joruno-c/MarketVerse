@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chartReading, compactModel, localModel } from '../packages/shared/src'
+import { chartReading, compactModel, fastModel, localModel } from '../packages/shared/src'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const input = (page: Page) => page.getByLabel('向 Dottie 提交行情问题')
@@ -101,6 +101,74 @@ test('本机安装按点击启动，切页恢复进度，取消后续传，校�
   await expect(page.getByTestId('dottie')).toContainText('安装完成')
   expect(calls.at(-1)).toBe('status')
   expect(calls.filter((c) => c === 'start' || c === 'cancel')).toEqual(['start', 'cancel', 'start'])
+})
+
+test('Mac 新装显示极速模型与官方来源，按实际字节报告进度，通过校验才开放解读', async ({ page }) => {
+  const service = await localService(page)
+  const { job, calls } = service
+  service.model = fastModel
+  job.total = 639_446_688 + 17_717_637 // Model plus the Apple silicon engine archive.
+  const dialog = page.getByTestId('dottie')
+  const panel = page.getByTestId('dottie-install')
+  const progress = panel.getByRole('progressbar', { name: '下载进度' })
+  await page.setViewportSize({ width: 320, height: 680 })
+  await open(page)
+  await expect(dialog).toContainText('Qwen3 0.6B · Q8_0')
+  await expect(panel).toContainText('约 660 MB')
+  await expect(panel).toContainText('至少 2 GB')
+  await expect(panel.getByRole('link', { name: 'Qwen3 模型' })).toHaveAttribute(
+    'href',
+    'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF',
+  )
+  await expect(button(page, '一键安装')).toBeInViewport()
+  expect(calls).toEqual(['status', 'progress'])
+  await button(page, '一键安装').click()
+  await expect(panel).toContainText('正在下载 llama.cpp 引擎')
+  job.stage = 'model'
+  job.downloaded = Math.ceil(job.total / 2)
+  await expect(progress).toHaveAttribute('value', '50')
+  await expect(panel).toContainText('328.6 MB / 657.2 MB')
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  job.downloaded = job.total
+  job.stage = 'verifying'
+  await expect(progress).toHaveAttribute('value', '100')
+  await expect(input(page)).toBeHidden()
+  service.installed = true
+  job.stage = 'done'
+  await expect(dialog).toContainText('安装完成')
+  await expect(dialog).toContainText(fastModel)
+  await expect(input(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  calls.length = 0
+  await open(page)
+  await expect(input(page)).toBeVisible()
+  await expect(dialog).toContainText(fastModel)
+  expect(calls).toEqual(['status'])
+})
+
+test('极速模型拒绝不完整的完成进度，服务切换模型后须重新确认状态', async ({ page }) => {
+  const service = await localService(page)
+  const { job } = service
+  service.model = fastModel
+  job.total = 639_446_688 + 12_796_715
+  job.stage = 'done'
+  job.downloaded = job.total - 1
+  await open(page)
+  const panel = page.getByTestId('dottie-install')
+  await expect(panel.getByRole('alert')).toContainText('无法读取安装进度')
+  await expect(input(page)).toBeHidden()
+  job.stage = 'model'
+  await button(page, '重新检查').click()
+  await expect(panel).toContainText('正在下载 Qwen3 模型')
+  job.stage = 'done'
+  job.downloaded = job.total
+  service.model = compactModel
+  service.installed = true
+  await expect(panel.getByRole('alert')).toContainText('尚未确认模型可用')
+  await expect(input(page)).toBeHidden()
+  await button(page, '重新检查').click()
+  await expect(input(page)).toBeVisible()
+  await expect(page.getByTestId('dottie')).toContainText(compactModel)
 })
 
 test('轻量模型按本机状态显示空间和名称，只接受与安装版本相符的解读', async ({ page }) => {

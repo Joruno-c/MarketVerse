@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, HardDriveDownload, RefreshCw, ShieldCheck, X } from 'lucide-react'
-import { compactModel, localModel } from '@marketverse/shared'
+import { compactModel, fastModel, localModel } from '@marketverse/shared'
 
-type ModelName = typeof localModel | typeof compactModel
+const models = {
+  [fastModel]: { variant: '0.6B', download: '660 MB', disk: '2 GB' },
+  [compactModel]: { variant: '4B', download: '2.6 GB', disk: '4 GB' },
+  [localModel]: { variant: '8B', download: '5.1 GB', disk: '6 GB' },
+}
+type ModelName = keyof typeof models
+function knownModel(value: unknown): value is ModelName {
+  return typeof value === 'string' && Object.hasOwn(models, value)
+}
 export type ModelStatus = { name: ModelName; state: 'pending' | 'installed' | 'completed' }
 
 const stages = {
@@ -57,8 +65,7 @@ async function request(task: Task, signal: AbortSignal) {
 
 async function status(signal: AbortSignal): Promise<{ model: ModelName; installed: boolean }> {
   const { model, installed } = await request('status', signal)
-  if ((model !== localModel && model !== compactModel) || typeof installed !== 'boolean')
-    throw Error()
+  if (!knownModel(model) || typeof installed !== 'boolean') throw Error()
   return { model, installed }
 }
 
@@ -70,8 +77,10 @@ async function progress(task: Exclude<Task, 'status'>, signal: AbortSignal): Pro
     !Object.hasOwn(stages, info.stage) ||
     !Number.isSafeInteger(info.total) ||
     !Number.isSafeInteger(info.downloaded) ||
+    (info.supported && info.total <= 0) ||
     info.downloaded < 0 ||
     info.downloaded > info.total ||
+    (info.stage === 'done' && (!info.supported || info.downloaded !== info.total)) ||
     (info.message !== undefined && typeof info.message !== 'string')
   )
     throw Error()
@@ -90,6 +99,7 @@ export function DottieInstall({
   const [failure, setFailure] = useState('')
   const current = useRef<AbortController | undefined>(undefined)
   const timer = useRef<number | undefined>(undefined)
+  const target = useRef<{ model: ModelName; total?: number } | undefined>(undefined)
 
   // The local service owns the job. Closing the dialog only stops observation.
   // A user action supersedes the in-flight poll, never the other way around.
@@ -107,6 +117,7 @@ export function DottieInstall({
         if (task === 'status') {
           const { model, installed } = await status(signal)
           if (signal.aborted) return
+          target.current = { model }
           onStatus({ name: model, state: installed ? 'installed' : 'pending' })
           if (installed) return
         }
@@ -116,11 +127,18 @@ export function DottieInstall({
             : '无法读取安装进度，请重新检查或使用手动安装。'
         const next = await progress(task === 'status' ? 'progress' : task, signal)
         if (signal.aborted) return
+        // A restarted gateway may select a different Mac model. Never splice
+        // its progress or completion into the previous model's installation.
+        const expected = target.current
+        if (!expected || (expected.total !== undefined && expected.total !== next.total))
+          throw Error()
+        expected.total = next.total
         setInfo(next)
         if (next.stage === 'done') {
           issue = '文件已下载，但尚未确认模型可用。请重新检查。'
           const { model, installed } = await status(signal)
           if (signal.aborted) return
+          if (model !== expected.model) throw Error()
           onStatus({ name: model, state: installed ? 'completed' : 'pending' })
           if (installed) return
           // The files may have been moved after the service finished installing.
@@ -171,17 +189,32 @@ export function DottieInstall({
         <div className="di-space">
           <div>
             <small>首次下载</small>
-            <b>{name === compactModel ? '约 2.6 GB' : '约 5.1 GB'}</b>
+            <b>约 {models[name].download}</b>
           </div>
           <div>
             <small>建议预留空间</small>
-            <b>{name === compactModel ? '至少 4 GB' : '至少 6 GB'}</b>
+            <b>至少 {models[name].disk}</b>
           </div>
         </div>
       )}
       <small className="di-source">
-        <ShieldCheck size={16} aria-hidden />从 Hugging Face 下载 Qwen3 模型，从 GitHub 下载
-        llama.cpp 引擎。安装时校验文件。
+        <ShieldCheck size={16} aria-hidden />
+        <span>
+          从 Hugging Face 下载{' '}
+          {name ? (
+            <a
+              className="underline"
+              href={'https://huggingface.co/Qwen/Qwen3-' + models[name].variant + '-GGUF'}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Qwen3 模型
+            </a>
+          ) : (
+            'Qwen3 模型'
+          )}
+          ，从 GitHub 下载 llama.cpp 引擎。安装时校验文件。
+        </span>
       </small>
       {info && info.total > 0 && (running || resume) && (
         <div className="di-progress">

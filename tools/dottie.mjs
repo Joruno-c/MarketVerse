@@ -34,6 +34,13 @@ import { fileURLToPath, URL } from 'node:url'
 import { promisify } from 'node:util'
 
 const defaultBuild = 'b13410'
+const fastModel = Object.freeze({
+  name: 'Qwen3-0.6B-Q8_0.gguf',
+  url: 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf',
+  bytes: 639446688,
+  sha: '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031',
+  label: 'Qwen3 0.6B · Q8_0',
+})
 const model4B = Object.freeze({
   name: 'Qwen3-4B-Q4_K_M.gguf',
   url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
@@ -48,12 +55,6 @@ const model8B = Object.freeze({
   sha: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785',
   label: 'Qwen3 8B · Q4_K_M',
 })
-
-// Physical memory, not free memory, keeps the choice stable across restarts.
-export function modelFor(platform, memory) {
-  return platform === 'darwin' && memory < 16 * 1024 ** 3 ? model4B : model8B
-}
-export const selectedModel = modelFor(process.platform, totalmem())
 
 // GitHub release assets, pinned to the digest for each whole archive.
 function engine(variant, bytes, sha, build = defaultBuild) {
@@ -160,6 +161,43 @@ function file(path) {
     throw new SetupError('拒绝读取或修改链接及特殊文件。')
   return s
 }
+
+// The new file takes precedence even if damaged. Verification then fails
+// visibly instead of silently reverting to a different model. A .part file
+// alone never changes the selection. The installer and runtime verify SHA-256
+// before use, so choosing a profile requires only file metadata at startup.
+export function modelFor(platform, memory, home) {
+  if (platform !== 'darwin') return model8B
+  if (typeof home !== 'string' || !isAbsolute(home)) return fastModel
+  const legacy = memory < 16 * 1024 ** 3 ? model4B : model8B
+  try {
+    const parent = join(realpathSync(home), '.marketverse')
+    const root = join(parent, 'dottie')
+    if (
+      directory(parent) &&
+      directory(root) &&
+      !file(join(root, fastModel.name)) &&
+      file(join(root, legacy.name))?.size === legacy.bytes
+    )
+      return legacy
+  } catch {
+    // Unreadable or linked paths must not block offline startup. Installation
+    // and model loading independently reject unsafe paths.
+  }
+  return fastModel
+}
+
+// Keep the runtime, installer, progress totals and status label in sync until
+// restart, including while a separate --fast process installs new weights.
+function startupHome() {
+  if (process.platform !== 'darwin' || process.env.MARKETVERSE_TEST === '1') return
+  try {
+    return homedir()
+  } catch {
+    // The offline city still works without a usable home directory.
+  }
+}
+export const selectedModel = modelFor(process.platform, totalmem(), startupHome())
 
 // Publish a nonempty directory atomically. A dead owner's unique marker can be
 // removed without deleting a newer owner's marker, even after a process crash.
@@ -540,10 +578,11 @@ export function installerInfo() {
 
 // Progress hint only. Never create directories, hash 5 GB at startup or count
 // files from another platform. Installation rechecks everything under its lock.
-export function pendingBytes(home = homedir()) {
+export function pendingBytes(home) {
   const runtime = engines[host]
   const model = selectedModel
   try {
+    if (home === undefined) home = homedir()
     if (!runtime || !isAbsolute(home)) return 0
     const parent = join(realpathSync(home), '.marketverse')
     const root = join(parent, 'dottie')
@@ -561,7 +600,14 @@ export function pendingBytes(home = homedir()) {
 // This is the only installation entry point for the gateway. It deliberately
 // accepts neither URLs nor file paths, HTTP clients, engine IDs or credentials.
 export async function installDottie({ signal, onProgress } = {}) {
-  return setup({ signal, onProgress, report: () => {}, confirm: () => true, retries: 2 })
+  return setup({
+    signal,
+    onProgress,
+    weights: selectedModel,
+    report: () => {},
+    confirm: () => true,
+    retries: 2,
+  })
 }
 
 export async function setup(options = {}) {
@@ -575,11 +621,12 @@ export async function setup(options = {}) {
 async function runSetup({
   home = homedir(),
   check = false,
+  fast = false,
   platform = host,
   confirm = ask,
   report = log,
   request = requestAsset,
-  weights = selectedModel,
+  weights,
   runtime = engines[platform],
   freeSpace = available,
   retries = 0,
@@ -588,6 +635,10 @@ async function runSetup({
 } = {}) {
   signal?.throwIfAborted()
   if (!isAbsolute(home)) throw new SetupError('无法确定当前用户的主目录，请检查系统设置。')
+  const mac = platform === 'darwin-arm64' || platform === 'darwin-x64'
+  if (fast && (!mac || check))
+    throw new SetupError('--fast 仅用于 Mac 安装轻量模型，不能与 --check 同时使用。')
+  weights ??= fast ? fastModel : modelFor(mac ? 'darwin' : platform, totalmem(), home)
   const parent = join(realpathSync(home), '.marketverse')
   const root = join(parent, 'dottie')
   const build = runtime?.build ?? defaultBuild
@@ -596,7 +647,8 @@ async function runSetup({
   const installed =
     '本机引擎文件存在，' +
     (weights.label ?? weights.name) +
-    ' 模型 SHA-256 校验通过。请在 MarketVerse 中打开 Dottie。'
+    ' 模型 SHA-256 校验通过。' +
+    (fast ? '请重启 MarketVerse 以使用轻量模型。' : '请在 MarketVerse 中打开 Dottie。')
   const total = weights.bytes + (runtime?.bytes ?? 0)
   let engineBytes = 0,
     modelBytes = 0
@@ -642,14 +694,16 @@ async function runSetup({
         '。检查模式不下载或启动模型。',
     )
   report('Dottie 将在当前用户的 ' + location + ' 安装本机模型。')
-  const small = weights === model4B
-  report(
-    small
-      ? '完整安装约下载 2.6 GB，建议至少预留 4 GB 磁盘空间。已就绪的文件将跳过。'
-      : '完整安装约下载 5.1 GB，建议至少预留 6 GB 磁盘空间。已就绪的文件将跳过。',
-  )
+  if (fast) report('轻量模型单独安装，保留原模型文件。重启 MarketVerse 后优先使用轻量模型。')
+  const [variant, size, space] =
+    weights === fastModel
+      ? ['0.6B', '660 MB', '2 GB']
+      : weights === model4B
+        ? ['4B', '2.6 GB', '4 GB']
+        : ['8B', '5.1 GB', '6 GB']
+  report('完整安装约下载 ' + size + '，建议至少预留 ' + space + ' 磁盘空间。已就绪的文件将跳过。')
   if (!ready) report('推理引擎来自 GitHub 的 ggml-org/llama.cpp ' + build + '。')
-  if (!present) report('模型来自 Hugging Face 的 Qwen/Qwen3-' + (small ? '4B' : '8B') + '-GGUF。')
+  if (!present) report('模型来自 Hugging Face 的 Qwen/Qwen3-' + variant + '-GGUF。')
   if (!(await confirm())) {
     report('已取消，未开始下载。')
     return
@@ -717,9 +771,9 @@ async function runSetup({
 if (import.meta.main && basename(fileURLToPath(import.meta.url)) === 'dottie.mjs') {
   const args = process.argv.slice(2)
   try {
-    if (args.length > 1 || (args.length === 1 && args[0] !== '--check'))
-      throw new SetupError('用法为 node tools/dottie.mjs [--check]。')
-    await setup({ check: args[0] === '--check', retries: 2 })
+    if (args.length > 1 || (args.length === 1 && !['--check', '--fast'].includes(args[0])))
+      throw new SetupError('用法为 node tools/dottie.mjs [--check | --fast]。')
+    await setup({ check: args[0] === '--check', fast: args[0] === '--fast', retries: 2 })
   } catch (e) {
     error(publicError(e).message)
     process.exitCode = 1

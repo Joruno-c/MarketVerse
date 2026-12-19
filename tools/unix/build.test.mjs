@@ -74,6 +74,7 @@ for (const target of targets)
       assert.equal(script.mode, 0o755)
       assert.match(script.data.toString(), /^#!\/bin\/sh\n/)
       assert(!script.data.includes('\r'))
+      assert.equal(script.data.includes('--fast'), mac && name === 'Dottie')
       if (name === 'Light') assert.match(script.data.toString(), /--light/)
       if (name === 'Dottie') {
         assert.match(script.data.toString(), /--check/)
@@ -305,11 +306,18 @@ echo "\${2-}"
         assert.equal(result.status, 0, result.stderr)
         assert.equal(result.stdout.trim(), mode)
       }
+      const fast = run('--fast')
+      assert.equal(fast.status, mac && model ? 0 : 2, fast.stderr)
+      assert.equal(fast.stdout.trim(), mac && model ? '--fast' : '')
       assert.equal(readFileSync(join(base, '.env'), 'utf8'), 'local-only')
       for (const args of [
         ['--personal'],
         ['--only=finnhub'],
         [status, 'not-a-key'],
+        ['--fast', status],
+        [status, '--fast'],
+        ['--fast=not-a-key'],
+        ['--fast not-a-key'],
         [model ? '--status' : '--check'],
         [''],
       ]) {
@@ -326,6 +334,7 @@ echo "\${2-}"
         process.platform === 'win32' ? 'junction' : 'dir',
       )
       assert.equal(run(status).status, 1)
+      if (mac && model) assert.equal(run('--fast').status, 1)
     })
   }
 }

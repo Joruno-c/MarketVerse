@@ -1,6 +1,12 @@
 import { selectedModel } from '../tools/dottie.mjs'
 import { expect, test, type Page } from '@playwright/test'
-import { chartReading, localModel, type DottieRequest } from '../packages/shared/src'
+import {
+  chartReading,
+  compactModel,
+  fastModel,
+  localModel,
+  type DottieRequest,
+} from '../packages/shared/src'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const query = (page: Page) => page.getByLabel('向 Dottie 提交行情问题')
@@ -290,7 +296,11 @@ test('无需模型时使用本机向导，安装提示仅在主动打开 AI 后�
   await button(page, 'AI 解读').click()
   await expect(page.getByText('尚未安装本机模型')).toBeVisible()
   const panel = page.getByTestId('dottie-install')
-  const sizes = selectedModel.label === localModel ? ['5.1 GB', '6 GB'] : ['2.6 GB', '4 GB']
+  const sizes = {
+    [fastModel]: ['660 MB', '2 GB'],
+    [compactModel]: ['2.6 GB', '4 GB'],
+    [localModel]: ['5.1 GB', '6 GB'],
+  }[selectedModel.label]
   for (const detail of [...sizes, 'Hugging Face', 'GitHub'])
     await expect(panel).toContainText(detail)
   await expect(button(page, '一键安装')).toBeInViewport()

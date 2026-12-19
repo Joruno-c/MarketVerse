@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import {
+import fs, {
   existsSync,
   linkSync,
   mkdirSync,
@@ -15,7 +15,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir, totalmem } from 'node:os'
+import { syncBuiltinESMExports } from 'node:module'
+import os, { homedir, tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
@@ -121,6 +122,25 @@ test('缺失或相对的用户主目录不能将模型安装在工作目录', as
       setup({ home, request: assert.fail, confirm: assert.fail, report: silent }),
       /用户的主目录/,
     )
+})
+
+test('系统无法查询主目录时可离线启动，进度归零，也不在当前目录安装', async (t) => {
+  const mocked = t.mock.method(os, 'homedir', () => {
+    throw new Error('private path')
+  })
+  syncBuiltinESMExports()
+  try {
+    const app = await import('./dottie.mjs?missing-home')
+    assert.equal(app.selectedModel.label, modelFor(process.platform, totalmem()).label)
+    assert.equal(app.pendingBytes(), 0)
+    await assert.rejects(
+      app.setup({ confirm: assert.fail, request: assert.fail, report: silent }),
+      (err) => err instanceof app.SetupError && !err.message.includes('private path'),
+    )
+  } finally {
+    mocked.mock.restore()
+    syncBuiltinESMExports()
+  }
 })
 
 test('桌面服务被打包为入口脚本时不会自动运行安装器 CLI', (t) => {
@@ -418,22 +438,57 @@ const platforms = [
   ['darwin-x64', 'b13000', 'macos-x64.tar.gz', 12796715],
 ]
 
-test('仅总内存低于 16 GiB 的 Mac 使用 4B，安装和校验采用同一份固定模型资料', async (t) => {
-  const gib = 1024 ** 3
-  const small = modelFor('darwin', 7 * gib)
-  const large = modelFor('darwin', 16 * gib)
-  assert.equal(modelFor('darwin', 8 * gib), small)
-  assert.equal(modelFor('darwin', 16 * gib - 1), small)
-  assert.equal(modelFor('darwin', 16 * gib), large)
-  assert.equal(modelFor('linux', 7 * gib), large)
-  assert.equal(modelFor('win32', 8 * gib), large)
-  assert.equal(selectedModel, modelFor(process.platform, totalmem()))
-  assert.deepEqual(small, {
-    name: 'Qwen3-4B-Q4_K_M.gguf',
-    url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
-    bytes: 2497280256,
-    sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
-    label: 'Qwen3 4B · Q4_K_M',
+const gib = 1024 ** 3
+const fast = modelFor('darwin', 8 * gib)
+const large = modelFor('linux', 7 * gib)
+const oldSmall = {
+  name: 'Qwen3-4B-Q4_K_M.gguf',
+  url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
+  bytes: 2497280256,
+  sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
+  label: 'Qwen3 4B · Q4_K_M',
+}
+
+// Exercise the real paths, regular-file and hard-link checks in a private
+// home, while keeping legacy test files one byte long on every filesystem.
+function legacyFiles(t, root) {
+  const sizes = new Map([oldSmall, large].map((model) => [join(root, model.name), model.bytes]))
+  const original = fs.lstatSync
+  const mock = t.mock.method(fs, 'lstatSync', (path, ...args) => {
+    const s = original(path, ...args)
+    if (s?.size === 1 && sizes.has(path)) s.size = sizes.get(path)
+    return s
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    mock.mock.restore()
+    syncBuiltinESMExports()
+  })
+  for (const path of sizes.keys()) writeFileSync(path, 'x')
+}
+
+test('新 Mac 默认使用固定的 0.6B，Windows 与 Linux 仍安装 8B', async (t) => {
+  const home = temp(t)
+  assert.equal(modelFor('darwin', 7 * gib, home), fast)
+  assert.equal(modelFor('darwin', 16 * gib, home), fast)
+  assert.equal(modelFor('darwin', 64 * gib, home), fast)
+  assert.equal(modelFor('win32', 8 * gib, home), large)
+  assert.equal(modelFor('linux', 8 * gib, home), large)
+  assert.deepEqual(readdirSync(home), [])
+  assert.equal(
+    selectedModel,
+    modelFor(
+      process.platform,
+      totalmem(),
+      process.env.MARKETVERSE_TEST !== '1' ? homedir() : undefined,
+    ),
+  )
+  assert.deepEqual(fast, {
+    name: 'Qwen3-0.6B-Q8_0.gguf',
+    url: 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf',
+    bytes: 639446688,
+    sha: '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031',
+    label: 'Qwen3 0.6B · Q8_0',
   })
   assert.deepEqual(large, {
     name: 'Qwen3-8B-Q4_K_M.gguf',
@@ -443,7 +498,7 @@ test('仅总内存低于 16 GiB 的 Mac 使用 4B，安装和校验采用同一�
     label: 'Qwen3 8B · Q4_K_M',
   })
   for (const [weights, platform, hint, source] of [
-    [small, 'darwin-arm64', /2\.6 GB.*4 GB/, 'Qwen3-4B-GGUF'],
+    [fast, 'darwin-arm64', /660 MB.*2 GB/, 'Qwen3-0.6B-GGUF'],
     [large, 'linux-x64', /5\.1 GB.*6 GB/, 'Qwen3-8B-GGUF'],
   ]) {
     const { options } = modelOnly(t)
@@ -453,7 +508,7 @@ test('仅总内存低于 16 GiB 的 Mac 使用 4B，安装和校验采用同一�
       setup({
         ...options,
         platform,
-        weights,
+        weights: undefined,
         freeSpace: () => 1e10,
         report: (line) => reports.push(line),
         request: async (url) => {
@@ -469,6 +524,102 @@ test('仅总内存低于 16 GiB 的 Mac 使用 4B，安装和校验采用同一�
   }
 })
 
+test('仅沿用内存对应的完整 Mac 旧模型，断点缓存不切换模型，正式文件始终优先', (t) => {
+  const { root, options } = modelOnly(t)
+  const { home } = options
+  legacyFiles(t, root)
+  assert.deepEqual(modelFor('darwin', 16 * gib - 1, home), oldSmall)
+  assert.equal(modelFor('darwin', 16 * gib, home), large)
+  const old = join(root, oldSmall.name)
+  const duplicate = join(root, 'duplicate')
+  linkSync(old, duplicate)
+  assert.equal(modelFor('darwin', 8 * gib, home), fast)
+  unlinkSync(duplicate)
+  writeFileSync(old, 'bad length')
+  assert.equal(modelFor('darwin', 8 * gib, home), fast)
+  writeFileSync(old, 'x')
+  const path = join(root, fast.name)
+  writeFileSync(path + '.part', 'pending')
+  assert.deepEqual(modelFor('darwin', 8 * gib, home), oldSmall)
+  writeFileSync(path, 'must verify')
+  assert.equal(modelFor('darwin', 8 * gib, home), fast)
+  assert.equal(modelFor('darwin', 32 * gib, home), fast)
+  assert.equal(modelFor('win32', 8 * gib, home), large)
+  assert.equal(modelFor('linux', 8 * gib, home), large)
+})
+
+test('Mac --fast 明确确认后独立安装，保留旧文件，检查模式仍验证所选模型', async (t) => {
+  const { root, options } = modelOnly(t)
+  legacyFiles(t, root)
+  const mac = {
+    ...options,
+    weights: undefined,
+    platform: 'darwin-arm64',
+    confirm: assert.fail,
+    request: assert.fail,
+    freeSpace: () => 1e10,
+  }
+  const before = modelFor('darwin', totalmem(), options.home)
+  assert.notEqual(before, fast)
+  await assert.rejects(setup({ ...mac, check: true }), /SHA-256/)
+  await assert.rejects(setup({ ...mac, fast: true, check: true }), /不能与 --check/)
+  const messages = []
+  const upgrade = { ...mac, fast: true, report: (line) => messages.push(line) }
+  await setup({ ...upgrade, confirm: () => false })
+  assert.match(messages.join('\n'), /保留原模型/)
+  assert.equal(existsSync(join(root, fast.name)), false)
+  let requested
+  await assert.rejects(
+    setup({
+      ...upgrade,
+      confirm: () => true,
+      request: async (url) => {
+        requested = url.href
+        return new globalThis.Response(null, { status: 404 })
+      },
+    }),
+    /响应无效/,
+  )
+  assert.equal(requested, fast.url)
+  assert.equal(modelFor('darwin', totalmem(), options.home), before)
+  const fixture = spec(fast.name, weights)
+  await setup({
+    ...upgrade,
+    weights: fixture,
+    confirm: () => true,
+    request: async () => new globalThis.Response(weights),
+  })
+  assert.match(messages.at(-1), /重启 MarketVerse/)
+  assert.equal(modelFor('darwin', totalmem(), options.home), fast)
+  assert.deepEqual(readFileSync(join(root, fast.name)), weights)
+  for (const name of [large.name, oldSmall.name])
+    assert.equal(readFileSync(join(root, name), 'utf8'), 'x')
+  await setup({ ...mac, check: true, weights: fixture })
+  await assert.rejects(setup({ ...mac, check: true }), /0\.6B.*长度/)
+  linkSync(join(root, fast.name), join(root, 'other'))
+  await assert.rejects(setup(mac), /链接/)
+  await assert.rejects(setup(upgrade), /链接/)
+})
+
+test('--fast 只适用于交互式 Mac，拒绝多余参数和非 Mac 请求', async (t) => {
+  const home = temp(t)
+  const options = { home, fast: true, report: silent, request: assert.fail, confirm: assert.fail }
+  for (const platform of ['win32-x64', 'linux-x64'])
+    await assert.rejects(setup({ ...options, platform }), /仅用于 Mac/)
+  for (const args of [['--fast'], ['--fast', '--check'], ['--check', '--fast'], ['--fast=1']]) {
+    const child = spawnSync(process.execPath, [cli, ...args], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      input: 'y\n',
+      windowsHide: true,
+      encoding: 'utf8',
+    })
+    assert.equal(child.status, 1)
+    if (args.length > 1 || args[0] !== '--fast') assert.match(child.stderr, /用法/)
+    else assert.match(child.stderr, process.platform === 'darwin' ? /交互式终端/ : /仅用于 Mac/)
+  }
+  assert.deepEqual(readdirSync(home), [])
+})
+
 test('重启只读本机缓存进度，按平台合并引擎与模型，不重复计算', (t) => {
   const home = temp(t)
   assert.equal(pendingBytes(home), 0)
@@ -482,7 +633,7 @@ test('重启只读本机缓存进度，按平台合并引擎与模型，不重�
   const model = join(root, selectedModel.name)
   mkdirSync(root, { recursive: true })
   writeFileSync(join(root, 'unrelated.part'), 'ignored')
-  const other = modelFor('darwin', selectedModel.bytes < 3e9 ? 16 * 1024 ** 3 : 7 * 1024 ** 3)
+  const other = selectedModel === fast ? large : fast
   writeFileSync(join(root, other.name + '.part'), 'ignored')
   assert.equal(pendingBytes(home), 0)
   writeFileSync(archive, 'five!')
@@ -556,10 +707,10 @@ test('四个平台使用固定 HTTPS 来源、不同归档和正确总量，接�
     assert.equal(init.credentials, 'omit')
     assert.equal(init.redirect, 'manual')
     assert.deepEqual(init.headers, { 'Accept-Encoding': 'identity' })
-    const total = selectedModel.bytes + bytes
+    const total = (platform.startsWith('darwin-') ? fast : large).bytes + bytes
     assert.deepEqual(progress, { stage: 'engine', downloaded: 0, total })
     if (platform === process.platform + '-' + process.arch)
-      assert.deepEqual(installerInfo(), { supported: true, total })
+      assert.deepEqual(installerInfo(), { supported: true, total: selectedModel.bytes + bytes })
   }
   await assert.rejects(
     installDottie({

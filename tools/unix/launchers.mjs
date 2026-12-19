@@ -45,10 +45,13 @@ function configure(base, mac, tool) {
   const folder = model ? 'tools' : 'dist'
   const file = model ? 'tools/dottie.mjs' : 'dist/Feeds.mjs'
   const status = model ? '--check' : '--status'
+  const fast = mac && model
+  const fastMode = fast ? '  1:--fast) mode=--fast ;;\n' : ''
+  const hint = fast ? '安装轻量模型时请单独加 --fast。' : ''
   const flags = `case "$#:\${1-}" in
   0:) mode=${model ? '' : '--setup'} ;;
   1:${status}) mode=${status} ;;
-  *) echo "请直接运行配置工具，或只加 ${status} 查看本机状态。请勿在命令行传入密钥。" >&2
+${fastMode}  *) echo "请直接运行配置工具，或只加 ${status} 查看本机状态。${hint}请勿在命令行传入密钥。" >&2
      exit 2 ;;
 esac
 `

@@ -15,5 +15,6 @@ export const selectedModel: Readonly<{
   bytes: number
   sha: string
   url: string
-  label: 'Qwen3 4B · Q4_K_M' | 'Qwen3 8B · Q4_K_M'
+  label: 'Qwen3 0.6B · Q8_0' | 'Qwen3 4B · Q4_K_M' | 'Qwen3 8B · Q4_K_M'
 }>
+export function modelFor(platform: string, memory: number, home?: string): typeof selectedModel
