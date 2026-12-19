@@ -197,7 +197,9 @@ function comparisons(rows: Analysis[], period: Period) {
     fields.push('MACD 的 DIF ' + position(last.dif, last.dea) + ' DEA')
   if (fields.length)
     facts.push(
-      '图表末点按显示精度比较，' + fields.join('，') + '。仅描述位置，不能据此判断交叉或预测涨跌。',
+      '图表末点按显示精度比较，' +
+        fields.join('，') +
+        '。仅描述位置，不能据此判断支撑、阻力、交叉或预测涨跌。',
     )
   return facts
 }
@@ -332,7 +334,10 @@ export function marketBrief(
   }
   if (period === 'week' || period === 'month')
     facts.push(
-      '按实际样本合并，首尾周期可能不完整，日期为该期最后一个样本日。累计量不作整期增减比较。',
+      (rows[0].bar
+        ? '每根蜡烛合并周期内全部可用日线，取首日开盘、期间最高最低、末日收盘，成交量逐日相加。累计量不作整期增减比较。'
+        : '每期只取最后一个可用样本的收盘价。') +
+        '日期标注该期最后一个样本日，首尾周期可能不完整。',
     )
   if (!session && !rows[0].bar) facts.push('仅有收盘线，开高低和成交量缺失，无法判断蜡烛形态。')
   if (!session && rows[0].bar && raw && bars && bars.length < raw.length)

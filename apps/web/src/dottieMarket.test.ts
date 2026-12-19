@@ -87,6 +87,8 @@ it('周、月按当前图表周期重新聚合，保留最近光标位置与已�
   expect(month.facts.join(' ')).not.toMatch(/光标定位|RSI14|BOLL/)
   for (const brief of [week, month]) {
     const text = brief.facts.join(' ')
+    expect(text).toContain('合并周期内全部可用日线')
+    expect(text).toContain('取首日开盘、期间最高最低、末日收盘，成交量逐日相加')
     expect(text).toContain('累计量不作整期增减比较')
     expect(text).not.toMatch(/末根日 K|成交量(?:增加|减少|持平)/)
   }
@@ -154,6 +156,7 @@ it('真实日 K 只读现有缓存，缺失指标不补齐，过期后不套用�
   expect(text).toContain('MA20 114.50')
   expect(text).toContain('末根日 K 较前一根，收盘价上涨，成交量增加')
   expect(text).toContain('收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20')
+  expect(text).toContain('不能据此判断支撑、阻力')
   expect(text).toContain('DIF 高于 DEA')
   expect(before.facts.find((s) => s.startsWith('定位点指标'))).not.toContain('MA5')
   vi.setSystemTime(Date.now() + 3600001)
@@ -168,6 +171,12 @@ it('真实日 K 只读现有缓存，缺失指标不补齐，过期后不套用�
   })
   expect(refreshed.points).toBe(3)
   expect(refreshed.facts.join(' ')).toContain('仅有收盘线')
+  const weekly = marketBrief(snapshot, {
+    ...real,
+    focus: { ...focus, period: 'week', cache: historyToken(next) },
+  })
+  expect(weekly.facts.join(' ')).toContain('每期只取最后一个可用样本的收盘价')
+  expect(weekly.facts.join(' ')).not.toMatch(/开盘、期间最高最低|成交量逐日相加/)
   expect(refreshed.facts.join(' ')).not.toContain('量 223')
   expect(refreshed.facts.join(' ')).not.toMatch(/末根日 K|MA5|成交量(?:增加|减少|持平)/)
   expect(mock).toHaveBeenCalledTimes(2)

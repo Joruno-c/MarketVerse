@@ -72,6 +72,20 @@ export function supportedAnalysis(reply: DottieAnswer, facts: string[]) {
   const claims = [reply.overview, ...reply.points.map((p) => p.text)].join(' ').replace(/\s/g, '')
   const held = source.includes('当前标的占总资产')
   const absent = source.includes('组合未持有当前标的')
+  // The date labels a candle. Only a close-only series discards earlier days.
+  if (
+    source.includes('合并周期内全部可用日线') &&
+    /(?:[周月]K线?|[周月]线|蜡烛)(?:只|仅)(?:是|包含|反映|代表|显示|统计|汇总|使用|取).{0,5}(?:最后一(?:个)?(?:交易|样本)?[天日]|末日)/i.test(
+      claims,
+    )
+  )
+    return false
+  if (
+    /(?:形成|构成|提供|显示|存在|起到|获得|带来|表明)(?:了|出)?(?:短期|长期|明显|较强|较弱|均线|价格|有效|强劲|的|MA\d+){0,4}(?:支撑|阻力)|(?:均线|MA\d+)(?:为|是|作为)(?:支撑|阻力)/i.test(
+      claims,
+    )
+  )
+    return false
   if (
     (held &&
       /未持有|未持仓|没有持有|无持仓|不持有|不在组合|持仓为零|不在持仓|未配置该|没有该.{0,5}持仓/.test(

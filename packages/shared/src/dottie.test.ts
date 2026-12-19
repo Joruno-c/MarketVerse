@@ -97,6 +97,23 @@ it('引用日期和指标窗口不能当作价格，拒绝跨口径比较和畸�
     expect(supportedAnalysis(value as unknown as DottieAnswer, quote)).toBe(false)
 })
 
+it('区分周月蜡烛与收盘线，均线相对位置不能证明支撑或阻力', () => {
+  const accepts = (text: string, line: string) =>
+    supportedAnalysis(
+      { overview: '核对资料。', points: [{ text, refs: [1] }], guide: '查看原图。' },
+      [line],
+    )
+  const candles = '每根蜡烛合并周期内全部可用日线，日期标注该期最后一个样本日。'
+  expect(accepts('周 K 线仅反映每周最后一个交易日的汇总。', candles)).toBe(false)
+  expect(accepts('月线只显示最后一天的数据。', candles)).toBe(false)
+  expect(accepts('周 K 的日期为最后一个样本日。', candles)).toBe(true)
+  expect(accepts('周线只取最后一天的收盘价。', '仅有收盘线。')).toBe(true)
+  const position = '收盘价高于 MA5。'
+  expect(accepts('当前收盘价高于 MA5，显示短期均线支撑。', position)).toBe(false)
+  expect(accepts('MA5 构成了明显的阻力。', position)).toBe(false)
+  expect(accepts('收盘价高于 MA5，不能据此判断支撑或阻力。', position)).toBe(true)
+})
+
 it('拒绝与组合持有状态、报价来源或已知指标范围矛盾的解释', () => {
   const accepts = (text: string, line: string) =>
     supportedAnalysis(
