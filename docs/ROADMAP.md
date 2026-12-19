@@ -177,7 +177,7 @@ Windows 按用户安装及便携包、Linux 桌面菜单和两种 Mac 应用包�
 ## v2.1.0 行情分析与 Dottie
 
 - 精选市场增加[专业 K 线、分时](CHARTS.md)、[热力图与多股对比](COMPARE.md)、[自选监控](WATCH.md)和[行业资金流向](FLOWS.md)。预览可用模拟数据，真实模式按各来源能力展示。行业资金以用户有权使用的主动买卖额 CSV 为准。
-- [Dottie](DOTTIE.md) 保留离线操作向导，增加可选的本机 Qwen3 8B 解读。支持当前行情、图表周期、指标、光标位置和明确授权后的组合摘要。用户可以在 Windows x64、macOS Apple 芯片与 Intel、Linux x64 桌面包里一键安装模型、查看进度、取消和续传，无需云端账户。
+- [Dottie](DOTTIE.md) 保留离线操作向导，增加可选的本机 Qwen3 解读。支持当前行情、图表周期、指标、光标位置和明确授权后的组合摘要。用户可以在 Windows x64、macOS Apple 芯片与 Intel、Linux x64 桌面包里一键安装模型、查看进度、取消和续传，无需云端账户。
 
 ## 后续
 

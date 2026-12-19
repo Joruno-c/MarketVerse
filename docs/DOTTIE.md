@@ -24,7 +24,14 @@
 
 使用 [v2.1.0 桌面版](START.md#下载哪个文件)或从源码启动。独立演示 HTML 和旧版 v2.0.0 不含推理服务。打开「AI 解读」只检查本机状态，**点「一键安装」才会开始下载**。无需注册模型账户或购买 API 额度。
 
-1. 首次下载约 **5.1 GB**。在当前用户主目录所在的磁盘上至少预留 **6 GB**。实际运行所需的内存高于模型文件大小。若只需查行情或问路，可以跳过安装。
+安装器按系统和物理内存总量自动选择模型，选择结果不随当前空闲内存变化。下表的首次下载量包含模型和推理引擎。
+
+| 电脑 | 官方模型 | 首次下载 | 建议预留磁盘空间 |
+| --- | --- | --- | --- |
+| 物理内存低于 16 GiB 的 Mac | [Qwen3 4B Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | 约 2.6 GB | 至少 4 GB |
+| 其他 Mac、Windows x64、Linux x64 | [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF) | 约 5.1 GB | 至少 6 GB |
+
+1. 在当前用户主目录所在的磁盘上预留上表所列空间。实际运行所需的内存高于模型文件大小。若只需查行情或问路，可以跳过安装。
 2. 打开 **Dottie → AI 解读**，核对来源后点 **一键安装**。安装器按系统和处理器选择引擎，下载并校验引擎压缩包和模型文件。看到 100% 时，仍需等文件校验结束。
 3. 保持 MarketVerse 运行。可以关闭 Dottie 面板继续看行情，重新打开「AI 解读」即可查看进度。点 **取消安装** 会保留已下载的部分，下次点 **继续安装** 可尝试续传。若重启后按钮显示 **一键安装**，再次点击也会检查本机缓存。
 4. 安装完成后，在模拟行情中选一只股票，打开「专业 K 线」，点右上角机器人进入「AI 解读」，点「量价解读」再点 **开始解读**。若仍显示安装面板，点「重新检查」。首次提问时程序会校验并加载模型。单次最多等待约七分钟，可点「停止解读」。
@@ -48,7 +55,7 @@
 
 ### 下载来源与排查
 
-- 模型来自 Hugging Face 的 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)。Windows x64 Vulkan、Linux x64（Ubuntu 构建）和 Apple 芯片 Mac 使用 [llama.cpp b13410](https://github.com/ggml-org/llama.cpp/releases/tag/b13410)，Intel Mac 使用 [b13000](https://github.com/ggml-org/llama.cpp/releases/tag/b13000)。可在下载前查阅相应许可。模型与引擎单独下载，安装后可离线解读模拟行情。
+- 模型来自上表所列的 Hugging Face 官方仓库。Windows x64 Vulkan、Linux x64（Ubuntu 构建）和 Apple 芯片 Mac 使用 [llama.cpp b13410](https://github.com/ggml-org/llama.cpp/releases/tag/b13410)，Intel Mac 使用 [b13000](https://github.com/ggml-org/llama.cpp/releases/tag/b13000)。可在下载前查阅相应许可。模型与引擎单独下载，安装后可离线解读模拟行情。
 - 下载失败时，检查磁盘、网络和系统自带的 `tar`。遇到校验不符请停止使用异常文件，按提示核对后重试。若安装工具提示另一个进程正在运行，请先查看已有安装任务。
 - 若引擎目录已存在但缺少启动文件，安装器会停止并保留原目录。请先停止安装和解读，检查目录和安全软件的防护记录。不要关闭防护或恢复被隔离的文件。问题查清前可继续使用操作向导。
 - 可以打开城市却无法解读时，请检查可用内存和引擎依赖。Windows 需兼容 Vulkan 的驱动，Linux 的 Ubuntu 引擎用到 `GLIBC_2.34` 和 `GLIBCXX_3.4.30`，还需 OpenSSL 3 和 `libgomp.so.1`。这些要求高于主程序。可先使用操作向导。

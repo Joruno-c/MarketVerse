@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
+import { selectedModel } from './dottie.mjs'
 import { releaseFiles, windowsZip } from './pack.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
@@ -89,7 +90,7 @@ async function launch(command, args, options, light = false, verify) {
     const dottie = JSON.parse(await request('/api/dottie/status'))
     assert.equal(dottie.installed, false)
     assert.equal(dottie.busy, false)
-    assert.match(dottie.model, /Qwen3 8B/)
+    assert.equal(dottie.model, selectedModel.label)
     assert.match(await request('/'), /<title>MarketVerse/)
     log('启动与健康检查通过', version, address)
     if (verify) await verify(address)
@@ -219,7 +220,13 @@ async function unix(folder, options, checkModel) {
     await launch(join(installed, start), [], { ...options, env }, false, (address) =>
       checkModel({ address, target, archive, home: env.HOME }),
     )
-    run(join(installed, entry('Dottie')), '--check')
+    // Re-reading the entire GGUF after inference can take several minutes
+    // under memory pressure. The offline missing-file test keeps its short deadline.
+    execFileSync(join(installed, entry('Dottie')), ['--check'], {
+      ...options,
+      stdio: 'inherit',
+      timeout: 420_000,
+    })
   }
   run(join(installed, entry('Uninstall')), '--yes')
   assert(!existsSync(installed))

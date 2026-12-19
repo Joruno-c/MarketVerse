@@ -73,7 +73,7 @@ ${unixName('linux-x64', version)}
 读懂眼前的行情
 选中证券，在「专业 K 线」里定位一根蜡烛，再打开 Dottie。操作向导无需模型。
 安装路径为 Dottie → AI 解读 → 一键安装。请先核对下载来源和磁盘空间，点击后即开始下载。
-首次完整下载约 5.1 GB，建议预留至少 6 GB 空间。模型保存在用户目录，不随桌面包提供。
+内存低于 16 GiB 的 Mac 首次下载约 2.6 GB，建议预留至少 4 GB。其他设备下载约 5.1 GB，建议预留至少 6 GB。模型保存在用户目录，不随桌面包提供。
 备用入口在解压或安装目录中，Windows 双击「安装 Dottie.cmd」，Mac 双击 Dottie.command，Linux 运行 ./Dottie.sh。
 Windows 安装版目录为 %LOCALAPPDATA%\\Programs\\MarketVerse\\${version}。
 请先预览本次解读的依据。默认不读取组合，勾选「结合组合」才加入本机组合摘要。

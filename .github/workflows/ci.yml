@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       macos_intel:
-        description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 5.1 GB）
+        description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 2.6 或 5.1 GB）
         type: boolean
         default: false
 

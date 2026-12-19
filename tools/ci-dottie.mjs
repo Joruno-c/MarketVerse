@@ -1,4 +1,4 @@
-// Explicitly opt in to a ~5.1 GB download on a disposable Unix desktop.
+// Explicitly opt in to a 2.6–5.1 GB download on a disposable Unix desktop.
 // Exercise the installed product with the same HTTP actions used by Dottie's UI.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -20,7 +20,8 @@ const market = [
   '图表末点收盘价 184.62，MA5 183.7574，MA10 179.0298，MA20 173.2527。',
   '图表末点按显示精度比较，收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20。仅描述位置，不能据此预测涨跌。',
 ]
-const model = 'Qwen3 8B · Q4_K_M'
+const small = process.platform === 'darwin' && totalmem() < 16 * 1024 ** 3
+const model = small ? 'Qwen3 4B · Q4_K_M' : 'Qwen3 8B · Q4_K_M'
 
 async function digest(file) {
   const hash = createHash('sha256')
@@ -80,7 +81,8 @@ async function checkModel({ address, target, archive, home }) {
   assert.equal(blank.supported, true)
   assert.equal(blank.stage, 'idle')
   assert.equal(blank.downloaded, 0)
-  assert(blank.total > 5027783488)
+  const bytes = small ? 2497280256 : 5027783488
+  assert(blank.total > bytes && blank.total < bytes + 32_000_000)
   const end = Date.now() + 25 * 60_000
   let state = await api('install', { action: 'start' })
   let previous = ''
