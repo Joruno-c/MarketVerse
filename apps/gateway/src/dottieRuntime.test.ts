@@ -145,6 +145,8 @@ it('Windows 与 Mac 只将行情、组合和问题写入一次性标准输入，
     expect(args.join(' ')).not.toContain(value)
   }
   expect(stdin.split('\n')).toHaveLength(2)
+  expect(args).toContain('-n')
+  expect(args[args.indexOf('-n') + 1]).toBe('-2')
   const compact = completionJob('weights.gguf', input, true)
   expect(compact.stdin).toBe(stdin)
   expect(compact.args).toEqual(

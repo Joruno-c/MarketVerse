@@ -189,8 +189,11 @@ export function completionJob(
     'off',
     '--color',
     'off',
+    // In interactive-first mode llama-completion subtracts stdin tokens from
+    // -n. Stop at the context boundary instead. The deadline and output
+    // size checks below still apply, even when generation fails to end.
     '-n',
-    String(input.max_tokens),
+    '-2',
     '--temp',
     String(input.temperature),
     '--top-p',
@@ -332,7 +335,13 @@ export class LocalRuntime implements LocalModel {
         proc.stdin.end(stdin, 'utf8')
       })
       signal.throwIfAborted()
-      return completionText(raw)
+      // An incomplete reply should follow the same validation and one-retry
+      // path as malformed JSON from the server. Never expose its raw output.
+      try {
+        return completionText(raw)
+      } catch {
+        return ''
+      }
     } finally {
       if (alive(proc)) proc.kill()
       if (this.completion === proc) this.completion = undefined
