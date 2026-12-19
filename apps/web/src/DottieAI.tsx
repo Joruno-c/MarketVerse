@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import {
   analysisInputIssue,
+  chartReading,
   dottieQuestionLimit,
   supportedAnalysis,
   type DottieAnswer,
@@ -55,6 +56,7 @@ type Snapshot = {
   time: string
   brief: ReturnType<typeof marketBrief>
   answer?: DottieAnswer
+  inferenceMs?: number
 }
 const periods = { intraday: '分时', day: '日 K', week: '周 K', month: '月 K' }
 const changed = '组合已变更或报价已过期，请重新勾选结合组合。'
@@ -294,7 +296,21 @@ function Session({
         !supportedAnalysis(result.answer, [...input.market, ...(portfolio ?? [])])
       )
         return alert(issues.unverified)
-      save({ ...current, answer: result.answer })
+      // The request determines which contract applies. A stale or malformed
+      // response must not opt a chart back into free-form generation.
+      const reading = chartReading(input)
+      if (reading || result.mode === 'chart') {
+        const checked = reading?.render(result.selection)
+        if (
+          result.mode !== 'chart' ||
+          !checked ||
+          JSON.stringify(result.answer) !== JSON.stringify(checked) ||
+          !Number.isSafeInteger(result.inferenceMs) ||
+          result.inferenceMs < 1
+        )
+          return alert(issues.unverified)
+        save({ ...current, answer: checked, inferenceMs: result.inferenceMs })
+      } else save({ ...current, answer: result.answer })
       edit('')
     } catch (error) {
       if (!signal.aborted)
@@ -445,6 +461,22 @@ function Session({
                 </div>
               )}
               {busy && <p role="status">正在本机解读，首次加载和校验模型会稍久一些…</p>}
+              {snapshot?.inferenceMs && (
+                <div className="da-reading" data-testid="dottie-chart-reading">
+                  <span>
+                    <ChartCandlestick size={15} />
+                    按快照核对
+                  </span>
+                  <span>
+                    本机用时{' '}
+                    {snapshot.inferenceMs < 100
+                      ? '不足 0.1'
+                      : (snapshot.inferenceMs / 1000).toFixed(1)}{' '}
+                    秒
+                  </span>
+                  <small>模型选择解读重点，数值和比较来自提问时的资料。</small>
+                </div>
+              )}
               {snapshot?.answer && <Insights answer={snapshot.answer} lines={lines} />}
             </div>
             <div className="da-shortcuts">

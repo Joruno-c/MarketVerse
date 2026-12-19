@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { compactModel, localModel } from '../packages/shared/src/dottie'
+import { chartReading, compactModel, localModel } from '../packages/shared/src'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const input = (page: Page) => page.getByLabel('向 Dottie 提交行情问题')
@@ -123,25 +123,23 @@ test('轻量模型按本机状态显示空间和名称，只接受与安装版�
   await expect(dialog).toContainText(compactModel)
   await page.getByLabel('解读证券').selectOption('NASDAQ:stock:AAPL:USD')
   let replyModel = localModel
-  await page.route('**/api/dottie/ask', (route) =>
-    route.fulfill({
-      json: {
-        model: replyModel,
-        answer: {
-          overview: '当前为模拟数据。',
-          points: [{ text: '报价包含模拟时点。', refs: [1] }],
-          guide: '打开专业图表核对样本。',
-        },
-      },
-    }),
-  )
+  await page.route('**/api/dottie/ask', (route) => {
+    const selection = { focus: 1, related: 2 }
+    const answer = chartReading(route.request().postDataJSON())?.render(selection)
+    if (!answer) throw Error('缺少测试行情')
+    return route.fulfill({
+      json: { model: replyModel, mode: 'chart', selection, inferenceMs: 2312, answer },
+    })
+  })
   await input(page).fill('这是什么类型的报价？')
   await button(page, '开始解读').click()
   await expect(dialog.getByRole('alert')).toContainText('未通过核对')
   await expect(page.getByTestId('dottie-answer')).toBeHidden()
   replyModel = compactModel
   await button(page, '开始解读').click()
-  await expect(page.getByTestId('dottie-answer')).toContainText('当前为模拟数据。')
+  await expect(page.getByTestId('dottie-answer')).toContainText('模拟行情')
+  await expect(page.getByTestId('dottie-answer')).toContainText('AAPL')
+  await expect(page.getByTestId('dottie-chart-reading')).toBeVisible()
 })
 
 test('本机状态出现未知模型时不开放安装或提问', async ({ page }) => {

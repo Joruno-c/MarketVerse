@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { localModel, type DottieRequest } from '../packages/shared/src/dottie'
+import { chartReading, localModel, type DottieRequest } from '../packages/shared/src'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -23,18 +23,11 @@ async function mockModel(page: Page, wait?: Promise<void>) {
     const body: DottieRequest = route.request().postDataJSON()
     requests.push(body)
     if (wait) await wait
-    const detail = body.portfolio
-      ? { text: '持仓占比与收益率的含义不同。', refs: [body.market.length + 1] }
-      : { text: '模拟行情仅供演示。', refs: [1] }
+    const selection = { focus: 1, related: 2 }
+    const answer = chartReading(body)?.render(selection)
+    if (!answer) throw Error('缺少可核对的测试快照')
     await route.fulfill({
-      json: {
-        model: localModel,
-        answer: {
-          overview: body.portfolio ? '已核对组合摘要。' : '仅解读行情。',
-          points: [detail],
-          guide: '请核对资料的估值口径。',
-        },
-      },
+      json: { model: localModel, mode: 'chart', selection, inferenceMs: 2312, answer },
     })
   })
   return requests
@@ -74,7 +67,8 @@ test('从个人城市选股解读，关闭后清空，全球市场重新授权�
   const nvda = await stock.locator('option').filter({ hasText: 'NVDA' }).getAttribute('value')
   await stock.selectOption(nvda!)
   await askRisk(page)
-  await expect(answer(page)).toContainText('已核对组合摘要')
+  await expect(answer(page)).toContainText('当前标的占总资产 ' + pageWeight)
+  await expect(answer(page)).toContainText('前三项合计占')
   expect(requests).toHaveLength(1)
   const withCity = requests[0]
   expect(withCity.market.join('')).toContain('NVDA')
@@ -106,13 +100,14 @@ test('从个人城市选股解读，关闭后清空，全球市场重新授权�
   await openAnalysis(page)
   await question(page).fill('当前模拟行情有哪些局限？')
   await button(page, '开始解读').click()
-  await expect(answer(page)).toContainText('仅解读行情')
+  await expect(answer(page)).toContainText('模拟行情')
+  await expect(answer(page)).not.toContainText(/当前标的占总资产|前三项合计占/)
   expect(requests[1]).not.toHaveProperty('portfolio')
   expect(requests[1]).not.toHaveProperty('previous')
   expect(await transactions.jsonValue()).toEqual([])
   await permission(page).check()
   await askRisk(page)
-  await expect(answer(page)).toContainText('已核对组合摘要')
+  await expect(answer(page)).toContainText('当前标的占总资产 ' + pageWeight)
   expect(requests[2].portfolio).toEqual(withCity.portfolio)
   expect([...new Set(await transactions.jsonValue())]).toEqual(['readonly'])
 })
@@ -177,7 +172,8 @@ test('重新载入只分析已选城市，解读过程中另一标签改账后�
   expect(after).not.toBe(before)
   await permission(page).check()
   await askRisk(page)
-  await expect(answer(page)).toContainText('已核对组合摘要')
+  await expect(answer(page)).toContainText('当前标的占总资产 ' + after)
+  await expect(answer(page)).not.toContainText('当前标的占总资产 ' + before)
   expect(requests[1].portfolio!.join('')).toContain('当前标的占总资产 ' + after)
   expect(JSON.stringify(requests[1])).not.toContain('21700.01')
 })
