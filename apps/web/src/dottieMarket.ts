@@ -56,12 +56,19 @@ const digits = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 4,
   useGrouping: false,
 })
-const price = (v: number) =>
-  Math.abs(v) >= 1e15
-    ? v.toExponential(6)
-    : Math.abs(v) >= 1 || !v
-      ? digits.format(v)
-      : String(Number(v.toPrecision(6)))
+// Match the plot's readout for very small prices without loading the chart
+// renderer into Dottie. Keep machine-readable figures free of comma groups.
+const precise = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 10,
+  useGrouping: false,
+})
+function price(v: number) {
+  if (Math.abs(v) >= 1e15) return v.toExponential(6)
+  if (!v || Math.abs(v) >= 1) return digits.format(v)
+  if (Math.abs(v) < 1e-9) return v.toPrecision(4)
+  return precise.format(Number(v.toPrecision(6)))
+}
 const percent = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2) + '%'
 const known = (v?: number): v is number => v !== undefined && Number.isFinite(v)
 
@@ -151,12 +158,15 @@ function pointText(p: Analysis, zone?: Quote['market']) {
   return sampleTime(p.time, zone) + ' ' + fields.join('，')
 }
 
+function relativeChange(row: Analysis, base: Analysis | undefined) {
+  if (!base) return
+  const delta = (row.value / base.value - 1) * 100
+  if (known(delta)) return percent(delta)
+}
+
 function change(rows: Analysis[], i: number, session: boolean) {
-  const base = session ? rows[0] : rows[i - 1]
-  if (!base) return ''
-  const delta = (rows[i].value / base.value - 1) * 100
-  if (!known(delta)) return ''
-  return (session ? '较首个观测点 ' : '较上期收盘 ') + percent(delta)
+  const delta = relativeChange(rows[i], session ? rows[0] : rows[i - 1])
+  return delta ? (session ? '较首个观测点 ' : '较上期收盘 ') + delta : ''
 }
 
 // Compare the same rounded values the user can verify in this brief. Two
@@ -167,44 +177,80 @@ function position(value: number, base: number) {
   return a > b ? '高于' : a < b ? '低于' : '等于'
 }
 
-function comparisons(rows: Analysis[], period: Period) {
-  const last = rows[rows.length - 1]
-  const previous = rows[rows.length - 2]
-  const facts: string[] = []
-  // Session points have irregular coverage. Weekly/monthly totals may
-  // include only part of the period. Neither can stand in for daily bars.
+function cursorComparison(cursor: Analysis, end: Analysis, zone?: Quote['market']) {
+  const label = zone ? '价格' : '收盘'
+  const mark = (row: Analysis) => `${sampleTime(row.time, zone)} ${label} ${price(row.value)}`
+  if (cursor === end) return '光标与图表末点为同一个样本。' + mark(end) + '。'
+  const relation = position(end.value, cursor.value)
+  const comparison =
+    relation === '等于' && cursor.value !== end.value
+      ? '两处价格按显示精度相同。'
+      : '末点' + (zone ? '价格' : '收盘价') + relation + '光标处。'
+  const span = zone ? '时点' : '周期'
+  return `光标与图表末点分属不同${span}。光标 ${mark(cursor)}，末点 ${mark(end)}。${comparison}`
+}
+
+// Compare adjacent displayed candles, never an older cursor observation or
+// the quote. A weekly or monthly bar may cover only part of its period.
+function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Period, 'intraday'>) {
+  const priorDate = sampleTime(previous.time)
+  const date = sampleTime(last.time)
+  const move = position(last.value, previous.value)
+  const close =
+    move === '高于'
+      ? '上涨'
+      : move === '低于'
+        ? '下跌'
+        : last.value === previous.value
+          ? '持平'
+          : '按显示精度相同'
+  const delta = relativeChange(last, previous)
+  let suffix = delta ? '，涨跌幅 ' + delta + '。' : '。'
+  if (delta && previous.value !== last.value) {
+    if (move === '等于') suffix = '，按原始收盘价计算的涨跌幅 ' + delta + '。'
+    else if (/^[+-]0\.00%$/.test(delta)) suffix = '，涨跌幅保留两位小数后为 ' + delta + '。'
+  }
   if (period === 'day' && last.bar && previous.bar) {
     const a = last.bar
     const b = previous.bar
-    const move = Number(price(a.close)) - Number(price(b.close))
-    const close =
-      move > 0 ? '上涨' : move < 0 ? '下跌' : a.close === b.close ? '持平' : '按显示精度相同'
     const volume = a.volume > b.volume ? '增加' : a.volume < b.volume ? '减少' : '持平'
-    facts.push(
+    return (
       `末根日 K 较前一根，收盘价${close}，成交量${volume}。` +
-        `前一根收盘 ${price(b.close)}，成交量 ${b.volume}。末根收盘 ${price(a.close)}，成交量 ${a.volume}。`,
+      `前一根收盘 ${price(b.close)}，成交量 ${b.volume}。末根收盘 ${price(a.close)}，成交量 ${a.volume}。` +
+      `从 ${priorDate} 到 ${date}${suffix}`
     )
   }
+  const label = names[period] + (last.bar ? '' : '（仅有收盘线）')
+  return (
+    `相邻收盘比较 · ${label}，前期 ${priorDate} 收盘 ${price(previous.value)}，` +
+    `本期 ${date} 收盘 ${price(last.value)}。收盘价${close}${suffix}`
+  )
+}
+
+function indicatorComparison(row: Analysis, session: boolean, label: '图表末点' | '定位点') {
   const fields: string[] = []
-  if (period === 'intraday') {
-    if (known(last.average))
-      fields.push('价格' + position(last.value, last.average) + '样本算术均价')
-  } else if (known(last.ma5)) {
-    fields.push('收盘价' + position(last.value, last.ma5) + ' MA5')
-    if (known(last.ma10)) {
-      fields.push('MA5 ' + position(last.ma5, last.ma10) + ' MA10')
-      if (known(last.ma20)) fields.push('MA10 ' + position(last.ma10, last.ma20) + ' MA20')
+  if (session) {
+    if (known(row.average)) fields.push('价格' + position(row.value, row.average) + '样本算术均价')
+  } else if (known(row.ma5)) {
+    fields.push('收盘价' + position(row.value, row.ma5) + ' MA5')
+    if (known(row.ma10)) {
+      fields.push('MA5 ' + position(row.ma5, row.ma10) + ' MA10')
+      if (known(row.ma20)) fields.push('MA10 ' + position(row.ma10, row.ma20) + ' MA20')
+      // Mixed orderings cannot be inferred from the adjacent pairs above.
+      fields.push('收盘价' + position(row.value, row.ma10) + ' MA10')
+      if (known(row.ma20)) fields.push('收盘价' + position(row.value, row.ma20) + ' MA20')
     }
   }
-  if (known(last.dif) && known(last.dea))
-    fields.push('MACD 的 DIF ' + position(last.dif, last.dea) + ' DEA')
-  if (fields.length)
-    facts.push(
-      '图表末点按显示精度比较，' +
-        fields.join('，') +
-        '。仅描述位置，不能据此判断支撑、阻力、交叉或预测涨跌。',
-    )
-  return facts
+  if (known(row.dif) && known(row.dea))
+    fields.push('MACD 的 DIF ' + position(row.dif, row.dea) + ' DEA')
+  if (!session && !known(row.ma5)) fields.push('可用样本不足，暂无收盘均线')
+  if (!fields.length) return
+  return (
+    label +
+    '按显示精度比较，' +
+    fields.join('，') +
+    '。仅描述位置，不能据此判断支撑、阻力、交叉或预测涨跌。'
+  )
 }
 
 function recentText(rows: Analysis[], unit: string, zone?: Quote['market']) {
@@ -354,14 +400,19 @@ export function marketBrief(
   const mark = (row: Analysis) => sampleTime(row.time, zone) + ' · ' + price(row.value)
   const cursorText = index >= 0 ? mark(rows[index]) : undefined
   const lastText = mark(rows[last])
-  if (index >= 0)
+  if (index >= 0) {
     facts.push(
       ['最近光标定位', pointText(rows[index], zone), change(rows, index, session)]
         .filter(Boolean)
         .join(' · '),
+      cursorComparison(rows[index], rows[last], zone),
     )
-  else if (cursor !== undefined) facts.push('定位点不在当前样本中，已忽略。')
-  if (index >= 0 && index !== last) facts.push('定位点指标 · ' + measures(rows[index], session))
+    if (index !== last) {
+      facts.push('定位点指标 · ' + measures(rows[index], session))
+      const comparison = indicatorComparison(rows[index], session, '定位点')
+      if (comparison) facts.push(comparison)
+    }
+  } else if (cursor !== undefined) facts.push('定位点不在当前样本中，已忽略。')
   facts.push(
     '图表末点' +
       change(rows, last, session) +
@@ -370,26 +421,24 @@ export function marketBrief(
       ' · ' +
       measures(rows[last], session),
   )
-  const dayDelta = (rows[last].value / rows[last - 1].value - 1) * 100
+  const dayDelta = relativeChange(rows[last], rows[last - 1])
   const gap =
-    real &&
-    period === 'day' &&
-    known(q.change) &&
-    known(dayDelta) &&
-    percent(q.change) !== percent(dayDelta)
+    real && period === 'day' && known(q.change) && dayDelta && percent(q.change) !== dayDelta
       ? (crypto ? '滚动涨跌幅 ' : '报价涨跌幅 ') +
         percent(q.change) +
         '，日 K 末点较前收 ' +
-        percent(dayDelta) +
+        dayDelta +
         '。两者不同，请分别核对时间和比较基准。'
       : undefined
   if (gap) facts.push(gap)
-  facts.push(...comparisons(rows, period))
+  if (!session) facts.push(closeComparison(rows[last - 1], rows[last], period))
+  const comparison = indicatorComparison(rows[last], session, '图表末点')
+  if (comparison) facts.push(comparison)
   // The complete lines normally fit easily. Drop whole records rather than
   // cutting a price in half if an unusual provider sends very long decimals.
   for (let n = Math.min(rows.length, 5); n > 0; n--) {
     const lines = [...facts, ...recentText(rows.slice(-n), unit, zone)]
-    if (lines.join('\n').length <= 1600)
+    if (lines.length <= 28 && lines.join('\n').length <= 1600)
       return { facts: lines, period, points: rows.length, cursor: cursorText, last: lastText, gap }
   }
   return noChart('图表数值超过摘要长度限制，请查看原图。')

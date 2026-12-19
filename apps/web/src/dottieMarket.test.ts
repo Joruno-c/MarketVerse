@@ -4,6 +4,7 @@ import type { Quote } from '@marketverse/shared'
 import { historyPath, loadHistory } from './ChartData'
 import { historyToken, marketBrief, type ChartFocus } from './dottieMarket'
 import { aggregate, demoDaily } from './proChartData'
+import { formatPrice } from './proChartPlot'
 
 const demo = quotes.find((q) => q.symbol === 'AAPL')!
 const clock = '2026-06-03T00:30:00Z'
@@ -45,6 +46,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
+
+async function loadDaily(symbol: string, values: number[], candles = true) {
+  const q: Quote = {
+    ...quotes.find((row) => row.symbol === symbol)!,
+    mode: 'delayed',
+    source: 'EODHD · 延迟',
+    timestamp: clock,
+    price: 900,
+    change: -5,
+  }
+  const series = values.map((value, index) => ({ time: bars[index].time, value }))
+  const complete = series.map(({ time, value }, index) => ({
+    time,
+    open: value,
+    high: value,
+    low: value,
+    close: value,
+    volume: index + 1,
+  }))
+  mock.mockResolvedValueOnce(
+    Response.json({ points: series, bars: candles ? complete : undefined }),
+  )
+  await loadHistory(historyPath(q, '1Y'))
+  return q
+}
 
 it('离线使用与图表相同的量价和指标，所有精选资产的事实摘要有长度上限', () => {
   const sample = marketBrief(demo, offline)
@@ -91,6 +117,101 @@ it('周、月按当前图表周期重新聚合，保留最近光标位置与已�
     expect(text).toContain('取首日开盘、期间最高最低、末日收盘，成交量逐日相加')
     expect(text).toContain('累计量不作整期增减比较')
     expect(text).not.toMatch(/末根日 K|成交量(?:增加|减少|持平)/)
+  }
+})
+
+it('周月 K 分别核对光标与末点、末点与前期，两组比较不混入报价或按整期推断量变', async () => {
+  const q = await loadDaily('NVDA', [...Array<number>(21).fill(200), 100, 105, 110])
+  for (const period of ['week', 'month'] as const) {
+    const focus = { ...context(q, period), cursor: bars[21].time }
+    const result = marketBrief(q, { ...real, focus })
+    const label = period === 'week' ? '周 K' : '月 K'
+    expect(result.facts).toContain(
+      '光标与图表末点分属不同周期。光标 2026-05-31 收盘 100.00，末点 2026-06-02 收盘 110.00。末点收盘价高于光标处。',
+    )
+    expect(result.facts).toContain(
+      `相邻收盘比较 · ${label}，前期 2026-05-31 收盘 100.00，本期 2026-06-02 收盘 110.00。收盘价上涨，涨跌幅 +10.00%。`,
+    )
+    const text = result.facts.join(' ')
+    expect(text).toContain('图表末点较上期收盘 +10.00%')
+    expect(text).toContain('2026-06-02 开 105.00，高 110.00，低 105.00，收 110.00，量 47')
+    expect(text).not.toMatch(/末根日 K|成交量(?:增加|减少|持平)|日 K 末点较前收/)
+  }
+  const focus = { ...context(q, 'week'), cursor: bars[0].time }
+  const historical = marketBrief(q, { ...real, focus }).facts.join(' ')
+  expect(historical).toContain(
+    '光标 2026-05-10 收盘 200.00，末点 2026-06-02 收盘 110.00。末点收盘价低于光标处。',
+  )
+  expect(historical).toContain('收盘价上涨，涨跌幅 +10.00%')
+  expect(historical).toContain('可用样本不足，暂无收盘均线')
+  expect(mock).toHaveBeenCalledTimes(1)
+})
+
+it('同一个光标点只列一组指标，价格相同的两个样本仍可按日期区分', async () => {
+  const q = await loadDaily('META', [10, 11, 10])
+  const focus = { ...context(q), cursor: bars[2].time }
+  const same = marketBrief(q, { ...real, focus })
+  expect(same.facts).toContain('光标与图表末点为同一个样本。2026-05-12 收盘 10.00。')
+  expect(same.facts.join(' ')).not.toMatch(/定位点指标|定位点按显示精度比较/)
+  expect(same.cursor).toBe(same.last)
+  focus.cursor = bars[0].time
+  const other = marketBrief(q, { ...real, focus })
+  expect(other.cursor).not.toBe(other.last)
+  expect(other.facts.join(' ')).toContain('末点收盘价等于光标处')
+  expect(other.facts.join(' ')).toContain('从 2026-05-11 到 2026-05-12，涨跌幅 -9.09%')
+})
+
+it('均线顺序交错时逐项比较收盘价，历史光标不能借用末点的长均线', async () => {
+  const q = await loadDaily('AVGO', [...Array<number>(15).fill(120), 70, 70, 70, 70, 100])
+  const focus = { ...context(q), cursor: bars[18].time }
+  const { facts } = marketBrief(q, { ...real, focus })
+  const cursor = facts.find((s) => s.startsWith('定位点按显示精度比较'))
+  const latest = facts.find((s) => s.startsWith('图表末点按显示精度比较'))
+  expect(cursor).toContain('收盘价低于 MA5')
+  expect(cursor).not.toContain('MA20')
+  expect(latest).toContain('收盘价高于 MA5，MA5 低于 MA10，MA10 低于 MA20')
+  expect(latest).toContain('收盘价高于 MA10，收盘价低于 MA20')
+  expect(facts.join(' ')).not.toMatch(/上穿|下穿|金叉|死叉/)
+})
+
+it('收盘线依据原始数据计算涨跌幅，显示价相同不声称持平，也不补成交量', async () => {
+  const q = await loadDaily('GOOGL', [1.000051, 1.000149], false)
+  const focus = { ...context(q), cursor: bars[0].time }
+  const text = marketBrief(q, { ...real, focus }).facts.join(' ')
+  expect(text).toContain('两处价格按显示精度相同')
+  expect(text).toContain('相邻收盘比较 · 日 K（仅有收盘线）')
+  expect(text).toContain('收盘价按显示精度相同，按原始收盘价计算的涨跌幅 +0.01%')
+  expect(text).not.toMatch(/收盘价持平|末根日 K|成交量(?:增加|减少|持平)/)
+})
+
+it('极小价格按专业图表精度比较，不会把画面上相同的价格说成高于或低于', async () => {
+  const values = [1.000111e-8, 1.000222e-8]
+  const q = await loadDaily('NFLX', values)
+  const focus = { ...context(q), cursor: bars[0].time }
+  const { facts, last, cursor } = marketBrief(q, { ...real, focus })
+  expect(formatPrice(values[0])).toBe(formatPrice(values[1]))
+  expect(cursor).toBe('2026-05-10 · ' + formatPrice(values[0]))
+  expect(last).toBe('2026-05-11 · ' + formatPrice(values[1]))
+  expect(facts.join(' ')).toContain('两处价格按显示精度相同')
+  expect(facts.join(' ')).toContain('末根日 K 较前一根，收盘价按显示精度相同')
+})
+
+it('附带长指标和历史光标时不截断价格或遗漏关键对比', () => {
+  for (const q of quotes) {
+    const weeks = aggregate(demoDaily(q), 'week')
+    const focus: ChartFocus = {
+      ...context(q, 'week'),
+      cursor: weeks.at(-3)!.time,
+      overlay: 'BOLL',
+      subplot: 'RSI',
+    }
+    const { facts } = marketBrief(q, { ...offline, focus })
+    const text = facts.join('\n')
+    expect(facts.length).toBeLessThanOrEqual(28)
+    expect(text.length).toBeLessThanOrEqual(1600)
+    expect(text).toContain('光标与图表末点')
+    expect(text).toContain('相邻收盘比较 · 周 K')
+    expect(facts.at(-1)).toContain('量 ' + weeks.at(-1)?.volume)
   }
 })
 it('模拟分时只分析分时样本和累计均价，不读取日线或外部数据', () => {
