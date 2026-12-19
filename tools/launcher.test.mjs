@@ -1,12 +1,90 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { linkSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  linkSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
+import process from 'node:process'
 import test from 'node:test'
 import { unzipSync, zipSync } from 'fflate'
 import { ensureServer, launchAddress, version } from './launcher.mjs'
+
+test('工作区与桌面启动器使用相同版本', () => {
+  for (const path of [
+    '',
+    'apps/gateway',
+    'apps/web',
+    'packages/city-engine',
+    'packages/market-engine',
+    'packages/portfolio-engine',
+    'packages/shared',
+    'packages/storage',
+  ]) {
+    const manifest = join(import.meta.dirname, '..', path, 'package.json')
+    assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).version, version, manifest)
+  }
+})
+
+if (process.platform === 'win32')
+  test('Windows 备用模型入口只运行本包工具，检查模式不转发额外参数', (t) => {
+    const temp = mkdtempDisposableSync(join(tmpdir(), 'MarketVerse 入口 '))
+    t.after(() => temp.remove())
+    const root = temp.path
+    mkdirSync(join(root, 'tools'))
+    writeFileSync(
+      join(root, 'Dottie.cmd'),
+      readFileSync('安装 Dottie.cmd', 'utf8').replace(/\r?\n/g, '\r\n'),
+    )
+    // This inert substitute cannot download or launch a model.
+    writeFileSync(
+      join(root, 'tools/dottie.mjs'),
+      `
+if(process.env.NODE_OPTIONS || process.env.NODE_PATH || process.env.NODE_COMPILE_CACHE)process.exit(3)
+console.log('Dottie:' + JSON.stringify(process.argv.slice(2)))
+`,
+    )
+    const run = (...args) =>
+      spawnSync(
+        join(process.env.SystemRoot, 'System32', 'cmd.exe'),
+        ['/d', '/c', 'Dottie.cmd', ...args],
+        {
+          cwd: root,
+          input: '\r\n',
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 10000,
+          env: {
+            SystemRoot: process.env.SystemRoot,
+            PATH: dirname(process.execPath) + ';' + join(process.env.SystemRoot, 'System32'),
+            USERPROFILE: root,
+            HOME: root,
+            NODE_OPTIONS: '--invalid',
+            NODE_PATH: 'unset',
+            NODE_COMPILE_CACHE: 'unset',
+          },
+        },
+      )
+    for (const args of [[], ['--check']]) {
+      const result = run(...args)
+      assert.equal(result.status, 0, result.stderr)
+      assert(result.stdout.includes('Dottie:' + JSON.stringify(args)))
+    }
+    for (const args of [['--status'], ['--check', 'extra']]) {
+      const result = run(...args)
+      assert.equal(result.status, 2, result.stderr)
+      assert(!result.stdout.includes('Dottie:'))
+    }
+  })
 
 test('轻量入口仅设置本机渲染选项，保持端口与浏览器存储一致', () => {
   assert.equal(launchAddress([]), 'http://127.0.0.1:5173/')
@@ -106,6 +184,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
   const entries = {
     '启动 MarketVerse.cmd': 'echo',
     '配置与检查行情.cmd': 'echo',
+    '安装 Dottie.cmd': readFileSync('安装 Dottie.cmd', 'utf8'),
     '启动轻量版.cmd': '\uFEFF@echo off\nchcp 65001 >nul\n',
     'tools/launcher.mjs': '',
     'tools/dottie.mjs': '/* 本机模型配置工具 */',
@@ -160,7 +239,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
     LICENSE: '',
     '.env.example': readFileSync('.env.example', 'utf8').replace(/\r?\n/g, '\r\n'),
     'dist/THIRD_PARTY_NOTICES.txt': '',
-    'dist/MarketVerse.mjs': 'version: "' + version + '"',
+    'dist/MarketVerse.mjs': 'app: "MarketVerse", version: "' + version + '"',
     'dist/Feeds.mjs': '',
     'dist/Community.mjs': '',
     'dist/web/mark.svg': '',
@@ -191,7 +270,10 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
       .map((path) => 'MarketVerse/' + path)
       .sort(),
   )
-  writeFileSync(join(root, 'dist/MarketVerse.mjs'), 'version: "0.0.1"')
+  writeFileSync(
+    join(root, 'dist/MarketVerse.mjs'),
+    'app: "MarketVerse", version: "2.0.0"\napp: "other", version: "' + version + '"',
+  )
   assert.throws(() => currentBundle(root), /pnpm build/)
   writeFileSync(join(root, 'dist/MarketVerse.mjs'), entries['dist/MarketVerse.mjs'])
   writeFileSync(join(root, '.env.example'), 'API_KEY=test')
