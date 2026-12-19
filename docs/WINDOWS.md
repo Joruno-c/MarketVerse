@@ -2,18 +2,18 @@
 
 ## 第一次安装
 
-MarketVerse 2.1.2 可免费使用。Windows x64 只需从 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市和 Dottie 操作向导可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
+MarketVerse 2.1.3 可免费使用。Windows x64 只需从 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市和 Dottie 操作向导可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
 
 | 文件                                   | 适用场景                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------------- |
-| `MarketVerse-v2.1.2-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
-| `MarketVerse-v2.1.2-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
+| `MarketVerse-v2.1.3-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
+| `MarketVerse-v2.1.3-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
 
-两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.1.2.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
+两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.1.3.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.2-setup-win-x64.exe
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.2-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.3-setup-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.3-win-x64.zip
 ```
 
 ### 安装版
@@ -35,9 +35,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.2-win-x64.zip
 
 点图表右上角的机器人即可向 Dottie 问路。需要让她解读量价和指标时，进入 **Dottie → AI 解读**，核对下载来源后点 **一键安装**。首次约下载 5.1 GB，请在用户目录所在磁盘预留至少 6 GB，保持启动窗口运行。Windows 版使用 Vulkan 引擎，需要兼容的驱动。模型另行下载，无需购买 API 额度。
 
-也可以双击「安装 Dottie.cmd」，按提示输入 `y`。便携版在解压后的 `MarketVerse` 目录找这个文件，安装版可将 `%LOCALAPPDATA%\Programs\MarketVerse\2.1.2` 粘贴到资源管理器地址栏。完成后回到「AI 解读」点「重新检查」。同一 Windows 用户的两个版本共用 `%USERPROFILE%\.marketverse\dottie` 中的模型文件。卸载程序会保留这些文件。检查、续传和移除方法见 [Dottie 指南](DOTTIE.md#开启本机-ai)。
+也可以双击「安装 Dottie.cmd」，按提示输入 `y`。便携版在解压后的 `MarketVerse` 目录找这个文件，安装版可将 `%LOCALAPPDATA%\Programs\MarketVerse\2.1.3` 粘贴到资源管理器地址栏。完成后回到「AI 解读」点「重新检查」。同一 Windows 用户的两个版本共用 `%USERPROFILE%\.marketverse\dottie` 中的模型文件。卸载程序会保留这些文件。检查、续传和移除方法见 [Dottie 指南](DOTTIE.md#开启本机-ai)。
 
-Windows 版从官方 llama.cpp b13410 压缩包中提取离线命令行程序 `llama-completion.exe` 和配套文件。每次提问都会重新加载模型，问题和资料通过标准输入传递，不额外开放推理端口。生成结束后进程立即退出并释放内存，追问时也需要等待加载。
+Windows 版继续使用 Qwen3 8B。需要模型选取依据时，程序启动 llama.cpp b13410 的 `llama-completion.exe`，通过标准输入传递问题和候选名称。进程结束后释放内存，不额外开放推理端口。展开「本机用时」可查看文件校验和问答耗时，问答耗时包含本次加载模型的时间。标有「直接核对」的回答没有调用模型。
 
 若提示引擎目录不完整，请先停止安装和解读，检查 `%USERPROFILE%\.marketverse\dottie\b13410` 和安全软件的防护记录。安装器不会覆盖已有目录。**不要关闭安全防护或恢复被隔离的文件。** 仍可使用行情功能和 Dottie 操作向导。
 

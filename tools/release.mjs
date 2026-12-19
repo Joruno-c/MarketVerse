@@ -73,10 +73,11 @@ ${unixName('linux-x64', version)}
 读懂眼前的行情
 选中证券，在「专业 K 线」里定位一根蜡烛，再打开 Dottie。操作向导无需模型。
 安装路径为 Dottie → AI 解读 → 一键安装。请先核对下载来源和磁盘空间，点击后即开始下载。
-Mac 新装下载约 660 MB，建议预留至少 2 GB。已有模型的 Mac 可运行 ./Dottie.command --fast 安装轻量版后重启。其他设备下载约 5.1 GB，建议预留至少 6 GB。模型保存在用户目录，不随桌面包提供。
+Mac 和 Linux x64 新装使用 Qwen3 0.6B，下载约 660 MB，建议预留至少 2 GB。Windows x64 使用 Qwen3 8B，下载约 5.1 GB，建议预留至少 6 GB。模型单独下载，保存在用户目录。
+已有兼容模型可继续使用。想换轻量模型时，退出 MarketVerse，在程序目录运行 ./Dottie.command --fast（Mac）或 ./Dottie.sh --fast（Linux）。确认安装后重启，旧文件保留。
 备用入口在解压或安装目录中，Windows 双击「安装 Dottie.cmd」，Mac 双击 Dottie.command，Linux 运行 ./Dottie.sh。
 Windows 安装版目录为 %LOCALAPPDATA%\\Programs\\MarketVerse\\${version}。
-请先预览本次解读的依据。默认不读取组合，勾选「结合组合」才加入本机组合摘要。
+提问前先看「将核对」列出的重点，回答后展开「查看依据」核对每一项。默认不读取组合，勾选「结合组合」才加入本机组合摘要。
 模型可能解释错误，结论不能作为交易依据。安装、核验和移除方法见包内 docs/DOTTIE.md。Mac 的 docs 目录位于 MarketVerse.app/Contents/Resources/。
 
 个人账本与更新
