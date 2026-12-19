@@ -127,9 +127,21 @@ function cents(amount: number) {
   return BigInt(whole + fraction) * 10n ** BigInt(Number(exponent) + 2 - fraction.length)
 }
 
-const tenthsPercent = (part: bigint, total: bigint) => (part * 2000n + total) / (2n * total)
-function weight(part: bigint, total: bigint) {
-  return (Number(tenthsPercent(part, total)) / 10).toFixed(1) + '%'
+function percentUnits(part: bigint, total: bigint, decimals: 1 | 2 = 1) {
+  return (part * 200n * 10n ** BigInt(decimals) + total) / (2n * total)
+}
+
+function weight(part: bigint, total: bigint, decimals: 1 | 2 = 1) {
+  // Match the concentration calculation (hundredths) for a holding's share
+  // of invested assets. The city shows shares of total assets in tenths.
+  const value = Number(percentUnits(part, total, decimals)) / 10 ** decimals
+  const note =
+    value === 0 && part > 0n
+      ? '（四舍五入后显示为零，实际非零）'
+      : value === 100 && part < total
+        ? '（四舍五入后显示为全部，仍有其他部分）'
+        : ''
+  return (decimals === 2 ? String(value) : value.toFixed(1)) + '%' + note
 }
 
 export function portfolioBrief(focus: PortfolioFocus, symbolId?: string): string[] {
@@ -142,12 +154,16 @@ export function portfolioBrief(focus: PortfolioFocus, symbolId?: string): string
     : summary?.holdings.some((h) => h.quote.mode === 'delayed')
       ? '真实行情，含延时'
       : '真实行情'
-  const lines = [`个人组合（${label}）共 ${focus.count} 项持仓。`]
+  const lines = [
+    `个人组合（${label}）共 ${focus.count} 项持仓。`,
+    '本次组合摘要不含金额、各项持有数量、成本、流水、分红、损益或历史净值，无法推算收益率或回撤。',
+  ]
   if (!summary || focus.status !== 'ready') {
     lines.push(`${unavailable(result, review)}，组合暂不可估值。不能用成本补价或计算部分占比。`)
     return lines
   }
   const { holdings } = summary
+  if (!holdings.length) lines.push('组合没有持仓，无法计算持仓集中度和行业占比。')
   const total = cents(summary.total)
   const cash = cents(summary.cash)
   const sectors = new Map<string, bigint>()
@@ -160,30 +176,52 @@ export function portfolioBrief(focus: PortfolioFocus, symbolId?: string): string
   }
   // Holdings and the total are rounded independently. Suppress ratios if
   // even the combined amount does not round back to 100.0% of the total.
-  if (!total || holdings.some((h) => !h.value) || tenthsPercent(cash + invested, total) !== 1000n) {
+  if (!total || holdings.some((h) => !h.value) || percentUnits(cash + invested, total) !== 1000n) {
     lines.push('总资产为零或金额精度不足，暂不计算占比与集中度。')
     return lines
   }
-  lines.push(`现金占总资产 ${weight(cash, total)}。`)
+  const roundedApart = percentUnits(cash, total) + percentUnits(invested, total) !== 1000n
+  lines.push(
+    `现金占总资产 ${weight(cash, total)}。总资产包含现金和持仓市值。`,
+    `持仓市值占总资产 ${weight(invested, total)}。分子是全部持仓市值，分母包含现金。` +
+      (roundedApart ? '现金和持仓占比分别四舍五入，合计有尾差。' : ''),
+  )
   if (!holdings.length) return lines
   const risk = concentration(summary)
+  const roundedToAll =
+    (risk.largest === 100 && holdings.length > 1) || (risk.top3 === 100 && holdings.length > 3)
   lines.push(
-    `按持仓市值计算（不含现金），最大单项占 ${risk.largest}%，前三项合计占 ${risk.top3}%。`,
+    `按持仓市值计算（不含现金），最大单项占 ${risk.largest}%，前三项合计占 ${risk.top3}%。` +
+      (holdings.length < 3 ? `持仓不足三项，合计按实际的 ${holdings.length} 项计算。` : '') +
+      (roundedToAll ? '占比经过四舍五入，其他持仓仍有市值。' : ''),
   )
   const classified = holdings.every((h) => sectorById.has(h.quote.id))
   if (classified) {
-    const [largest, size] = [...sectors].sort((a, b) => Number(b[1] - a[1]))[0]
-    lines.push(`行业或资产类别中，${largest}占持仓市值 ${weight(size, invested)}，占比最高。`)
+    const size = [...sectors.values()].reduce((a, b) => (a > b ? a : b))
+    const leaders = [...sectors].filter(([, value]) => value === size).map(([key]) => key)
+    const shares = weight(size, invested)
+    lines.push(
+      leaders.length === 1
+        ? `行业或资产类别中，${leaders[0]}占持仓市值 ${shares}，占比最高。`
+        : `行业或资产类别中，${leaders.join('、')}各占持仓市值 ${shares}，并列最高。`,
+    )
   } else lines.push('部分持仓的行业未知，暂不汇总行业占比。')
   if (symbolId && sectorById.has(symbolId)) {
     const held = holdings.find((h) => h.quote.id === symbolId)
     if (!held) lines.push('组合未持有当前标的。')
     else if (!focus.ids.includes(symbolId)) lines.push('持仓与当前行情口径不同，无法直接对比。')
     else {
-      const largest = holdings.every((h) => cents(h.value) <= cents(held.value))
+      const value = cents(held.value)
+      const largest = holdings.every((h) => h.value <= held.value)
+      const tied = largest && holdings.some((h) => h !== held && h.value === held.value)
       lines.push(
-        `当前标的占总资产 ${weight(cents(held.value), total)}。` +
-          (largest ? '按持仓市值排名，该项为最大持仓（含并列）。' : ''),
+        `当前标的占总资产 ${weight(value, total)}。总资产包含现金。`,
+        `当前标的占持仓市值 ${weight(value, invested, 2)}，不含现金。` +
+          (tied
+            ? '该项与其他持仓并列最大。'
+            : largest
+              ? '该项为最大持仓。'
+              : '另有市值更高的持仓。'),
       )
       const sector = sectorById.get(symbolId)!
       if (classified)

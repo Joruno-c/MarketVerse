@@ -3,7 +3,7 @@ import { minuteSeries, quotes } from '@marketverse/market-engine'
 import type { Quote } from '@marketverse/shared'
 import { historyPath, loadHistory } from './ChartData'
 import { historyToken, marketBrief, type ChartFocus } from './dottieMarket'
-import { aggregate, demoDaily } from './proChartData'
+import { aggregate, demoDaily, sessionSamples } from './proChartData'
 import { formatPrice } from './proChartPlot'
 
 const demo = quotes.find((q) => q.symbol === 'AAPL')!
@@ -220,6 +220,128 @@ it('模拟分时只分析分时样本和累计均价，不读取日线或外部�
   expect(result.facts.join(' ')).toContain('样本算术均价')
   expect(result.facts.join(' ')).toContain('模拟时钟')
   expect(result.facts.at(-1)).toContain('价 ' + demo.price)
+  expect(mock).not.toHaveBeenCalled()
+})
+it('分时把首点、上一个样本、光标与报价分别核对，均价只累计至相应时点', () => {
+  const q: Quote = { ...snapshot, price: 110, change: -4, volume: 6800, vwap24h: 555 }
+  const end = Date.parse(clock) / 1000
+  const observations = [
+    { time: end - 86400, value: 430 },
+    { time: end - 600, value: 100 },
+    { time: end - 420, value: 140 },
+    { time: end - 300, value: 120 },
+    { time: end + 30, value: 250 },
+  ]
+  const focus = { ...context(q, 'intraday'), cursor: end - 420 }
+  const result = marketBrief(q, { ...real, focus, observations })
+  expect(result.points).toBe(4)
+  expect(result.facts[1]).toContain('报价 110.00 USD · 较昨收涨跌幅 -4.00%')
+  expect(result.facts).toContain(
+    '分时首尾比较 · 纽约时间 · USD，首个观测点 2026-06-02 20:20:00 价 100.00，末点 2026-06-02 20:30:00 价 110.00。末点较首个观测点上涨，涨跌幅 +10.00%。',
+  )
+  expect(result.facts).toContain(
+    '分时相邻比较 · 纽约时间 · USD，前一观测点 2026-06-02 20:25:00 价 120.00，末点 2026-06-02 20:30:00 价 110.00。末点较前一观测点下跌，涨跌幅 -8.33%。标注时间相隔 300 秒，间隔内可能缺报。',
+  )
+  expect(result.facts).toContain(
+    '分时光标均价 · 纽约时间，光标处 2026-06-02 20:23:00 价 140.00 USD，截至此处 2 个点的样本算术均价 120.00。按显示精度，价格高于样本算术均价。',
+  )
+  expect(result.facts).toContain(
+    '分时均价 · 纽约时间，末点 2026-06-02 20:30:00 价 110.00 USD，截至此处 4 个点的样本算术均价 117.50。按显示精度，价格低于样本算术均价。',
+  )
+  const text = result.facts.join(' ')
+  expect(text).toContain('末点价格低于光标处')
+  expect(text).toContain('日累计量 6800')
+  expect(text).toContain('分时成交量 · 没有可核对的完整分钟量。缺报不计为零。')
+  expect(text).toContain('分时 VWAP · 当前快照未提供成交量加权均价')
+  expect(text).not.toMatch(/555|430|250|成交量(增加|减少|持平)/)
+  const atEnd = marketBrief(q, { ...real, focus: { ...focus, cursor: end }, observations })
+  expect(atEnd.facts.join(' ')).toContain('光标与图表末点为同一个样本')
+  expect(atEnd.facts.join(' ')).not.toMatch(/分时光标均价|定位点指标/)
+  expect(mock).not.toHaveBeenCalled()
+})
+it('分时样本按显示精度比较，保留真实持平、舍入同价和舍入后为零的区别', () => {
+  const compare = (first: number, price: number) => {
+    const q = { ...snapshot, price }
+    const result = marketBrief(q, {
+      ...real,
+      focus: context(q, 'intraday'),
+      observations: [{ time: Date.parse(clock) / 1000 - 60, value: first }],
+    })
+    return result.facts.filter((s) => /^分时(首尾|相邻)比较/.test(s)).join(' ')
+  }
+  const flat = compare(100, 100)
+  expect(flat).toContain('末点较首个观测点持平，涨跌幅 0.00%')
+  expect(flat).toContain('末点较前一观测点持平，涨跌幅 0.00%')
+  const rounded = compare(1.000051, 1.000149)
+  expect(rounded).toContain('按显示精度相同，按原始价格计算的涨跌幅 +0.01%')
+  expect(rounded).not.toMatch(/上涨|下跌|持平/)
+  expect(compare(200, 199.999)).toContain('下跌，涨跌幅保留两位小数后为 -0.00%')
+})
+it('Kraken 分时均价和滚动 VWAP 方向可以相反，成交量只比较相邻完整分钟，零与缺报分开', () => {
+  const end = Date.parse(clock) / 1000
+  const q: Quote = {
+    ...quotes.find((row) => row.symbol === 'ETH')!,
+    mode: 'live',
+    source: 'Kraken',
+    timestamp: clock,
+    price: 105,
+    volume: 900,
+    vwap24h: 103,
+  }
+  const middle = (end - 120) * 1000
+  q.recent = {
+    ...minuteSeries(q),
+    bars: [
+      { start: (end - 180) * 1000, close: 100, volume: 52 },
+      { start: middle, close: 120, volume: 56 },
+      { start: (end - 60) * 1000, close: 110, volume: 0 },
+      { start: end * 1000, close: 555, volume: 888 },
+    ],
+  }
+  const input = {
+    ...real,
+    focus: { ...context(q, 'intraday'), cursor: end - 180 },
+    observations: [{ time: end - 90, value: 119 }],
+  }
+  const { facts, points } = marketBrief(q, input)
+  expect(points).toBe(4)
+  const text = facts.join(' ')
+  expect(text).toContain('滚动 24 小时量 900 ETH')
+  expect(text).toContain(
+    '分时 VWAP · 滚动 24 小时 VWAP 103.00 USD。按显示精度，末点价格 105.00 高于该加权均价',
+  )
+  expect(text).toContain('样本算术均价 108.75。按显示精度，价格低于样本算术均价')
+  expect(text).toContain('2026-06-03 00:28:00 量 56 ETH，2026-06-03 00:29:00 量 0 ETH，成交量减少')
+  expect(text).toContain('光标处 2026-06-03 00:27:00 量 52 ETH')
+  expect(text).toContain('末点尚无完整分钟量，缺报不计为零')
+  expect(text).not.toMatch(/555|888|119\.00/)
+  const invalid = marketBrief({ ...q, invalidMinute: middle }, input)
+  const volume = invalid.facts.find((s) => s.startsWith('分时成交量'))
+  expect(volume).toContain('量 0 ETH，缺少前一分钟量，无法比较增减')
+  expect(volume).not.toMatch(/56 ETH|成交量(增加|减少|持平)/)
+  expect(invalid.facts.join(' ')).toContain('价 119.00')
+})
+it('所有精选分时摘要保留相邻、首尾、两处均价和量能，缩短近期样本时也保留完整读数', () => {
+  for (const q of quotes) {
+    const samples = sessionSamples(q, [])
+    const selected = samples.at(-7)!
+    const focus: ChartFocus = {
+      ...context(q, 'intraday'),
+      cursor: selected.time,
+      overlay: '均价',
+      subplot: '成交量',
+    }
+    const { facts, points } = marketBrief(q, { ...offline, focus })
+    expect(points).toBe(samples.length)
+    expect(facts.length).toBeLessThanOrEqual(28)
+    expect(facts.join('\n').length).toBeLessThanOrEqual(1600)
+    expect(facts.every((line) => line.length <= 300)).toBe(true)
+    for (const key of ['首尾比较', '相邻比较', '均价', '光标均价', '成交量', ' VWAP'])
+      expect(facts.filter((s) => s.startsWith('分时' + key + ' · '))).toHaveLength(1)
+    expect(facts.join(' ')).toContain('模拟成交量按样本分配')
+    expect(facts.join(' ')).toContain('光标处 ' + selected.volume)
+    expect(facts.at(-1)).toContain('量 ' + samples.at(-1)!.volume)
+  }
   expect(mock).not.toHaveBeenCalled()
 })
 it('拒绝旧价、切票、模式冲突、拆股基准改变与未核实来源，外部文本不进入提示词', () => {

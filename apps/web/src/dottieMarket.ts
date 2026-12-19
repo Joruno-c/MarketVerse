@@ -190,13 +190,9 @@ function cursorComparison(cursor: Analysis, end: Analysis, zone?: Quote['market'
   return `光标与图表末点分属不同${span}。光标 ${mark(cursor)}，末点 ${mark(end)}。${comparison}`
 }
 
-// Compare adjacent displayed candles, never an older cursor observation or
-// the quote. A weekly or monthly bar may cover only part of its period.
-function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Period, 'intraday'>) {
-  const priorDate = sampleTime(previous.time)
-  const date = sampleTime(last.time)
+function priceMovement(previous: Analysis, last: Analysis, label: '收盘价' | '价格') {
   const move = position(last.value, previous.value)
-  const close =
+  const direction =
     move === '高于'
       ? '上涨'
       : move === '低于'
@@ -207,9 +203,18 @@ function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Per
   const delta = relativeChange(last, previous)
   let suffix = delta ? '，涨跌幅 ' + delta + '。' : '。'
   if (delta && previous.value !== last.value) {
-    if (move === '等于') suffix = '，按原始收盘价计算的涨跌幅 ' + delta + '。'
+    if (move === '等于') suffix = '，按原始' + label + '计算的涨跌幅 ' + delta + '。'
     else if (/^[+-]0\.00%$/.test(delta)) suffix = '，涨跌幅保留两位小数后为 ' + delta + '。'
   }
+  return { direction, suffix }
+}
+
+// Compare adjacent displayed candles, never an older cursor observation or
+// the quote. A weekly or monthly bar may cover only part of its period.
+function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Period, 'intraday'>) {
+  const priorDate = sampleTime(previous.time)
+  const date = sampleTime(last.time)
+  const { direction: close, suffix } = priceMovement(previous, last, '收盘价')
   if (period === 'day' && last.bar && previous.bar) {
     const a = last.bar
     const b = previous.bar
@@ -227,11 +232,83 @@ function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Per
   )
 }
 
+// A price observation can be a delayed snapshot or a completed minute's
+// close. Adjacent points need not be one minute apart. Compare volumes only
+// when both minute bars are known and consecutive, never with a daily total.
+function intradayVolume(q: Quote, rows: Analysis[], cursor?: Analysis) {
+  const label = '分时成交量 · '
+  if (q.mode === 'demo') {
+    const selected = cursor && cursor !== rows.at(-1) ? `光标处 ${cursor.volume}。` : ''
+    return (
+      label +
+      `模拟成交量按样本分配。前一观测点 ${rows.at(-2)!.volume}，末点 ${rows.at(-1)!.volume}。` +
+      selected
+    )
+  }
+  const reported = rows.filter((row): row is Analysis & { volume: number } => known(row.volume))
+  const end = reported.at(-1)
+  if (!end) return label + '没有可核对的完整分钟量。缺报不计为零。'
+  const previous = reported.at(-2)
+  const unit = q.market === 'CRYPTO' ? q.symbol : '股'
+  const mark = (p: Analysis) => `${sampleTime(p.time, q.market)} 量 ${p.volume} ${unit}`
+  let fact = label + `${zoneLabel[q.market]}，按完整分钟起点标注。`
+  if (previous && previous.time + 60 === end.time) {
+    const change =
+      end.volume > previous.volume ? '增加' : end.volume < previous.volume ? '减少' : '持平'
+    fact += `${mark(previous)}，${mark(end)}，成交量${change}。`
+  } else {
+    fact += `${mark(end)}，缺少前一分钟量，无法比较增减。`
+  }
+  if (cursor && cursor !== rows.at(-1)) {
+    fact += known(cursor.volume) ? `光标处 ${mark(cursor)}。` : '光标处缺少完整分钟量。'
+  }
+  return fact + '末点尚无完整分钟量，缺报不计为零。'
+}
+
+function intradayFacts(q: Quote, rows: Analysis[], zone: Quote['market'], index: number) {
+  const end = rows.at(-1)!
+  const cursor = rows[index]
+  const mark = (p: Analysis) => `${sampleTime(p.time, zone)} 价 ${price(p.value)}`
+  const compare = (base: Analysis, first: boolean) => {
+    const title = first ? '分时首尾比较' : '分时相邻比较'
+    const label = first ? '首个观测点' : '前一观测点'
+    const { direction, suffix } = priceMovement(base, end, '价格')
+    const span = first ? '' : `标注时间相隔 ${end.time - base.time} 秒，间隔内可能缺报。`
+    return (
+      `${title} · ${zoneLabel[zone]} · ${q.currency}，${label} ${mark(base)}，末点 ${mark(end)}。` +
+      `末点较${label}${direction}${suffix}${span}`
+    )
+  }
+  // The overlay is cumulative at each point. A cursor early in the session
+  // must never see the final average or a rolling 24-hour weighted price.
+  const average = (point: Analysis, count: number) => {
+    const title = point === end ? '分时均价' : '分时光标均价'
+    const where = point === end ? '末点' : '光标处'
+    const prefix = `${title} · ${zoneLabel[zone]}，${where} ${mark(point)} ${q.currency}，`
+    if (!known(point.average)) return prefix + '无法计算样本算术均价。'
+    return (
+      prefix +
+      `截至此处 ${count} 个点的样本算术均价 ${price(point.average)}。` +
+      `按显示精度，价格${position(point.value, point.average)}样本算术均价。`
+    )
+  }
+  const vwap =
+    q.source === 'Kraken' && known(q.vwap24h) && q.vwap24h > 0
+      ? `滚动 24 小时 VWAP ${price(q.vwap24h)} ${q.currency}。按显示精度，末点价格 ${price(end.value)} ${position(end.value, q.vwap24h)}该加权均价。`
+      : '当前快照未提供成交量加权均价。'
+  return [
+    compare(rows[0], true),
+    compare(rows.at(-2)!, false),
+    average(end, rows.length),
+    ...(cursor && cursor !== end ? [average(cursor, index + 1)] : []),
+    '分时 VWAP · ' + vwap + '图中均价线按样本等权计算。',
+    intradayVolume(q, rows, cursor),
+  ]
+}
+
 function indicatorComparison(row: Analysis, session: boolean, label: '图表末点' | '定位点') {
   const fields: string[] = []
-  if (session) {
-    if (known(row.average)) fields.push('价格' + position(row.value, row.average) + '样本算术均价')
-  } else if (known(row.ma5)) {
+  if (!session && known(row.ma5)) {
     fields.push('收盘价' + position(row.value, row.ma5) + ' MA5')
     if (known(row.ma10)) {
       fields.push('MA5 ' + position(row.ma5, row.ma10) + ' MA10')
@@ -245,6 +322,7 @@ function indicatorComparison(row: Analysis, session: boolean, label: '图表末�
     fields.push('MACD 的 DIF ' + position(row.dif, row.dea) + ' DEA')
   if (!session && !known(row.ma5)) fields.push('可用样本不足，暂无收盘均线')
   if (!fields.length) return
+  if (session) return label + '按显示精度比较，' + fields.join('，') + '。仅说明位置。'
   return (
     label +
     '按显示精度比较，' +
@@ -325,7 +403,7 @@ export function marketBrief(
       : '尚未加载有效日线，可在专业图表中点「加载日线」。'
   if (!session && real && !raw) return noChart(historyHint)
   if (session && vendor === 'tushare') return noChart('日终来源没有盘中样本。')
-  if (!real && (!known(q.change) || q.change <= -100 || !known(q.volume)))
+  if (!real && (!known(q.change) || q.change <= -100 || !known(q.volume) || q.volume < 0))
     return noChart('模拟样本不完整。')
   const bars = raw && cachedBars(path, raw, vendor)
   const samples = session
@@ -356,7 +434,9 @@ export function marketBrief(
   const zone = session ? (real ? q.market : 'CRYPTO') : undefined
   const unit = session ? '个点' : rows[0].bar ? '根' : '个收盘点'
   const basis = zone
-    ? zoneLabel[zone] + '，仅按实际样本顺序，间隔可能缺报'
+    ? real
+      ? zoneLabel[zone] + '，仅按实际样本顺序，间隔可能缺报'
+      : '模拟时钟 UTC，按样本顺序排列'
     : !real
       ? '演示量价'
       : crypto
@@ -391,9 +471,6 @@ export function marketBrief(
   if (!session && !rows[0].bar) facts.push('仅有收盘线，开高低和成交量缺失，无法判断蜡烛形态。')
   if (!session && rows[0].bar && raw && bars && bars.length < raw.length)
     facts.push('日线数据有缺口，仅分析末段完整量价。')
-  if (session && real)
-    facts.push('分时均价为样本算术均值。仅完整分钟提供分钟量，按分钟开始时间标注，缺报不计为零。')
-  if (session && !real) facts.push('模拟时钟，成交量按样本分配。')
   const cursor = focus?.cursor
   const index = cursor === undefined ? -1 : rows.findIndex((row) => row.time === cursor)
   const last = rows.length - 1
@@ -432,6 +509,7 @@ export function marketBrief(
       : undefined
   if (gap) facts.push(gap)
   if (!session) facts.push(closeComparison(rows[last - 1], rows[last], period))
+  else if (zone) facts.push(...intradayFacts(q, rows, zone, index))
   const comparison = indicatorComparison(rows[last], session, '图表末点')
   if (comparison) facts.push(comparison)
   // The complete lines normally fit easily. Drop whole records rather than

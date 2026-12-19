@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { quoteFor, quotes } from '@marketverse/market-engine'
+import { fx, quoteFor, quotes } from '@marketverse/market-engine'
 import { appendSplit, type Portfolio } from '@marketverse/portfolio-engine'
-import type { Instrument, Quote } from '@marketverse/shared'
+import { chartReading, supportedAnalysis, type Instrument, type Quote } from '@marketverse/shared'
 import * as storage from '@marketverse/storage'
 import type { GrowthView } from '../growth/store'
 import {
@@ -28,11 +28,17 @@ const btc = mark('BTC', 10)
 const demo = [nvda, apple, tesla, btc]
 const view = { selected: nvda.id, stress: false, replay: false }
 
-function city(data: Quote[] = demo) {
-  const p = newCity('隐私城市', '100')
+function city(data: Quote[] = demo, cash = '100') {
+  const p = newCity('隐私城市', cash)
   for (const q of data)
     p.transactions.push(transaction('set', '9712.85', q, '1', q.currency === 'USD' ? '1' : '0.125'))
   return p
+}
+
+function brief(data: Quote[], id: string, cash = '100') {
+  const p = city(data, cash)
+  const result = valuation(p, openPositions(p), data, false)
+  return portfolioBrief(portfolioFocus(p, result, data, false, false), id)
 }
 
 function selected(p: Portfolio, preference: string | null = p.id) {
@@ -86,6 +92,111 @@ it('按总资产算现金与当前持仓，按持仓市值算集中度和行业�
   expect(p).toEqual(before)
 })
 
+it('每项证据可单独引用，当前标的和组合的最大类别分开计算', () => {
+  const lines = brief(demo, btc.id)
+  expect(lines).toContain('持仓市值占总资产 50.0%。分子是全部持仓市值，分母包含现金。')
+  expect(lines).toContain('当前标的占总资产 5.0%。总资产包含现金。')
+  expect(lines).toContain('当前标的占持仓市值 10%，不含现金。另有市值更高的持仓。')
+  expect(lines).toContain('行业或资产类别中，信息技术占持仓市值 70.0%，占比最高。')
+  expect(lines).toContain('所属类别加密资产占持仓市值 10.0%。')
+  expect(
+    lines.some((line) => /^本次组合摘要不含.+分红、损益.+无法推算收益率或回撤/.test(line)),
+  ).toBe(true)
+  for (const [i, text] of lines.entries()) {
+    const answer = {
+      overview: '模拟估值',
+      points: [{ text, refs: [i + 1] }],
+      guide: '请核对当前组合。',
+    }
+    expect(supportedAnalysis(answer, lines)).toBe(true)
+  }
+})
+
+it('总仓位与现金分别按原金额算，半个显示单位时说明尾差，不以相减代替独立舍入', () => {
+  const data = [mark('NVDA', 33.35), mark('BTC', 10)]
+  const text = brief(data, btc.id, '56.65').join('')
+  expect(text).toContain('持仓市值占总资产 43.4%')
+  expect(text).toContain('现金占总资产 56.7%')
+  expect(text).toContain('分别四舍五入，合计有尾差')
+  expect(text).toContain('当前标的占总资产 10.0%')
+  expect(text).toContain('当前标的占持仓市值 23.07%')
+})
+
+it('组合问题直接引用授权时生成的摘要，没有行情图表时也不混用标的、行业与总仓位', () => {
+  const portfolio = brief(demo, btc.id)
+  const market = ['模拟行情 · 当前没有有效图表']
+  for (const [question, expected] of [
+    ['只问现金占比', '现金占总资产 50.0%'],
+    ['组合总仓位多少？', '持仓市值占总资产 50.0%'],
+    ['当前标的占持仓市值多少？', '当前标的占持仓市值 10%'],
+    ['当前标的所属行业占比？', '所属类别加密资产占持仓市值 10.0%'],
+    ['哪个行业占比最高？', '行业或资产类别中，信息技术占持仓市值 70.0%'],
+    ['我收到多少分红？', '本次组合摘要不含'],
+  ]) {
+    const plan = chartReading({ question, market, portfolio })!
+    const answer = plan.render({ focus: plan.options.length, related: plan.options.length })!
+    const first = answer.points[0]
+    expect(first.text.startsWith(expected), question).toBe(true)
+    expect(first.refs).toEqual([market.length + portfolio.indexOf(first.text) + 1])
+  }
+})
+
+it('所有内置类别并列时，摘要仍在请求与单条引用长度限制内', () => {
+  const groups = new Map<string, Quote>()
+  for (const q of quotes) {
+    groups.set(q.kind === 'crypto' ? '加密资产' : q.sector, { ...q, price: 100 / fx[q.currency] })
+  }
+  const data = [...groups.values()]
+  expect(data.length).toBeGreaterThan(2)
+  const lines = brief(data, data[0].id)
+  expect(lines.length).toBeLessThanOrEqual(16)
+  expect(lines.join('').length).toBeLessThanOrEqual(900)
+  expect(lines.every((line) => line.length <= 300)).toBe(true)
+  const tied = lines.find((line) => line.startsWith('行业或资产类别中'))
+  expect(tied).toContain('并列最高')
+  for (const sector of groups.keys()) expect(tied).toContain(sector)
+})
+
+it('所选证券不在组合时，保留组合集中度，不借用持仓权重或所在行业', () => {
+  const lines = brief([nvda, apple], btc.id)
+  expect(lines).toContain('组合未持有当前标的。')
+  expect(lines.join('')).toContain('最大单项占 57.14%，前三项合计占 100%')
+  expect(lines.join('')).toContain('持仓不足三项，合计按实际的 2 项计算')
+  expect(lines.join('')).not.toMatch(/当前标的占|所属类别|加密资产/)
+})
+
+it('行业与持仓市值并列时保留并列，区别于不同市值四舍五入后显示相同', () => {
+  const ties = brief([nvda, mark('BTC', 40)], btc.id)
+  expect(ties.join('')).toContain('信息技术、加密资产各占持仓市值 50.0%，并列最高')
+  expect(ties.join('')).toContain('该项与其他持仓并列最大')
+  const close = brief([nvda, mark('BTC', 39.99)], btc.id)
+  expect(close.join('')).toContain('信息技术占持仓市值 50.0%，占比最高')
+  expect(close.join('')).toContain('另有市值更高的持仓')
+  expect(close.join('')).not.toContain('并列')
+})
+
+it('当前标的与最大持仓都以持仓市值为分母时，百分比在相同精度下四舍五入', () => {
+  const data = [mark('NVDA', 133.38), mark('AAPL', 133.33), mark('BTC', 133.29)]
+  const result = brief(data, nvda.id, '600').join('')
+  expect(result).toContain('现金占总资产 60.0%')
+  expect(result).toContain('当前标的占总资产 13.3%')
+  expect(result).toContain('当前标的占持仓市值 33.35%')
+  expect(result).toContain('最大单项占 33.35%')
+  expect(result).toContain('该项为最大持仓')
+})
+
+it('四舍五入到零或全部时保留实际还有持仓的说明', () => {
+  const data = [mark('NVDA', 20000), mark('BTC', 0.01)]
+  const small = brief(data, btc.id, '0.01').join('')
+  expect(small).toContain('当前标的占持仓市值 0%（四舍五入后显示为零，实际非零）')
+  expect(small).toContain('当前标的占总资产 0.0%（四舍五入后显示为零，实际非零）')
+  expect(small).toContain('占比经过四舍五入，其他持仓仍有市值')
+  expect(small).not.toContain('组合未持有')
+  const large = brief(data, nvda.id, '0.01').join('')
+  expect(large).toContain('当前标的占持仓市值 100%（四舍五入后显示为全部，仍有其他部分）')
+  expect(large).toContain('现金占总资产 0.0%（四舍五入后显示为零，实际非零）')
+})
+
 it('缺价和缺汇率按整本账暂停估值，不代入成本、外部字段或部分权重', () => {
   const hk = mark('0700.HK', 80, 'delayed')
   const live = mark('AAPL', 70, 'live')
@@ -120,7 +231,9 @@ it('持仓与行情源、时间或报价不同以及模拟拆股时不借用首�
     const focus = portfolioFocus(p, result, [{ ...nvda, ...replaced }], false, false, view)
     expect(focus.ids).toEqual([])
     expect(focus.selected).toBeUndefined()
-    expect(portfolioBrief(focus, nvda.id).join('')).toContain('行情口径不同')
+    const text = portfolioBrief(focus, nvda.id).join('')
+    expect(text).toContain('行情口径不同')
+    expect(text).not.toMatch(/当前标的占|组合未持有|所属类别/)
   }
   const split = appendSplit(p, nvda, new Date(Date.now() + 1000).toISOString(), {
     mode: 'demo',
@@ -141,9 +254,13 @@ it('空城、全现金和不足一美分的仓位不产生虚假集中度', () =
     const result = valuation(p, openPositions(p), [], true)
     const text = portfolioBrief(portfolioFocus(p, result, [], true, false)).join('')
     expect(text).toContain('共 0 项持仓')
+    expect(text).toContain('组合没有持仓，无法计算持仓集中度和行业占比。')
     expect(text).not.toMatch(/最大单项|前三项|NaN|Infinity/)
     if (cash === '0') expect(text).not.toContain('%')
-    else expect(text).toContain('现金占总资产 100.0%')
+    else {
+      expect(text).toContain('现金占总资产 100.0%')
+      expect(text).toContain('持仓市值占总资产 0.0%')
+    }
   }
   const p = city([btc])
   const result = valuation(p, openPositions(p), [{ ...btc, price: 0.001 }], false)
