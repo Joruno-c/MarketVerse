@@ -22,9 +22,10 @@ export type LocalPrompt = {
   response_format: { json_schema: { schema: object } }
 }
 
+export type StartupTiming = { verifyMs: number; loadMs: number }
 export interface LocalModel {
   installed(): Promise<boolean>
-  complete(input: LocalPrompt, signal: AbortSignal): Promise<string>
+  complete(input: LocalPrompt, signal: AbortSignal, timing?: StartupTiming): Promise<string>
   close(): void
 }
 
@@ -231,22 +232,25 @@ export class LocalRuntime implements LocalModel {
   async installed() {
     return !!(await installation())
   }
-  private async verify(model: string, signal: AbortSignal) {
+  private async verify(model: string, signal: AbortSignal, timing: StartupTiming) {
     const stat = await lstat(model, { bigint: true })
     const fingerprint = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
     if (this.verified === fingerprint) return
+    const started = performance.now()
     const hash = createHash('sha256')
     for await (const part of createReadStream(model, { signal, highWaterMark: 4 * 1024 * 1024 }))
       hash.update(part)
     if (hash.digest('hex') !== modelHash) throw Error('weights')
+    timing.verifyMs += performance.now() - started
     this.verified = fingerprint
   }
-  private async connect(signal: AbortSignal) {
+  private async connect(signal: AbortSignal, timing: StartupTiming) {
     if (this.instance && alive(this.instance.proc)) return this.instance
     const files = await installation()
     if (!files) throw Error('missing')
     const { engine, model } = files
-    await this.verify(model, signal)
+    await this.verify(model, signal, timing)
+    const started = performance.now()
     const port = await reservePort()
     const alias = 'dottie-' + randomBytes(16).toString('hex')
     const key = randomBytes(32).toString('hex')
@@ -297,7 +301,8 @@ export class LocalRuntime implements LocalModel {
     proc.once('exit', done)
     process.once('exit', this.close)
     proc.unref()
-    for (let i = 0; i < 300; i++) {
+    // Probe quickly while a small model starts, then back off for slower disks.
+    for (let i = 0; i < 320; i++) {
       signal.throwIfAborted()
       if (this.instance !== instance || !alive(proc)) break
       const data = await request(
@@ -305,17 +310,20 @@ export class LocalRuntime implements LocalModel {
         '/v1/models',
         AbortSignal.any([signal, AbortSignal.timeout(2000)]),
       ).catch(() => null)
-      if (data?.data?.some((m: { id?: string }) => m.id === alias)) return instance
-      await delay(250, undefined, { signal })
+      if (data?.data?.some((m: { id?: string }) => m.id === alias)) {
+        timing.loadMs += performance.now() - started
+        return instance
+      }
+      await delay(i < 12 ? 25 : i < 24 ? 100 : 250, undefined, { signal })
     }
     throw Error('start')
   }
 
-  private async singleTurn(input: LocalPrompt, signal: AbortSignal) {
+  private async singleTurn(input: LocalPrompt, signal: AbortSignal, timing: StartupTiming) {
     const files = await installation()
     if (!files) throw Error('missing')
     const { engine, model } = files
-    await this.verify(model, signal)
+    await this.verify(model, signal, timing)
     signal.throwIfAborted()
     const { args, stdin } = completionJob(model, input)
     const proc = spawn(engine, args, {
@@ -355,12 +363,16 @@ export class LocalRuntime implements LocalModel {
     }
   }
 
-  async complete(input: LocalPrompt, signal: AbortSignal) {
+  async complete(
+    input: LocalPrompt,
+    signal: AbortSignal,
+    timing: StartupTiming = { verifyMs: 0, loadMs: 0 },
+  ) {
     clearTimeout(this.idle)
     try {
       if (process.platform === 'win32' || process.platform === 'darwin')
-        return await this.singleTurn(input, signal)
-      const runner = await this.connect(signal)
+        return await this.singleTurn(input, signal, timing)
+      const runner = await this.connect(signal, timing)
       const result = await request(runner, '/v1/chat/completions', signal, {
         ...input,
         model: runner.alias,

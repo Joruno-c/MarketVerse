@@ -27,6 +27,7 @@ const response = {
   selection: pickOne,
   answer,
   inferenceMs: expect.any(Number),
+  timing: { verifyMs: 0, loadMs: 0, generateMs: expect.any(Number) },
 }
 const client = { 'X-MarketVerse': '1' }
 const cleanup: Array<() => void> = []
@@ -585,4 +586,37 @@ it('开放问题按模型选出的非首项答复，不把首行自动置顶', a
   expect(reply.mode).toBe('chart')
   expect(reply.selection).toEqual({ focus: 3, related: 3 })
   expect(reply.answer.points).toEqual([{ text: body.market[2], refs: [3] }])
+})
+
+it('只说排除项、前后冲突时先澄清，旧问题不能让程序启动模型', async () => {
+  const { ask, complete, installed } = await setup()
+  for (const question of ['不要看均价和成交量', '只看均价，但也别讲均价', '算了，不问了']) {
+    await verify(await ask({ ...sample, question, previous: '那分时均价呢？' }), 422, {
+      code: 'clarify',
+    })
+  }
+  expect(complete).not.toHaveBeenCalled()
+  expect(installed).not.toHaveBeenCalled()
+})
+it('改口后不把作废话题交给模型，校验和加载的时间跨重试累加，各次请求独立', async () => {
+  const { ask, complete } = await setup()
+  complete.mockImplementationOnce(async (_, __, timing) => {
+    timing!.verifyMs = 1
+    timing!.loadMs = 2
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return 'invalid'
+  })
+  const result = await (
+    await ask({
+      ...sample,
+      question: '先看看现金，算了，改问均价和成交量',
+      previous: '行业怎么分布',
+    })
+  ).json()
+  expect(result.timing).toEqual({ verifyMs: 1, loadMs: 2, generateMs: result.inferenceMs - 3 })
+  expect(result.timing.generateMs).toBeGreaterThanOrEqual(0)
+  expect(complete).toHaveBeenCalledTimes(2)
+  for (const [prompt] of complete.mock.calls)
+    expect(JSON.stringify(prompt)).not.toMatch(/现金|行业|算了/)
+  await verify(await ask(), 200, response)
 })

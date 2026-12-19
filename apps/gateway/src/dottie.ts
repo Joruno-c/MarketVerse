@@ -35,7 +35,10 @@ type Reading = NonNullable<ReturnType<typeof chartReading>>
 export function chartPrompt(input: DottieRequest, reading: Reading, retry: boolean) {
   const ids = reading.options.map((_, i) => i + 1)
   const labels = reading.options.map(({ label }, i) => i + 1 + '. ' + label).join('\n')
-  const previous = !reading.focusLabel && input.previous ? '上问：' + input.previous + '\n' : ''
+  const previous =
+    !reading.focusLabel && !reading.resolvedQuestion && input.previous
+      ? '上问：' + input.previous + '\n'
+      : ''
   return {
     messages: [
       {
@@ -46,7 +49,13 @@ export function chartPrompt(input: DottieRequest, reading: Reading, retry: boole
       },
       {
         role: 'user',
-        content: labels + '\n' + previous + '问句：' + input.question + ' /no_think',
+        content:
+          labels +
+          '\n' +
+          previous +
+          '问句：' +
+          (reading.resolvedQuestion || input.question) +
+          ' /no_think',
       },
     ],
     temperature: 0,
@@ -154,6 +163,7 @@ export function createDottie(
       const input = parsed.data
       const reading = chartReading(input)
       if (!reading) return reject(400, 'invalid')
+      if (reading.clarification) return reject(422, 'clarify')
       if (!(await runtime.installed())) return reject(503, 'not_installed')
       if (running || installer.active()) return reject(429, 'busy')
       if (closed) return reject(503, 'unavailable')
@@ -179,19 +189,26 @@ export function createDottie(
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(420000)])
       try {
         const started = performance.now()
+        const startup = { verifyMs: 0, loadMs: 0 }
         for (const retry of [false, true]) {
           signal.throwIfAborted()
-          const raw = await runtime.complete(chartPrompt(input, reading, retry), signal)
+          const raw = await runtime.complete(chartPrompt(input, reading, retry), signal, startup)
           signal.throwIfAborted()
           const pick = evidenceSelection(raw, reading)
           if (!pick) continue
           const verified = reading.render(pick)
           if (!verified) continue
+          // Count retries in this request only. On CLI platforms the process
+          // cannot report a separate load time, so it remains in generateMs.
+          const inferenceMs = Math.max(1, Math.round(performance.now() - started))
+          const verifyMs = Math.min(inferenceMs, Math.round(startup.verifyMs))
+          const loadMs = Math.min(inferenceMs - verifyMs, Math.round(startup.loadMs))
           return send(200, {
             model: selectedModel.label,
             mode: 'chart',
             selection: pick,
-            inferenceMs: Math.max(1, Math.round(performance.now() - started)),
+            inferenceMs,
+            timing: { verifyMs, loadMs, generateMs: inferenceMs - verifyMs - loadMs },
             answer: verified,
           })
         }
