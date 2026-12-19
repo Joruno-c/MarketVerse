@@ -64,7 +64,14 @@ afterEach(() => {
 function fixture(parent = join(root, '.marketverse')) {
   const build = join(parent, 'dottie', engineVersion)
   mkdirSync(build, { recursive: true })
-  const engine = join(build, process.platform === 'win32' ? 'llama-completion.exe' : 'llama-server')
+  const engine = join(
+    build,
+    process.platform === 'win32'
+      ? 'llama-completion.exe'
+      : process.platform === 'darwin'
+        ? 'llama-completion'
+        : 'llama-server',
+  )
   const model = join(parent, 'dottie', 'Qwen3-8B-Q4_K_M.gguf')
   writeFileSync(engine, 'inert fixture', { mode: 0o700 })
   writeFileSync(model, 'x')
@@ -122,7 +129,7 @@ it('拒绝没有执行权限的引擎，Unix 使用实际权限，Windows 模拟
   expect(access).toHaveBeenCalledWith(engine, constants.X_OK)
 })
 
-it('Windows 只将行情、组合和问题写入一次性标准输入，输出按完整 JSON 交给网关校验', () => {
+it('Windows 与 Mac 只将行情、组合和问题写入一次性标准输入，输出按完整 JSON 交给网关校验', () => {
   const input = composePrompt(
     {
       market: ['模拟行情', '行情样本甲'],
@@ -137,6 +144,20 @@ it('Windows 只将行情、组合和问题写入一次性标准输入，输出�
     expect(args.join(' ')).not.toContain(value)
   }
   expect(stdin.split('\n')).toHaveLength(2)
+  const compact = completionJob('weights.gguf', input, true)
+  expect(compact.stdin).toBe(stdin)
+  expect(compact.args).toEqual(
+    expect.arrayContaining([
+      '--device',
+      'none',
+      '--gpu-layers',
+      '0',
+      '--cache-type-k',
+      'q8_0',
+      '6144',
+    ]),
+  )
+  expect(completionJob('weights.gguf', input, false).args).not.toContain('--device')
   expect(args).toEqual(
     expect.arrayContaining(['--single-turn', '--offline', '--no-display-prompt', '--json-schema']),
   )

@@ -72,7 +72,11 @@ const engines = {
   ),
 }
 const windows = process.platform === 'win32'
-const engineEntry = windows ? 'llama-completion.exe' : 'llama-server'
+const engineEntry = windows
+  ? 'llama-completion.exe'
+  : process.platform === 'darwin'
+    ? 'llama-completion'
+    : 'llama-server'
 // b13410 includes unrelated tools and network backends. Extract only the CLI
 // and its libraries, including the CPU dispatch variants and OpenMP license.
 const windowsFiles = [

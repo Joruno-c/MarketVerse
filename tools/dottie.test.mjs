@@ -32,7 +32,11 @@ import {
 
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
 const windows = process.platform === 'win32'
-const engineEntry = windows ? 'llama-completion.exe' : 'llama-server'
+const engineEntry = windows
+  ? 'llama-completion.exe'
+  : process.platform === 'darwin'
+    ? 'llama-completion'
+    : 'llama-server'
 const expectedFiles = windows
   ? [
       engineEntry,

@@ -5,7 +5,7 @@ import { access, lstat, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { Agent, request as localRequest } from 'node:http'
 import { once } from 'node:events'
-import { homedir } from 'node:os'
+import { homedir, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -54,7 +54,11 @@ async function installation() {
     const engine = join(
       directory,
       engineVersion,
-      process.platform === 'win32' ? 'llama-completion.exe' : 'llama-server',
+      process.platform === 'win32'
+        ? 'llama-completion.exe'
+        : process.platform === 'darwin'
+          ? 'llama-completion'
+          : 'llama-server',
     )
     for (const folder of [parent, directory, dirname(engine)]) {
       if (!(await lstat(folder)).isDirectory()) return
@@ -153,19 +157,26 @@ async function request(
   })
 }
 
-// Use one local process per question on Windows. No listener, transcript file
+// Use one local process per question on Windows and macOS. No listener, transcript file
 // or private context in the command line. The answer schema only contains
 // field names and the range of source indices.
-export function completionJob(model: string, input: LocalPrompt) {
+export function completionJob(
+  model: string,
+  input: LocalPrompt,
+  smallMac = process.platform === 'darwin' && totalmem() <= 8 * 1024 ** 3,
+) {
+  // Keep small unified-memory systems within budget, including headless Macs
+  // without Metal. Avoid creating an independent GPU copy of the weights.
   const args = [
     '--model',
     model,
     '--ctx-size',
-    '8192',
+    smallMac ? '6144' : '8192',
     '--batch-size',
-    '512',
+    smallMac ? '256' : '512',
     '--ubatch-size',
-    '128',
+    smallMac ? '64' : '128',
+    ...(smallMac ? ['--device', 'none', '--gpu-layers', '0', '--cache-type-k', 'q8_0'] : []),
     '--offline',
     '--no-warmup',
     '--conversation',
@@ -332,7 +343,8 @@ export class LocalRuntime implements LocalModel {
   async complete(input: LocalPrompt, signal: AbortSignal) {
     clearTimeout(this.idle)
     try {
-      if (process.platform === 'win32') return await this.singleTurn(input, signal)
+      if (process.platform === 'win32' || process.platform === 'darwin')
+        return await this.singleTurn(input, signal)
       const runner = await this.connect(signal)
       const result = await request(runner, '/v1/chat/completions', signal, {
         ...input,

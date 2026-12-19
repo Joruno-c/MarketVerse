@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { request } from 'node:http'
 import { Buffer } from 'node:buffer'
+import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -102,7 +103,9 @@ async function checkModel({ address, target, archive, home }) {
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
   const build = target === 'macos-x64' ? 'b13000' : 'b13410'
   const engine = join(home, '.marketverse', 'dottie', build)
-  execFileSync(join(engine, 'llama-server'), ['--version'], {
+  const executable = target.startsWith('macos-') ? 'llama-completion' : 'llama-server'
+  log('Dottie', executable, Math.round(totalmem() / 1024 ** 2), 'MiB')
+  execFileSync(join(engine, executable), ['--version'], {
     cwd: engine,
     env: { HOME: home, PATH: '/usr/bin:/bin' },
     stdio: 'inherit',
