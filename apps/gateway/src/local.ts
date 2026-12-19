@@ -61,7 +61,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       }
     }
     if (req.method !== 'GET') return send(405, { error: '仅支持读取' })
-    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.1.0' })
+    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.1.1' })
     if (
       req.headers['x-marketverse'] !== '1' ||
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')

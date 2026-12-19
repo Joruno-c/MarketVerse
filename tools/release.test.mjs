@@ -52,6 +52,16 @@ function setup(t) {
   }
 }
 
+test('README 的正式版下载链接与启动器版本和八个交付文件一致', () => {
+  const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8')
+  const releases = 'https://github.com/Joruno-c/MarketVerse/releases'
+  assert(readme.includes('](' + releases + '/tag/v' + version + ')'))
+  for (const filename of [...attachments, sums]) {
+    const url = releases + '/download/v' + version + '/' + filename
+    assert(readme.includes('](' + url + ')'), url)
+  }
+})
+
 test('只交付五个桌面包、单页、中文指南与独立的七项 SHA-256 清单', (t) => {
   const { out, stage, check } = setup(t)
   writeFileSync(join(out, '.env'), 'local')
