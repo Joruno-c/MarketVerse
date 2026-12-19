@@ -162,14 +162,18 @@ function file(path) {
   return s
 }
 
+const host = process.platform + '-' + process.arch
+const fastHosts = new Set(['darwin-arm64', 'darwin-x64', 'linux-x64'])
+
 // The new file takes precedence even if damaged. Verification then fails
 // visibly instead of silently reverting to a different model. A .part file
 // alone never changes the selection. The installer and runtime verify SHA-256
 // before use, so choosing a profile requires only file metadata at startup.
-export function modelFor(platform, memory, home) {
-  if (platform !== 'darwin') return model8B
+export function modelFor(platform, memory, home, arch = process.arch) {
+  if (!fastHosts.has(platform + '-' + arch)) return model8B
   if (typeof home !== 'string' || !isAbsolute(home)) return fastModel
-  const legacy = memory < 16 * 1024 ** 3 ? model4B : model8B
+  // Only earlier Mac packages used 4B, based on installed physical memory.
+  const legacy = platform === 'darwin' && memory < 16 * 1024 ** 3 ? model4B : model8B
   try {
     const parent = join(realpathSync(home), '.marketverse')
     const root = join(parent, 'dottie')
@@ -190,7 +194,7 @@ export function modelFor(platform, memory, home) {
 // Keep the runtime, installer, progress totals and status label in sync until
 // restart, including while a separate --fast process installs new weights.
 function startupHome() {
-  if (process.platform !== 'darwin' || process.env.MARKETVERSE_TEST === '1') return
+  if (!fastHosts.has(host) || process.env.MARKETVERSE_TEST === '1') return
   try {
     return homedir()
   } catch {
@@ -570,7 +574,6 @@ async function ask() {
   }
 }
 
-const host = process.platform + '-' + process.arch
 export function installerInfo() {
   const runtime = engines[host]
   return { supported: !!runtime, total: selectedModel.bytes + (runtime?.bytes ?? 0) }
@@ -635,10 +638,10 @@ async function runSetup({
 } = {}) {
   signal?.throwIfAborted()
   if (!isAbsolute(home)) throw new SetupError('无法确定当前用户的主目录，请检查系统设置。')
-  const mac = platform === 'darwin-arm64' || platform === 'darwin-x64'
-  if (fast && (!mac || check))
-    throw new SetupError('--fast 仅用于 Mac 安装轻量模型，不能与 --check 同时使用。')
-  weights ??= fast ? fastModel : modelFor(mac ? 'darwin' : platform, totalmem(), home)
+  if (fast && (!fastHosts.has(platform) || check))
+    throw new SetupError('--fast 仅用于 Mac 和 Linux x64 安装轻量模型，不能与 --check 同时使用。')
+  const [system, arch] = platform.split('-')
+  weights ??= fast ? fastModel : modelFor(system, totalmem(), home, arch)
   const parent = join(realpathSync(home), '.marketverse')
   const root = join(parent, 'dottie')
   const build = runtime?.build ?? defaultBuild

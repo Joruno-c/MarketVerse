@@ -45,9 +45,8 @@ function configure(base, mac, tool) {
   const folder = model ? 'tools' : 'dist'
   const file = model ? 'tools/dottie.mjs' : 'dist/Feeds.mjs'
   const status = model ? '--check' : '--status'
-  const fast = mac && model
-  const fastMode = fast ? '  1:--fast) mode=--fast ;;\n' : ''
-  const hint = fast ? '安装轻量模型时请单独加 --fast。' : ''
+  const fastMode = model ? '  1:--fast) mode=--fast ;;\n' : ''
+  const hint = model ? '安装轻量模型时请单独加 --fast。' : ''
   const flags = `case "$#:\${1-}" in
   0:) mode=${model ? '' : '--setup'} ;;
   1:${status}) mode=${status} ;;

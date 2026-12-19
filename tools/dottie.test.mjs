@@ -440,7 +440,7 @@ const platforms = [
 
 const gib = 1024 ** 3
 const fast = modelFor('darwin', 8 * gib)
-const large = modelFor('linux', 7 * gib)
+const large = modelFor('win32', 7 * gib)
 const oldSmall = {
   name: 'Qwen3-4B-Q4_K_M.gguf',
   url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
@@ -467,13 +467,15 @@ function legacyFiles(t, root) {
   for (const path of sizes.keys()) writeFileSync(path, 'x')
 }
 
-test('新 Mac 默认使用固定的 0.6B，Windows 与 Linux 仍安装 8B', async (t) => {
+test('Mac 和 Linux x64 新装默认使用固定的 0.6B，Windows 保留 8B', async (t) => {
   const home = temp(t)
   assert.equal(modelFor('darwin', 7 * gib, home), fast)
   assert.equal(modelFor('darwin', 16 * gib, home), fast)
   assert.equal(modelFor('darwin', 64 * gib, home), fast)
   assert.equal(modelFor('win32', 8 * gib, home), large)
-  assert.equal(modelFor('linux', 8 * gib, home), large)
+  assert.equal(modelFor('linux', 8 * gib, home, 'x64'), fast)
+  assert.equal(modelFor('linux', 64 * gib, home, 'x64'), fast)
+  assert.equal(modelFor('linux', 8 * gib, home, 'arm64'), large)
   assert.deepEqual(readdirSync(home), [])
   assert.equal(
     selectedModel,
@@ -499,7 +501,8 @@ test('新 Mac 默认使用固定的 0.6B，Windows 与 Linux 仍安装 8B', asyn
   })
   for (const [weights, platform, hint, source] of [
     [fast, 'darwin-arm64', /660 MB.*2 GB/, 'Qwen3-0.6B-GGUF'],
-    [large, 'linux-x64', /5\.1 GB.*6 GB/, 'Qwen3-8B-GGUF'],
+    [fast, 'linux-x64', /660 MB.*2 GB/, 'Qwen3-0.6B-GGUF'],
+    [large, 'win32-x64', /5\.1 GB.*6 GB/, 'Qwen3-8B-GGUF'],
   ]) {
     const { options } = modelOnly(t)
     const reports = []
@@ -545,67 +548,97 @@ test('仅沿用内存对应的完整 Mac 旧模型，断点缓存不切换模型
   assert.equal(modelFor('darwin', 8 * gib, home), fast)
   assert.equal(modelFor('darwin', 32 * gib, home), fast)
   assert.equal(modelFor('win32', 8 * gib, home), large)
-  assert.equal(modelFor('linux', 8 * gib, home), large)
+  assert.equal(modelFor('linux', 8 * gib, home, 'x64'), fast)
 })
 
-test('Mac --fast 明确确认后独立安装，保留旧文件，检查模式仍验证所选模型', async (t) => {
+test('Linux x64 只沿用正常的 8B 旧文件，不借用 Mac 的 4B 或未完成的轻量模型', (t) => {
   const { root, options } = modelOnly(t)
   legacyFiles(t, root)
-  const mac = {
-    ...options,
-    weights: undefined,
-    platform: 'darwin-arm64',
-    confirm: assert.fail,
-    request: assert.fail,
-    freeSpace: () => 1e10,
-  }
-  const before = modelFor('darwin', totalmem(), options.home)
-  assert.notEqual(before, fast)
-  await assert.rejects(setup({ ...mac, check: true }), /SHA-256/)
-  await assert.rejects(setup({ ...mac, fast: true, check: true }), /不能与 --check/)
-  const messages = []
-  const upgrade = { ...mac, fast: true, report: (line) => messages.push(line) }
-  await setup({ ...upgrade, confirm: () => false })
-  assert.match(messages.join('\n'), /保留原模型/)
-  assert.equal(existsSync(join(root, fast.name)), false)
-  let requested
-  await assert.rejects(
-    setup({
-      ...upgrade,
-      confirm: () => true,
-      request: async (url) => {
-        requested = url.href
-        return new globalThis.Response(null, { status: 404 })
-      },
-    }),
-    /响应无效/,
-  )
-  assert.equal(requested, fast.url)
-  assert.equal(modelFor('darwin', totalmem(), options.home), before)
-  const fixture = spec(fast.name, weights)
-  await setup({
-    ...upgrade,
-    weights: fixture,
-    confirm: () => true,
-    request: async () => new globalThis.Response(weights),
-  })
-  assert.match(messages.at(-1), /重启 MarketVerse/)
-  assert.equal(modelFor('darwin', totalmem(), options.home), fast)
-  assert.deepEqual(readFileSync(join(root, fast.name)), weights)
-  for (const name of [large.name, oldSmall.name])
-    assert.equal(readFileSync(join(root, name), 'utf8'), 'x')
-  await setup({ ...mac, check: true, weights: fixture })
-  await assert.rejects(setup({ ...mac, check: true }), /0\.6B.*长度/)
-  linkSync(join(root, fast.name), join(root, 'other'))
-  await assert.rejects(setup(mac), /链接/)
-  await assert.rejects(setup(upgrade), /链接/)
+  const linux = (gigs) => modelFor('linux', gigs * gib, options.home, 'x64')
+  const old = join(root, large.name)
+  writeFileSync(join(root, fast.name + '.part'), 'pending')
+  assert.equal(linux(7), large)
+  assert.equal(linux(64), large)
+  const duplicate = join(root, 'duplicate')
+  linkSync(old, duplicate)
+  assert.equal(linux(8), fast)
+  unlinkSync(duplicate)
+  writeFileSync(old, 'wrong length')
+  assert.equal(linux(8), fast)
+  unlinkSync(old)
+  assert.equal(linux(8), fast)
+  assert.deepEqual(modelFor('darwin', 8 * gib, options.home), oldSmall)
 })
 
-test('--fast 只适用于交互式 Mac，拒绝多余参数和非 Mac 请求', async (t) => {
+for (const platform of ['darwin-arm64', 'linux-x64']) {
+  test(platform + ' --fast 经确认后独立安装，保留旧文件，检查模式仍验证所选模型', async (t) => {
+    const { root, options } = modelOnly(t)
+    legacyFiles(t, root)
+    const [system, arch] = platform.split('-')
+    const active = () => modelFor(system, totalmem(), options.home, arch)
+    const local = {
+      ...options,
+      weights: undefined,
+      platform,
+      confirm: assert.fail,
+      request: assert.fail,
+      freeSpace: () => 1e10,
+    }
+    const before = active()
+    assert.notEqual(before, fast)
+    if (system === 'linux') assert.equal(before, large)
+    await assert.rejects(
+      setup({ ...local, check: true }),
+      (e) => e.message.includes(before.name) && e.message.includes('SHA-256'),
+    )
+    await assert.rejects(setup({ ...local, fast: true, check: true }), /不能与 --check/)
+    const messages = []
+    const upgrade = { ...local, fast: true, report: (line) => messages.push(line) }
+    await setup({ ...upgrade, confirm: () => false })
+    assert.match(messages.join('\n'), /保留原模型/)
+    assert.equal(existsSync(join(root, fast.name)), false)
+    let requested
+    await assert.rejects(
+      setup({
+        ...upgrade,
+        confirm: () => true,
+        request: async (url) => {
+          requested = url.href
+          return new globalThis.Response(null, { status: 404 })
+        },
+      }),
+      /响应无效/,
+    )
+    assert.equal(requested, fast.url)
+    assert.equal(active(), before)
+    const fixture = spec(fast.name, weights)
+    await setup({
+      ...upgrade,
+      weights: fixture,
+      confirm: () => true,
+      request: async () => new globalThis.Response(weights),
+    })
+    assert.match(messages.at(-1), /重启 MarketVerse/)
+    assert.equal(active(), fast)
+    assert.deepEqual(readFileSync(join(root, fast.name)), weights)
+    for (const name of [large.name, oldSmall.name])
+      assert.equal(readFileSync(join(root, name), 'utf8'), 'x')
+    await setup({ ...local, check: true, weights: fixture })
+    await assert.rejects(setup({ ...local, check: true }), /0\.6B.*长度/)
+    linkSync(join(root, fast.name), join(root, 'other'))
+    await assert.rejects(setup(local), /链接/)
+    await assert.rejects(setup(upgrade), /链接/)
+  })
+}
+
+test('--fast 仅允许 Mac 和 Linux x64 交互安装，拒绝额外参数与其他平台', async (t) => {
   const home = temp(t)
   const options = { home, fast: true, report: silent, request: assert.fail, confirm: assert.fail }
-  for (const platform of ['win32-x64', 'linux-x64'])
-    await assert.rejects(setup({ ...options, platform }), /仅用于 Mac/)
+  for (const platform of ['win32-x64', 'linux-arm64', 'freebsd-x64'])
+    await assert.rejects(setup({ ...options, platform }), /仅用于 Mac 和 Linux x64/)
+  const supported = ['darwin-arm64', 'darwin-x64', 'linux-x64'].includes(
+    process.platform + '-' + process.arch,
+  )
   for (const args of [['--fast'], ['--fast', '--check'], ['--check', '--fast'], ['--fast=1']]) {
     const child = spawnSync(process.execPath, [cli, ...args], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
@@ -615,7 +648,7 @@ test('--fast 只适用于交互式 Mac，拒绝多余参数和非 Mac 请求', a
     })
     assert.equal(child.status, 1)
     if (args.length > 1 || args[0] !== '--fast') assert.match(child.stderr, /用法/)
-    else assert.match(child.stderr, process.platform === 'darwin' ? /交互式终端/ : /仅用于 Mac/)
+    else assert.match(child.stderr, supported ? /交互式终端/ : /仅用于 Mac 和 Linux x64/)
   }
   assert.deepEqual(readdirSync(home), [])
 })
@@ -707,7 +740,7 @@ test('四个平台使用固定 HTTPS 来源、不同归档和正确总量，接�
     assert.equal(init.credentials, 'omit')
     assert.equal(init.redirect, 'manual')
     assert.deepEqual(init.headers, { 'Accept-Encoding': 'identity' })
-    const total = (platform.startsWith('darwin-') ? fast : large).bytes + bytes
+    const total = (platform === 'win32-x64' ? large : fast).bytes + bytes
     assert.deepEqual(progress, { stage: 'engine', downloaded: 0, total })
     if (platform === process.platform + '-' + process.arch)
       assert.deepEqual(installerInfo(), { supported: true, total: selectedModel.bytes + bytes })
