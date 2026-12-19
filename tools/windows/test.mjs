@@ -169,6 +169,28 @@ const node = spawnSync(
 )
 assert.ifError(node.error)
 assert.match(node.stdout.trim(), /^win32-x64 v24\./)
+assert(existsSync(join(folder, '安装 Dottie.cmd')))
+const modelCheck = spawnSync(
+  join(runtime, 'node.exe'),
+  [join(folder, 'tools', 'dottie.mjs'), '--check'],
+  {
+    cwd: scratch,
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 15000,
+    env: {
+      SystemRoot: process.env.SystemRoot,
+      TEMP: scratch,
+      TMP: scratch,
+      HOME: profile,
+      USERPROFILE: profile,
+    },
+  },
+)
+assert.ifError(modelCheck.error)
+assert.equal(modelCheck.status, 1)
+assert.match(modelCheck.stderr, /检查模式不下载或启动模型/)
+assert(!existsSync(join(profile, '.marketverse', 'dottie')))
 for (const { path, hash } of files) {
   const actual = createHash('sha256')
     .update(readFileSync(join(folder, path)))

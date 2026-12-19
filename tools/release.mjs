@@ -70,6 +70,15 @@ ${unixName('linux-x64', version)}
 部分数据商按用量收费。切换市场或读取历史可能消耗额度。
 个人行情设置入口为「配置与检查行情.cmd」、Feeds.command 或 Feeds.sh。请勿分享配置后的程序目录。
 
+读懂眼前的行情
+选中证券，在「专业 K 线」里定位一根蜡烛，再打开 Dottie。操作向导无需模型。
+安装路径为 Dottie → AI 解读 → 一键安装。请先核对下载来源和磁盘空间，点击后即开始下载。
+首次完整下载约 5.1 GB，建议预留至少 6 GB 空间。模型保存在用户目录，不随桌面包提供。
+备用入口在解压或安装目录中，Windows 双击「安装 Dottie.cmd」，Mac 双击 Dottie.command，Linux 运行 ./Dottie.sh。
+Windows 安装版目录为 %LOCALAPPDATA%\\Programs\\MarketVerse\\${version}。
+请先预览本次解读的依据。默认不读取组合，勾选「结合组合」才加入本机组合摘要。
+模型可能解释错误，结论不能作为交易依据。安装、核验和移除方法见包内 docs/DOTTIE.md。Mac 的 docs 目录位于 MarketVerse.app/Contents/Resources/。
+
 个人账本与更新
 账本保存在原浏览器的本机站点中。换电脑、切换浏览器、清理数据或升级前，请先在「我的帝国」导出私人备份，并另存本机设置。
 先退出旧版。请勿覆盖旧目录。Mac 和 Linux 的安装版先用旧版卸载脚本，再检查保留的个人文件。

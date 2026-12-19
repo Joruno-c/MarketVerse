@@ -50,6 +50,7 @@ const bundle = {
   'MarketVerse/dist/Community.mjs': Buffer.from('community'),
   'MarketVerse/dist/web/index.html': Buffer.from('<b>test</b>'),
   'MarketVerse/tools/launcher.mjs': Buffer.from('launcher'),
+  'MarketVerse/tools/dottie.mjs': Buffer.from('dottie'),
 }
 const runtime = { node: Buffer.from('synthetic node'), license: Buffer.from('license') }
 const version = '2.0.0-rc.1'
@@ -66,13 +67,18 @@ for (const target of targets)
     assert.equal(files.get(prefix + 'runtime/LICENSE').mode, 0o644)
     assert.equal(files.get(prefix + 'dist/Community.mjs').data.toString(), 'community')
     assert.equal(files.get(prefix + 'dist/Feeds.mjs').data.toString(), 'feeds')
+    assert.equal(files.get(prefix + 'tools/dottie.mjs').data.toString(), 'dottie')
     assert.equal(files.get(prefix + 'dist/web/index.html').mode, 0o644)
-    for (const name of ['MarketVerse', 'Light', 'Feeds', 'Install', 'Uninstall']) {
+    for (const name of ['MarketVerse', 'Light', 'Feeds', 'Dottie', 'Install', 'Uninstall']) {
       const script = files.get('MarketVerse/' + name + (mac ? '.command' : '.sh'))
       assert.equal(script.mode, 0o755)
       assert.match(script.data.toString(), /^#!\/bin\/sh\n/)
       assert(!script.data.includes('\r'))
       if (name === 'Light') assert.match(script.data.toString(), /--light/)
+      if (name === 'Dottie') {
+        assert.match(script.data.toString(), /--check/)
+        assert.match(script.data.toString(), /exec \.\/runtime\/node \.\/tools\/dottie\.mjs/)
+      }
       if (name === 'Feeds') {
         assert.match(script.data.toString(), /--setup/)
         assert.match(script.data.toString(), /--status/)
@@ -119,6 +125,11 @@ test('拒绝隐藏配置与越界路径', () => {
     )
   }
   assert.throws(() => layout({}, runtime, 'linux-x64', version), /Feeds\.mjs/)
+  assert.throws(
+    () =>
+      layout({ 'MarketVerse/dist/Feeds.mjs': Buffer.from('feeds') }, runtime, 'linux-x64', version),
+    /dottie\.mjs/,
+  )
 })
 
 function fixture(t, mac = false) {
@@ -219,6 +230,8 @@ for (const mac of [false, true]) {
       assert(!existsSync(installedConfig))
       assert(existsSync(join(installed, 'Light' + extension)))
       assert(existsSync(join(installed, 'Feeds' + extension)))
+      assert(existsSync(join(installed, 'Dottie' + extension)))
+      assert(existsSync(join(installed, payload, 'tools/dottie.mjs')))
       assert(existsSync(join(installed, payload, 'dist/Feeds.mjs')))
       if (mac) assert(existsSync(join(installed, 'MarketVerse.app/Contents/MacOS/MarketVerse')))
       launch(installed, 'uninstall')
@@ -227,6 +240,8 @@ for (const mac of [false, true]) {
       writeFileSync(installedConfig, 'installed-only')
       launch(installed, 'uninstall')
       assert(!existsSync(join(installed, 'Feeds' + extension)))
+      assert(!existsSync(join(installed, 'Dottie' + extension)))
+      assert(!existsSync(join(installed, payload, 'tools/dottie.mjs')))
       assert(!existsSync(join(installed, payload, 'dist/Feeds.mjs')))
       assert.equal(readFileSync(installedConfig, 'utf8'), 'installed-only')
       assert.equal(readFileSync(originalConfig, 'utf8'), 'portable-only')
@@ -244,27 +259,29 @@ function testShell() {
 }
 const sh = testShell()
 for (const mac of [false, true]) {
-  test(
-    (mac ? 'Feeds.command' : 'Feeds.sh') + ' 在包内运行，拒绝额外参数和目录链接',
-    { skip: !sh },
-    (t) => {
+  for (const tool of ['Feeds', 'Dottie']) {
+    const name = tool + (mac ? '.command' : '.sh')
+    const model = tool === 'Dottie'
+    const folder = model ? 'tools' : 'dist'
+    const entry = model ? 'tools/dottie.mjs' : 'dist/Feeds.mjs'
+    const status = model ? '--check' : '--status'
+    test(name + ' 在包内运行，拒绝额外参数和目录链接', { skip: !sh }, (t) => {
       const { home, source } = fixture(t, mac)
-      const name = mac ? 'Feeds.command' : 'Feeds.sh'
       const base = mac ? join(source, 'MarketVerse.app/Contents/Resources') : source
       mkdirSync(join(base, 'runtime'), { recursive: true })
-      mkdirSync(join(base, 'dist'))
+      mkdirSync(join(base, folder))
       writeFileSync(join(base, '.env'), 'local-only')
       writeFileSync(join(source, name), launchers(mac, version)[name], { mode: 0o755 })
-      writeFileSync(join(base, 'dist/Feeds.mjs'), 'fixture')
+      writeFileSync(join(base, entry), 'fixture')
       writeFileSync(
         join(base, 'runtime/node'),
         `#!/bin/sh
 set -eu
-[ "$#" -eq 2 ]
-[ "$1" = ./dist/Feeds.mjs ]
+[ "$#" -eq 2 ] || [ "$#" -eq ${model ? 1 : 2} ]
+[ "$1" = ./${entry} ]
 [ -f "$1" ]
 [ -z "\${NODE_OPTIONS-}\${NODE_PATH-}\${NODE_COMPILE_CACHE-}\${CDPATH-}" ]
-echo "$2"
+echo "\${2-}"
 `,
         { mode: 0o755 },
       )
@@ -283,26 +300,32 @@ echo "$2"
           encoding: 'utf8',
           timeout: 10000,
         })
-      for (const mode of ['--setup', '--status']) {
-        const result = mode === '--setup' ? run() : run(mode)
+      for (const mode of [model ? '' : '--setup', status]) {
+        const result = mode === status ? run(mode) : run()
         assert.equal(result.status, 0, result.stderr)
         assert.equal(result.stdout.trim(), mode)
       }
       assert.equal(readFileSync(join(base, '.env'), 'utf8'), 'local-only')
-      for (const args of [['--personal'], ['--only=finnhub'], ['--status', 'not-a-key'], ['']]) {
+      for (const args of [
+        ['--personal'],
+        ['--only=finnhub'],
+        [status, 'not-a-key'],
+        [model ? '--status' : '--check'],
+        [''],
+      ]) {
         const result = run(...args)
         assert.equal(result.status, 2)
         assert.equal(result.stdout, '')
         assert(!result.stderr.includes('not-a-key'))
       }
-      renameSync(join(base, 'dist'), join(base, 'moved'))
-      assert.equal(run('--status').status, 1)
+      renameSync(join(base, folder), join(base, 'moved'))
+      assert.equal(run(status).status, 1)
       symlinkSync(
         join(base, 'moved'),
-        join(base, 'dist'),
+        join(base, folder),
         process.platform === 'win32' ? 'junction' : 'dir',
       )
-      assert.equal(run('--status').status, 1)
-    },
-  )
+      assert.equal(run(status).status, 1)
+    })
+  }
 }

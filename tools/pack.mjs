@@ -25,6 +25,7 @@ export function releaseFiles(directory) {
     '启动 MarketVerse.cmd',
     '启动轻量版.cmd',
     '配置与检查行情.cmd',
+    '安装 Dottie.cmd',
     'tools/launcher.mjs',
     'tools/dottie.mjs',
     'docs/START.md',
@@ -124,7 +125,9 @@ export function currentBundle(directory) {
   if (
     !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version) ||
     pkg.version !== version ||
-    !files['MarketVerse/dist/MarketVerse.mjs'].includes('version: "' + version + '"')
+    !files['MarketVerse/dist/MarketVerse.mjs'].includes(
+      'app: "MarketVerse", version: "' + version + '"',
+    )
   )
     throw new Error('请同步更新版本号和启动器，再运行 pnpm build。')
   return files
