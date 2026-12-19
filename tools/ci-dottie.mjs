@@ -1,11 +1,10 @@
-// Explicitly opt in to a ~0.66 GB (Mac) or ~5.1 GB (Linux) download
-// on a disposable Unix desktop.
+// Explicitly opt in to a ~0.66 GB download on a disposable Unix desktop.
 // Exercise the installed product with the same HTTP actions used by Dottie's UI.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { log } from 'node:console'
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, lstatSync } from 'node:fs'
 import { request } from 'node:http'
 import { Buffer } from 'node:buffer'
 import { totalmem } from 'node:os'
@@ -71,12 +70,27 @@ const portfolio = {
     '行业或资产类别中，信息技术占持仓市值 70.0%，占比最高。',
   ],
 }
-// Only the final Mac follow-up should have exactly one relevant observation.
+// Only this follow-up should have exactly one relevant observation.
 const cash = { ...portfolio, previous: portfolio.question, question: '现金占总资产的比例是多少？' }
 // No fixed focus. The correct topic is the third option, not the first.
 const ranking = { market: intraday.market, question: '各个采样值平均起来是多少？' }
-const small = process.platform === 'darwin'
-const model = small ? 'Qwen3 0.6B · Q8_0' : 'Qwen3 8B · Q4_K_M'
+const stepAndMean = {
+  market: intraday.market,
+  previous: intraday.question,
+  question: '别拿昨收来比，我想知道分时最后两个点差多少，再看看末点在均价上方还是下方。',
+}
+const concentrationAndSector = {
+  ...portfolio,
+  previous: cash.question,
+  question: '先说现金……算了，改看持仓有多集中，顺便说说哪个行业占比最高。',
+}
+const exclusionOnly = {
+  ...portfolio,
+  previous: concentrationAndSector.question,
+  question: '先不看现金，也别谈行业。',
+}
+const model = 'Qwen3 0.6B · Q8_0'
+const modelBytes = 639446688
 
 async function digest(file) {
   const hash = createHash('sha256')
@@ -84,17 +98,27 @@ async function digest(file) {
   return hash.digest('hex')
 }
 
-function verifyReply({ model: name, answer, mode, selection, inferenceMs }, input) {
+function verifyReply({ model: name, answer, mode, selection, inferenceMs, timing }, input, target) {
   assert.equal(name, model)
   if (input === cash) {
     assert.equal(mode, 'snapshot')
     assert.equal(inferenceMs, 0)
+    assert.equal(timing, undefined)
     assert.deepEqual(selection, { focus: 1, related: 1 })
   } else {
     assert.equal(mode, 'chart')
     assert.equal(selection.focus, input === ranking ? 3 : 1)
     assert(Number.isInteger(selection.related) && selection.related >= 1 && selection.related <= 9)
-    assert(Number.isFinite(inferenceMs) && inferenceMs >= 1)
+    assert(Number.isSafeInteger(inferenceMs) && inferenceMs >= 1)
+    assert(timing, '本次推理未提供分段计时')
+    const { verifyMs, loadMs, generateMs } = timing
+    assert([verifyMs, loadMs, generateMs].every((ms) => Number.isSafeInteger(ms) && ms >= 0))
+    // Individual stages are rounded independently to the nearest millisecond.
+    assert(Math.abs(verifyMs + loadMs + generateMs - inferenceMs) <= 3, '分段计时与推理总耗时不符')
+    if (target === 'linux-x64' && input !== daily) {
+      assert.equal(verifyMs, 0, '连续提问重复校验了模型文件')
+      assert.equal(loadMs, 0, '连续提问重新加载了模型')
+    }
   }
   assert.match(answer.overview, /\p{Script=Han}/u)
   assert(answer.points.length >= 1 && answer.points.length <= 3)
@@ -138,6 +162,17 @@ function verifyReply({ model: name, answer, mode, selection, inferenceMs }, inpu
     expectPoint(4, '现金占总资产 25.0%')
     expectPoint(6, '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%')
     assert.doesNotMatch(text, /行业|70\.0%|75\.0%|分时/)
+  } else if (input === stepAndMean) {
+    assert.deepEqual(refs, [6, 4])
+    assert.equal(answer.overview, '模拟行情 · 分时 · 末点较前一观测点下跌，涨跌幅 -8.33%')
+    expectPoint(6, '末点较前一观测点下跌，涨跌幅 -8.33%')
+    expectPoint(4, '价格等于样本算术均价')
+    assert.doesNotMatch(text, /昨收|首个观测点|4\.00%|10\.00%/)
+  } else if (input === concentrationAndSector) {
+    assert.deepEqual(refs, [6, 7])
+    expectPoint(6, '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%')
+    expectPoint(7, '信息技术占持仓市值 70.0%，占比最高')
+    assert.doesNotMatch(text, /现金占总资产|25\.0%|75\.0%/)
   } else {
     assert.equal(input, cash)
     assert.equal(answer.overview, '个人组合 · 模拟估值 · 现金占总资产 25.0%')
@@ -152,7 +187,7 @@ async function checkModel({ address, target, archive, home }) {
   assert.equal(address, 'http://127.0.0.1:5173/')
   log(target, 'SHA-256', await digest(archive))
   // A cold CPU can legitimately take longer than fetch's header deadline.
-  function api(endpoint, body) {
+  function api(endpoint, body, expected = [200]) {
     const bytes = body ? Buffer.from(JSON.stringify(body)) : undefined
     return new Promise((resolve, reject) => {
       const req = request(
@@ -182,7 +217,7 @@ async function checkModel({ address, target, archive, home }) {
             try {
               const data = JSON.parse(text)
               assert(
-                [200, 202].includes(res.statusCode),
+                expected.includes(res.statusCode),
                 endpoint + ' HTTP ' + res.statusCode + ' ' + (data.code ?? ''),
               )
               resolve(data)
@@ -200,10 +235,9 @@ async function checkModel({ address, target, archive, home }) {
   assert.equal(blank.supported, true)
   assert.equal(blank.stage, 'idle')
   assert.equal(blank.downloaded, 0)
-  const bytes = small ? 639446688 : 5027783488
-  assert(blank.total > bytes && blank.total < bytes + 32_000_000)
+  assert(blank.total > modelBytes && blank.total < modelBytes + 32_000_000)
   const end = Date.now() + 25 * 60_000
-  let state = await api('install', { action: 'start' })
+  let state = await api('install', { action: 'start' }, [200, 202])
   let previous = ''
   while (true) {
     const progress =
@@ -221,6 +255,9 @@ async function checkModel({ address, target, archive, home }) {
     state = await api('install')
   }
   assert.equal(state.downloaded, blank.total)
+  const weights = lstatSync(join(home, '.marketverse', 'dottie', 'Qwen3-0.6B-Q8_0.gguf'))
+  assert(weights.isFile())
+  assert.equal(weights.size, modelBytes)
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
   const build = target === 'macos-x64' ? 'b13000' : 'b13410'
   const engine = join(home, '.marketverse', 'dottie', build)
@@ -236,7 +273,19 @@ async function checkModel({ address, target, archive, home }) {
     const started = performance.now()
     const reply = await api('ask', input)
     const elapsed = Math.round(performance.now() - started)
-    const refs = verifyReply(reply, input)
+    const refs = verifyReply(reply, input, target)
+    if (reply.mode === 'chart') {
+      const { verifyMs, loadMs, generateMs } = reply.timing
+      log(
+        'DOTTIE_TIMING',
+        target,
+        marker.replace(/^DOTTIE_|_PASS$/g, '').toLowerCase(),
+        'verifyMs=' + verifyMs,
+        'loadMs=' + loadMs,
+        'generateMs=' + generateMs,
+        'inferenceMs=' + reply.inferenceMs,
+      )
+    }
     log(
       marker,
       target,
@@ -253,7 +302,12 @@ async function checkModel({ address, target, archive, home }) {
   await ask(intraday, 'DOTTIE_INTRADAY_PASS')
   await ask(portfolio, 'DOTTIE_PORTFOLIO_PASS')
   await ask(ranking, 'DOTTIE_RANKING_PASS')
-  if (small) await ask(cash, 'DOTTIE_SNAPSHOT_PASS')
+  await ask(cash, 'DOTTIE_SNAPSHOT_PASS')
+  await ask(stepAndMean, 'DOTTIE_STEP_MEAN_PASS')
+  await ask(concentrationAndSector, 'DOTTIE_CONCENTRATION_SECTOR_PASS')
+  const clarification = await api('ask', exclusionOnly, [422])
+  assert.deepEqual(clarification, { code: 'clarify' })
+  log('DOTTIE_CLARIFY_PASS', target, 'HTTP 422', clarification.code)
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
 }
 
