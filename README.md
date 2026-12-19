@@ -2,7 +2,7 @@
 <h1 align="center">MarketVerse</h1>
 <p align="center"><strong>Build Your Financial Empire · 建造你的金融帝国</strong></p>
 <p align="center">
-  <a href="#从源码开发">运行最新版</a> ·
+  <a href="#从源码开发">从源码运行</a> ·
   <a href="#下载体验">下载桌面版</a> ·
   <a href="#从一座城看懂一只股票">六种看盘工具</a> ·
   <a href="docs/README.md">使用指南</a> ·
@@ -13,7 +13,7 @@
 
 屏幕上，一家公司可以缩成四个字母和一个不断跳动的数字。屏幕外，晶圆厂还在轮班，码头的吊机正把货物装上船。金融看起来是虚拟的，可数字背后的生意是真的，你为攒下这笔钱花去的时间也是真的。
 
-MarketVers可以让这些数字有个看得见的形状。
+MarketVerse 可以让这些数字有个看得见的形状。
 
 ![MarketVerse 美股之城夜景，选中英伟达大楼查看模拟报价和分时走势](docs/screenshots/analysis-home.png)
 
@@ -27,7 +27,7 @@ MarketVers可以让这些数字有个看得见的形状。
 
 ## 从一座城看懂一只股票
 
-**当前源码版**在首页增加了「行情分析」和本机助手 [Dottie](docs/DOTTIE.md)。[v2.0.0 桌面安装包](#下载体验)保留发布当时的功能。要体验下面的新面板，请按[源码启动步骤](#从源码开发)运行。默认离线模拟，打开真实行情前不需要密钥。
+[**v2.1.0 桌面版**](#下载体验)把「行情分析」和本机助手 [Dottie](docs/DOTTIE.md) 放在了同一座城里。下载后先用模拟行情走一遍这六个面板，不用注册或配置密钥。切到真实行情时，请先看报价来源和更新时间。
 
 | 先找变化最大的街区 | 再走近一家公司 |
 | :--- | :--- |
@@ -58,7 +58,16 @@ MarketVers可以让这些数字有个看得见的形状。
 
 想知道这栋楼在你的天际线中占了多少？先去「我的帝国」选一座城，再勾选 **结合组合**。Dottie 能解释单项权重和行业集中度。账本、成本和持仓数量不进入模型，问答留在本机，关闭面板后清空。
 
-**开启可选的本机 AI**　按[源码启动步骤](#从源码开发)准备好环境，在项目目录另开终端运行 `pnpm setup:dottie`。首次确认后下载约 5.1 GB 的 Qwen3 8B 模型与推理引擎，无需购买 API 额度。模型可能出错，请核对图表与组合报告。[安装、隐私和使用限制](docs/DOTTIE.md)
+**第一次用 AI 解读**　打开 **Dottie → AI 解读 → 一键安装**。首次下载约 5.1 GB，请为模型和引擎预留至少 6 GB 磁盘空间。安装时可以收起面板继续看盘，取消后可续传。只用操作向导和看盘工具可以跳过下载。
+
+<details>
+<summary>查看一键安装界面与模型说明</summary>
+
+[![Dottie 首次安装界面，列出下载来源、大小和磁盘空间](docs/screenshots/dottie-install.png)](docs/DOTTIE.md)
+
+模型来自 Hugging Face，llama.cpp 引擎来自 GitHub。安装后，Qwen3 8B 在你的电脑上运行，无需购买 API 额度。回答可能出错，请展开引用并核对图表和组合报告。[安装、隐私与常见问题](docs/DOTTIE.md)
+
+</details>
 
 ## 看一座城市从零建起
 
@@ -107,23 +116,23 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.0.0-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.1.0-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 下载体验
 
-查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.0.0 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.0.0)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
+查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.1.0 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.0)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
 
 | 平台 | 下载 | 如何打开 |
 | --- | --- | --- |
-| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
-| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
-| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
-| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
-| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
+| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
+| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
+| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
+| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
+| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
 
-请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/MarketVerse-v2.0.0-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.0.0/SHA256SUMS-v2.0.0.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/MarketVerse-v2.1.0-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.0/SHA256SUMS-v2.1.0.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
 
 <details>
 <summary><strong>安装、升级、轻量模式和本机地址打不开时的处理</strong></summary>
@@ -134,7 +143,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.0.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.0.0-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.1.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.1.0-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　未安装 pnpm 时可先执行 `npm install -g pnpm@11.25.0`，再按[源码启动步骤](#从源码开发)构建并运行。
 
@@ -157,7 +166,7 @@ pnpm start
 
 首页搜索只查当前已加载的资产。查不到某只股票时，打开[全市场版图](docs/WORLD.md)选择挂牌市场，清除之前的行业或品种筛选再搜索。例如在港股查 `0700.HK`，在 A 股查 `600519`。**收录数量与有报价的数量分开统计**，报价可能延迟，缺失时不会填入模拟价。
 
-**当前源码版的行情表**　选好市场和行业，点侧栏「行情表」。在表里搜索公司、切换「仅自选」，或点列名按代码、价格、涨跌幅、成交量和市值排序。点一行即可定位到对应大楼。手机上可以横向滑动查看更多列，点个股详情的「展开行情」查看大图。
+**行情表**　选好市场和行业，点侧栏「行情表」。在表里搜索公司、切换「仅自选」，或点列名按代码、价格、涨跌幅、成交量和市值排序。点一行即可定位到对应大楼。手机上可以横向滑动查看更多列，点个股详情的「展开行情」查看大图。
 
 点城名旁的涨跌分布，可直接打开「涨幅优先」或「跌幅优先」。分布和排行按所选行业内有涨跌幅的报价统计。「仅看上涨」或「仅看下跌」筛选画面里的楼，不改变统计范围。有价格但缺少涨跌幅的股票仍能在「全部行情」中找到。过期报价退出行情表，旧楼只作参考。
 
@@ -165,7 +174,7 @@ pnpm start
 
 ## 精选行情与实时推送
 
-下表只介绍首页顶栏「真实行情」的精选列表。[v2.0.0 下载版](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.0.0)开启真实行情后先显示加密资产，点上方的股票市场即可切换。当前源码版会保留正在查看的市场。点「行情与外汇」核对来源、覆盖数量和汇率日期，点「返回模拟」继续离线查看示例。
+下表只介绍首页顶栏「真实行情」的精选列表。开启真实行情后会保留正在查看的市场。点「行情与外汇」核对来源、覆盖数量和汇率日期，点「返回模拟」继续离线查看示例。
 
 | 市场     | 不填个人密钥                                     | 配置个人授权后                                  |
 | -------- | ------------------------------------------------ | ----------------------------------------------- |
@@ -177,7 +186,7 @@ pnpm start
 
 **配置个人行情**　Windows 完整包双击 **配置与检查行情.cmd**，源码版运行 `pnpm setup:feeds`。按[本机配置说明](docs/DATA_PROVIDERS.md#本机配置工具)设置密钥，重启应用。使用 EODHD 港股还需选择「切换港股来源」。切勿分享含 `.env` 的文件夹。
 
-EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股精选列表只使用 Finnhub 的初始报价和成交推送，可以在源码版查看会话分时，未接入历史日线。此前以个人账户验证了 Finnhub 美股和 EODHD 美股、港股、A 股。港股默认仍选 Tushare 日终，此前未验证该授权。详见[行情与授权](docs/DATA_PROVIDERS.md)及[报价与成交活动面板示例](docs/screenshots/rc9-city.png)。
+EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与外汇」手动刷新。配置 `FINNHUB_API_KEY` 后，美股精选列表只使用 Finnhub 的初始报价和成交推送，可以查看会话分时，未接入历史日线。此前以个人账户验证了 Finnhub 美股和 EODHD 美股、港股、A 股。港股默认仍选 Tushare 日终，此前未验证该授权。详见[行情与授权](docs/DATA_PROVIDERS.md)及[报价与成交活动面板示例](docs/screenshots/rc9-city.png)。
 
 <details>
 <summary><strong>建筑的高度、颜色和街景如何反映行情</strong></summary>

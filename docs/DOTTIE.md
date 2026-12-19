@@ -22,18 +22,37 @@
 
 ## 开启本机 AI
 
-当前源码版提供此功能。已发布的 v2.0.0 安装包与独立的演示 HTML 不包含推理服务。在[源码启动](../README.md#从源码开发)所用的目录另开一个终端，执行下列命令。
+使用 [v2.1.0 桌面版](START.md#下载哪个文件)或从源码启动。独立演示 HTML 和旧版 v2.0.0 不含推理服务。打开「AI 解读」只检查本机状态，**点「一键安装」才会开始下载**。无需注册模型账户或购买 API 额度。
 
-```sh
-pnpm setup:dottie
-```
+1. 首次下载约 **5.1 GB**。在当前用户主目录所在的磁盘上至少预留 **6 GB**。实际运行所需的内存高于模型文件大小。若只需查行情或问路，可以跳过安装。
+2. 打开 **Dottie → AI 解读**，核对来源后点 **一键安装**。安装器按系统和处理器选择引擎，下载并校验引擎压缩包和模型文件。看到 100% 时，仍需等文件校验结束。
+3. 保持 MarketVerse 运行。可以关闭 Dottie 面板继续看行情，重新打开「AI 解读」即可查看进度。点 **取消安装** 会保留已下载的部分，下次点 **继续安装** 可尝试续传。若重启后按钮显示 **一键安装**，再次点击也会检查本机缓存。
+4. 安装完成后，在模拟行情中选一只股票，打开「专业 K 线」，点右上角机器人进入「AI 解读」，点「量价解读」再点 **开始解读**。若仍显示安装面板，点「重新检查」。首次提问时程序会校验并加载模型。单次最多等待约七分钟，可点「停止解读」。
 
-确认下载来源和空间后输入 `y`。首次安装约下载 5.1 GB，建议预留至少 6 GB 磁盘空间。无需注册模型账户或购买 API 额度。模型和引擎保存在当前用户的 `~/.marketverse/dottie/`，不会写入仓库或安装包。下载中断时重新运行同一命令可尝试续传，安装器核对大小和 SHA-256，发现不一致就停止。**安装完成后**进 Dottie 点「重新检查」或重新打开 AI 解读。首次提问需要校验并加载模型。
+**Windows** 每次提问或追问都会启动独立的离线命令行程序 `llama-completion.exe`，重新加载本机模型。MarketVerse 通过标准输入传递问题和资料，不额外开放推理端口。生成结束后进程立即退出并释放内存。
 
-- 源码版使用 Node.js 24。自行打包的新版 Windows x64 完整便携包也可在解压目录的 PowerShell 运行 `.\runtime\node.exe tools\dottie.mjs`。不需要管理员权限。
-- 预设下载 [llama.cpp b13410](https://github.com/ggml-org/llama.cpp/releases/tag/b13410) 的 Windows x64 Vulkan、Ubuntu x64 或 Apple 芯片版引擎和 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF) 权重。下载前可查阅各自许可。Windows 需要兼容的显卡驱动，运行所需内存高于模型文件大小。其他架构如 Intel Mac 需自行从可信来源准备相同版本的 `llama-server` 和配套库，放在 `~/.marketverse/dottie/b13410/`，再运行安装命令。
-- `pnpm setup:dottie --check` 只检查现有引擎文件及模型哈希，不联网或启动推理。安装时会校验所下载的引擎压缩包，检查命令不能证明已解压的所有库完好。仅使用本人信任、可控的目录。若遇到运行错误，检查驱动和可用内存，或先用操作向导。
-- 当前电脑只在提问时启动模型，单次最多等待约三分钟，空闲约两分钟后释放模型。可随时点「停止解读」。不同电脑分别安装，`127.0.0.1` 只指向当前电脑。卸载模型前先关闭程序，只移除该用户目录下的 `dottie` 子目录，不要删除整个 `.marketverse` 目录。
+**macOS 和 Linux** 使用仅监听本机回环地址的 `llama-server`，连续提问时可以复用已加载的模型。空闲约两分钟后，程序释放模型占用的内存。各平台都会保留磁盘上的模型文件。
+
+### 备用安装入口
+
+在解压或安装后的 `MarketVerse` 目录运行对应工具。Windows 安装版请进入 `%LOCALAPPDATA%\Programs\MarketVerse\2.1.0`。源码版请在仓库根目录运行。确认提示后输入 `y`，完成后回到界面点「重新检查」。同一时间只用一个入口安装。
+
+| 使用环境 | 安装模型 | 只检查本机文件 |
+| --- | --- | --- |
+| Windows x64 | 双击 `安装 Dottie.cmd` | PowerShell 运行 `& '.\安装 Dottie.cmd' --check` |
+| macOS，Apple 芯片或 Intel | 双击 `Dottie.command` | `./Dottie.command --check` |
+| Linux x64 | `./Dottie.sh` | `./Dottie.sh --check` |
+| 源码版，Node.js 24 | `pnpm setup:dottie` | `pnpm setup:dottie --check` |
+
+`--check` 不联网，不启动推理。它检查引擎启动文件和模型 SHA-256，无法确认所有动态库和驱动都能运行。想验证推理，请在模拟行情中实际提问一次。
+
+### 下载来源与排查
+
+- 模型来自 Hugging Face 的 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)。Windows x64 Vulkan、Linux x64（Ubuntu 构建）和 Apple 芯片 Mac 使用 [llama.cpp b13410](https://github.com/ggml-org/llama.cpp/releases/tag/b13410)，Intel Mac 使用 [b13000](https://github.com/ggml-org/llama.cpp/releases/tag/b13000)。可在下载前查阅相应许可。模型与引擎单独下载，安装后可离线解读模拟行情。
+- 下载失败时，检查磁盘、网络和系统自带的 `tar`。遇到校验不符请停止使用异常文件，按提示核对后重试。若安装工具提示另一个进程正在运行，请先查看已有安装任务。
+- 若引擎目录已存在但缺少启动文件，安装器会停止并保留原目录。请先停止安装和解读，检查目录和安全软件的防护记录。不要关闭防护或恢复被隔离的文件。问题查清前可继续使用操作向导。
+- 可以打开城市却无法解读时，请检查可用内存和引擎依赖。Windows 需兼容 Vulkan 的驱动，Linux 的 Ubuntu 引擎用到 `GLIBC_2.34` 和 `GLIBCXX_3.4.30`，还需 OpenSSL 3 和 `libgomp.so.1`。这些要求高于主程序。可先使用操作向导。
+- 文件保存在当前用户的 `~/.marketverse/dottie/`，Windows 通常为 `%USERPROFILE%\.marketverse\dottie`。换电脑时需在目标电脑上安装。卸载主程序会保留本机模型。如需释放磁盘空间，先停止安装任务并退出 MarketVerse，核对路径后仅删除 `dottie` 子目录，保留 `.marketverse` 内的其他数据。
 
 ## 她看到了哪些资料
 
@@ -54,4 +73,4 @@ pnpm setup:dottie
 - 压力测试和回放期间不使用当前组合。遇到缺价、缺汇率或待核对的拆股时暂停占比计算。若其他标签页在解读期间改账，旧结果会被丢弃。取消勾选会同时清空这次回答。
 - 问题和摘要只发给本机 MarketVerse 服务，由本机模型处理。程序不保存问答记录，不将其发送给远程 AI 或社区。不要主动输入凭据或个人信息。若打开真实行情，原有行情服务仍会独立访问你选择的数据来源。
 
-[图表](CHARTS.md) · [热力图与多股对比](COMPARE.md) · [资金流向](FLOWS.md) · [自选提醒](WATCH.md) · [返回项目首页](../README.md)
+[图表](CHARTS.md) · [热力图与多股对比](COMPARE.md) · [资金流向](FLOWS.md) · [自选提醒](WATCH.md) · [项目首页](https://github.com/Joruno-c/MarketVerse)

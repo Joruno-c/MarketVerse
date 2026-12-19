@@ -2,18 +2,18 @@
 
 ## 第一次安装
 
-MarketVerse 2.0.0 可免费使用。Windows x64 只需下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
+MarketVerse 2.1.0 可免费使用。Windows x64 只需从 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市和 Dottie 操作向导可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
 
 | 文件                                   | 适用场景                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------------- |
-| `MarketVerse-v2.0.0-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
-| `MarketVerse-v2.0.0-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
+| `MarketVerse-v2.1.0-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
+| `MarketVerse-v2.1.0-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
 
-两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.0.0.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
+两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.1.0.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.0.0-setup-win-x64.exe
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.0.0-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.0-setup-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.0-win-x64.zip
 ```
 
 ### 安装版
@@ -28,6 +28,18 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.0.0-win-x64.zip
 ### 便携版
 
 右键 ZIP，选择「全部解压」，将整个目录解压到一个新位置。在 `MarketVerse` 文件夹中双击「启动 MarketVerse.cmd」或「启动轻量版.cmd」。保留命令窗口，结束时按 **Ctrl+C**。如需个人授权，用「配置与检查行情.cmd」。默认只看本机状态。保存后重启程序。请勿在压缩软件内启动，也请勿重新分享已配置的目录。便携版不会创建系统卸载项，退出并备份个人文件后即可移走解压目录。
+
+## 先看行情，再按需安装 Dottie 的本机模型
+
+首次启动可在模拟行情里点选一只股票。打开「专业 K 线」或「分时」查看个股，再到「行情分析」看市场热力图、行业资金流向、多股对比和自选监控。查看真实价格前，请在「行情与外汇」核对来源、更新时点和授权范围。详见[第一次查股票](START.md#第一次查股票)。
+
+点图表右上角的机器人即可向 Dottie 问路。需要让她解读量价和指标时，进入 **Dottie → AI 解读**，核对下载来源后点 **一键安装**。首次约下载 5.1 GB，请在用户目录所在磁盘预留至少 6 GB，保持启动窗口运行。Windows 版使用 Vulkan 引擎，需要兼容的驱动。模型另行下载，无需购买 API 额度。
+
+也可以双击「安装 Dottie.cmd」，按提示输入 `y`。便携版在解压后的 `MarketVerse` 目录找这个文件，安装版可将 `%LOCALAPPDATA%\Programs\MarketVerse\2.1.0` 粘贴到资源管理器地址栏。完成后回到「AI 解读」点「重新检查」。同一 Windows 用户的两个版本共用 `%USERPROFILE%\.marketverse\dottie` 中的模型文件。卸载程序会保留这些文件。检查、续传和移除方法见 [Dottie 指南](DOTTIE.md#开启本机-ai)。
+
+Windows 版从官方 llama.cpp b13410 压缩包中提取离线命令行程序 `llama-completion.exe` 和配套文件。每次提问都会重新加载模型，问题和资料通过标准输入传递，不额外开放推理端口。生成结束后进程立即退出并释放内存，追问时也需要等待加载。
+
+若提示引擎目录不完整，请先停止安装和解读，检查 `%USERPROFILE%\.marketverse\dottie\b13410` 和安全软件的防护记录。安装器不会覆盖已有目录。**不要关闭安全防护或恢复被隔离的文件。** 仍可使用行情功能和 Dottie 操作向导。
 
 ## 账本、升级与卸载
 
@@ -48,7 +60,7 @@ node tools/windows/test.mjs
 node tools/windows/build.mjs
 ```
 
-脚本默认读取 `package.json` 的版本。可选 `--version` 必须与当前构建的启动器一致。输入为 `artifacts/MarketVerse-v<版本>-win-x64.zip`，输出为同目录的 `MarketVerse-v<版本>-setup-win-x64.exe`。编译完成后先自检内嵌 ZIP、清单和桌面程序，再打印本次 EXE 的 SHA-256。正常安装包没有指定任意输出目录的参数。制作[完整交付目录](RELEASE.md)时，`pnpm package:release` 已包含此编译步骤。交付目录存在后，独立构建也会保留原件并停止。
+脚本默认读取 `package.json` 的版本。可选 `--version` 必须与当前构建的启动器一致。输入为 `artifacts/MarketVerse-v<版本>-win-x64.zip`，输出为同目录的 `MarketVerse-v<版本>-setup-win-x64.exe`。编译完成后先自检内嵌 ZIP、清单和桌面程序，再打印本次 EXE 的 SHA-256。正常安装包没有指定任意输出目录的参数。制作[完整交付目录](https://github.com/Joruno-c/MarketVerse/blob/main/docs/RELEASE.md)时，`pnpm package:release` 已包含此编译步骤。交付目录存在后，独立构建也会保留原件并停止。
 
 | 命令参数                                       | 行为                                                                        |
 | ---------------------------------------------- | --------------------------------------------------------------------------- |

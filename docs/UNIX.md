@@ -1,16 +1,16 @@
 # 在 macOS 和 Linux 使用 MarketVerse
 
-MarketVerse 2.0.0 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟模式和内置社区可离线使用，查询真实行情、打开外部资料或使用公网展馆、自定义外部社区需要网络。数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
+MarketVerse 2.1.0 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟行情、Dottie 操作向导和内置社区可离线使用。查询真实行情、下载本机模型、打开外部资料或使用外部社区需要网络。行情数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
 
 ## 下载和解压
 
-按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.0.0.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
+在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.1.0.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
 
 | 文件名                                | 运行环境                                         | 标准启动               | 轻量启动             |
 | ------------------------------------- | ------------------------------------------------ | ---------------------- | -------------------- |
-| `MarketVerse-v2.0.0-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.0.0-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.0.0-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
+| `MarketVerse-v2.1.0-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.1.0-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.1.0-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
 
 macOS 可用 `shasum -a 256 文件名.zip` 核对，Linux 可用 `sha256sum 文件名.tar.gz` 核对。系统最低要求来自 [Node.js 24 平台说明](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)，请使用仍在维护的系统和浏览器。Linux 包需要 glibc 和 libstdc++ 6.0.25 或更高版本（`GLIBCXX_3.4.25`）。Alpine 原生 musl、Linux ARM 和 32 位设备不在本次范围内。
 
@@ -34,6 +34,21 @@ cd MarketVerse
 ### 退出与重开
 
 保留启动服务的终端，结束时回到该终端按 **Ctrl+C**。关闭浏览器标签不会停止服务。重复启动会复用已运行的同版本服务。若 5173 端口被其他程序或旧版本占用，请先核对并关闭相应程序。标准脚本也接受 `--light` 和 `--no-open`，后者只打印地址，不自动打开浏览器。
+
+## 查股票和开启 Dottie
+
+启动后先用模拟行情试一遍。选中一只股票，点「专业 K 线」或「分时」。从「行情分析」可以打开市场热力图、行业资金流向、多股对比和自选监控。切换到真实行情后请核对数据来源和报价时间。分时样本不足时无法连线，行业资金需要有权使用的主动买卖额 CSV。
+
+点图表右上角的机器人即可打开 Dottie。问路可直接用「操作向导」。需要解读图表时，进入 **AI 解读**，核对来源和空间后点 **一键安装**。首次约下载 5.1 GB，请给主目录预留至少 6 GB。保持 MarketVerse 运行即可关闭面板。可取消并尝试续传。完成后可离线提问，按需勾选「结合组合」才会加入当前城市的汇总数据。
+
+也可以在解压或安装后的 `MarketVerse` 目录使用下列工具，按提示输入 `y` 开始安装。macOS 可双击 `Dottie.command`。完成后在应用的「AI 解读」里点「重新检查」。
+
+| 系统 | 备用安装入口 | 检查引擎文件和模型摘要 |
+| --- | --- | --- |
+| macOS，Apple 芯片或 Intel | `./Dottie.command` | `./Dottie.command --check` |
+| Linux x64 | `./Dottie.sh` | `./Dottie.sh --check` |
+
+检查命令不下载文件，也不执行推理。请在模拟行情中实际提问以确认本机可运行模型。模型需要额外的内存和系统库，Linux 使用 Ubuntu x64 引擎，要求可能高于桌面包本身。主程序升级或卸载会保留当前用户的 `~/.marketverse/dottie/`。下载来源、检查与移除说明见 Linux 包内的 `docs/DOTTIE.md` 或 Mac 包内的 `MarketVerse.app/Contents/Resources/docs/DOTTIE.md`。
 
 ## 配置与检查行情
 
