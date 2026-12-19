@@ -90,7 +90,7 @@ test('Dottie 保留当前图表、周 K、指标和光标，用原始引用核�
 test('无需模型时使用本机向导，安装提示仅在主动打开 AI 后显示，窄屏可重查', async ({ page }) => {
   const calls: string[] = []
   page.on('request', (req) => {
-    if (req.url().includes('/api/')) calls.push(new URL(req.url()).pathname)
+    if (req.url().includes('/api/')) calls.push(req.method() + ' ' + new URL(req.url()).pathname)
   })
   await page.setViewportSize({ width: 320, height: 680 })
   await page.goto('/?renderer=cpu')
@@ -99,13 +99,24 @@ test('无需模型时使用本机向导，安装提示仅在主动打开 AI 后�
   expect(calls).toEqual([])
   await button(page, 'AI 解读').click()
   await expect(page.getByText('尚未安装本机模型')).toBeVisible()
+  const panel = page.getByTestId('dottie-install')
+  for (const detail of ['5.1 GB', '6 GB', 'Hugging Face', 'GitHub'])
+    await expect(panel).toContainText(detail)
+  await expect(button(page, '一键安装')).toBeInViewport()
+  await expect(page.getByText('pnpm setup:dottie')).toBeHidden()
+  await panel.locator('summary').click()
   await expect(page.getByText('pnpm setup:dottie')).toBeVisible()
   await expect(query(page)).toBeHidden()
+  const modal = page.getByRole('dialog')
+  expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
   await installed(page)
   await button(page, '重新检查').click()
   await expect(query(page)).toBeVisible()
-  expect(calls.every((s) => s === '/api/dottie/status')).toBe(true)
-  const modal = page.getByRole('dialog')
+  expect(calls).toEqual([
+    'GET /api/dottie/status',
+    'GET /api/dottie/install',
+    'GET /api/dottie/status',
+  ])
   expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
   const consent = page.getByRole('checkbox', { name: '结合组合' })
   await consent.click()

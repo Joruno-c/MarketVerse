@@ -27,6 +27,7 @@ import type { MonitorActions } from './useMonitor'
 import type { GrowthView } from './growth/store'
 import { marketBrief, type ChartFocus } from './dottieMarket'
 import { mentionedQuote, type Context, type Destination } from './dottieGuide'
+import { DottieInstall, type ModelReady } from './DottieInstall'
 import {
   portfolioBrief,
   portfolioCurrent,
@@ -69,7 +70,6 @@ const issues: Record<string, string> = {
   busy: '本机正在处理另一条提问，请稍后再试。',
   invalid: '问题或摘要无法核对，请重新选择证券或调整问题。',
   unverified: '这次回答的内容、数字或引用未通过核对，已隐藏。请查看原始依据，或换个问法。',
-  not_installed: '未找到模型文件，请检查本机安装。',
 }
 const options: RequestInit = {
   credentials: 'omit',
@@ -113,6 +113,7 @@ function Insights({ answer, lines }: { answer: DottieAnswer; lines: string[] }) 
 export default function DottieAI(props: Props) {
   const [selected, select] = useState(props.q?.id ?? '')
   const [focus, include] = useState<PortfolioFocus>()
+  const [model, setModel] = useState<ModelReady>()
   const { data } = props.analysis
   const allowed = new Set([...props.rows.map((row) => row.id), ...(focus?.ids ?? []), props.q?.id])
   const rows = data.filter((row) => allowed.has(row.id))
@@ -128,6 +129,8 @@ export default function DottieAI(props: Props) {
       select={select}
       focus={focus}
       include={include}
+      model={model}
+      setModel={setModel}
     />
   )
 }
@@ -143,13 +146,15 @@ function Session({
   select,
   focus,
   include,
+  model,
+  setModel,
 }: Props & {
   select: (id: string) => void
   focus?: PortfolioFocus
   include: (focus?: PortfolioFocus) => void
+  model?: ModelReady
+  setModel: (model?: ModelReady) => void
 }) {
-  const [status, setStatus] = useState<'checking' | 'installed' | 'missing' | 'error'>('checking')
-  const [retry, recheck] = useState(0)
   const [message, alert] = useState('')
   const [query, edit] = useState('')
   const [busy, run] = useState(false)
@@ -175,7 +180,7 @@ function Session({
     (line) => line.startsWith('当前标的占总资产') || line.startsWith('组合未持有'),
   )
   const top = summary.find((line) => line.startsWith('按持仓市值计算'))
-  const ready = status === 'installed'
+  const ready = !!model
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
   const availableOptions = rows.map((row) => (
@@ -183,24 +188,6 @@ function Session({
       {row.symbol} · {row.name}
     </option>
   ))
-  useEffect(() => {
-    const check = new AbortController()
-    fetch('/api/dottie/status', {
-      ...options,
-      headers,
-      signal: AbortSignal.any([check.signal, AbortSignal.timeout(8000)]),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw Error()
-        const info = await res.json()
-        if (info.model !== localModel || typeof info.installed !== 'boolean') throw Error()
-        if (!check.signal.aborted) setStatus(info.installed ? 'installed' : 'missing')
-      })
-      .catch(() => {
-        if (!check.signal.aborted) setStatus('error')
-      })
-    return () => check.abort()
-  }, [retry])
   useEffect(() => () => controller.current?.abort(), [])
   function clear() {
     controller.current?.abort()
@@ -288,14 +275,19 @@ function Session({
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(190000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(430000)]),
       })
       const result = await res.json()
       if (signal.aborted) return
       if (focus && !(await portfolioCurrent(focus))) return stale()
       if (signal.aborted) return
       if (!res.ok) {
-        if (result.code === 'not_installed') setStatus('missing')
+        if (result.code === 'not_installed') {
+          clear()
+          include(undefined)
+          setModel(undefined)
+          return
+        }
         return alert(Object.hasOwn(issues, result.code) ? issues[result.code] : issues.unavailable)
       }
       if (
@@ -318,7 +310,7 @@ function Session({
   }
 
   return (
-    <div className="da-grid">
+    <div className={ready ? 'da-grid' : 'da-grid da-setup'}>
       <aside className="da-context">
         <div className="da-title">
           <ChartCandlestick size={17} />
@@ -422,26 +414,11 @@ function Session({
             </button>
           )}
         </div>
-        {status === 'checking' && <p role="status">正在检查本机模型文件…</p>}
-        {(status === 'missing' || status === 'error') && (
-          <div className="da-install">
-            <strong>{status === 'missing' ? '尚未安装本机模型' : '无法连接本机服务'}</strong>
-            <p>
-              操作向导可直接使用。AI 解读需要本机引擎和约 5 GB 的模型文件，首次安装需联网，无需 API
-              密钥。
-            </p>
-            <small>在项目根目录运行</small>
-            <code>pnpm setup:dottie</code>
-            <small>Windows 便携版在解压目录运行</small>
-            <code>.\runtime\node.exe tools\dottie.mjs</code>
-            <button
-              onClick={() => {
-                setStatus('checking')
-                recheck((n) => n + 1)
-              }}
-            >
-              重新检查
-            </button>
+        {!ready && <DottieInstall onReady={setModel} />}
+        {model === 'completed' && !snapshot && (
+          <div className="da-guide" role="status">
+            <Check size={16} />
+            安装完成。首次提问时会校验并加载模型，可能需要一些时间。
           </div>
         )}
         {ready && (
@@ -535,10 +512,12 @@ function Session({
             {message}
           </div>
         )}
-        <small className="da-note">
-          <LockKeyhole size={13} />
-          仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。
-        </small>
+        {ready && (
+          <small className="da-note">
+            <LockKeyhole size={13} />
+            仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。
+          </small>
+        )}
       </div>
     </div>
   )

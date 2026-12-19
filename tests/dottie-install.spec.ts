@@ -1,0 +1,162 @@
+import { expect, test, type Page } from '@playwright/test'
+import { localModel } from '../packages/shared/src/dottie'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const input = (page: Page) => page.getByLabel('向 Dottie 提交行情问题')
+const open = async (page: Page) => {
+  await button(page, 'Dottie').click()
+  await button(page, 'AI 解读').click()
+}
+
+// Only the in-memory job changes. An integration run must never download a
+// model, start a server process or inspect the developer's home directory.
+async function localService(page: Page) {
+  const job = {
+    stage: 'idle',
+    supported: true,
+    downloaded: 0,
+    total: 5_100_000_000,
+    message: '',
+  }
+  const service = { job, installed: false, calls: [] as string[], reject: false }
+  await page.route('**/api/dottie/**', async (route) => {
+    const request = route.request()
+    expect(request.headers()['x-marketverse']).toBe('1')
+    expect(request.headers()['cookie']).toBeUndefined()
+    const url = new URL(request.url())
+    expect(url.origin).toBe(new URL(page.url()).origin)
+    expect(url.search).toBe('')
+    if (url.pathname === '/api/dottie/status') {
+      expect(request.method()).toBe('GET')
+      service.calls.push('status')
+      return route.fulfill({
+        json: { model: localModel, installed: service.installed, busy: false },
+      })
+    }
+    expect(url.pathname).toBe('/api/dottie/install')
+    if (request.method() === 'GET') {
+      service.calls.push('progress')
+    } else {
+      expect(request.method()).toBe('POST')
+      expect(request.headers()['content-type']).toBe('application/json')
+      const body = request.postDataJSON()
+      expect(body).toEqual({ action: expect.stringMatching(/^(start|cancel)$/) })
+      service.calls.push(body.action)
+      if (service.reject)
+        return route.fulfill({ status: 503, json: { message: '服务端私有诊断记录' } })
+      if (body.action === 'start') job.stage = job.downloaded ? 'model' : 'engine'
+    }
+    await route.fulfill({ json: job })
+  })
+  await page.goto('/?renderer=cpu')
+  return service
+}
+
+test('本机安装按点击启动，切页恢复进度，取消后续传，校验完成再开放解读', async ({
+  page,
+}, testInfo) => {
+  const service = await localService(page)
+  const { job, calls } = service
+  const panel = page.getByTestId('dottie-install')
+  const progress = panel.getByRole('progressbar', { name: '下载进度' })
+  await open(page)
+  await expect(button(page, '一键安装')).toBeEnabled()
+  expect(calls).toEqual(['status', 'progress'])
+  await testInfo.attach('desktop', {
+    body: await page.getByRole('dialog').screenshot(),
+    contentType: 'image/png',
+  })
+  await button(page, '一键安装').click()
+  await expect(panel).toContainText('正在下载 llama.cpp 引擎')
+  job.stage = 'model'
+  job.downloaded = job.total / 2
+  await expect(progress).toHaveAttribute('value', '50')
+  await expect(panel).toContainText('2.55 GB / 5.10 GB')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await page.setViewportSize({ width: 320, height: 680 })
+  await open(page)
+  await expect(progress).toHaveAttribute('value', '50')
+  await expect(button(page, '取消安装')).toBeInViewport()
+  const dialog = page.getByRole('dialog')
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  await testInfo.attach('mobile', { body: await dialog.screenshot(), contentType: 'image/png' })
+  await button(page, '取消安装').click()
+  await expect(button(page, '正在取消…')).toBeDisabled()
+  job.stage = 'cancelled'
+  await expect(panel).toContainText('已取消安装')
+  await expect(progress).toHaveAttribute('value', '50')
+  await button(page, '继续安装').click()
+  await expect(button(page, '取消安装')).toBeEnabled()
+  job.stage = 'verifying'
+  job.downloaded = job.total
+  await expect(panel).toContainText('正在校验模型文件')
+  await expect(input(page)).toBeHidden()
+  job.stage = 'done'
+  service.installed = true
+  await expect(input(page)).toBeVisible()
+  await expect(page.getByTestId('dottie')).toContainText('安装完成')
+  expect(calls.at(-1)).toBe('status')
+  expect(calls.filter((c) => c === 'start' || c === 'cancel')).toEqual(['start', 'cancel', 'start'])
+})
+
+test('安装失败不回显底层错误，未确认安装前不开放解读，不自动重试下载', async ({ page }) => {
+  const service = await localService(page)
+  const { job, calls } = service
+  service.reject = true
+  const panel = page.getByTestId('dottie-install')
+  const warning = panel.getByRole('alert')
+  await open(page)
+  await button(page, '一键安装').click()
+  await expect(warning).toContainText('未能确认操作结果')
+  await expect(panel).not.toContainText('服务端私有诊断记录')
+  job.stage = 'error'
+  job.message = '请先清理磁盘空间。'
+  await button(page, '重新检查').click()
+  await expect(warning).toContainText('请先清理磁盘空间')
+  job.stage = 'done'
+  job.downloaded = job.total
+  await button(page, '重新检查').click()
+  await expect(warning).toContainText('尚未确认模型可用')
+  await expect(button(page, '一键安装')).toBeEnabled()
+  await expect(input(page)).toBeHidden()
+  service.installed = true
+  await button(page, '重新检查').click()
+  await expect(input(page)).toBeVisible()
+  expect(calls.filter((c) => c === 'start')).toHaveLength(1)
+})
+
+test('已安装时只查本机状态，切换证券不查询安装进度，不支持的系统保留向导', async ({ page }) => {
+  const service = await localService(page)
+  service.installed = true
+  await open(page)
+  await expect(input(page)).toBeVisible()
+  await page.getByLabel('解读证券').selectOption('NASDAQ:stock:AAPL:USD')
+  await expect(page.getByLabel('解读证券')).toHaveValue(/:AAPL:/)
+  expect(service.calls).toEqual(['status'])
+  await button(page, '操作向导').click()
+  service.installed = false
+  service.job.supported = false
+  await button(page, 'AI 解读').click()
+  await expect(page.getByTestId('dottie-install')).toContainText('暂不支持一键安装')
+  await expect(button(page, '一键安装')).toBeHidden()
+  await button(page, '操作向导').click()
+  await expect(page.getByLabel('向 Dottie 提问')).toBeVisible()
+  expect(service.calls).toEqual(['status', 'status', 'progress'])
+})
+
+test('重启发现下载缓存后先显示进度和各平台工具，明确点击后才续传', async ({ page }) => {
+  const service = await localService(page)
+  service.job.downloaded = service.job.total / 2
+  await open(page)
+  const panel = page.getByTestId('dottie-install')
+  await expect(panel).toContainText('发现未完成的下载')
+  await expect(panel.getByRole('progressbar')).toHaveAttribute('value', '50')
+  await panel.getByText('手动安装与文件位置').click()
+  for (const name of ['安装 Dottie.cmd', 'Dottie.command', 'Dottie.sh'])
+    await expect(panel.getByText(name, { exact: false })).toBeVisible()
+  expect(service.calls).not.toContain('start')
+  await button(page, '继续安装').click()
+  await expect(panel).toContainText('正在下载 Qwen3 模型')
+  expect(service.calls.filter((c) => c === 'start')).toHaveLength(1)
+})

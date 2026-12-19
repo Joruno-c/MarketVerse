@@ -222,8 +222,7 @@
   margin: 2px 0 0;
   gap: 7px;
 }
-.da-shortcuts button,
-.da-install button {
+.da-shortcuts button {
   border: 1px solid #3d5479;
   min-height: 33px;
   border-radius: 18px;
@@ -231,8 +230,7 @@
   font-size: 13px;
   color: #bdd6ff;
 }
-.da-shortcuts button:hover:enabled,
-.da-install button:hover {
+.da-shortcuts button:hover:enabled {
   background: #213758;
 }
 .da-compose {
@@ -287,6 +285,118 @@
   padding: 10px;
   border-radius: 8px;
 }
+.da-install {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px;
+  background: radial-gradient(ellipse at top right, #28699030, transparent 66%), #14243b;
+  border: 1px solid #365074;
+  border-radius: 16px;
+}
+.di-top,
+.di-actions,
+.di-space,
+.da-install .di-source,
+.di-progress > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.di-top svg,
+.di-source svg,
+.di-progress b {
+  color: #7ae1d3;
+}
+.da-install p {
+  margin: 0;
+  color: #ceddf3;
+  line-height: 1.7;
+}
+.di-space {
+  padding-block: 12px;
+  border-block: 1px solid #8eafd72e;
+  gap: 0;
+}
+.di-space > div {
+  flex: 1;
+}
+.di-space > div + div {
+  padding-left: 20px;
+  border-left: 1px solid #8eafd72e;
+}
+.di-space b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.da-install .di-source {
+  align-items: flex-start;
+  gap: 6px;
+  color: #c0d2ec;
+}
+.di-source svg {
+  margin-top: 2px;
+}
+.di-progress > div {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c0d2ec;
+}
+.di-progress progress {
+  width: 100%;
+  height: 8px;
+  display: block;
+  margin-top: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  background: #081422;
+  overflow: hidden;
+  accent-color: #67d4cb;
+}
+.di-progress progress::-webkit-progress-bar {
+  background: #081422;
+}
+.di-progress progress::-webkit-progress-value {
+  background: linear-gradient(105deg, #699ff8, #67d4cb);
+}
+.di-progress progress::-moz-progress-bar {
+  background: #67d4cb;
+}
+.da-install .da-warning {
+  color: #ffd1a3;
+}
+.di-actions {
+  flex-wrap: wrap;
+}
+.di-actions button {
+  min-height: 40px;
+  padding-inline: 15px;
+  border-radius: 9px;
+  border: 1px solid #4d6789;
+  color: #cce0fe;
+}
+.di-actions button:hover:enabled {
+  background: #253e5d;
+}
+.di-actions .di-primary {
+  color: white;
+  background: #306cd1;
+  border-color: #5a92f1;
+  font-weight: 600;
+}
+.di-actions .di-primary:hover:enabled {
+  background: #3678dc;
+}
+.da-install summary {
+  line-height: 26px;
+}
+.da-install details[open] summary {
+  margin-bottom: 8px;
+}
 .da-install code {
   display: block;
   padding: 8px 10px;
@@ -298,6 +408,26 @@
   font-size: 13px;
 }
 @media (max-width: 690px) {
+  .da-setup .da-context {
+    display: none;
+  }
+  .da-install {
+    padding: 14px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .di-space > div + div {
+    padding-left: 12px;
+  }
+  .di-space b {
+    font-size: 15px;
+  }
+  .di-actions button {
+    flex: 1 0 max-content;
+    padding-inline: 8px;
+    min-height: 42px;
+    gap: 5px;
+  }
   .da-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
