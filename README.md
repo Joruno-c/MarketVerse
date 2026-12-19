@@ -27,7 +27,7 @@ MarketVerse 可以让这些数字有个看得见的形状。
 
 ## 从一座城看懂一只股票
 
-[**v2.1.1 桌面版**](#下载体验)把「行情分析」和本机助手 [Dottie](docs/DOTTIE.md) 放在了同一座城里。下载后先用模拟行情走一遍这六个面板，不用注册或配置密钥。切到真实行情时，请先看报价来源和更新时间。
+[**v2.1.2 桌面版**](#下载体验)把「行情分析」和本机助手 [Dottie](docs/DOTTIE.md) 放在了同一座城里。下载后先用模拟行情走一遍这六个面板，不用注册或配置密钥。切到真实行情时，请先看报价来源和更新时间。
 
 | 先找变化最大的街区 | 再走近一家公司 |
 | :--- | :--- |
@@ -54,11 +54,17 @@ MarketVerse 可以让这些数字有个看得见的形状。
 
 **如果一栋楼今天长高了，成交量也在增加吗？** 把光标停在想看的 K 线上，点图表右上角的机器人，再选 **AI 解读**。Dottie 会带上这只证券的报价、图表周期和定位点。点开回答下方的「查看依据」，就能回到当时那组数字。即使下一笔行情来了，旧回答也保留提问时的快照。
 
-**周涨幅和光标处的价差分别从哪一天算起？** 涨幅以相邻两周为基准，光标可以停在更早的日期。v2.1.1 把两项比较分开列出。模型选择解读重点，图表提供当时的日期、数值和比较方向。回答里还能看到本机处理用了多久。
+**最后一段在涨，为什么分时首尾却在跌？** 在这张模拟苹果分时图上，价格从 246.6619 走到 243.85，比第一个观测点低了 1.14%。可前一个点只有 243.574，最后一段反而涨了 0.11%。点「分时涨跌」，Dottie 会把两个起点的价格和时间分开列出。
+
+[![Dottie 解读苹果模拟分时，分别核对首尾和相邻观测点，涨跌方向相反](docs/screenshots/dottie-intraday.png)](docs/DOTTIE.md)
+
+**问得具体，回答就从那一项开始。** v2.1.2 会在提问前预览重点。比如从组合切回行情，输入「先不看持仓，只问分时均价」，她会先锁定均价。只匹配一条依据时直接核对，涉及多项时由本机模型选取重点或补充依据。每一项数字、方向和引用都能回到提问时的快照。
+
+周 K 也有两个容易混淆的起点。周涨幅从上周收盘算起，十字线可以停在更早的一周。点开两条依据，就能看清它们各自的日期。
 
 [![Dottie 在本机解读苹果模拟周 K，分别标出光标、末点、上一周的收盘和周线合并依据](docs/screenshots/analysis-dottie.png)](docs/DOTTIE.md)
 
-想知道这栋楼在你的天际线中占了多少？先去「我的帝国」选一座城，再勾选 **结合组合**。Dottie 能解释单项权重和行业集中度。账本、成本和持仓数量不进入模型，问答留在本机，关闭面板后清空。
+想知道这栋楼在你的天际线中占了多少？先去「我的帝国」选一座城，再勾选 **结合组合**。示例组合里，英伟达占总资产的 19.4%，却占持仓市值的 21.39%。差别就在现金。Dottie 会把[两种占比的依据](docs/screenshots/dottie-portfolio.png)分别列出来。账本、成本和持仓数量不进入模型，问答留在本机，关闭面板后清空。
 
 **第一次用 AI 解读**　打开 **Dottie → AI 解读 → 一键安装**。内存低于 16 GiB 的 Mac 下载约 2.6 GB，建议预留 4 GB 磁盘空间。其他支持的设备下载约 5.1 GB，建议预留 6 GB。安装时可以收起面板继续看盘，取消后可续传。只用操作向导和看盘工具可以跳过下载。
 
@@ -118,23 +124,23 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.1.1-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.1.2-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 下载体验
 
-查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.1.1 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.1)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
+查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.1.2 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.2)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
 
 | 平台 | 下载 | 如何打开 |
 | --- | --- | --- |
-| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
-| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
-| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
-| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
-| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
+| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
+| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
+| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
+| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
+| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
 
-请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/MarketVerse-v2.1.1-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/MarketVerse-v2.1.2-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.2/SHA256SUMS-v2.1.2.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
 
 <details>
 <summary><strong>安装、升级、轻量模式和本机地址打不开时的处理</strong></summary>
@@ -145,7 +151,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.1.1-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.1.1-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.1.2-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.1.2-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　未安装 pnpm 时可先执行 `npm install -g pnpm@11.25.0`，再按[源码启动步骤](#从源码开发)构建并运行。
 

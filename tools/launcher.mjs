@@ -10,7 +10,7 @@ import { fileURLToPath, URL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const port = 5173
-export const version = '2.1.1'
+export const version = '2.1.2'
 export function launchAddress(args) {
   const root = `http://127.0.0.1:${port}/`
   return args.includes('--light') ? root + '?renderer=cpu' : root
