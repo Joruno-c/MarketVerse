@@ -10,11 +10,17 @@ const open = async (page: Page) => {
   await button(page, 'Dottie').click()
   await button(page, 'AI 解读').click()
 }
-function chartReply(input: DottieRequest) {
-  const selection = { focus: 1, related: 2 }
-  const answer = chartReading(input)?.render(selection)
-  if (!answer) throw Error('测试快照缺少可核对的图表资料')
-  return { model: localModel, mode: 'chart', selection, inferenceMs: 2312, answer }
+function chartReply(input: DottieRequest, selection = { focus: 1, related: 1 }) {
+  const reading = chartReading(input)
+  const answer = reading?.render(selection)
+  if (!reading || !answer) throw Error('测试快照缺少可核对的图表资料')
+  return {
+    model: localModel,
+    mode: reading.direct ? 'snapshot' : 'chart',
+    inferenceMs: reading.direct ? 0 : 2312,
+    selection,
+    answer,
+  }
 }
 async function installed(page: Page) {
   await page.route('**/api/dottie/status', (r) =>
@@ -82,35 +88,126 @@ for (const period of ['日 K', '周 K']) {
   })
 }
 
-test('分时沿用普通引用核对，不要求或展示 K 线模式', async ({ page }) => {
+test('分时按问题区分首尾、相邻、均价与成交量，小屏可核对原文，拒绝换方向、换引用和降级', async ({
+  page,
+}) => {
   await installed(page)
+  const requests: DottieRequest[] = []
+  let tamper = ''
   await page.route('**/api/dottie/ask', (route) => {
     const input: DottieRequest = route.request().postDataJSON()
-    const index = input.market.findIndex((line) => line.startsWith('分时 · '))
-    expect(index).toBeGreaterThanOrEqual(0)
-    expect(chartReading(input)).toBeUndefined()
-    return route.fulfill({
-      json: {
-        model: localModel,
-        answer: {
-          overview: '模拟分时走势。',
-          points: [{ text: input.market[index], refs: [index + 1] }],
-          guide: '打开分时图核对样本。',
-        },
-      },
-    })
+    requests.push(input)
+    const reply = chartReply(input)
+    const point = reply.answer.points[0]
+    if (tamper === 'direction') {
+      expect(point.text).toMatch(/价格(高于|低于|等于)样本算术均价/)
+      point.text = point.text.replace(/价格(高于|低于|等于)样本算术均价/, (_, direction) =>
+        direction === '高于' ? '价格低于样本算术均价' : '价格高于样本算术均价',
+      )
+    }
+    if (tamper === 'source') point.refs = [1]
+    if (tamper === 'mode')
+      return route.fulfill({ json: { model: localModel, answer: reply.answer } })
+    if (tamper === 'focus')
+      return route.fulfill({ json: chartReply({ ...input, question: '分时成交量有哪些？' }) })
+    return route.fulfill({ json: reply })
+  })
+  await page.goto('/?renderer=cpu')
+  await button(page, '专业 K 线').click()
+  await page.getByLabel('图表证券').selectOption('NASDAQ:stock:AAPL:USD')
+  await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
+  await page.getByTestId('pro-plot').press('Home')
+  await page.getByTitle('询问 Dottie').click()
+  await button(page, 'AI 解读').click()
+  await page.setViewportSize({ width: 320, height: 680 })
+  await expect(button(page, '量价解读')).toBeHidden()
+  const cases: [string, string[]][] = [
+    ['分时涨跌', ['分时首尾比较', '分时相邻比较']],
+    ['光标对比', ['光标与图表末点']],
+    ['分钟量', ['分时成交量']],
+    ['分时均价', ['分时均价']],
+  ]
+  for (const [i, [label, prefixes]] of cases.entries()) {
+    await button(page, label).click()
+    const preview = page.getByTestId('dottie-preview')
+    await expect(preview).toHaveText(/^将核对 · .+/)
+    const title = (await preview.innerText()).replace('将核对', '解读重点')
+    expect(requests).toHaveLength(i)
+    await submit(page)
+    await expect(page.getByTestId('dottie-focus')).toHaveText(title)
+    const status = page.getByTestId('dottie-chart-reading')
+    await expect(status).toContainText('按快照核对')
+    if (label === '分时均价') {
+      await expect(status).toContainText('直接核对 · 未调用模型')
+      await expect(status).not.toContainText('本机用时')
+    }
+    if (label === '分时涨跌') {
+      await expect(status).toContainText('本机用时 2.3 秒')
+      await expect(status).not.toContainText('未调用模型')
+    }
+    expect(requests[i].previous).toBe(requests[i - 1]?.question)
+    expect(requests[i].portfolio).toBeUndefined()
+    const facts = requests[i].market
+    for (const prefix of prefixes) {
+      const index = facts.findIndex((line) => line.startsWith(prefix))
+      expect(index).toBeGreaterThanOrEqual(0)
+      const section = answer(page).locator('section').filter({ hasText: prefix })
+      await expect(section.locator('p')).toHaveText(facts[index])
+      await expect(section.locator('summary')).toHaveText('查看依据 · ' + (index + 1))
+      await section.locator('summary').click()
+      await expect(section.getByText('提问时的行情与图表')).toBeVisible()
+      await expect(section.locator('li')).toHaveText(facts[index])
+    }
+    const dialog = page.getByRole('dialog')
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  }
+  for (tamper of ['direction', 'source', 'mode', 'focus']) {
+    await button(page, '分时均价').click()
+    await submit(page)
+    await expect(page.getByTestId('dottie').getByRole('alert')).toContainText('未通过核对')
+    await expect(answer(page)).toBeHidden()
+    await expect(page.getByTestId('dottie-chart-reading')).toBeHidden()
+  }
+})
+
+test('由提问时的快照决定是否需要模型，拒绝不匹配的模式、用时和选项', async ({ page }) => {
+  await installed(page)
+  const mean = '分时末点价格和样本算术均价相比怎样？'
+  const moves = '末点相对首个观测点、前一个观测点各涨跌多少？'
+  const openQuestion = '先看什么？'
+  const attempts = [
+    [mean, 'snapshot', 1, 1, 1],
+    [mean, 'chart', 2312, 1, 1],
+    [mean, 'snapshot', 0, 1, 2],
+    [moves, 'snapshot', 0, 1, 1],
+    [moves, 'chart', 0, 1, 1],
+    [moves, 'chart', 2312, 2, 1],
+    [openQuestion, 'chart', 2312, 1, 2],
+  ] as const
+  let index = 0
+  await page.route('**/api/dottie/ask', (route) => {
+    const input: DottieRequest = route.request().postDataJSON()
+    const [question, mode, inferenceMs, focus, related] = attempts[index++]
+    expect(input.question).toBe(question)
+    const selection = { focus, related }
+    // Keep the response consistent with its own selection where possible.
+    // Even a valid observation must obey the question's ranking contract.
+    const answer = chartReading(input)?.render(selection) ?? chartReply(input).answer
+    return route.fulfill({ json: { model: localModel, mode, inferenceMs, selection, answer } })
   })
   await page.goto('/?renderer=cpu')
   await button(page, '专业 K 线').click()
   await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
   await page.getByTitle('询问 Dottie').click()
   await button(page, 'AI 解读').click()
-  await query(page).fill('请说明分时走势的样本范围。')
-  await submit(page)
-  await expect(answer(page)).toContainText('模拟分时走势。')
-  await expect(page.getByTestId('dottie-chart-reading')).toBeHidden()
-  await answer(page).locator('summary').click()
-  await expect(answer(page).locator('li')).toContainText('分时 · ')
+  for (const [question] of attempts) {
+    await query(page).clear()
+    await query(page).fill(question)
+    await submit(page)
+    await expect(page.getByTestId('dottie').getByRole('alert')).toContainText('未通过核对')
+    await expect(answer(page)).toBeHidden()
+  }
+  expect(index).toBe(attempts.length)
 })
 
 test('Dottie 保留当前图表、周 K、指标和光标，用原始引用核对并在切换证券时清空上下文', async ({

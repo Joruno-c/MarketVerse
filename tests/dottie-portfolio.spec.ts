@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chartReading, localModel, type DottieRequest } from '../packages/shared/src'
+import {
+  chartReading,
+  localModel,
+  type DottieAnswer,
+  type DottieRequest,
+} from '../packages/shared/src'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -14,7 +19,11 @@ const weight = (page: Page, symbol: string) =>
 
 // Only the local inference service is mocked. The UI creates, selects and
 // updates real IndexedDB records in Playwright's isolated browser context.
-async function mockModel(page: Page, wait?: Promise<void>) {
+async function mockModel(
+  page: Page,
+  wait?: Promise<void>,
+  change?: (answer: DottieAnswer) => void,
+) {
   const requests: DottieRequest[] = []
   await page.route('**/api/dottie/status', (route) =>
     route.fulfill({ json: { installed: true, model: localModel, busy: false } }),
@@ -23,11 +32,19 @@ async function mockModel(page: Page, wait?: Promise<void>) {
     const body: DottieRequest = route.request().postDataJSON()
     requests.push(body)
     if (wait) await wait
-    const selection = { focus: 1, related: 2 }
-    const answer = chartReading(body)?.render(selection)
-    if (!answer) throw Error('缺少可核对的测试快照')
+    const selection = { focus: 1, related: 1 }
+    const reading = chartReading(body)
+    const answer = reading?.render(selection)
+    if (!reading || !answer) throw Error('缺少可核对的测试快照')
+    change?.(answer)
     await route.fulfill({
-      json: { model: localModel, mode: 'chart', selection, inferenceMs: 2312, answer },
+      json: {
+        model: localModel,
+        mode: reading.direct ? 'snapshot' : 'chart',
+        inferenceMs: reading.direct ? 0 : 2312,
+        selection,
+        answer,
+      },
     })
   })
   return requests
@@ -68,7 +85,10 @@ test('从个人城市选股解读，关闭后清空，全球市场重新授权�
   await stock.selectOption(nvda!)
   await askRisk(page)
   await expect(answer(page)).toContainText('当前标的占总资产 ' + pageWeight)
+  await expect(answer(page)).toContainText('本机用时 2.3 秒')
+  await expect(answer(page)).not.toContainText('未调用模型')
   await expect(answer(page)).toContainText('前三项合计占')
+  await expect(answer(page)).toContainText('当前标的占持仓市值')
   expect(requests).toHaveLength(1)
   const withCity = requests[0]
   expect(withCity.market.join('')).toContain('NVDA')
@@ -82,6 +102,17 @@ test('从个人城市选股解读，关闭后清空，全球市场重新授权�
     /星港金融城|NVDA|AAPL|BTC|VOO|TSLA|0700\.HK|600519\.SH|15000|151\.61|USD/,
   )
   expect(JSON.stringify(withCity)).not.toContain(cityId)
+  const lines = [...withCity.market, ...withCity.portfolio!]
+  for (const prefix of ['当前标的占总资产', '当前标的占持仓市值', '按持仓市值计算']) {
+    const index = lines.findIndex((line) => line.startsWith(prefix))
+    expect(index).toBeGreaterThanOrEqual(withCity.market.length)
+    const observation = answer(page).locator('section').filter({ hasText: prefix })
+    await expect(observation.locator('p')).toHaveText(lines[index])
+    await expect(observation.locator('summary')).toHaveText('查看依据 · ' + (index + 1))
+    await observation.locator('summary').click()
+    await expect(observation.getByText('已授权的组合摘要')).toBeVisible()
+    await expect(observation.locator('li')).toHaveText(lines[index])
+  }
   await permission(page).uncheck()
   await expect(answer(page)).toBeHidden()
   await page.keyboard.press('Escape')
@@ -110,6 +141,90 @@ test('从个人城市选股解读，关闭后清空，全球市场重新授权�
   await expect(answer(page)).toContainText('当前标的占总资产 ' + pageWeight)
   expect(requests[2].portfolio).toEqual(withCity.portfolio)
   expect([...new Set(await transactions.jsonValue())]).toEqual(['readonly'])
+})
+
+test('仅看组合时区分现金、行业和集中度，保留百分比却替换分母或次序也不显示', async ({ page }) => {
+  let tamper = ''
+  const requests = await mockModel(page, undefined, (answer) => {
+    if (tamper === 'basis') {
+      const point = answer.points[0]
+      expect(point.text).toContain('现金占总资产')
+      point.text = point.text.replace('现金占总资产', '现金占持仓市值')
+    }
+    if (tamper === 'order') {
+      expect(answer.points.length).toBeGreaterThan(1)
+      answer.points.reverse()
+    }
+  })
+  await page.goto('/?renderer=cpu')
+  await enterCity(page)
+  await position(page, 'NVDA').click()
+  await openAnalysis(page)
+  await expect(button(page, '现金占比')).toBeHidden()
+  await permission(page).check()
+  await expect(button(page, '组合风险')).toBeEnabled()
+  const stock = page.getByLabel('解读证券')
+  await stock.selectOption('')
+  await expect(button(page, '量价解读')).toBeHidden()
+  for (const [label, prefix] of [
+    ['组合风险', '按持仓市值计算'],
+    ['行业占比', '行业或资产类别中'],
+    ['现金占比', '现金占总资产'],
+  ]) {
+    await button(page, label).click()
+    await expect(page.getByTestId('dottie-preview')).toHaveText(/^将核对 · .+/)
+    await button(page, '开始解读').click()
+    await expect(answer(page).locator('section').first().locator('p')).toContainText(prefix)
+    const body = requests.at(-1)!
+    expect(body.market.join()).not.toMatch(/NVDA|AAPL|日 K/)
+    expect(body.portfolio!.join()).not.toContain('当前标的占')
+    await expect(answer(page).locator('section').first().locator('p')).toHaveText(
+      body.portfolio!.find((text) => text.startsWith(prefix))!,
+    )
+  }
+  await expect(answer(page)).not.toContainText(/前三项合计占|行业或资产类别中/)
+  await expect(answer(page)).toContainText('直接核对 · 未调用模型')
+  await expect(answer(page)).not.toContainText('本机用时')
+  tamper = 'basis'
+  await button(page, '现金占比').click()
+  await button(page, '开始解读').click()
+  await expect(page.getByTestId('dottie').getByRole('alert')).toContainText('未通过核对')
+  await expect(answer(page)).toBeHidden()
+  tamper = 'order'
+  await stock.selectOption('NASDAQ:stock:NVDA:USD')
+  await askRisk(page)
+  await expect(page.getByTestId('dottie').getByRole('alert')).toContainText('未通过核对')
+  await expect(answer(page)).toBeHidden()
+})
+
+test('从组合切换到分时问题时只看分时依据，取消授权后不再附带上个问题', async ({ page }) => {
+  const requests = await mockModel(page)
+  await page.goto('/?renderer=cpu')
+  await enterCity(page)
+  await button(page, '全球市场').click()
+  await button(page, '专业 K 线').click()
+  await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
+  await page.getByTitle('询问 Dottie').click()
+  await button(page, 'AI 解读').click()
+  await permission(page).check()
+  await button(page, '现金占比').click()
+  await button(page, '开始解读').click()
+  await expect(answer(page)).toContainText('现金占总资产')
+  await expect(answer(page)).toContainText('直接核对 · 未调用模型')
+  await button(page, '分时均价').click()
+  await button(page, '开始解读').click()
+  await expect(answer(page)).toContainText('分时均价 ·')
+  await expect(answer(page)).not.toContainText(/现金|持仓|集中度/)
+  expect(requests[1].previous).toBe(requests[0].question)
+  expect(requests[1].portfolio).toBeDefined()
+  await permission(page).uncheck()
+  await expect(answer(page)).toBeHidden()
+  await expect(page.getByTestId('dottie')).not.toContainText('现金占总资产')
+  await button(page, '分时涨跌').click()
+  await button(page, '开始解读').click()
+  await expect(answer(page)).toContainText('分时首尾比较')
+  expect(requests[2].portfolio).toBeUndefined()
+  expect(requests[2].previous).toBeUndefined()
 })
 
 test('重新载入只分析已选城市，解读过程中另一标签改账后丢弃旧结果', async ({ page, context }) => {

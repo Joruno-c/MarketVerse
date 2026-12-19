@@ -15,7 +15,6 @@ import {
   analysisInputIssue,
   chartReading,
   dottieQuestionLimit,
-  supportedAnalysis,
   type DottieAnswer,
   type DottieRequest,
   type FxSnapshot,
@@ -55,16 +54,62 @@ type Snapshot = {
   q?: Quote
   time: string
   brief: ReturnType<typeof marketBrief>
-  answer?: DottieAnswer
-  inferenceMs?: number
+  result?: { answer: DottieAnswer; inferenceMs: number; label: string }
 }
 const periods = { intraday: '分时', day: '日 K', week: '周 K', month: '月 K' }
 const changed = '组合已变更或报价已过期，请重新勾选结合组合。'
-const prompts = [
-  ['量价解读', '最近的价格和成交量怎样变化？请结合图表说明，再告诉我应核对什么。'],
-  ['核对指标', '当前图表的指标说明了什么？如果有光标定位，区分定位点与图表末点。'],
-  ['组合风险', '这项资产在我的组合中占多大比重？请区分总资产与持仓市值，并说明集中度风险。'],
-]
+
+function suggestions(brief: Snapshot['brief'], portfolio?: string[]) {
+  const prompts: [string, string][] = []
+  if (portfolio) {
+    if (portfolio.some((line) => /组合暂不可估值|暂不计算占比与集中度/.test(line))) {
+      prompts.push(['估值缺项', '为什么我的组合暂时不能估值？'])
+    } else {
+      if (portfolio.some((line) => line.startsWith('按持仓市值计算')))
+        prompts.push([
+          '组合风险',
+          brief.period
+            ? '这项资产在我的组合中占总资产多少？请区分持仓市值和集中度。'
+            : '组合的最大单项和前三项持仓集中度是多少？',
+        ])
+      if (portfolio.some((line) => line.startsWith('现金占总资产')))
+        prompts.push(['现金占比', '现金占总资产的比例是多少？'])
+      if (portfolio.some((line) => line.startsWith('行业或资产类别中')))
+        prompts.push(['行业占比', '哪个行业占持仓市值的比例最高？'])
+    }
+  }
+  if (!brief.period) return prompts
+  if (!brief.points) {
+    prompts.push(['样本范围', '当前图表为什么没有走势？缺少哪些样本？'])
+  } else if (brief.period === 'intraday') {
+    prompts.push(
+      ['分时涨跌', '末点相对首个观测点、前一个观测点各涨跌多少？'],
+      ['分时均价', '分时末点价格和样本算术均价相比怎样？'],
+      ['分钟量', '分时的分钟成交量有哪些数据可核对？'],
+    )
+  } else {
+    if (brief.period !== 'day')
+      prompts.push(['周期涨跌', '图表末点比上期收盘涨跌多少？这个周期怎样合并？'])
+    else if (brief.facts.some((line) => line.startsWith('末根日 K 较前一根')))
+      prompts.push(['量价解读', '末根日 K 和前一根相比，收盘价和成交量怎样变化？'])
+    else prompts.push(['收盘变化', '前一根与末根的收盘价相比怎样？'])
+    const indicators =
+      brief.facts
+        .find((line) => line.startsWith('所选指标 · '))
+        ?.slice('所选指标 · '.length)
+        .split('、')
+        .filter((name) => name !== '成交量')
+        .join('、') || '均线和 MACD'
+    prompts.push([
+      '核对指标',
+      brief.cursor
+        ? '光标和图表末点的' + indicators + '有什么不同？'
+        : '末点的' + indicators + '位置怎样？',
+    ])
+  }
+  if (brief.cursor) prompts.push(['光标对比', '光标处与图表末点的价格如何比较？'])
+  return prompts
+}
 const issues: Record<string, string> = {
   timeout: '本机推理超时。请关闭占用内存的应用后重试。',
   unavailable: '暂时无法运行模型。请检查安装、显卡驱动和可用内存后重试。',
@@ -79,6 +124,68 @@ const options: RequestInit = {
   redirect: 'error',
 }
 const headers = { 'X-MarketVerse': '1' }
+
+function fields<K extends string>(data: unknown, ...keys: K[]): data is Record<K, unknown> {
+  return (
+    !!data &&
+    typeof data === 'object' &&
+    Object.keys(data).length === keys.length &&
+    keys.every((key) => Object.hasOwn(data, key))
+  )
+}
+
+// Rebuild from the exact submitted snapshot, including the question. A valid
+// citation with the wrong denominator, comparison or topic is still invalid.
+function verify(input: DottieRequest, model: string, reply: unknown): Snapshot['result'] {
+  if (
+    !fields(reply, 'model', 'mode', 'selection', 'inferenceMs', 'answer') ||
+    reply.model !== model ||
+    !fields(reply.selection, 'focus', 'related') ||
+    typeof reply.inferenceMs !== 'number' ||
+    !Number.isSafeInteger(reply.inferenceMs)
+  )
+    return
+  const { focus, related } = reply.selection
+  if (typeof focus !== 'number' || typeof related !== 'number') return
+  const reading = chartReading(input)
+  if (!reading) return
+  // The submitted facts determine which path is allowed. The service cannot
+  // claim an instant answer for a question that requires the model to choose.
+  if (reading.direct) {
+    if (reply.mode !== 'snapshot' || reply.inferenceMs !== 0 || focus !== 1 || related !== 1) return
+  } else {
+    if (reply.mode !== 'chart' || reply.inferenceMs < 1) return
+    if (reading.focusLabel ? focus !== 1 : focus !== related) return
+  }
+  const answer = reading.render({ focus, related })
+  if (!answer || !fields(reply.answer, 'overview', 'points', 'guide')) return
+  const { overview, points, guide } = reply.answer
+  if (
+    overview !== answer.overview ||
+    guide !== answer.guide ||
+    !Array.isArray(points) ||
+    points.length !== answer.points.length
+  )
+    return
+  const facts = [...input.market, ...(input.portfolio ?? [])]
+  for (const [i, { text, refs }] of answer.points.entries()) {
+    const row = points[i]
+    if (
+      !fields(row, 'text', 'refs') ||
+      row.text !== text ||
+      !Array.isArray(row.refs) ||
+      row.refs.length !== 1 ||
+      refs.length !== 1 ||
+      row.refs[0] !== refs[0] ||
+      text !== facts[refs[0] - 1]
+    )
+      return
+  }
+  const label = reading.options.find((item) => item.ref === answer.points[0]?.refs[0])?.label
+  if (!label || (reading.focusLabel && reading.focusLabel !== label)) return
+  return { answer, inferenceMs: reply.inferenceMs, label }
+}
+
 function Evidence({ lines, refs }: { lines: string[]; refs?: number[] }) {
   return (
     <ol className="da-facts">
@@ -90,16 +197,42 @@ function Evidence({ lines, refs }: { lines: string[]; refs?: number[] }) {
     </ol>
   )
 }
-function Insights({ answer, lines }: { answer: DottieAnswer; lines: string[] }) {
+function Insights({
+  result,
+  lines,
+  marketCount,
+}: {
+  result: NonNullable<Snapshot['result']>
+  lines: string[]
+  marketCount: number
+}) {
+  const { answer, label, inferenceMs } = result
   return (
     <div className="da-answer" data-testid="dottie-answer">
+      <div className="da-reading" data-testid="dottie-chart-reading">
+        <span>
+          <Check size={15} />
+          按快照核对 · {answer.points.length} 项
+        </span>
+        {inferenceMs === 0 ? (
+          <span>直接核对 · 未调用模型</span>
+        ) : (
+          <span>
+            本机用时 {inferenceMs < 100 ? '不足 0.1' : (inferenceMs / 1000).toFixed(1)} 秒
+          </span>
+        )}
+      </div>
+      <div className="da-focus" data-testid="dottie-focus">
+        解读重点 · {label}
+      </div>
       <strong>{answer.overview}</strong>
-      {answer.points.map(({ text, refs }, i) => (
-        <section key={i}>
+      {answer.points.map(({ text, refs }) => (
+        <section key={refs[0]}>
           {text.trim() !== answer.overview.trim() && <p>{text}</p>}
           <details>
-            <summary>查看依据 · {[...new Set(refs)].join('、')}</summary>
-            <Evidence lines={lines} refs={[...new Set(refs)]} />
+            <summary>查看依据 · {refs[0]}</summary>
+            <small>{refs[0] > marketCount ? '已授权的组合摘要' : '提问时的行情与图表'}</small>
+            <Evidence lines={lines} refs={refs} />
           </details>
         </section>
       ))}
@@ -173,10 +306,12 @@ function Session({
   const now = focus ? portfolioBrief(focus, q?.id) : undefined
   const view = snapshot?.q ?? q
   const brief = snapshot?.brief ?? live
-  const lines = [...brief.facts, ...(snapshot?.input.portfolio ?? now ?? [])]
+  const lines = snapshot
+    ? [...snapshot.input.market, ...(snapshot.input.portfolio ?? [])]
+    : [...live.facts, ...(now ?? [])]
   const compare = (facts: string[]) => facts.join('\n').replace(/报价距今 \d+ 分钟。/g, '')
   const updated = snapshot && compare(snapshot.input.market) !== compare(live.facts)
-  const summary = snapshot?.input.portfolio ?? now ?? []
+  const summary = (snapshot ? snapshot.input.portfolio : now) ?? []
   const weight = summary.find(
     (line) => line.startsWith('当前标的占总资产') || line.startsWith('组合未持有'),
   )
@@ -184,6 +319,13 @@ function Session({
   const ready = !!model && model.state !== 'pending'
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
+  const previous = snapshot?.result ? snapshot.input.question : undefined
+  const prompts = suggestions(live, now)
+  const preview =
+    enabled && !unavailable && !analysisInputIssue(query)
+      ? chartReading({ question: query.trim(), previous, market: live.facts, portfolio: now })
+          ?.focusLabel
+      : undefined
   const availableOptions = rows.map((row) => (
     <option key={row.id} value={row.id}>
       {row.symbol} · {row.name}
@@ -250,6 +392,7 @@ function Session({
     try {
       // Revalue on the same render's prices. Never combine a new quote and a stale weight.
       let portfolio: string[] | undefined
+      let submittedCity: PortfolioFocus | undefined
       if (focus) {
         const cityAtClick = empire ? currentPortfolio() : undefined
         if (!(await portfolioCurrent(focus))) return stale()
@@ -265,9 +408,9 @@ function Session({
           return stale()
         portfolio = portfolioBrief(city, q?.id)
         if (!portfolio.length) return stale()
+        submittedCity = city
       }
       if (signal.aborted) return
-      const previous = snapshot?.answer ? snapshot.input.question : undefined
       const input: DottieRequest = { question, market: live.facts, portfolio, previous }
       const current = { q, input, time, brief: live }
       save(current)
@@ -280,7 +423,9 @@ function Session({
       })
       const result = await res.json()
       if (signal.aborted) return
-      if (focus && !(await portfolioCurrent(focus))) return stale()
+      if (submittedCity && !(await portfolioCurrent(submittedCity))) return stale()
+      if (signal.aborted) return
+      if (focus && focus !== submittedCity && !(await portfolioCurrent(focus))) return stale()
       if (signal.aborted) return
       if (!res.ok) {
         if (result.code === 'not_installed') {
@@ -291,26 +436,9 @@ function Session({
         }
         return alert(Object.hasOwn(issues, result.code) ? issues[result.code] : issues.unavailable)
       }
-      if (
-        result.model !== model.name ||
-        !supportedAnalysis(result.answer, [...input.market, ...(portfolio ?? [])])
-      )
-        return alert(issues.unverified)
-      // The request determines which contract applies. A stale or malformed
-      // response must not opt a chart back into free-form generation.
-      const reading = chartReading(input)
-      if (reading || result.mode === 'chart') {
-        const checked = reading?.render(result.selection)
-        if (
-          result.mode !== 'chart' ||
-          !checked ||
-          JSON.stringify(result.answer) !== JSON.stringify(checked) ||
-          !Number.isSafeInteger(result.inferenceMs) ||
-          result.inferenceMs < 1
-        )
-          return alert(issues.unverified)
-        save({ ...current, answer: checked, inferenceMs: result.inferenceMs })
-      } else save({ ...current, answer: result.answer })
+      const checked = verify(input, model.name, result)
+      if (!checked) return alert(issues.unverified)
+      save({ ...current, result: checked })
       edit('')
     } catch (error) {
       if (!signal.aborted)
@@ -398,8 +526,8 @@ function Session({
               : focus
                 ? focus.status === 'pending'
                   ? '估值暂不完整，仅说明缺项。'
-                  : '已选城市 · ' + focus.count + ' 项持仓 · 仅含汇总'
-                : '仅在勾选后使用持仓数、占比和集中度，不包含金额及流水。'}
+                  : '已选城市 · ' + focus.count + ' 项持仓 · 取消勾选即清空问答'
+                : '勾选后仅使用组合摘要，含项数、占比、分类和估值缺项。不含金额及流水。'}
           </small>
           {weight && <small className="da-weight">{weight}</small>}
           {top && <small className="da-weight">{top}</small>}
@@ -409,7 +537,7 @@ function Session({
             <ArrowUpRight size={14} />
           </button>
         </div>
-        <details className="da-sources">
+        <details className="da-sources" key={focus ? 'combined' : 'market'}>
           <summary>
             {snapshot ? '提问时的依据' : '预览解读依据'} · {lines.length} 条
           </summary>
@@ -433,7 +561,7 @@ function Session({
         {model?.state === 'completed' && !snapshot && (
           <div className="da-guide" role="status">
             <Check size={16} />
-            安装完成。首次提问时会校验并加载模型，可能需要一些时间。
+            安装完成。问题只有一条明确依据时可直接核对。首次调用模型时需要校验和加载文件。
           </div>
         )}
         {ready && (
@@ -455,36 +583,32 @@ function Session({
                       {unavailable ? '先选一只证券，或勾选结合组合' : '你想先看懂哪一处变化？'}
                     </strong>
                     <p>
-                      我可以结合当前报价和图表，解释量价、指标与组合风险。每条观察都能展开查看依据。
+                      {focus
+                        ? '可以单独问现金占比、持仓集中度或估值缺项。每条观察都能展开核对。'
+                        : live.period === 'intraday' && live.points
+                          ? '试着比较末点和首个观测点，再看它与前一个点的涨跌方向是否相同。'
+                          : '选下方的问题或直接输入。提问前可查看解读重点，回答后可逐条核对依据。'}
                     </p>
                   </div>
                 </div>
               )}
-              {busy && <p role="status">正在本机解读，首次加载和校验模型会稍久一些…</p>}
-              {snapshot?.inferenceMs && (
-                <div className="da-reading" data-testid="dottie-chart-reading">
-                  <span>
-                    <ChartCandlestick size={15} />
-                    按快照核对
-                  </span>
-                  <span>
-                    本机用时{' '}
-                    {snapshot.inferenceMs < 100
-                      ? '不足 0.1'
-                      : (snapshot.inferenceMs / 1000).toFixed(1)}{' '}
-                    秒
-                  </span>
-                  <small>模型选择解读重点，数值和比较来自提问时的资料。</small>
-                </div>
+              {busy && <p role="status">正在本机核对资料。若需调用模型，首次加载会稍久一些…</p>}
+              {snapshot?.result && (
+                <Insights
+                  result={snapshot.result}
+                  lines={lines}
+                  marketCount={snapshot.input.market.length}
+                />
               )}
-              {snapshot?.answer && <Insights answer={snapshot.answer} lines={lines} />}
             </div>
-            <div className="da-shortcuts">
-              {prompts.map(([label, text], i) => (
+            <div className="da-shortcuts" role="group" aria-label="填入问题">
+              {prompts.map(([label, text]) => (
                 <button
                   key={label}
-                  disabled={!enabled || (i === 2 ? !focus : !live.period)}
+                  title={text}
+                  disabled={!enabled}
                   onClick={() => {
+                    alert('')
                     edit(text)
                     field.current?.focus()
                   }}
@@ -502,13 +626,14 @@ function Session({
                 disabled={busy}
                 value={query}
                 placeholder={
-                  snapshot?.answer
-                    ? '继续追问，将附上上一问并更新快照…'
-                    : '问 Dottie，例如「光标处的量价有什么特点？」'
+                  snapshot?.result ? '继续追问，将附上上一问并更新快照…' : '向 Dottie 提问…'
                 }
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(e) => edit(e.target.value)}
+                onChange={(e) => {
+                  alert('')
+                  edit(e.target.value)
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
                     e.preventDefault()
@@ -517,9 +642,14 @@ function Session({
                 }}
               />
               <div>
-                <small>
-                  {query.length} / {dottieQuestionLimit}
-                </small>
+                <div className="da-draft">
+                  <small role="status" data-testid="dottie-preview">
+                    {preview && '将核对 · ' + preview}
+                  </small>
+                  <small>
+                    {query.length} / {dottieQuestionLimit}
+                  </small>
+                </div>
                 {busy ? (
                   <button onClick={clear}>
                     <Square size={14} />

@@ -118,8 +118,10 @@
   min-height: 24px;
 }
 .da-grid summary:focus-visible,
+.da-shortcuts button:focus-visible,
 .dt-tabs button:focus-visible {
   outline: 2px solid #86caff;
+  outline-offset: 2px;
 }
 .da-grid summary:hover,
 .da-link:hover {
@@ -218,12 +220,25 @@
   gap: 5px;
   color: #80e6cb;
 }
-.da-reading small {
-  width: 100%;
-  line-height: 1.55;
+.da-focus,
+.da-draft small:first-child {
+  color: #9fccff;
+  font-size: 13px;
+}
+.da-focus {
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+.da-answer {
+  font-variant-numeric: tabular-nums;
 }
 .da-answer section {
   margin: 10px 0;
+  padding-left: 12px;
+  border-left: 2px solid #88b8ff47;
+}
+.da-answer section:first-of-type {
+  border-left-color: #72d9c4;
 }
 .da-answer section p {
   margin-bottom: 3px;
@@ -253,6 +268,9 @@
 .da-shortcuts button:hover:enabled {
   background: #213758;
 }
+.da-shortcuts:empty {
+  display: none;
+}
 .da-compose {
   background: #091322;
   border: 1px solid #47658c;
@@ -280,7 +298,17 @@
 .da-compose > div {
   margin-top: 8px;
 }
+.da-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.da-draft small:empty {
+  display: none;
+}
 .da-compose button {
+  flex-shrink: 0;
   background: #3774d9;
   min-height: 36px;
   color: white;
@@ -490,6 +518,7 @@
   }
   .da-shortcuts button {
     padding: 5px 8px;
+    min-height: 36px;
   }
   .da-compose textarea {
     font-size: 16px;

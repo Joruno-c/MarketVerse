@@ -124,11 +124,18 @@ test('轻量模型按本机状态显示空间和名称，只接受与安装版�
   await page.getByLabel('解读证券').selectOption('NASDAQ:stock:AAPL:USD')
   let replyModel = localModel
   await page.route('**/api/dottie/ask', (route) => {
-    const selection = { focus: 1, related: 2 }
-    const answer = chartReading(route.request().postDataJSON())?.render(selection)
-    if (!answer) throw Error('缺少测试行情')
+    const selection = { focus: 1, related: 1 }
+    const reading = chartReading(route.request().postDataJSON())
+    const answer = reading?.render(selection)
+    if (!reading || !answer) throw Error('缺少测试行情')
     return route.fulfill({
-      json: { model: replyModel, mode: 'chart', selection, inferenceMs: 2312, answer },
+      json: {
+        model: replyModel,
+        mode: reading.direct ? 'snapshot' : 'chart',
+        inferenceMs: reading.direct ? 0 : 2312,
+        selection,
+        answer,
+      },
     })
   })
   await input(page).fill('这是什么类型的报价？')
