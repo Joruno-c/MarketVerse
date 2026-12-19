@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, HardDriveDownload, RefreshCw, ShieldCheck, X } from 'lucide-react'
-import { localModel } from '@marketverse/shared'
+import { compactModel, localModel } from '@marketverse/shared'
 
-export type ModelReady = 'installed' | 'completed'
+type ModelName = typeof localModel | typeof compactModel
+export type ModelStatus = { name: ModelName; state: 'pending' | 'installed' | 'completed' }
 
 const stages = {
   idle: '尚未安装本机模型',
@@ -54,10 +55,11 @@ async function request(task: Task, signal: AbortSignal) {
   return response.json()
 }
 
-async function installed(signal: AbortSignal): Promise<boolean> {
-  const info = await request('status', signal)
-  if (info.model !== localModel || typeof info.installed !== 'boolean') throw Error()
-  return info.installed
+async function status(signal: AbortSignal): Promise<{ model: ModelName; installed: boolean }> {
+  const { model, installed } = await request('status', signal)
+  if ((model !== localModel && model !== compactModel) || typeof installed !== 'boolean')
+    throw Error()
+  return { model, installed }
 }
 
 async function progress(task: Exclude<Task, 'status'>, signal: AbortSignal): Promise<Install> {
@@ -76,7 +78,13 @@ async function progress(task: Exclude<Task, 'status'>, signal: AbortSignal): Pro
   return info
 }
 
-export function DottieInstall({ onReady }: { onReady: (value: ModelReady) => void }) {
+export function DottieInstall({
+  name,
+  onStatus,
+}: {
+  name?: ModelName
+  onStatus: (value: ModelStatus) => void
+}) {
   const [info, setInfo] = useState<Install>()
   const [pending, setPending] = useState<Task | undefined>('status')
   const [failure, setFailure] = useState('')
@@ -97,9 +105,10 @@ export function DottieInstall({ onReady }: { onReady: (value: ModelReady) => voi
       let issue = '无法连接本机服务，请确认 MarketVerse 正在运行。'
       try {
         if (task === 'status') {
-          const ready = await installed(signal)
+          const { model, installed } = await status(signal)
           if (signal.aborted) return
-          if (ready) return onReady('installed')
+          onStatus({ name: model, state: installed ? 'installed' : 'pending' })
+          if (installed) return
         }
         issue =
           task === 'start' || task === 'cancel'
@@ -110,9 +119,10 @@ export function DottieInstall({ onReady }: { onReady: (value: ModelReady) => voi
         setInfo(next)
         if (next.stage === 'done') {
           issue = '文件已下载，但尚未确认模型可用。请重新检查。'
-          const ready = await installed(signal)
+          const { model, installed } = await status(signal)
           if (signal.aborted) return
-          if (ready) return onReady('completed')
+          onStatus({ name: model, state: installed ? 'completed' : 'pending' })
+          if (installed) return
           // The files may have been moved after the service finished installing.
           setInfo({ ...next, stage: 'error', downloaded: 0, message: issue })
         } else if (active(next)) {
@@ -126,7 +136,7 @@ export function DottieInstall({ onReady }: { onReady: (value: ModelReady) => voi
         setPending(undefined)
       }
     },
-    [onReady],
+    [onStatus],
   )
   useEffect(() => {
     void run('status')
@@ -157,16 +167,18 @@ export function DottieInstall({ onReady }: { onReady: (value: ModelReady) => voi
         <strong role="status">{title}</strong>
       </div>
       <p>让 Dottie 在这台电脑上解读行情、K 线和你授权的组合。无需注册或购买 API 额度。</p>
-      <div className="di-space">
-        <div>
-          <small>首次下载</small>
-          <b>约 5.1 GB</b>
+      {name && (
+        <div className="di-space">
+          <div>
+            <small>首次下载</small>
+            <b>{name === compactModel ? '约 2.6 GB' : '约 5.1 GB'}</b>
+          </div>
+          <div>
+            <small>建议预留空间</small>
+            <b>{name === compactModel ? '至少 4 GB' : '至少 6 GB'}</b>
+          </div>
         </div>
-        <div>
-          <small>建议预留空间</small>
-          <b>至少 6 GB</b>
-        </div>
-      </div>
+      )}
       <small className="di-source">
         <ShieldCheck size={16} aria-hidden />从 Hugging Face 下载 Qwen3 模型，从 GitHub 下载
         llama.cpp 引擎。安装时校验文件。

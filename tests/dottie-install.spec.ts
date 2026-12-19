@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { localModel } from '../packages/shared/src/dottie'
+import { compactModel, localModel } from '../packages/shared/src/dottie'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const input = (page: Page) => page.getByLabel('向 Dottie 提交行情问题')
@@ -18,7 +18,7 @@ async function localService(page: Page) {
     total: 5_100_000_000,
     message: '',
   }
-  const service = { job, installed: false, calls: [] as string[], reject: false }
+  const service = { job, model: localModel, installed: false, calls: [] as string[], reject: false }
   await page.route('**/api/dottie/**', async (route) => {
     const request = route.request()
     expect(request.headers()['x-marketverse']).toBe('1')
@@ -30,7 +30,7 @@ async function localService(page: Page) {
       expect(request.method()).toBe('GET')
       service.calls.push('status')
       return route.fulfill({
-        json: { model: localModel, installed: service.installed, busy: false },
+        json: { model: service.model, installed: service.installed, busy: false },
       })
     }
     expect(url.pathname).toBe('/api/dottie/install')
@@ -61,6 +61,9 @@ test('本机安装按点击启动，切页恢复进度，取消后续传，校�
   const progress = panel.getByRole('progressbar', { name: '下载进度' })
   await open(page)
   await expect(button(page, '一键安装')).toBeEnabled()
+  await expect(page.getByTestId('dottie')).toContainText(localModel)
+  await expect(panel).toContainText('约 5.1 GB')
+  await expect(panel).toContainText('至少 6 GB')
   expect(calls).toEqual(['status', 'progress'])
   await testInfo.attach('desktop', {
     body: await page.getByRole('dialog').screenshot(),
@@ -98,6 +101,60 @@ test('本机安装按点击启动，切页恢复进度，取消后续传，校�
   await expect(page.getByTestId('dottie')).toContainText('安装完成')
   expect(calls.at(-1)).toBe('status')
   expect(calls.filter((c) => c === 'start' || c === 'cancel')).toEqual(['start', 'cancel', 'start'])
+})
+
+test('轻量模型按本机状态显示空间和名称，只接受与安装版本相符的解读', async ({ page }) => {
+  const service = await localService(page)
+  service.model = compactModel
+  service.job.total = 2_600_000_000
+  const dialog = page.getByTestId('dottie')
+  const panel = page.getByTestId('dottie-install')
+  await open(page)
+  await expect(dialog).toContainText(compactModel)
+  await expect(panel).toContainText('约 2.6 GB')
+  await expect(panel).toContainText('至少 4 GB')
+  await expect(dialog).not.toContainText(localModel)
+  await button(page, '一键安装').click()
+  await expect(button(page, '取消安装')).toBeEnabled()
+  service.job.stage = 'done'
+  service.job.downloaded = service.job.total
+  service.installed = true
+  await expect(dialog).toContainText('安装完成')
+  await expect(dialog).toContainText(compactModel)
+  await page.getByLabel('解读证券').selectOption('NASDAQ:stock:AAPL:USD')
+  let replyModel = localModel
+  await page.route('**/api/dottie/ask', (route) =>
+    route.fulfill({
+      json: {
+        model: replyModel,
+        answer: {
+          overview: '当前为模拟数据。',
+          points: [{ text: '报价包含模拟时点。', refs: [1] }],
+          guide: '打开专业图表核对样本。',
+        },
+      },
+    }),
+  )
+  await input(page).fill('这是什么类型的报价？')
+  await button(page, '开始解读').click()
+  await expect(dialog.getByRole('alert')).toContainText('未通过核对')
+  await expect(page.getByTestId('dottie-answer')).toBeHidden()
+  replyModel = compactModel
+  await button(page, '开始解读').click()
+  await expect(page.getByTestId('dottie-answer')).toContainText('当前为模拟数据。')
+})
+
+test('本机状态出现未知模型时不开放安装或提问', async ({ page }) => {
+  const service = await localService(page)
+  service.model = 'unknown'
+  service.installed = true
+  await open(page)
+  const dialog = page.getByTestId('dottie')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog).not.toContainText('unknown')
+  await expect(input(page)).toBeHidden()
+  await expect(button(page, '一键安装')).toBeHidden()
+  expect(service.calls).toEqual(['status'])
 })
 
 test('安装失败不回显底层错误，未确认安装前不开放解读，不自动重试下载', async ({ page }) => {

@@ -14,7 +14,6 @@ import {
 import {
   analysisInputIssue,
   dottieQuestionLimit,
-  localModel,
   supportedAnalysis,
   type DottieAnswer,
   type DottieRequest,
@@ -27,7 +26,7 @@ import type { MonitorActions } from './useMonitor'
 import type { GrowthView } from './growth/store'
 import { marketBrief, type ChartFocus } from './dottieMarket'
 import { mentionedQuote, type Context, type Destination } from './dottieGuide'
-import { DottieInstall, type ModelReady } from './DottieInstall'
+import { DottieInstall, type ModelStatus } from './DottieInstall'
 import {
   portfolioBrief,
   portfolioCurrent,
@@ -113,7 +112,7 @@ function Insights({ answer, lines }: { answer: DottieAnswer; lines: string[] }) 
 export default function DottieAI(props: Props) {
   const [selected, select] = useState(props.q?.id ?? '')
   const [focus, include] = useState<PortfolioFocus>()
-  const [model, setModel] = useState<ModelReady>()
+  const [model, setModel] = useState<ModelStatus>()
   const { data } = props.analysis
   const allowed = new Set([...props.rows.map((row) => row.id), ...(focus?.ids ?? []), props.q?.id])
   const rows = data.filter((row) => allowed.has(row.id))
@@ -152,8 +151,8 @@ function Session({
   select: (id: string) => void
   focus?: PortfolioFocus
   include: (focus?: PortfolioFocus) => void
-  model?: ModelReady
-  setModel: (model?: ModelReady) => void
+  model?: ModelStatus
+  setModel: (model?: ModelStatus) => void
 }) {
   const [message, alert] = useState('')
   const [query, edit] = useState('')
@@ -180,7 +179,7 @@ function Session({
     (line) => line.startsWith('当前标的占总资产') || line.startsWith('组合未持有'),
   )
   const top = summary.find((line) => line.startsWith('按持仓市值计算'))
-  const ready = !!model
+  const ready = !!model && model.state !== 'pending'
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
   const availableOptions = rows.map((row) => (
@@ -291,7 +290,7 @@ function Session({
         return alert(Object.hasOwn(issues, result.code) ? issues[result.code] : issues.unavailable)
       }
       if (
-        result.model !== localModel ||
+        result.model !== model.name ||
         !supportedAnalysis(result.answer, [...input.market, ...(portfolio ?? [])])
       )
         return alert(issues.unverified)
@@ -405,7 +404,7 @@ function Session({
         <div className="da-head">
           <span>
             <Cpu size={16} />
-            本机 · {localModel}
+            本机 · {model?.name ?? 'Dottie'}
           </span>
           {snapshot && (
             <button disabled={busy} onClick={clear}>
@@ -414,8 +413,8 @@ function Session({
             </button>
           )}
         </div>
-        {!ready && <DottieInstall onReady={setModel} />}
-        {model === 'completed' && !snapshot && (
+        {!ready && <DottieInstall name={model?.name} onStatus={setModel} />}
+        {model?.state === 'completed' && !snapshot && (
           <div className="da-guide" role="status">
             <Check size={16} />
             安装完成。首次提问时会校验并加载模型，可能需要一些时间。
