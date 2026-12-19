@@ -2,7 +2,9 @@ import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
 import { localModel, type DottieRequest } from '@marketverse/shared'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as installer from '../../../tools/dottie.mjs'
 import { createDottie, parseAnalysis } from './dottie'
+import { installationSession } from './dottieInstall'
 import { LocalRuntime, runnerEnv, type LocalModel } from './dottieRuntime'
 import { Feeds, gatewayOptions } from './feeds'
 import { createLocalApi } from './local'
@@ -40,23 +42,33 @@ async function listen(handle: RequestListener, close: () => void) {
   const json = { ...client, origin, 'Content-Type': 'application/json; charset=utf-8' }
   const post = (body: BodyInit, headers = json, signal?: AbortSignal) =>
     fetch(url + 'ask', { method: 'POST', headers, body, signal })
+  const install = (body: BodyInit, headers: HeadersInit = json) =>
+    fetch(url + 'install', { method: 'POST', headers, body })
   return {
     url,
     json,
     post,
+    install,
+    progress: () => fetch(url + 'install', { headers: client }),
+    start: () => install(JSON.stringify({ action: 'start' })),
+    cancel: () => install(JSON.stringify({ action: 'cancel' })),
     status: () => fetch(url + 'status', { headers: client }),
     ask: (input: unknown = sample, signal?: AbortSignal) =>
       post(JSON.stringify(input), json, signal),
   }
 }
 
-async function setup() {
+async function setup(supported = true, cached = 0) {
+  vi.stubEnv('MARKETVERSE_TEST', '0')
+  vi.spyOn(installer, 'installerInfo').mockReturnValue({ supported, total: 100 })
+  vi.spyOn(installer, 'pendingBytes').mockReturnValue(cached)
+  const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
     complete: vi.fn<LocalModel['complete']>().mockResolvedValue(JSON.stringify(answer)),
     close: vi.fn<LocalModel['close']>(),
   }
-  const api = createDottie(runtime)
+  const api = createDottie(runtime, installationSession(download))
   const http = await listen(
     (req, res) =>
       api.handle(req, res, (code, body) => {
@@ -65,7 +77,7 @@ async function setup() {
       }),
     api.close,
   )
-  return { ...http, ...runtime, stop: api.close }
+  return { ...http, ...runtime, download, stop: api.close }
 }
 
 async function verify(response: Response, status: number, expected: unknown) {
@@ -81,7 +93,14 @@ it('本机网关拒绝跨源请求，测试环境永不启动模型，安装检�
   const complete = vi
     .spyOn(LocalRuntime.prototype, 'complete')
     .mockRejectedValue(Error('unexpected'))
-  const { status, post, ask, json } = await listen(api.handle, api.close)
+  const download = vi.spyOn(installer, 'installDottie').mockResolvedValue(undefined)
+  const { status, post, ask, json, start, cancel, progress } = await listen(api.handle, api.close)
+  const installation = await progress()
+  expect(installation.headers.get('cache-control')).toBe('no-store')
+  await verify(installation, 200, { ...installer.installerInfo(), stage: 'idle', downloaded: 0 })
+  await verify(await start(), 403, { code: 'forbidden' })
+  await verify(await cancel(), 403, { code: 'forbidden' })
+  expect(download).not.toHaveBeenCalled()
   const response = await status()
   expect(response.headers.get('cache-control')).toBe('no-store')
   expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin')
@@ -95,6 +114,143 @@ it('本机网关拒绝跨源请求，测试环境永不启动模型，安装检�
   await verify(await ask(), 503, { code: 'unavailable' })
   expect(complete).not.toHaveBeenCalled()
   expect(upstream).not.toHaveBeenCalled()
+})
+
+const idle = { supported: true, stage: 'idle', downloaded: 0, total: 100 }
+const checking = { ...idle, stage: 'checking' }
+const done = { ...idle, stage: 'done', downloaded: 100 }
+
+it('安装只接受同源、小体积的明确操作，拒绝自选下载地址、文件路径和附带资料', async () => {
+  const { url, install, json, progress, cancel, download } = await setup()
+  const path = url + 'install'
+  const start = JSON.stringify({ action: 'start' })
+  await verify(await fetch(path), 403, { code: 'forbidden' })
+  await verify(await fetch(path + '?action=start', { headers: client }), 404, { code: 'missing' })
+  await verify(await fetch(path, { headers: json, method: 'PUT' }), 405, { code: 'method' })
+  for (const headers of [
+    client,
+    { ...json, origin: 'https://example.invalid' },
+    { ...json, 'Sec-Fetch-Site': 'cross-site' },
+    { ...json, 'X-MarketVerse': '0' },
+  ])
+    await verify(await install(start, headers), 403, { code: 'forbidden' })
+  await verify(await install(start, { ...json, 'Content-Type': 'text/plain' }), 415, {
+    code: 'invalid',
+  })
+  for (const body of [
+    '',
+    '{',
+    start.padEnd(129),
+    '{"action":"retry"}',
+    '["start"]',
+    ...[{ url: 'https://example.invalid' }, { path: '../other' }, { portfolio: ['示例'] }].map(
+      (patch) => JSON.stringify({ action: 'start', ...patch }),
+    ),
+  ])
+    await verify(await install(body), 400, { code: 'invalid' })
+  await verify(await cancel(), 200, idle)
+  await verify(await progress(), 200, idle)
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('重启后仅报告可续传的本机字节，不自动开始安装', async () => {
+  const { progress, download } = await setup(true, 41)
+  await verify(await progress(), 200, {
+    stage: 'idle',
+    supported: true,
+    downloaded: 41,
+    total: 100,
+  })
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('不支持的平台仍可查询安装状态，拒绝启动下载', async () => {
+  const { progress, start, download } = await setup(false)
+  await verify(await progress(), 200, { ...idle, supported: false })
+  await verify(await start(), 400, { code: 'unsupported' })
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('多个窗口共享安装，取消清理结束前不重复下载，旧进度不会覆盖重试结果', async () => {
+  const { start, cancel, progress, ask, installed, download } = await setup()
+  let finishCancellation!: () => void
+  download.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        finishCancellation = () => reject(Error('PRIVATE-DOWNLOAD-PATH'))
+      }),
+  )
+  const requests = await Promise.all([start(), start()])
+  for (const response of requests) await verify(response, 202, checking)
+  expect(download).toHaveBeenCalledOnce()
+  const [{ signal, onProgress }] = download.mock.calls[0]
+  const partial = { ...idle, stage: 'model' as const, downloaded: 45 }
+  onProgress(partial)
+  await verify(await progress(), 200, partial)
+  await verify(await ask(), 429, { code: 'busy' })
+  expect(installed).not.toHaveBeenCalled()
+  await verify(await cancel(), 202, partial)
+  expect(signal.aborted).toBe(true)
+  onProgress({ ...partial, downloaded: 99 })
+  await verify(await start(), 202, partial)
+  expect(download).toHaveBeenCalledOnce()
+  finishCancellation()
+  await verify(await progress(), 200, { ...partial, stage: 'cancelled' })
+  await verify(await start(), 202, checking)
+  onProgress(partial)
+  await verify(await progress(), 200, done)
+  await verify(await ask(), 200, { model: localModel, answer })
+  expect(download).toHaveBeenCalledTimes(2)
+})
+
+it('安装异常只显示安全提示，安装完成要等任务真正成功，错误后可重试', async () => {
+  const { start, progress, download } = await setup()
+  const message = '磁盘空间不足，请释放空间后重试。'
+  download
+    .mockImplementationOnce(async ({ onProgress }) => {
+      onProgress({ stage: 'done', downloaded: 100, total: 100 })
+      throw Error('PRIVATE-DOWNLOAD-PATH')
+    })
+    .mockRejectedValueOnce(new installer.SetupError(message))
+  await verify(await start(), 202, checking)
+  await verify(await progress(), 200, {
+    ...idle,
+    stage: 'error',
+    message: '安装未完成，请检查网络和磁盘空间后重试。',
+  })
+  await verify(await start(), 202, checking)
+  await verify(await progress(), 200, { ...idle, stage: 'error', message })
+  await verify(await start(), 202, checking)
+  await verify(await progress(), 200, done)
+})
+
+it('模型检查期间若已开始安装则停止推理，关闭服务会中止安装并拒绝新请求', async () => {
+  const { ask, start, progress, installed, complete, download, stop } = await setup()
+  let finishCheck!: (installed: boolean) => void
+  installed.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishCheck = resolve
+      }),
+  )
+  download.mockImplementationOnce(
+    ({ signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      }),
+  )
+  const pending = ask()
+  await vi.waitFor(() => expect(installed).toHaveBeenCalledOnce())
+  await verify(await start(), 202, checking)
+  finishCheck(true)
+  await verify(await pending, 429, { code: 'busy' })
+  expect(complete).not.toHaveBeenCalled()
+  stop()
+  expect(download.mock.calls[0][0].signal.aborted).toBe(true)
+  await verify(await progress(), 200, { ...idle, stage: 'cancelled' })
+  await verify(await start(), 503, { code: 'unavailable' })
+  await verify(await ask(), 503, { code: 'unavailable' })
+  expect(download).toHaveBeenCalledOnce()
 })
 
 it('只接受应用内明确的同源 JSON 提问，路径参数不能指定推理端点', async () => {
@@ -249,8 +405,8 @@ it('两份请求同时通过输入校验时，安装检查完成后仍只允许�
   expect(complete).toHaveBeenCalledOnce()
 })
 
-it('忙碌时拒绝排队，断开连接终止推理，关闭服务也会取消在途任务', async () => {
-  const { ask, status, complete, stop, close } = await setup()
+it('忙碌时拒绝排队和安装，断开连接终止推理，关闭服务也会取消在途任务', async () => {
+  const { ask, status, complete, stop, close, start, download } = await setup()
   const pending: LocalModel['complete'] = (_, signal) =>
     new Promise((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true })
@@ -260,6 +416,8 @@ it('忙碌时拒绝排队，断开连接终止推理，关闭服务也会取消�
   const first = ask(sample, clientAbort.signal)
   await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce())
   await verify(await status(), 200, { installed: true, model: localModel, busy: true })
+  await verify(await start(), 429, { code: 'busy' })
+  expect(download).not.toHaveBeenCalled()
   await verify(await ask(), 429, { code: 'busy' })
   expect(complete).toHaveBeenCalledOnce()
   clientAbort.abort()

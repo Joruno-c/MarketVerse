@@ -12,7 +12,8 @@ import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { LocalRuntime } from './dottieRuntime'
+import { composePrompt } from './dottie'
+import { completionJob, completionText, engineVersion, LocalRuntime } from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
 const spawn = vi.hoisted(() =>
@@ -20,7 +21,10 @@ const spawn = vi.hoisted(() =>
     throw Error('unexpected launch')
   }),
 )
-vi.mock('node:child_process', () => ({ spawn }))
+vi.mock('node:child_process', async (original) => ({
+  ...(await original<typeof import('node:child_process')>()),
+  spawn,
+}))
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof import('node:os')>()),
   homedir: home,
@@ -58,9 +62,9 @@ afterEach(() => {
 })
 
 function fixture(parent = join(root, '.marketverse')) {
-  const build = join(parent, 'dottie', 'b13410')
+  const build = join(parent, 'dottie', engineVersion)
   mkdirSync(build, { recursive: true })
-  const engine = join(build, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server')
+  const engine = join(build, process.platform === 'win32' ? 'llama-completion.exe' : 'llama-server')
   const model = join(parent, 'dottie', 'Qwen3-8B-Q4_K_M.gguf')
   writeFileSync(engine, 'inert fixture', { mode: 0o700 })
   writeFileSync(model, 'x')
@@ -116,4 +120,28 @@ it('拒绝没有执行权限的引擎，Unix 使用实际权限，Windows 模拟
   else chmodSync(engine, 0o600)
   expect(await runtime.installed()).toBe(false)
   expect(access).toHaveBeenCalledWith(engine, constants.X_OK)
+})
+
+it('Windows 只将行情、组合和问题写入一次性标准输入，输出按完整 JSON 交给网关校验', () => {
+  const input = composePrompt(
+    {
+      market: ['模拟行情', '行情样本甲'],
+      portfolio: ['组合样本乙'],
+      question: '如何理解日 K？\n第二行问题',
+    },
+    false,
+  )
+  const { args, stdin } = completionJob('weights.gguf', input)
+  for (const value of ['行情样本甲', '组合样本乙', '第二行问题']) {
+    expect(stdin).toContain(value)
+    expect(args.join(' ')).not.toContain(value)
+  }
+  expect(stdin.split('\n')).toHaveLength(2)
+  expect(args).toEqual(
+    expect.arrayContaining(['--single-turn', '--offline', '--no-display-prompt', '--json-schema']),
+  )
+  expect(completionText('\r\n> {"回答":"模拟"} [end of text]\r\n')).toBe('{"回答":"模拟"}')
+  expect(() => completionText('NOTICE {"回答":true}')).toThrow()
+  expect(() => completionText('{"回答":"未完成')).toThrow()
+  expect(() => completionText('{' + '1'.repeat(6000) + '}')).toThrow()
 })
