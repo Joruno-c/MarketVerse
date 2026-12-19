@@ -352,6 +352,51 @@ it('仅本次明确提供的组合和上一问进入用户消息，后续提问�
   for (const text of [previous, holding]) expect(JSON.stringify(second)).not.toContain(text)
 })
 
+it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、逆转方向和旧版自由回答', async () => {
+  const { ask, complete } = await setup()
+  const frame = {
+    market: [
+      '模拟行情',
+      '日 K · 3 根',
+      '图表末点较上期收盘 +4.71% · 184.62',
+      '末根日 K 较前一根，收盘价上涨，成交量增加。',
+    ],
+    question: '和前一根比，价格和成交量有哪些变化？',
+  }
+  const pick = { focus: 1, related: 2 }
+  for (const bad of [
+    { ...pick, text: '收盘价下跌 4.71%' },
+    { ...pick, related: 0 },
+    { ...pick, focus: 3 },
+    { ...pick, related: 1.5 },
+    { ...pick, focus: '1' },
+    { ...answer, points: [{ text: '图表未体现 +4.71% 的变化', refs: [3] }] },
+  ]) {
+    complete.mockResolvedValueOnce(JSON.stringify(bad)).mockResolvedValueOnce('}')
+    await verify(await ask(frame), 422, { code: 'unverified' })
+  }
+  expect(complete).toHaveBeenCalledTimes(12)
+  complete.mockResolvedValueOnce(JSON.stringify(pick))
+  const result = await (await ask(frame)).json()
+  expect(result).toMatchObject({
+    mode: 'chart',
+    selection: pick,
+    answer: {
+      points: [
+        { text: frame.market[3], refs: [4] },
+        { text: frame.market[2], refs: [3] },
+      ],
+    },
+  })
+  expect(result.inferenceMs).toBeGreaterThanOrEqual(1)
+  expect(complete).toHaveBeenCalledTimes(13)
+  expect(complete.mock.calls[0][0]).toMatchObject({
+    purpose: 'chart',
+    max_tokens: 40,
+    temperature: 0,
+  })
+})
+
 it('末根与前一根的量价问题指向实际比较行，保留混合问题和其他周期的解读范围', () => {
   const input = {
     question: '结合最近的量价变化，末根日 K 与前一根有什么区别？',

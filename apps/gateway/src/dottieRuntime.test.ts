@@ -13,7 +13,8 @@ import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { composePrompt } from './dottie'
+import { chartReading } from '@marketverse/shared'
+import { chartPrompt, composePrompt } from './dottie'
 import { completionJob, completionText, engineVersion, LocalRuntime } from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
@@ -128,6 +129,28 @@ it('拒绝没有执行权限的引擎，Unix 使用实际权限，Windows 模拟
   else chmodSync(engine, 0o600)
   expect(await runtime.installed()).toBe(false)
   expect(access).toHaveBeenCalledWith(engine, constants.X_OK)
+})
+
+it('K 线推理只在标准输入提供资料，短题使用小上下文，长题保留足够空间', () => {
+  const request = {
+    question: '比较收盘价',
+    market: ['模拟行情', '日 K · 3 根', '图表末点较上期收盘 +4.71% · 184.62'],
+  }
+  const reading = chartReading(request)!
+  const prompt = chartPrompt(request, reading, false)
+  const compact = completionJob('model', prompt, true)
+  expect(compact.args.join(' ')).not.toMatch(/4\.71|184\.62|比较收盘价/)
+  expect(compact.stdin).toContain('184.62')
+  const size = (args: string[]) => Number(args[args.indexOf('--ctx-size') + 1])
+  expect(size(compact.args)).toBe(2048)
+  const large = chartPrompt(
+    { ...request, question: '问'.repeat(400), previous: '题'.repeat(400) },
+    reading,
+    false,
+  )
+  const extended = completionJob('model', large, true)
+  expect(size(extended.args)).toBeGreaterThan(Buffer.byteLength(extended.stdin))
+  expect(size(extended.args)).toBeLessThanOrEqual(6144)
 })
 
 it('Windows 与 Mac 只将行情、组合和问题写入一次性标准输入，输出按完整 JSON 交给网关校验', () => {

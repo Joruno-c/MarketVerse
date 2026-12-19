@@ -40,6 +40,7 @@ export interface Quote {
 export type FxRates = Record<Currency, number>
 export type * from './feed'
 export * from './dottie'
+export * from './dottieChart'
 export * from './community'
 export type * from './world'
 export { datedBulletin, issuerBusiness } from './mainlandReports'
