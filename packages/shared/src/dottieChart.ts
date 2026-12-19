@@ -26,7 +26,24 @@ const topics = {
   weight: ['当前标的与总资产', '总资产包含现金。单项权重和持仓集中度的分母可能不同。'],
   concentration: ['持仓集中度', '持仓集中度按持仓市值计算，不包含现金，也不能当作收益率。'],
   sector: ['行业分布', '同一行业的多项持仓可能一起波动。请在组合报告中核对分类和占比。'],
-  cash: ['组合现金', '现金占比以总资产为分母，请与持仓市值的统计口径区分。'],
+  invested: ['总仓位', '全部持仓的合计占比以总资产为分母，不能当成单项权重。'],
+  stockShare: [
+    '标的占持仓市值的比例',
+    '这里的分母是持仓市值，不包含现金。请与含现金的总资产权重分开核对。',
+  ],
+  category: ['当前标的所属行业', '这是整个类别的占比。单项权重和类别占比应分开核对。'],
+  count: ['持仓项数', '这里只统计当前组合的持仓项目。'],
+  scope: ['组合摘要的范围', '组合权重不能表示投资损益。金额和收益请在「我的帝国」核对。'],
+  empty: ['组合没有持仓', '没有可用于计算持仓集中度的市值。'],
+  session: ['分时首尾变化', '从首个观测点算起，不代表从开盘或昨收算起的涨跌幅。'],
+  step: ['最近两个观测点', '前一个观测点不一定在上一分钟。请核对两个时间戳。'],
+  mean: ['分时样本算术均价', '样本按观测次数平均。成交量加权均价使用不同的权重。'],
+  cursorMean: ['光标处的样本算术均价', '均价只取截至光标时的样本。'],
+  volume: ['分时成交量', '只核对图中已有的成交量。缺失值不能当作零。'],
+  vwap: ['成交量加权均价', '请分别核对加权方式和统计窗口。'],
+  timeCursor: ['分时光标与末点', '光标是选定的观测点。首尾变化以首个观测点为基准。'],
+  frame: ['图表范围', '请先核对当前周期与来源。'],
+  cash: ['组合现金', '按包含现金的总资产核对这一比例。'],
   holding: ['组合估值范围', '请在「我的帝国」核对估值时点、缺价项目和汇率。'],
 } as const
 type Topic = keyof typeof topics
@@ -37,149 +54,342 @@ function headline(item: Choice) {
   const sentences = item.text.split('。').filter(Boolean)
   switch (item.topic) {
     case 'pair':
+    case 'cash':
+    case 'invested':
+    case 'stockShare':
     case 'weight':
       return sentences[0]
+    case 'mean':
+    case 'cursorMean':
+    case 'session':
+    case 'step':
     case 'period':
       return sentences[1]
     case 'position':
     case 'selectedPosition':
       return item.text.split('比较，')[1]?.split(/[，。]/)[0]
+    case 'timeCursor':
     case 'cursor':
       return sentences.at(-1)
   }
 }
 
+// A correction ("先不看仓位，只问均价") outranks incidental keywords.
+// Only an elliptical follow-up inherits its topic. Never reuse old evidence.
+function intent(text: string) {
+  const q = text.normalize('NFKC').toUpperCase().replace(/\s/g, '')
+  const emphasis = q.split(
+    /只(?:看|说|想知道|想看|问|关注|分析|解释)|重点(?:是|看|讲|关注|分析)|而是|改(?:为|问|看)|我问的是/,
+  )
+  const focused = emphasis.at(-1) || q
+  return focused.replace(
+    /(?:先不看|不(?:要|用|必|需|想)(?:再|看|说|讲|讨论|解释|分析|关注|提)*|别(?:看|说|讲|提|分析|管)|忽略|不是问)[^,。?！!、;]*(?:[,。?！!、;]|$)/g,
+    '',
+  )
+}
+const accountWords =
+  /组合|持仓|集中|权重|仓位|总资产|现金|占比|占.*市值|行业|类别|收益|盈亏|赚|亏|回撤|成本|股数|本金|金额|前三|最大单项|重仓|比重|估值|盈利|损益|分红|股息|板块|持有|整座城|这栋楼|多少股|多少钱/
+const plotWords =
+  /均线|均价|指标|BOLL|RSI|MACD|DIF|DEA|MA\d|VWAP|成交|量价|价量|分钟量|光标|十字|定位|报价|昨日|昨收|涨|跌|价格|收盘|开盘|K线|[日周月]K|分时|末点|前一|上期|首个|首尾|首点|起点|上一个|最近|区间|周期|合并|交叉|金叉|死叉|上穿|下穿|支撑|阻力/
+function questionTopic(input: DottieRequest) {
+  const q = intent(input.question)
+  if (
+    !accountWords.test(q) &&
+    !plotWords.test(q) &&
+    input.previous &&
+    /^(那|再|它|这个|这项|继续|具体|为什么|怎么|能否|能不能|请展开)|呢[?。]?$/.test(q)
+  )
+    return intent(input.previous)
+  return q
+}
+
 export function chartReading(input: DottieRequest) {
   const facts = [...input.market, ...(input.portfolio ?? [])]
-  const period = input.market.find((line) => /^(日|周|月) K · /.test(line))
-  if (!period) return
-  const frame = period.split(' · ')[0]
-  const q = input.question.replace(/\s/g, '')
-  const choices: Choice[] = []
+  const period = input.market.find((line) => /^(?:[日周月] K|分时) · /.test(line))
+  if (!period && !input.portfolio?.length) return
+  const frame = period?.split(' · ')[0]
+  const session = frame === '分时'
+  const q = questionTopic(input)
+  const choices = new Map<Topic, Choice>()
   const add = (topic: Topic, pattern: RegExp, portfolio = false) => {
     const lines = portfolio ? (input.portfolio ?? []) : input.market
     const i = lines.findIndex((line) => pattern.test(line))
     if (i < 0 || lines[i].length > 300) return
     const ref = i + 1 + (portfolio ? input.market.length : 0)
-    if (choices.some((item) => item.ref === ref)) return
-    choices.push({ topic, ref, label: topics[topic][0], text: lines[i] })
+    choices.set(topic, { topic, ref, label: topics[topic][0], text: lines[i] })
   }
-
   add('gap', /两者不同，请分别核对/)
-  add('limited', /仅有收盘线|没有盘中样本|日线数据有缺口|^[日周月] K · (?!\d+ )/)
+  add('limited', /仅有收盘线|日线数据有缺口|^(?:[日周月] K|分时) · (?!\d+ )/)
+  add('frame', /^(?:[日周月] K|分时) · /)
   add('pair', /^末根日 K 较前一根/)
   add('period', /^相邻收盘比较/)
-  add('cursor', /^光标与图表末点|^定位点不在/)
+  add(session ? 'timeCursor' : 'cursor', /^光标与图表末点|^定位点不在/)
   add('selected', /^最近光标定位/)
   add('selectedPosition', /^定位点按显示精度比较/)
   add('selectedIndicators', /^定位点指标/)
   add('position', /^图表末点按显示精度比较/)
-  add('last', /^图表末点(较上期收盘|收盘价| · )/)
+  add('last', /^图表末点(较上期收盘|较首个观测点|收盘价| · )/)
   add('grouping', /^每根蜡烛合并|^每期只取最后/)
   add('range', /^最近 \d+ (根|个收盘点)按时间先后排列，/)
   add('quote', / · 报价 /)
+  if (session) {
+    add('session', /^分时首尾比较 · /)
+    add('step', /^分时相邻比较 · /)
+    add('mean', /^分时均价 · /)
+    add('cursorMean', /^分时光标均价 · /)
+    add('volume', /^分时成交量 · /)
+    add('vwap', /^分时 VWAP · /)
+  }
+  add('count', /^个人组合（/, true)
   add('weight', /^当前标的占总资产|^组合未持有|^持仓与当前行情/, true)
+  add('stockShare', /^当前标的占持仓市值/, true)
   add('concentration', /^按持仓市值计算/, true)
-  add('sector', /^行业或资产类别中|^所属类别|^部分持仓的行业未知/, true)
+  add('sector', /^行业或资产类别中|^部分持仓的行业未知/, true)
+  add('category', /^所属类别/, true)
+  add('invested', /^持仓市值占总资产/, true)
   add('cash', /^现金占总资产/, true)
   add('holding', /组合暂不可估值|暂不计算占比与集中度/, true)
-  if (!choices.length) add('limited', /^(日|周|月) K · /)
-
-  const priorities: Choice[] = []
-  const prefer = (...keys: Topic[]) => {
+  add('scope', /^本次组合摘要/, true)
+  add('empty', /^组合没有持仓/, true)
+  const required: Choice[] = []
+  const extras: Choice[] = []
+  const append = (list: Choice[], keys: Topic[]) => {
     for (const key of keys) {
-      const option = choices.find((c) => c.topic === key)
-      if (option && !priorities.includes(option)) priorities.push(option)
+      const entry = choices.get(key)
+      if (entry && !list.some((row) => row.ref === entry.ref)) list.push(entry)
     }
   }
-  const portfolio = /持仓|组合|集中度|权重|仓位|总资产|现金|占比/.test(q)
-  const cursor = /光标|十字线|定位|选中/.test(q)
-  const indicator = /均线|指标|MA|BOLL|RSI|交叉|金叉|死叉|上穿|下穿|支撑|阻力/i.test(q)
-  const comparing = /前一|上一|上期|环比|涨|跌|变化|量价|成交量|相邻/.test(q)
+  const prefer = (...keys: Topic[]) => append(required, keys)
+  const allow = (...keys: Topic[]) => append(extras, keys)
+  const hasAccount = !!input.portfolio?.length
+  const account =
+    accountWords.test(q) ||
+    (hasAccount && /风险|持股|多少仓/.test(q)) ||
+    (!frame && hasAccount && !plotWords.test(q))
+  const cursor = /光标|十字|定位|选中(?:点|位置|那根)/.test(q)
+  const indicator =
+    /均线|指标|MA(?:\d+|CD)?|DIF|DEA|BOLL|RSI|交叉|金叉|死叉|上穿|下穿|支撑|阻力/.test(q)
+  const priceMove = /前一|上一|上期|环比|涨|跌|变化|量价|价量|成交量|相邻|收盘|走势/.test(q)
   const grouping = /合并|聚合|周期|局限|完整|统计|首尾|最后一天|最后一个交易日/.test(q)
-  if (portfolio) {
-    prefer('holding')
-    if (/现金/.test(q)) prefer('cash')
-    if (/行业/.test(q)) prefer('sector')
-    prefer('weight', 'concentration')
-  }
-  if (!portfolio || cursor || indicator || comparing || grouping) {
-    if (/报价|快照|昨收|实时/.test(q)) prefer('gap', 'quote')
-    if (cursor) prefer('cursor')
-    if (cursor && indicator) {
-      if (/RSI|BOLL/i.test(q)) prefer('selectedIndicators')
-      else prefer('selectedPosition')
+  const status = /报价|快照|昨收|实时|延迟|来源/.test(q)
+  const cash = /现金/.test(q)
+  const stock = /当前|这(?:项|个|只|笔|支)|该(?:项|股|标的)|个股|它|标的|权重/.test(q)
+  let guide = ''
+  function portfolioTopics() {
+    if (!hasAccount) {
+      guide = '请先勾选「结合组合」，本次未提供持仓资料。'
+      return
     }
-    if (indicator) {
-      if (/RSI|BOLL/i.test(q)) prefer('last')
-      prefer('position')
+    if (choices.has('holding')) return prefer('holding', 'count')
+    if (
+      /损益|分红|股息|盈利|盈亏|收益|赚|亏|成本|回撤|金额|股数|本金|多少股|多少钱|多少元|多少现金|^(?!.*(?:占|比例|比重|权重|成|百分|几份)).{0,12}(?:总资产|持仓市值|现金)(?:现在)?(?:是|有)?多少[?。]?$/.test(
+        q,
+      ) &&
+      choices.has('scope')
+    )
+      return prefer('scope')
+    const aggregate =
+      /总仓位|全部持仓|整体仓位|持仓合计|持仓市值占总资产|现金和持仓|持仓和现金|股票合计/.test(q)
+    const sector = /行业|类别|板块|哪一类|哪类/.test(q)
+    const concentrated = /集中|前三|最大单项|最大持仓|重仓/.test(q)
+    if (/变化|变动|增加|减少|过去|以前|历史/.test(q))
+      guide = '这里只提供提问时的组合快照，无法比较历史变化。'
+    if (sector && /几个|几种|多少个|多少种/.test(q))
+      guide = '摘要没有列出全部行业。请在组合报告中核对行业分布。'
+    const count = !sector && /几(?:项|个|只|笔)|多少(?:项|只|个)|项数/.test(q)
+    const share =
+      stock &&
+      !sector &&
+      !aggregate &&
+      ((/持仓市值/.test(q) && !/总资产/.test(q)) ||
+        /不含现金|剔除现金|扣除现金|最大持仓|最大单项/.test(q))
+    if (count) prefer('count')
+    if (cash && !/不含现金|扣除现金|除去现金|剔除现金/.test(q)) prefer('cash')
+    if (aggregate) prefer('invested')
+    if (choices.has('empty')) return prefer('empty', 'cash')
+    if (sector) {
+      if (/所属|所在/.test(q) || (stock && !/最大|最高|哪个/.test(q))) {
+        if (choices.has('category')) prefer('category')
+        else if (choices.get('sector')?.text.startsWith('部分')) prefer('sector')
+        else prefer('weight')
+        if (/最大|最高|对比|分别/.test(q)) prefer('sector')
+      } else prefer('sector')
     }
-    if (comparing) prefer('period', 'pair')
-    if (frame !== '日 K' && cursor && /末点|最后/.test(q)) prefer('period')
-    if (grouping) prefer('grouping')
-    if (cursor && !indicator && !comparing && !grouping) prefer('selected')
-    if (!priorities.length || /缺|不足|成交量|开盘|最高|最低/.test(q)) prefer('limited')
-    if (/最近|区间/.test(q) && !/前一根|上一根/.test(q)) prefer('range')
-    if (comparing && !priorities.length) prefer('last')
-    if (frame !== '日 K' && /成交量/.test(q)) prefer('grouping')
+    if (share && /总资产/.test(q)) prefer('weight')
+    if (share) prefer(choices.has('stockShare') ? 'stockShare' : 'weight')
+    const weight =
+      !sector &&
+      !aggregate &&
+      !share &&
+      (!cash || /标的|个股|这项|这只/.test(q)) &&
+      (/总资产|权重|比重|占比|仓位|整座城|这栋楼/.test(q) || (stock && !concentrated))
+    if (weight) prefer('weight')
+    if (concentrated) prefer('concentration')
+    if (stock && /总资产/.test(q) && /持仓市值/.test(q)) prefer('stockShare')
+    if (!required.some((c) => c.ref > input.market.length)) prefer('weight', 'concentration')
+    if (!required.some((c) => c.ref > input.market.length)) prefer('count', 'cash', 'sector')
+    if (
+      !cash &&
+      !sector &&
+      !count &&
+      !concentrated &&
+      !share &&
+      !aggregate &&
+      !choices.get('weight')?.text.startsWith('组合未持有')
+    )
+      allow('concentration', 'stockShare')
   }
 
+  function marketTopics() {
+    if (!frame) {
+      if (hasAccount && !account) {
+        guide = '当前没有可核对的行情图表，请先选择证券并加载相应周期。'
+        prefer('count')
+      }
+      return
+    }
+    const wanted = q.match(/分时|[日周月](?:K|线)/)?.[0]
+    if (wanted && wanted[0] !== frame[0] && !grouping) {
+      guide = '问题中的周期与当前图表不同，请切换到相应周期再提问。'
+      return prefer('frame')
+    }
+    if (/样本范围|样本数|有多少个点|样本时间|时区/.test(q)) prefer('frame')
+    if (status) prefer('gap', 'quote')
+    if (choices.get('limited')?.text.startsWith(frame)) return prefer('limited')
+    if (cursor && !choices.has('selected') && !choices.has(session ? 'timeCursor' : 'cursor')) {
+      guide = '这次没有光标位置，请在专业 K 线上选中样本再提问。'
+      prefer('frame')
+    }
+    if (session) {
+      const vwap = /VWAP|加权/.test(q)
+      const mean = /均价|平均价|平均线|均值|算术平均|均线/.test(
+        q.replace(/(?:成交量)?加权(?:平均价|均价)/g, ''),
+      )
+      const step = /前一|上一|最近两|相邻|最后两|刚才|刚刚/.test(q)
+      const first = /首个|首点|首尾|第一个|起点|开始|最初/.test(q)
+      const volume = /量价|价量|分钟量|成交量|放量|缩量|缺报/.test(q.replace(/成交量加权/g, ''))
+      if (vwap) prefer('vwap')
+      if (mean) {
+        if (cursor && choices.has('cursorMean')) prefer('cursorMean')
+        if (
+          !cursor ||
+          /末点|最后|当前/.test(q) ||
+          choices.get('timeCursor')?.text.includes('同一个样本')
+        )
+          prefer('mean')
+      }
+      if (volume) prefer('volume')
+      if (cursor && !indicator) prefer('timeCursor')
+      if (first) prefer('session')
+      if (step) prefer('step')
+      if (
+        !step &&
+        !first &&
+        (!volume || /量价|价量|涨|跌|价格/.test(q)) &&
+        (priceMove || /价格|区间/.test(q)) &&
+        !mean &&
+        !indicator &&
+        !vwap &&
+        !cursor
+      )
+        prefer('session', 'step')
+      if (cursor && !mean && !indicator) allow('selected')
+      if (first && step)
+        guide = '首尾变化和相邻变化使用不同的起点。即使两个方向相反，也要分别核对。'
+    }
+    const countBefore = required.length
+    if (indicator && (!session || !q.includes('均线') || /指标|MACD|DIF|DEA|RSI/.test(q))) {
+      const reading = /BOLL|RSI/.test(q)
+      if (cursor) {
+        if (reading) prefer('selectedIndicators')
+        else prefer('selectedPosition', 'selectedIndicators')
+      }
+      if (
+        !cursor ||
+        /末点|当前|最后/.test(q) ||
+        choices.get(session ? 'timeCursor' : 'cursor')?.text.includes('同一个样本')
+      ) {
+        if (reading) prefer('last')
+        else prefer('position', 'last')
+      }
+      if (cursor) prefer(session ? 'timeCursor' : 'cursor')
+      if (required.length === countBefore)
+        guide = '当前样本不足以比较指标位置。请先核对已加载的周期与样本。'
+    }
+    if (!session) {
+      if (cursor && !indicator) prefer('cursor')
+      if (/缺|不足|成交量|开盘|最高|最低/.test(q)) prefer('limited')
+      if (
+        (priceMove && (!indicator || /成交量|相邻|上期|前一|涨跌/.test(q))) ||
+        (frame !== '日 K' && cursor && /末点|最后/.test(q))
+      )
+        prefer('period', 'pair')
+      if (grouping || (frame !== '日 K' && /成交量/.test(q))) prefer('grouping')
+      if (cursor && !indicator && !priceMove && !grouping) prefer('selected')
+      if (/最近|区间/.test(q) && !/前一根|上一根/.test(q)) prefer('range')
+      if (cursor && priceMove && choices.has('cursor') && choices.has('period'))
+        guide = '末点与光标比较的是两个选定位置，涨跌幅比较的是相邻两期。两个方向可以不同。'
+      if (priceMove) allow('last')
+    }
+    if (!required.length && !indicator && /末点|最新/.test(q)) prefer('last')
+    if (!required.length) prefer('limited')
+  }
+  const plot = !account || plotWords.test(q)
+  const chartFirst = account && plot && q.search(plotWords) < q.search(accountWords)
+  if (chartFirst) marketTopics()
+  if (account) portfolioTopics()
+  if (plot && !chartFirst) marketTopics()
+  if (account && !hasAccount && !plot) prefer('frame')
+  if (!required.length && !account)
+    allow(
+      'session',
+      'step',
+      'mean',
+      'volume',
+      'pair',
+      'period',
+      'position',
+      'last',
+      'grouping',
+      'range',
+      'quote',
+    )
+  if (!required.length && !extras.length) allow('frame', 'count')
+  const options = [...new Set([...required, ...extras])].slice(0, 9)
+  if (!options.length) return
   const source = input.market[0].includes('模拟')
     ? '模拟行情'
     : (input.market[0].split(' · ')[1] ?? '行情快照')
-  const title = source + ' · ' + frame
-  const portfolioOnly =
-    portfolio && input.portfolio && !cursor && !indicator && !comparing && !grouping
-  const remaining = choices.filter(
-    (c) => !priorities.includes(c) && (!portfolioOnly || c.ref > input.market.length),
-  )
-  const options = [...priorities, ...remaining]
-  if (!options.length) {
-    const text = input.portfolio?.[0]
-    if (text && text.length <= 300)
-      options.push({
-        topic: 'holding',
-        ref: input.market.length + 1,
-        text,
-        label: topics.holding[0],
-      })
-    else options.push(...choices)
-  }
-  // Only complete current observations may reach the user. The same plan is
-  // rebuilt against the frozen browser snapshot when the response arrives.
+  const label = input.portfolio?.[0]?.match(/^个人组合（(.+?)）/)?.[1]
+  const title =
+    options[0].ref > input.market.length
+      ? '个人组合' + (label ? ' · ' + label : '')
+      : source + (frame ? ' · ' + frame : '')
+  const focusLabel = required[0]?.label
+  const direct = !!focusLabel && options.length === 1
+  // For explicit requests the first observation is fixed on both sides of
+  // the loopback boundary. The model can refine it only with allowed context.
   function render(pick: ChartSelection): DottieAnswer | undefined {
     if (
       !pick ||
+      Object.keys(pick).length !== 2 ||
       ![pick.focus, pick.related].every((x) => Number.isInteger(x) && x >= 1 && x <= options.length)
     )
       return
-    const focus = options[pick.focus - 1]
-    const related = options[pick.related - 1]
-    const required = priorities.slice(0, 3)
-    const first = required.length && !required.includes(focus) ? required[0] : focus
-    const rows = [...new Set([first, ...required, focus, related])].slice(0, 3)
-    let info: string = topics[first.topic][1]
-    if (portfolio && !input.portfolio) info = '请先勾选「结合组合」，本次未提供持仓资料。'
-    else if (cursor && !choices.some((c) => c.topic === 'cursor' || c.topic === 'selected'))
-      info = '这次没有光标位置，请在专业 K 线上选中样本再提问。'
-    else if (
-      indicator &&
-      !choices.some((c) => c.topic === 'position' || c.topic === 'selectedIndicators')
-    )
-      info = '当前样本不足以比较指标位置。请先核对已加载的周期与样本。'
-    else if (
-      cursor &&
-      comparing &&
-      rows.some((c) => c.topic === 'cursor') &&
-      rows.some((c) => c.topic === 'period')
-    )
-      info = '末点与光标比较的是两个选定位置，涨跌幅比较的是相邻两期。两个方向可以不同。'
+    const first = required[0] ?? options[pick.focus - 1]
+    const rows = [
+      ...new Set([first, ...required, options[pick.focus - 1], options[pick.related - 1]]),
+    ].slice(0, 3)
+    const detail = headline(first) || first.label
+    // The model's secondary topic can direct a useful verification tip,
+    // but must not replace the requested focus or a missing-data warning.
+    const tip = rows.includes(options[pick.related - 1]) ? options[pick.related - 1] : first
     const answer = {
-      overview: title + ' · ' + (headline(first) || first.label),
+      overview: title + ' · ' + (session && detail.startsWith('分时') ? detail.slice(2) : detail),
       points: rows.map(({ text, ref }) => ({ text, refs: [ref] })),
-      guide: info,
+      guide: guide || topics[tip.topic][1],
     }
     if (supportedAnalysis(answer, facts)) return answer
   }
-  return { options, render, title }
+  return { options, render, title, focusLabel, direct }
 }

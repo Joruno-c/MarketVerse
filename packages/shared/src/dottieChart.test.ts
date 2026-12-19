@@ -96,5 +96,99 @@ it('开放问题允许模型选择不同角度，拒绝流入自由文本的无�
     expect(plan.render({ focus, related: 1 })).toBeUndefined()
   expect(
     chartReading({ question: '报价来源？', market: ['模拟行情', '分时 · 2 个点'] }),
-  ).toBeUndefined()
+  ).toBeDefined()
+})
+const timeSeries = [
+  '模拟行情 · 离线模拟',
+  '美股 · NVDA 英伟达 · 信息技术 · 报价 110.00 USD · 较昨收涨跌幅 -4.00%',
+  '分时 · 3 个点 · 纽约时间',
+  '分时首尾比较 · 首个观测点 100.00，末点 110.00。末点较首个观测点上涨，涨跌幅 +10.00%。',
+  '分时相邻比较 · 前一观测点 120.00，末点 110.00。末点较前一观测点下跌，涨跌幅 -8.33%。',
+  '分时均价 · 末点 110.00，样本算术均价 110.00。按显示精度，价格等于样本算术均价。',
+  '分时光标均价 · 光标价格 120.00，样本算术均价 110.00。按显示精度，价格高于样本算术均价。',
+  '分时成交量 · 缺报的分钟不能当成零。',
+  '分时 VWAP · 当前快照未提供成交量加权均价。',
+  '光标与图表末点分属不同时点。末点价格低于光标处。',
+]
+const portfolio = [
+  '个人组合（模拟估值）共 4 项持仓。',
+  '本次组合摘要不含成本、股息、损益，无法推算收益率或回撤。',
+  '现金占总资产 50.0%。总资产包含现金和持仓市值。',
+  '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%。',
+  '行业或资产类别中，信息技术占持仓市值 70.0%，占比最高。',
+  '当前标的占总资产 10.0%。总资产包含现金。',
+  '当前标的占持仓市值 20%，不含现金。',
+  '所属类别能源占持仓市值 30.0%。',
+  '持仓市值占总资产 50.0%。分母包含现金。',
+]
+it.each([
+  ['先不看持仓，只看分时样本范围', [3]],
+  ['末点相对首个观测点、前一个观测点各涨跌多少？', [4, 5]],
+  ['刚才相邻两个观测点如何？', [5]],
+  ['报价和分时涨跌幅一样吗？', [2, 4]],
+  ['从分时图看，均价和光标处的均价与末点分别怎样？', [7, 6]],
+  ['先不看组合，重点看分时成交量', [8]],
+  ['这次只看成交量加权平均价 VWAP', [9]],
+  ['请不要分析均价，现金占比是多少？', [13]],
+  ['这项资产在我的组合中占总资产多少？请区分持仓市值和集中度。', [16, 14, 17]],
+  ['最大单项和前三项持仓集中度是多少？', [14]],
+  ['我有几只持仓？', [11]],
+  ['哪个行业占持仓市值的比例最高？', [15]],
+  ['这只股票所属行业和占比最高的行业分别是多少？', [18, 15]],
+  ['这只股票占持仓市值多少？', [17]],
+  ['当前标的是我的最大持仓吗？', [17, 14]],
+  ['总仓位有多少？', [19]],
+  ['这栋楼占了整座城多少？', [16]],
+  ['我持有多少股？', [12]],
+  ['我的总资产是多少？', [12]],
+  ['告诉我损益和分红', [12]],
+  ['只问这只股票的权重，不要分析均价', [16]],
+  ['分时均价和组合现金分别多少？', [6, 13]],
+  ['现金占比和分时均价呢？', [13, 6]],
+] as [string, number[]][])(
+  '明确问题即使被模型排在最后也先解释所问的依据 · %s',
+  (question, refs) => {
+    const input = { market: timeSeries, portfolio, question, previous: '组合集中度是多少？' }
+    const plan = chartReading(input)!
+    expect(plan.focusLabel).toBe(plan.options[0].label)
+    for (const answer of allPicks(input)) {
+      expect(answer.points.slice(0, refs.length).map((p) => p.refs[0])).toEqual(refs)
+      if (question.includes('只问') || question.includes('不要分析均价'))
+        expect(answer.points.some((p) => p.refs[0] === 6)).toBe(false)
+    }
+  },
+)
+it('授权不等于要求解读组合，行情与组合范围隔离，追问只沿用主题', () => {
+  const request = { market: timeSeries, portfolio, question: '那具体呢？', previous: '现金占比？' }
+  expect(allPicks(request)[0].points).toEqual([{ text: portfolio[2], refs: [13] }])
+  for (const question of ['分时均价多少？', '先看什么？', '分时走势呢？']) {
+    const inputs = { ...request, question }
+    expect(chartReading(inputs)!.options.every((c) => c.ref <= timeSeries.length)).toBe(true)
+  }
+  for (const choice of allPicks({ ...request, portfolio: undefined }))
+    expect(choice.guide).toContain('未提供持仓资料')
+})
+it('组合独立于图表，缺失估值和未持有都不能按持仓占比解读', () => {
+  const market = ['没有可用的图表。']
+  const question = '当前标的占总资产多少？'
+  const unavailable = '缺少汇率 1 项，组合暂不可估值。'
+  for (const result of allPicks({ market, question, portfolio: [portfolio[0], unavailable] })) {
+    expect(result.points[0].text).toBe(unavailable)
+    expect(JSON.stringify(result)).not.toContain('%')
+  }
+  const absent = '组合未持有当前标的。'
+  for (const result of allPicks({
+    market,
+    question,
+    portfolio: [...portfolio.slice(0, 5), absent],
+  }))
+    expect(result.points).toEqual([{ text: absent, refs: [7] }])
+})
+it('缺少观测、光标或周期不符，拒绝借其他样本作答', () => {
+  const market = ['真实行情 · Finnhub 实时成交', '分时 · 同日有效观测不足两个，不能判断分时走势。']
+  expect(allPicks({ market, question: '成交量和价格如何变化？' })[0].points[0].text).toBe(market[1])
+  expect(allPicks({ market: timeSeries, question: '周 K 均线呢？' })[0].guide).toContain('周期')
+  expect(allPicks({ market: timeSeries.slice(0, 6), question: '光标处？' })[0].guide).toContain(
+    '没有光标',
+  )
 })
