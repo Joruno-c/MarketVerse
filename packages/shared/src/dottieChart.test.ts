@@ -196,3 +196,166 @@ it('缺少观测、光标或周期不符，拒绝借其他样本作答', () => {
     '没有光标',
   )
 })
+it.each([
+  ['不是不想看均价，别讲成交量', 'mean'],
+  ['我并非不想知道均价，顺便看看量能', 'mean volume'],
+  ['我没说不看现金，再看持仓集中度', 'cash concentration'],
+  ['不是不想不看均价，只聊成交量', 'volume'],
+  ['我并不是不关心现金，先别聊行业', 'cash'],
+  ['我不是说不要看均价，成交量先放一边', 'mean'],
+  ['别不看行业也别忘了持仓集中度', 'sector concentration'],
+  ['不要忽略分时成交量，也别漏了均价', 'volume mean'],
+  ['别把均价落下，成交量也说一下', 'mean volume'],
+  ['不要只看均价，还要说说成交量', 'mean volume'],
+  ['别光说成交量，均价呢', 'volume mean'],
+  ['不要光看均价，最想知道成交量', 'volume mean'],
+  ['不光关心现金占比，还想知道持仓有多集中', 'cash concentration'],
+  ['能不能别光说行业，现金也别漏了', 'sector cash'],
+  ['你别再讲均价和行业，先讲成交量', 'volume'],
+  ['别拿昨收来比，我想知道分时最后两个点差多少，再看看末点在均价上方还是下方。', 'step mean'],
+  ['先说现金……算了，改看持仓有多集中，顺便说说哪个行业占比最高。', 'concentration sector'],
+  ['先说成交量，再看均价，最后说现金占比', 'volume mean cash'],
+  ['现金和行业都先不看，我就想知道最近两点差多少', 'step'],
+  ['持仓有多集中先放一边，现金占比呢', 'cash'],
+  ['先不看均价只看成交量', 'volume'],
+  ['先别看报价和均价先看成交量', 'volume'],
+  ['先不讲组合，均价和分钟量怎么样', 'mean volume'],
+  ['别看持仓，不是，还是先说现金占比', 'cash'],
+  ['不是均价是成交量', 'volume'],
+  ['没让你说昨收我是想知道最近两个点', 'step'],
+  ['我可没说不要看均价', 'mean'],
+  ['不用看上涨还是下跌，量有没有比前一分钟大？', 'volume'],
+  ['昨收先不比，图里从头到尾涨了多少？', 'session'],
+  ['按昨收算今天涨了多少？不看分时！', 'quote'],
+  ['价格难道不是没跌破均价吗', 'mean'],
+  ['这个价格是不是没高于均价', 'mean'],
+  ['别看整个分时，我只想知道最后两个点怎么走的。', 'step'],
+  ['除了均价，成交量也说一下', 'mean volume'],
+  ['除了均价其它都不用讲', 'mean'],
+  ['只想知道光标处当时的均价，别说现在的均价。', 'cursorMean'],
+  ['光标这里的均价和现在的均价，帮我对比一下。', 'cursorMean mean'],
+  ['我用鼠标指着的这个点比最后一个点高吗？', 'timeCursor'],
+  ['我说的均价不是VWAP，是每个点同样权重的那条线。', 'mean'],
+  ['不要成交量加权均价，只问普通均价', 'mean'],
+  ['不要看成交量，只看加权均价', 'vwap'],
+  ['我想知道这只股多少钱一股，别讲别的。', 'quote'],
+  ['我就看现在的价格。', 'quote'],
+  ['不算现金，这只股票占了多少', 'stockShare'],
+  ['别说总资产，我问的是这只在持仓里的比例。', 'stockShare'],
+  ['先说下最大的三个持仓合计占多少，不用说行业。', 'concentration'],
+  ['我有多少股不用说，只告诉我持仓加起来占总资产多少。', 'invested'],
+  ['我不看持仓明细，只想知道持仓集中度。', 'concentration'],
+  ['这只票占我的全部持仓市值多少？', 'stockShare'],
+  ['只看我全部持仓占总资产的比例，不看这只股票。', 'invested'],
+  ['这只占多少，哪个行业最多', 'weight sector'],
+  ['先说现金占比，再讲总仓位，最后讲这只占我的总资产多少', 'cash invested weight'],
+  ['算上现金和不算现金，这只股各占多少？', 'weight stockShare'],
+  ['手上的现金、持仓市值以及组合总值各是多少，别只讲比例。', 'scope'],
+])('口语、改口与比较口径 · %s', (question, topics) => {
+  const request = { question, market: timeSeries, portfolio, previous: '行业占比？' }
+  const plan = chartReading(request)!
+  expect(plan.clarification).toBeUndefined()
+  const keys = topics.split(' ')
+  expect(plan.options.map((c) => c.topic)).toEqual(keys)
+  expect(plan.focusLabels).toEqual(plan.options.map((c) => c.label))
+  for (const reply of allPicks(request))
+    expect(reply.points.map((p) => p.refs[0])).toEqual(plan.options.map((c) => c.ref))
+})
+it.each([
+  '只看均价，又不要看均价',
+  '现金先别说，行业也不用说。',
+  '先不看现金，也别谈行业',
+  '分时先别讲，持仓也别讲。',
+  '刚才那个不要了',
+  '先不看均价，别再说成交量了',
+  '均价别提了，成交量暂时也不用讲',
+  '除了均价都可以',
+  '先看现金，再看仓位，算了都不看了。',
+  '均价也别说了。',
+  '算了，不问了',
+  '现金和行业都先不看，均价呢……算了',
+  '我不是不想不看均价',
+])('排除项不能借上文或任意模型编号恢复 · %s', (question) => {
+  const plan = chartReading({ market: timeSeries, portfolio, question, previous: '现金占比？' })!
+  expect(plan.clarification).toBeTruthy()
+  expect(plan.focusLabels).toEqual([])
+  expect(plan.options).toEqual([])
+  expect(plan.render({ focus: 1, related: 1 })).toBeUndefined()
+})
+it.each([
+  ['这只股占总资产的多少？', '那要是去掉现金呢？', 'stockShare'],
+  ['这只占持仓市值多少？', '那算上现金呢？', 'weight'],
+  ['当前价格比均价高还是低？', '那光标这里呢？', 'cursorMean'],
+  ['我不是不看成交量，算了，改说均价', '再具体一点呢？', 'mean'],
+])('省略追问只沿用主题，按新比较基准取证 · %s / %s', (previous, question, expected) => {
+  const plan = chartReading({ market: timeSeries, portfolio, question, previous })!
+  expect(plan.options[0]?.topic).toBe(expected)
+  expect(plan.inheritsTopic).toBe(expected === 'mean')
+  const next = chartReading({
+    market: timeSeries,
+    portfolio,
+    question: '再详细一点呢？',
+    previous: plan.followUpQuestion,
+  })!
+  expect(next.options[0]?.topic).toBe(expected)
+  const withoutConsent = chartReading({ market: timeSeries, question, previous })!
+  expect(withoutConsent.options.every((c) => c.ref <= timeSeries.length)).toBe(true)
+})
+it('同一否定结构在五个不同主题上应一致，不能依赖题目原文', () => {
+  for (const [name, topic] of [
+    ['现金占比', 'cash'],
+    ['持仓集中度', 'concentration'],
+    ['成交量', 'volume'],
+    ['分时均价', 'mean'],
+    ['最近两点', 'step'],
+  ]) {
+    for (const positive of [
+      '我不是不想看',
+      '我没说不看',
+      '并非不关心',
+      '不能不看',
+      '别忘了看',
+      '不要忽略',
+      '可不可以帮我看',
+      '请别跳过',
+      '不要漏掉',
+      '我没有说不想看',
+    ]) {
+      const question = positive + name + '，至于行业就先别说了'
+      const plan = chartReading({ market: timeSeries, portfolio, question })!
+      expect(
+        plan.options.map((c) => c.topic),
+        question,
+      ).toEqual([topic])
+    }
+    for (const negative of [
+      '我不想再看',
+      '别再说',
+      '不要谈',
+      '我不是说不要跳过',
+      '先别提',
+      '忽略',
+      '先别再分析',
+    ]) {
+      const question = negative + name + '，这回只看行业'
+      const plan = chartReading({ market: timeSeries, portfolio, question, previous: name })!
+      expect(
+        plan.options.map((c) => c.topic),
+        question,
+      ).toEqual(['sector'])
+      expect(
+        chartReading({ market: timeSeries, portfolio, question: negative + name, previous: name })!
+          .clarification,
+        question,
+      ).toBeTruthy()
+    }
+  }
+})
+it('不引用已排除的光标均价', () => {
+  const plan = chartReading({
+    market: timeSeries,
+    portfolio,
+    question: '别讲光标处的均价，末点在均价上方吗？',
+  })!
+  expect(plan.options.map((c) => c.topic)).toEqual(['mean'])
+})

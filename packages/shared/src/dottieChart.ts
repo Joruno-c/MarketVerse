@@ -1,3 +1,4 @@
+import { questionIntent, accountWords, plotWords } from './dottieIntent'
 import { supportedAnalysis, type DottieAnswer, type DottieRequest } from './dottie'
 
 // Each option addresses one question using a complete observation from the
@@ -74,42 +75,14 @@ function headline(item: Choice) {
   }
 }
 
-// A correction ("先不看仓位，只问均价") outranks incidental keywords.
-// Only an elliptical follow-up inherits its topic. Never reuse old evidence.
-function intent(text: string) {
-  const q = text.normalize('NFKC').toUpperCase().replace(/\s/g, '')
-  const emphasis = q.split(
-    /只(?:看|说|想知道|想看|问|关注|分析|解释)|重点(?:是|看|讲|关注|分析)|而是|改(?:为|问|看)|我问的是/,
-  )
-  const focused = emphasis.at(-1) || q
-  return focused.replace(
-    /(?:先不看|不(?:要|用|必|需|想)(?:再|看|说|讲|讨论|解释|分析|关注|提)*|别(?:看|说|讲|提|分析|管)|忽略|不是问)[^,。?！!、;]*(?:[,。?！!、;]|$)/g,
-    '',
-  )
-}
-const accountWords =
-  /组合|持仓|集中|权重|仓位|总资产|现金|占比|占.*市值|行业|类别|收益|盈亏|赚|亏|回撤|成本|股数|本金|金额|前三|最大单项|重仓|比重|估值|盈利|损益|分红|股息|板块|持有|整座城|这栋楼|多少股/
-const plotWords =
-  /均线|均价|指标|BOLL|RSI|MACD|DIF|DEA|MA\d|VWAP|成交|量价|价量|分钟量|光标|十字|定位|报价|昨日|昨收|涨|跌|价格|收盘|开盘|K线|[日周月]K|分时|末点|前一|上期|首个|首尾|首点|起点|上一个|最近|区间|周期|合并|交叉|金叉|死叉|上穿|下穿|支撑|阻力/
-function questionTopic(input: DottieRequest) {
-  const q = intent(input.question)
-  if (
-    !accountWords.test(q) &&
-    !plotWords.test(q) &&
-    input.previous &&
-    /^(那|再|它|这个|这项|继续|具体|为什么|怎么|能否|能不能|请展开)|呢[?。]?$/.test(q)
-  )
-    return intent(input.previous)
-  return q
-}
-
 export function chartReading(input: DottieRequest) {
   const facts = [...input.market, ...(input.portfolio ?? [])]
   const period = input.market.find((line) => /^(?:[日周月] K|分时) · /.test(line))
   if (!period && !input.portfolio?.length) return
   const frame = period?.split(' · ')[0]
   const session = frame === '分时'
-  const q = questionTopic(input)
+  const intent = questionIntent(input.question, input.previous)
+  const { q, inheritsTopic, resolvedQuestion } = intent
   const choices = new Map<Topic, Choice>()
   const add = (topic: Topic, pattern: RegExp, portfolio = false) => {
     const lines = portfolio ? (input.portfolio ?? []) : input.market
@@ -155,6 +128,7 @@ export function chartReading(input: DottieRequest) {
   const extras: Choice[] = []
   const append = (list: Choice[], keys: Topic[]) => {
     for (const key of keys) {
+      if (intent.blocked(key, (choices.get(key)?.ref ?? 0) > input.market.length)) continue
       const entry = choices.get(key)
       if (entry && !list.some((row) => row.ref === entry.ref)) list.push(entry)
     }
@@ -174,7 +148,7 @@ export function chartReading(input: DottieRequest) {
   const priceMove = /前一|上一|上期|环比|涨|跌|变化|量价|价量|成交量|相邻|收盘|走势/.test(q)
   const grouping = /合并|聚合|周期|局限|完整|统计|首尾|最后一天|最后一个交易日/.test(q)
   const status = /报价|快照|昨收|实时|延迟|来源|现价|报多少钱|股价多少/.test(q)
-  const cash = /现金/.test(q)
+  const cash = /现金/.test(q.replace(/(?:不含|扣除|剔除|除去|含)现金/g, ''))
   const stock = /当前|这(?:项|个|只|笔|支)|该(?:项|股|标的)|个股|它|标的|权重/.test(q)
   let guide = ''
   function portfolioTopics() {
@@ -184,14 +158,18 @@ export function chartReading(input: DottieRequest) {
     }
     if (choices.has('holding')) return prefer('holding', 'count')
     if (
-      /损益|分红|股息|盈利|盈亏|收益|赚|亏|成本|回撤|金额|股数|本金|多少股|多少钱|多少元|多少现金|^(?!.*(?:占|比例|比重|权重|成|百分|几份)).{0,12}(?:总资产|持仓市值|现金)(?:现在)?(?:是|有)?多少[?。]?$/.test(
+      /损益|分红|股息|盈利|盈亏|收益|赚|亏|成本|回撤|金额|股数|本金|组合总值|多少股|多少钱|多少元|多少现金|^(?!.*(?:占|比例|比重|权重|成|百分|几份)).{0,12}(?:总资产|持仓市值|现金)(?:现在)?(?:是|有)?多少[?。]?$/.test(
         q,
       ) &&
       choices.has('scope')
     )
       return prefer('scope')
     const aggregate =
-      /总仓位|全部持仓|整体仓位|持仓合计|持仓市值占总资产|现金和持仓|持仓和现金|股票合计/.test(q)
+      /总仓位|全部持仓|整体仓位|持仓合计|持仓市值占总资产|现金和持仓(?!集中)|持仓和现金|股票合计/.test(
+        q.replace(/占(?:我的?)?全部持仓/g, '占持仓'),
+      )
+    const individual = /(?:这[只支项]|个股|标的|这栋楼)[^,]{0,12}(?:占|比重|权重|多少仓)/.test(q)
+    const ownSector = /(?:这[只支项]|个股|标的)[^,]{0,8}(?:所属|所在|行业|板块|类别)/.test(q)
     const sector = /行业|类别|板块|哪一类|哪类/.test(q)
     const concentrated = /集中|前三|最大单项|最大持仓|重仓/.test(q)
     if (/变化|变动|增加|减少|过去|以前|历史/.test(q))
@@ -201,12 +179,12 @@ export function chartReading(input: DottieRequest) {
     const count = !sector && /几(?:项|个|只|笔)|多少(?:项|只|个)|项数/.test(q)
     const share =
       stock &&
-      !sector &&
-      !aggregate &&
+      (!sector || (individual && !ownSector)) &&
+      (!aggregate || individual) &&
       ((/持仓市值/.test(q) && !/总资产/.test(q)) ||
         /不含现金|剔除现金|扣除现金|最大持仓|最大单项/.test(q))
     if (count) prefer('count')
-    if (cash && !/不含现金|扣除现金|除去现金|剔除现金/.test(q)) prefer('cash')
+    if (cash) prefer('cash')
     if (aggregate) prefer('invested')
     if (choices.has('empty')) return prefer('empty', 'cash')
     if (sector) {
@@ -217,7 +195,7 @@ export function chartReading(input: DottieRequest) {
         if (/最大|最高|对比|分别/.test(q)) prefer('sector')
       } else prefer('sector')
     }
-    if (share && /总资产/.test(q)) prefer('weight')
+    if (share && /总资产|(?<!不)含现金/.test(q)) prefer('weight')
     if (share) prefer(choices.has('stockShare') ? 'stockShare' : 'weight')
     const weight =
       !sector &&
@@ -225,13 +203,14 @@ export function chartReading(input: DottieRequest) {
       !share &&
       (!cash || /标的|个股|这项|这只/.test(q)) &&
       (/总资产|权重|比重|占比|仓位|整座城|这栋楼/.test(q) || (stock && !concentrated))
-    if (weight) prefer('weight')
+    if (weight || (individual && !share && !ownSector)) prefer('weight')
     if (concentrated) prefer('concentration')
     if (stock && /总资产/.test(q) && /持仓市值/.test(q)) prefer('stockShare')
     if (!required.some((c) => c.ref > input.market.length)) prefer('weight', 'concentration')
     if (!required.some((c) => c.ref > input.market.length)) prefer('count', 'cash', 'sector')
     if (
       !cash &&
+      !intent.constrained &&
       !sector &&
       !count &&
       !concentrated &&
@@ -267,7 +246,8 @@ export function chartReading(input: DottieRequest) {
       const mean = /均价|平均价|平均线|均值|平均数|平均下来|算术平均|均线/.test(
         q.replace(/(?:成交量)?加权(?:平均价|均价)/g, ''),
       )
-      const step = /前一|上一|最近两|相邻|最后两|刚才|刚刚|前后两|上个点|上个观测/.test(q)
+      const step =
+        /前一|上一|最近两|相邻|最后两|刚才(?:那个点|那一点)|刚刚|前后两|上个点|上个观测/.test(q)
       const first = /首个|首点|首尾|第一个|起点|开始|最初/.test(q)
       const volume = /量价|价量|分钟量|成交量|放量|缩量|缺报/.test(q.replace(/成交量加权/g, ''))
       if (vwap) prefer('vwap')
@@ -275,20 +255,21 @@ export function chartReading(input: DottieRequest) {
         if (cursor && choices.has('cursorMean')) prefer('cursorMean')
         if (
           !cursor ||
-          /末点|最后|当前/.test(q) ||
+          /末点|最后|当前|现在/.test(q) ||
           choices.get('timeCursor')?.text.includes('同一个样本')
         )
           prefer('mean')
       }
       if (volume) prefer('volume')
-      if (cursor && !indicator) prefer('timeCursor')
+      if (cursor && !indicator && !mean) prefer('timeCursor')
       if (first) prefer('session')
-      if (step) prefer('step')
+      if (step && (!volume || !/量[^,]{0,6}(?:前一|上一)分钟/.test(q))) prefer('step')
       if (
         !step &&
         !first &&
         (!volume || /量价|价量|涨|跌|价格/.test(q)) &&
         (priceMove || /价格|区间/.test(q)) &&
+        (!status || /分时|区间/.test(q)) &&
         !mean &&
         !indicator &&
         !vwap &&
@@ -357,17 +338,31 @@ export function chartReading(input: DottieRequest) {
       'quote',
     )
   if (!required.length && !extras.length) allow('frame', 'count')
-  const options = [...new Set([...required, ...extras])].slice(0, 9)
-  if (!options.length) return
+  // Keep the stable domain order for implicit supporting observations.
+  // Reorder only named topics, leaving cursor comparisons and their readings together.
+  const named = required
+    .filter((c) => Number.isFinite(intent.rank(c.topic)))
+    .sort((a, b) => intent.rank(a.topic) - intent.rank(b.topic))
+  let i = 0
+  for (const [j, row] of required.entries())
+    if (Number.isFinite(intent.rank(row.topic))) required[j] = named[i++]
+  const clarification =
+    intent.clarification ||
+    (intent.constrained && !required.length
+      ? '无法从当前资料确定要保留的项目，请明确要核对的内容。'
+      : undefined)
+  const options = clarification ? [] : [...new Set([...required, ...extras])].slice(0, 9)
+  if (!options.length && !clarification) return
   const source = input.market[0].includes('模拟')
     ? '模拟行情'
     : (input.market[0].split(' · ')[1] ?? '行情快照')
   const label = input.portfolio?.[0]?.match(/^个人组合（(.+?)）/)?.[1]
   const title =
-    options[0].ref > input.market.length
+    options[0]?.ref > input.market.length
       ? '个人组合' + (label ? ' · ' + label : '')
       : source + (frame ? ' · ' + frame : '')
-  const focusLabel = required[0]?.label
+  const focusLabels = clarification ? [] : required.slice(0, 3).map((c) => c.label)
+  const focusLabel = focusLabels[0]
   const direct = !!focusLabel && options.length === 1
   // For explicit requests the first observation is fixed on both sides of
   // the loopback boundary. The model can refine it only with allowed context.
@@ -393,5 +388,16 @@ export function chartReading(input: DottieRequest) {
     }
     if (supportedAnalysis(answer, facts)) return answer
   }
-  return { options, render, title, focusLabel, direct }
+  return {
+    options,
+    render,
+    title,
+    focusLabel,
+    focusLabels,
+    direct,
+    clarification,
+    inheritsTopic,
+    followUpQuestion: intent.followUpQuestion,
+    resolvedQuestion,
+  }
 }
