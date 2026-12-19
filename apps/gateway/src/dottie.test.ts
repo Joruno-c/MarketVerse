@@ -3,7 +3,7 @@ import { createServer, type RequestListener } from 'node:http'
 import { type DottieRequest } from '@marketverse/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as installer from '../../../tools/dottie.mjs'
-import { createDottie, parseAnalysis } from './dottie'
+import { composePrompt, createDottie, parseAnalysis } from './dottie'
 import { installationSession } from './dottieInstall'
 import { LocalRuntime, runnerEnv, type LocalModel } from './dottieRuntime'
 import { Feeds, gatewayOptions } from './feeds'
@@ -350,6 +350,19 @@ it('仅本次明确提供的组合和上一问进入用户消息，后续提问�
   for (const text of [...sample.market, sample.question, previous])
     expect(JSON.stringify(first)).toContain(text)
   for (const text of [previous, holding]) expect(JSON.stringify(second)).not.toContain(text)
+})
+
+it('末根与前一根的量价问题指向实际比较行，保留混合问题和其他周期的解读范围', () => {
+  const input = {
+    question: '结合最近的量价变化，末根日 K 与前一根有什么区别？',
+    market: [...sample.market, '末根日 K 较前一根，收盘价上涨，成交量减少。'],
+  }
+  for (const retry of [false, true]) {
+    const system = (q: DottieRequest) => composePrompt(q, retry).messages[0].content
+    expect(system(input)).toContain('只依据第 3 行')
+    expect(system({ ...input, market: sample.market })).not.toContain('只依据第')
+    expect(system({ ...input, question: '上一根的均线位置如何？' })).not.toContain('只依据第')
+  }
 })
 
 it('只接收约定的 JSON 回答结构，拒绝非整数和缺失的资料编号', () => {
