@@ -41,6 +41,35 @@ const weekly = {
     '相邻收盘比较 · 周 K，前期 2026-12-04 收盘 176.31，本期 2026-12-11 收盘 184.62。收盘价上涨，涨跌幅 +4.71%。',
   ],
 }
+// All four fixtures are synthetic. Make the first-to-last, latest step and
+// quote use distinct baselines so copying a correct number cannot pass.
+const intraday = {
+  question: '末点相对首个观测点、前一个观测点各涨跌多少？',
+  previous: weekly.question,
+  market: [
+    daily.market[0],
+    '美股 · NVDA 英伟达 · 信息技术 · 报价 110.00 USD · 较昨收涨跌幅 -4.00%',
+    '分时 · 3 个点 · 模拟时钟 UTC，按样本顺序排列 · 价格单位 USD',
+    '分时均价 · UTC，末点 2026-12-11 20:00:00 价 110.00 USD，截至此处 3 个点的样本算术均价 110.00。按显示精度，价格等于样本算术均价。',
+    '分时首尾比较 · UTC · USD，首个观测点 2026-12-11 19:50:00 价 100.00，末点 2026-12-11 20:00:00 价 110.00。末点较首个观测点上涨，涨跌幅 +10.00%。',
+    '分时相邻比较 · UTC · USD，前一观测点 2026-12-11 19:55:00 价 120.00，末点 2026-12-11 20:00:00 价 110.00。末点较前一观测点下跌，涨跌幅 -8.33%。标注时间相隔 300 秒，间隔内可能缺报。',
+  ],
+}
+// No selected security or chart. Industry share is deliberately present
+// but excluded by the question, which asks for two different denominators.
+const portfolio = {
+  question: '先不看行业，只问现金占总资产的比例和持仓集中度。',
+  previous: intraday.question,
+  market: ['模拟行情 · 当前没有选中可用证券，没有可供分析的有效报价或图表。'],
+  portfolio: [
+    '个人组合（模拟估值）共 4 项持仓。',
+    '本次组合摘要不含金额、各项持有数量、成本、流水、分红、损益或历史净值，无法推算收益率或回撤。',
+    '现金占总资产 25.0%。总资产包含现金和持仓市值。',
+    '持仓市值占总资产 75.0%。分子是全部持仓市值，分母包含现金。',
+    '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%。',
+    '行业或资产类别中，信息技术占持仓市值 70.0%，占比最高。',
+  ],
+}
 const small = process.platform === 'darwin' && totalmem() < 16 * 1024 ** 3
 const model = small ? 'Qwen3 4B · Q4_K_M' : 'Qwen3 8B · Q4_K_M'
 
@@ -50,17 +79,22 @@ async function digest(file) {
   return hash.digest('hex')
 }
 
-function verifyReply({ model: name, answer, mode, inferenceMs }, input) {
+function verifyReply({ model: name, answer, mode, selection, inferenceMs }, input) {
   assert.equal(name, model)
   assert.equal(mode, 'chart')
+  assert.equal(selection.focus, 1)
+  assert(Number.isInteger(selection.related) && selection.related >= 1 && selection.related <= 9)
   assert(Number.isFinite(inferenceMs) && inferenceMs >= 1)
   assert.match(answer.overview, /\p{Script=Han}/u)
   assert(answer.points.length >= 1 && answer.points.length <= 3)
+  const facts = [...input.market, ...(input.portfolio ?? [])]
   const refs = answer.points.flatMap((point) => {
-    assert(point.text && Array.isArray(point.refs) && point.refs.length > 0)
+    assert(point.text && Array.isArray(point.refs) && point.refs.length === 1)
+    assert.equal(point.text, facts[point.refs[0] - 1])
     return point.refs
   })
-  assert(refs.every((n) => Number.isInteger(n) && n >= 1 && n <= input.market.length))
+  assert(refs.every((n) => Number.isInteger(n) && n >= 1 && n <= facts.length))
+  assert.equal(new Set(refs).size, refs.length)
   assert(answer.guide)
 
   // Check each relationship and its citation together. Valid numbers alone
@@ -70,14 +104,27 @@ function verifyReply({ model: name, answer, mode, inferenceMs }, input) {
       answer.points.some((p) => p.refs.includes(line) && p.text.includes(claim)),
       '解读与第 ' + line + ' 行资料不符，缺少「' + claim + '」',
     )
+  const text = [answer.overview, ...answer.points.map((p) => p.text), answer.guide].join(' ')
   if (input === daily) {
     expectPoint(5, '收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20')
-  } else {
+  } else if (input === weekly) {
     expectPoint(4, '合并周期内全部可用日线')
     expectPoint(6, '末点收盘价低于光标处')
     expectPoint(8, '收盘价上涨，涨跌幅 +4.71%')
-    const text = [answer.overview, ...answer.points.map((p) => p.text), answer.guide].join(' ')
     assert.doesNotMatch(text, /(?:未|没有|没|无法)(?:体现|反映|显示)(?:此|这|该|涨幅|变化)|3\.25%/)
+  } else if (input === intraday) {
+    assert.equal(answer.overview, '模拟行情 · 分时 · 末点较首个观测点上涨，涨跌幅 +10.00%')
+    assert.deepEqual(refs, [5, 6])
+    expectPoint(5, '末点较首个观测点上涨，涨跌幅 +10.00%')
+    expectPoint(6, '末点较前一观测点下跌，涨跌幅 -8.33%')
+    assert.doesNotMatch(text, /4\.00%|4\.71%|周 K/)
+  } else {
+    assert.equal(input, portfolio)
+    assert.equal(answer.overview, '个人组合 · 模拟估值 · 现金占总资产 25.0%')
+    assert.deepEqual(refs, [4, 6])
+    expectPoint(4, '现金占总资产 25.0%')
+    expectPoint(6, '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%')
+    assert.doesNotMatch(text, /行业|70\.0%|75\.0%|分时/)
   }
   return refs
 }
@@ -184,6 +231,8 @@ async function checkModel({ address, target, archive, home }) {
   }
   await ask(daily, 'DOTTIE_NATIVE_PASS')
   await ask(weekly, 'DOTTIE_FOLLOWUP_PASS')
+  await ask(intraday, 'DOTTIE_INTRADAY_PASS')
+  await ask(portfolio, 'DOTTIE_PORTFOLIO_PASS')
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
 }
 
