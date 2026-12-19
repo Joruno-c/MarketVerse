@@ -9,8 +9,8 @@ import { homedir, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const modelHash = 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785'
-const modelBytes = 5027783488
+import { selectedModel } from '../../../tools/dottie.mjs'
+const { sha: modelHash, bytes: modelBytes } = selectedModel
 export const engineVersion =
   process.platform === 'darwin' && process.arch === 'x64' ? 'b13000' : 'b13410'
 
@@ -50,7 +50,7 @@ async function installation() {
     if (!isAbsolute(home)) return
     const parent = join(await realpath(home), '.marketverse')
     const directory = join(parent, 'dottie')
-    const model = join(directory, 'Qwen3-8B-Q4_K_M.gguf')
+    const model = join(directory, selectedModel.name)
     const engine = join(
       directory,
       engineVersion,

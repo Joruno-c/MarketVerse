@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
-import { localModel, type DottieRequest } from '@marketverse/shared'
+import { type DottieRequest } from '@marketverse/shared'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as installer from '../../../tools/dottie.mjs'
 import { createDottie, parseAnalysis } from './dottie'
@@ -104,7 +104,11 @@ it('本机网关拒绝跨源请求，测试环境永不启动模型，安装检�
   const response = await status()
   expect(response.headers.get('cache-control')).toBe('no-store')
   expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin')
-  await verify(response, 200, { installed: false, model: localModel, busy: false })
+  await verify(response, 200, {
+    installed: false,
+    model: installer.selectedModel.label,
+    busy: false,
+  })
   expect(
     (await post(JSON.stringify(sample), { ...json, origin: 'https://example.invalid' })).status,
   ).toBe(403)
@@ -199,7 +203,7 @@ it('多个窗口共享安装，取消清理结束前不重复下载，旧进度�
   await verify(await start(), 202, checking)
   onProgress(partial)
   await verify(await progress(), 200, done)
-  await verify(await ask(), 200, { model: localModel, answer })
+  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
   expect(download).toHaveBeenCalledTimes(2)
 })
 
@@ -324,11 +328,15 @@ it('仅本次明确提供的组合和上一问进入用户消息，后续提问�
   }
   complete.mockResolvedValueOnce(JSON.stringify(combined))
   await verify(await ask({ ...sample, previous, portfolio: [holding] }), 200, {
-    model: localModel,
+    model: installer.selectedModel.label,
     answer: combined,
   })
-  await verify(await ask(), 200, { model: localModel, answer })
-  await verify(await status(), 200, { installed: true, model: localModel, busy: false })
+  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
+  await verify(await status(), 200, {
+    installed: true,
+    model: installer.selectedModel.label,
+    busy: false,
+  })
   expect(complete).toHaveBeenCalledTimes(2)
   const [first, second] = complete.mock.calls.map(([input]) => input)
   expect(first).toMatchObject({
@@ -367,7 +375,7 @@ it('数字与引用不符时仅重试一次，失败及引擎报错均不回显�
   const { ask, complete } = await setup()
   const bad = JSON.stringify({ ...answer, points: [{ text: '报价 125.80', refs: [2] }] })
   complete.mockResolvedValueOnce(bad)
-  await verify(await ask(), 200, { model: localModel, answer })
+  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
   expect(complete).toHaveBeenCalledTimes(2)
   complete.mockResolvedValueOnce('PRIVATE-PORTFOLIO-EXAMPLE').mockResolvedValueOnce(bad)
   await verify(await ask(), 422, { code: 'unverified' })
@@ -375,7 +383,7 @@ it('数字与引用不符时仅重试一次，失败及引擎报错均不回显�
   complete.mockRejectedValueOnce(Error('SENSITIVE-LOCAL-VALUE'))
   await verify(await ask(), 503, { code: 'unavailable' })
   expect(complete).toHaveBeenCalledTimes(5)
-  await verify(await ask(), 200, { model: localModel, answer })
+  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
 })
 
 it('两份请求同时通过输入校验时，安装检查完成后仍只允许一次推理', async () => {
@@ -401,7 +409,7 @@ it('两份请求同时通过输入校验时，安装检查完成后仍只允许�
   finishCheck(true)
   await verify(await delayed, 429, { code: 'busy' })
   finishInference(JSON.stringify(answer))
-  await verify(await active, 200, { model: localModel, answer })
+  await verify(await active, 200, { model: installer.selectedModel.label, answer })
   expect(complete).toHaveBeenCalledOnce()
 })
 
@@ -415,7 +423,11 @@ it('忙碌时拒绝排队和安装，断开连接终止推理，关闭服务也�
   complete.mockImplementationOnce(pending)
   const first = ask(sample, clientAbort.signal)
   await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce())
-  await verify(await status(), 200, { installed: true, model: localModel, busy: true })
+  await verify(await status(), 200, {
+    installed: true,
+    model: installer.selectedModel.label,
+    busy: true,
+  })
   await verify(await start(), 429, { code: 'busy' })
   expect(download).not.toHaveBeenCalled()
   await verify(await ask(), 429, { code: 'busy' })
@@ -423,7 +435,7 @@ it('忙碌时拒绝排队和安装，断开连接终止推理，关闭服务也�
   clientAbort.abort()
   await expect(first).rejects.toMatchObject({ name: 'AbortError' })
   await vi.waitFor(() => expect(complete.mock.calls[0][1].aborted).toBe(true))
-  await verify(await ask(), 200, { model: localModel, answer })
+  await verify(await ask(), 200, { model: installer.selectedModel.label, answer })
   complete.mockImplementationOnce(pending)
   const last = ask()
   await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(3))

@@ -10,3 +10,10 @@ export function installDottie(options: {
   onProgress: (value: InstallProgress) => void
 }): Promise<void>
 export function pendingBytes(home?: string): number
+export const selectedModel: Readonly<{
+  name: string
+  bytes: number
+  sha: string
+  url: string
+  label: 'Qwen3 4B · Q4_K_M' | 'Qwen3 8B · Q4_K_M'
+}>

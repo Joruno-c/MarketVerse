@@ -1,3 +1,4 @@
+import { selectedModel } from '../../../tools/dottie.mjs'
 import {
   chmodSync,
   constants,
@@ -38,7 +39,7 @@ vi.mock('node:fs/promises', async (original) => {
     // inode, permissions, paths and hard-link counts from the temp directory.
     async lstat(path: string) {
       const stat = await fs.lstat(path)
-      if (path.endsWith('.gguf') && stat.size === 1) stat.size = 5027783488
+      if (path.endsWith('.gguf') && stat.size === 1) stat.size = selectedModel.bytes
       return stat
     },
   }
@@ -72,7 +73,7 @@ function fixture(parent = join(root, '.marketverse')) {
         ? 'llama-completion'
         : 'llama-server',
   )
-  const model = join(parent, 'dottie', 'Qwen3-8B-Q4_K_M.gguf')
+  const model = join(parent, 'dottie', selectedModel.name)
   writeFileSync(engine, 'inert fixture', { mode: 0o700 })
   writeFileSync(model, 'x')
   return { engine, model }

@@ -15,7 +15,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
@@ -24,7 +24,9 @@ import {
   download,
   installDottie,
   installerInfo,
+  modelFor,
   pendingBytes,
+  selectedModel,
   settleFiles,
   setup,
   SetupError,
@@ -416,6 +418,57 @@ const platforms = [
   ['darwin-x64', 'b13000', 'macos-x64.tar.gz', 12796715],
 ]
 
+test('仅总内存低于 16 GiB 的 Mac 使用 4B，安装和校验采用同一份固定模型资料', async (t) => {
+  const gib = 1024 ** 3
+  const small = modelFor('darwin', 7 * gib)
+  const large = modelFor('darwin', 16 * gib)
+  assert.equal(modelFor('darwin', 8 * gib), small)
+  assert.equal(modelFor('darwin', 16 * gib - 1), small)
+  assert.equal(modelFor('darwin', 16 * gib), large)
+  assert.equal(modelFor('linux', 7 * gib), large)
+  assert.equal(modelFor('win32', 8 * gib), large)
+  assert.equal(selectedModel, modelFor(process.platform, totalmem()))
+  assert.deepEqual(small, {
+    name: 'Qwen3-4B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
+    bytes: 2497280256,
+    sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
+    label: 'Qwen3 4B · Q4_K_M',
+  })
+  assert.deepEqual(large, {
+    name: 'Qwen3-8B-Q4_K_M.gguf',
+    url: 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf',
+    bytes: 5027783488,
+    sha: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785',
+    label: 'Qwen3 8B · Q4_K_M',
+  })
+  for (const [weights, platform, hint, source] of [
+    [small, 'darwin-arm64', /2\.6 GB.*4 GB/, 'Qwen3-4B-GGUF'],
+    [large, 'linux-x64', /5\.1 GB.*6 GB/, 'Qwen3-8B-GGUF'],
+  ]) {
+    const { options } = modelOnly(t)
+    const reports = []
+    let requested
+    await assert.rejects(
+      setup({
+        ...options,
+        platform,
+        weights,
+        freeSpace: () => 1e10,
+        report: (line) => reports.push(line),
+        request: async (url) => {
+          requested = url.href
+          return new globalThis.Response(null, { status: 404 })
+        },
+      }),
+      SetupError,
+    )
+    assert.equal(requested, weights.url)
+    assert.match(reports.join('\n'), hint)
+    assert.ok(reports.some((line) => line.includes(source)))
+  }
+})
+
 test('重启只读本机缓存进度，按平台合并引擎与模型，不重复计算', (t) => {
   const home = temp(t)
   assert.equal(pendingBytes(home), 0)
@@ -426,9 +479,11 @@ test('重启只读本机缓存进度，按平台合并引擎与模型，不重�
   const [, build, name, bytes] = host
   const root = join(home, '.marketverse', 'dottie')
   const archive = join(root, 'llama-' + build + '-bin-' + name + '.part')
-  const model = join(root, 'Qwen3-8B-Q4_K_M.gguf')
+  const model = join(root, selectedModel.name)
   mkdirSync(root, { recursive: true })
   writeFileSync(join(root, 'unrelated.part'), 'ignored')
+  const other = modelFor('darwin', selectedModel.bytes < 3e9 ? 16 * 1024 ** 3 : 7 * 1024 ** 3)
+  writeFileSync(join(root, other.name + '.part'), 'ignored')
   assert.equal(pendingBytes(home), 0)
   writeFileSync(archive, 'five!')
   assert.equal(pendingBytes(home), 5)
@@ -453,7 +508,7 @@ test('重启读取进度遇到目录链接或多重硬链接时不返回文件�
   const home = temp(t)
   const outside = temp(t)
   const root = join(home, '.marketverse', 'dottie')
-  const name = 'Qwen3-8B-Q4_K_M.gguf.part'
+  const name = selectedModel.name + '.part'
   writeFileSync(join(outside, name), 'hidden')
   mkdirSync(join(home, '.marketverse'))
   symlinkSync(outside, root, 'junction')
@@ -501,7 +556,7 @@ test('四个平台使用固定 HTTPS 来源、不同归档和正确总量，接�
     assert.equal(init.credentials, 'omit')
     assert.equal(init.redirect, 'manual')
     assert.deepEqual(init.headers, { 'Accept-Encoding': 'identity' })
-    const total = 5027783488 + bytes
+    const total = selectedModel.bytes + bytes
     assert.deepEqual(progress, { stage: 'engine', downloaded: 0, total })
     if (platform === process.platform + '-' + process.arch)
       assert.deepEqual(installerInfo(), { supported: true, total })

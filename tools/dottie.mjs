@@ -22,7 +22,7 @@ import {
 import { open } from 'node:fs/promises'
 import { get } from 'node:https'
 import { getCACertificates } from 'node:tls'
-import { homedir } from 'node:os'
+import { homedir, totalmem } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline/promises'
@@ -34,12 +34,26 @@ import { fileURLToPath, URL } from 'node:url'
 import { promisify } from 'node:util'
 
 const defaultBuild = 'b13410'
-const model = {
+const model4B = Object.freeze({
+  name: 'Qwen3-4B-Q4_K_M.gguf',
+  url: 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf',
+  bytes: 2497280256,
+  sha: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
+  label: 'Qwen3 4B · Q4_K_M',
+})
+const model8B = Object.freeze({
   name: 'Qwen3-8B-Q4_K_M.gguf',
   url: 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf',
   bytes: 5027783488,
   sha: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785',
+  label: 'Qwen3 8B · Q4_K_M',
+})
+
+// Physical memory, not free memory, keeps the choice stable across restarts.
+export function modelFor(platform, memory) {
+  return platform === 'darwin' && memory < 16 * 1024 ** 3 ? model4B : model8B
 }
+export const selectedModel = modelFor(process.platform, totalmem())
 
 // GitHub release assets, pinned to the digest for each whole archive.
 function engine(variant, bytes, sha, build = defaultBuild) {
@@ -105,8 +119,6 @@ const windowsFiles = [
   'LICENSE-LLVM-OpenMP',
 ]
 const location = '~/.marketverse/dottie/'
-const installed =
-  '本机引擎文件存在，Qwen3 8B 模型 SHA-256 校验通过。请在 MarketVerse 中打开 Dottie。'
 
 export class SetupError extends Error {}
 class Interrupted extends SetupError {}
@@ -523,13 +535,14 @@ async function ask() {
 const host = process.platform + '-' + process.arch
 export function installerInfo() {
   const runtime = engines[host]
-  return { supported: !!runtime, total: model.bytes + (runtime?.bytes ?? 0) }
+  return { supported: !!runtime, total: selectedModel.bytes + (runtime?.bytes ?? 0) }
 }
 
 // Progress hint only. Never create directories, hash 5 GB at startup or count
 // files from another platform. Installation rechecks everything under its lock.
 export function pendingBytes(home = homedir()) {
   const runtime = engines[host]
+  const model = selectedModel
   try {
     if (!runtime || !isAbsolute(home)) return 0
     const parent = join(realpathSync(home), '.marketverse')
@@ -566,7 +579,7 @@ async function runSetup({
   confirm = ask,
   report = log,
   request = requestAsset,
-  weights = model,
+  weights = selectedModel,
   runtime = engines[platform],
   freeSpace = available,
   retries = 0,
@@ -580,6 +593,10 @@ async function runSetup({
   const build = runtime?.build ?? defaultBuild
   const enginePath = join(root, build)
   const modelPath = join(root, weights.name)
+  const installed =
+    '本机引擎文件存在，' +
+    (weights.label ?? weights.name) +
+    ' 模型 SHA-256 校验通过。请在 MarketVerse 中打开 Dottie。'
   const total = weights.bytes + (runtime?.bytes ?? 0)
   let engineBytes = 0,
     modelBytes = 0
@@ -625,9 +642,14 @@ async function runSetup({
         '。检查模式不下载或启动模型。',
     )
   report('Dottie 将在当前用户的 ' + location + ' 安装本机模型。')
-  report('完整安装约下载 5.1 GB，建议至少预留 6 GB 磁盘空间。已就绪的文件将跳过。')
+  const small = weights === model4B
+  report(
+    small
+      ? '完整安装约下载 2.6 GB，建议至少预留 4 GB 磁盘空间。已就绪的文件将跳过。'
+      : '完整安装约下载 5.1 GB，建议至少预留 6 GB 磁盘空间。已就绪的文件将跳过。',
+  )
   if (!ready) report('推理引擎来自 GitHub 的 ggml-org/llama.cpp ' + build + '。')
-  if (!present) report('模型来自 Hugging Face 的 Qwen/Qwen3-8B-GGUF。')
+  if (!present) report('模型来自 Hugging Face 的 Qwen/Qwen3-' + (small ? '4B' : '8B') + '-GGUF。')
   if (!(await confirm())) {
     report('已取消，未开始下载。')
     return

@@ -3,10 +3,10 @@ import { z } from 'zod'
 import {
   analysisInputIssue,
   privateInput,
-  localModel,
   supportedAnalysis,
   type DottieRequest,
 } from '@marketverse/shared'
+import { selectedModel } from '../../../tools/dottie.mjs'
 import { LocalRuntime, type LocalModel } from './dottieRuntime'
 import { installationSession } from './dottieInstall'
 
@@ -189,7 +189,7 @@ export function createDottie(
       if (req.url === '/api/dottie/status' && req.method === 'GET') {
         return send(200, {
           installed: await runtime.installed(),
-          model: localModel,
+          model: selectedModel.label,
           busy: !!running,
         })
       }
@@ -234,7 +234,7 @@ export function createDottie(
           const raw = await runtime.complete(composePrompt(input, retry), signal)
           signal.throwIfAborted()
           const result = parseAnalysis(raw, facts)
-          if (result) return send(200, { model: localModel, answer: result })
+          if (result) return send(200, { model: selectedModel.label, answer: result })
         }
         return reject(422, 'unverified')
       } catch {
