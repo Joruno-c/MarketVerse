@@ -180,7 +180,10 @@ function comparisons(rows: Analysis[], period: Period) {
     const close =
       move > 0 ? '上涨' : move < 0 ? '下跌' : a.close === b.close ? '持平' : '按显示精度相同'
     const volume = a.volume > b.volume ? '增加' : a.volume < b.volume ? '减少' : '持平'
-    facts.push('末根日 K 较前一根，收盘价' + close + '，成交量' + volume + '。')
+    facts.push(
+      `末根日 K 较前一根，收盘价${close}，成交量${volume}。` +
+        `前一根收盘 ${price(b.close)}，成交量 ${b.volume}。末根收盘 ${price(a.close)}，成交量 ${a.volume}。`,
+    )
   }
   const fields: string[] = []
   if (period === 'intraday') {

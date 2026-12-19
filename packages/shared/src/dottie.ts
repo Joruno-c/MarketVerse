@@ -124,7 +124,16 @@ export function supportedAnalysis(reply: DottieAnswer, facts: string[]) {
     )
   )
     return false
+  // A figure can be present in the brief but belong to a different trading
+  // day. Only the last two daily samples and their computed comparison can
+  // substantiate a quoted close or volume for the preceding candle.
+  const pair = facts.find((line) => line.startsWith('末根日 K 较前一根'))
+  const samples = facts.filter((line) => /^\d{4}-\d\d-\d\d 开 /.test(line))
+  const earlierDays = new Set(samples.slice(0, -2))
   const has = (text: string, lines: string[]) => {
+    if (pair && /(?:前|上)一根|前一日|上一交易日/.test(text)) {
+      lines = lines.filter((line) => !earlierDays.has(line))
+    }
     const origin = lines.join(' ')
     // Don't infer an extremum from one bar, or compare percentages with
     // different denominators. Only the program can establish those facts.

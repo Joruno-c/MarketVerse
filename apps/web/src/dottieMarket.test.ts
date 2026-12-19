@@ -155,6 +155,7 @@ it('真实日 K 只读现有缓存，缺失指标不补齐，过期后不套用�
   expect(before.facts.at(-1)).toBe('2026-06-02 开 123.00，高 125.00，低 122.00，收 124.00，量 223')
   expect(text).toContain('MA20 114.50')
   expect(text).toContain('末根日 K 较前一根，收盘价上涨，成交量增加')
+  expect(text).toContain('前一根收盘 123.00，成交量 222。末根收盘 124.00，成交量 223。')
   expect(text).toContain('收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20')
   expect(text).toContain('不能据此判断支撑、阻力')
   expect(text).toContain('DIF 高于 DEA')

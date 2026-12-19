@@ -127,6 +127,25 @@ it('单个时点的相对位置不能证明均线穿越，同一期间的涨跌�
   expect(accepts('周 K 线末点上涨 4.71%，但无法判断下期方向。')).toBe(true)
 })
 
+it('比较相邻两根日 K 时，不能用更早一天的价格或量充当前一根', () => {
+  const rows = [
+    '末根日 K 较前一根，收盘价上涨，成交量增加。前一根收盘 123.00，成交量 222。末根收盘 124.00，成交量 223。',
+    '2026-05-29 开 121.00，高 122.00，低 120.00，收 121.50，量 220',
+    '2026-06-01 开 122.00，高 124.00，低 121.00，收 123.00，量 222',
+    '2026-06-02 开 123.00，高 125.00，低 122.00，收 124.00，量 223',
+  ]
+  const accepts = (text: string, refs: number[]) =>
+    supportedAnalysis(
+      { overview: '日 K 对比。', points: [{ text, refs }], guide: '查看日 K。' },
+      rows,
+    )
+  expect(accepts('末根收盘 124.00 高于前一根 121.50。', [4, 2])).toBe(false)
+  expect(accepts('上一根成交量 220。', [2, 3, 4])).toBe(false)
+  expect(accepts('末根收盘 124.00 高于前一根 123.00。', [4, 3])).toBe(true)
+  expect(accepts('前一根成交量 222。', [1])).toBe(true)
+  expect(accepts('2026-05-29 收盘 121.50。', [2])).toBe(true)
+})
+
 it('拒绝与组合持有状态、报价来源或已知指标范围矛盾的解释', () => {
   const accepts = (text: string, line: string) =>
     supportedAnalysis(
