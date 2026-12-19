@@ -70,7 +70,11 @@ export default defineConfig({
     tailwindcss(),
     { name: 'marketverse-loopback', configureServer: localApi, configurePreviewServer: localApi },
   ],
+  // A restored dev cache may contain stale hashes for lazy WebGL imports.
+  // Keep test sessions independent from a developer's running Vite instance.
+  cacheDir: process.env.MARKETVERSE_TEST === '1' ? 'node_modules/.vite-e2e' : undefined,
   optimizeDeps: {
+    force: process.env.MARKETVERSE_TEST === '1',
     include: [
       'recharts',
       '@marketverse/storage > dexie',

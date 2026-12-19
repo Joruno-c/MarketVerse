@@ -4,7 +4,8 @@ import { createFinancialFX } from './FinancialFX'
 import type { DividendFlight, MetricOverlay } from './financeLayers'
 import type { Market } from '@marketverse/shared'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+// Only load the camera controller, not the entire collection of Drei helpers.
+import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { bindCameraKeys, cameraHint } from './cameraKeys'
 import {
   useEffect,
