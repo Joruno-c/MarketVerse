@@ -201,6 +201,7 @@ test('轻量模型按本机状态显示空间和名称，只接受与安装版�
         model: replyModel,
         mode: reading.direct ? 'snapshot' : 'chart',
         inferenceMs: reading.direct ? 0 : 2312,
+        timing: reading.direct ? undefined : { verifyMs: 149, loadMs: 0, generateMs: 2163 },
         selection,
         answer,
       },

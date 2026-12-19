@@ -214,14 +214,40 @@
   color: #b7cce6;
   font-variant-numeric: tabular-nums;
 }
-.da-reading span:first-child {
+.da-reading > span:first-child {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   color: #80e6cb;
 }
+.da-timing {
+  min-width: 0;
+}
+.da-timing[open] {
+  flex: 1 0 100%;
+}
+.da-timing > summary {
+  line-height: 24px;
+}
+.da-timing > div {
+  margin-top: 4px;
+  padding: 10px 12px;
+  background: #0c192c;
+  border-radius: 9px;
+}
+.da-timing dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  margin: 0 0 6px;
+}
+.da-timing dd {
+  margin: 0;
+  color: #e2f1ff;
+  text-align: right;
+}
 .da-focus,
-.da-draft small:first-child {
+.da-compose .da-preview {
   color: #9fccff;
   font-size: 13px;
 }
@@ -298,14 +324,19 @@
 .da-compose > div {
   margin-top: 8px;
 }
-.da-draft {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
+.da-preview:not(:empty) {
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid #354e72;
 }
-.da-draft small:empty {
+.da-compose .da-preview:empty {
   display: none;
+}
+.da-clarify {
+  color: #ffd79a;
+}
+.da-compose:has(textarea[aria-invalid='true']) {
+  border-color: #dba065;
 }
 .da-compose button {
   flex-shrink: 0;

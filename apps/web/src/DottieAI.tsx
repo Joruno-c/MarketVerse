@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ChartCandlestick,
   Check,
@@ -49,15 +49,45 @@ type Props = Context & {
   navigate: (to: Destination, q?: Quote) => void
   analysis: AnalysisContext
 }
+type Timing = { verifyMs: number; loadMs: number; generateMs: number }
 type Snapshot = {
   input: DottieRequest
   q?: Quote
   time: string
   brief: ReturnType<typeof marketBrief>
-  result?: { answer: DottieAnswer; inferenceMs: number; label: string }
+  result?: {
+    answer: DottieAnswer
+    inferenceMs: number
+    timing?: Timing
+    label: string
+    topic: string
+  }
 }
 const periods = { intraday: '分时', day: '日 K', week: '周 K', month: '月 K' }
 const changed = '组合已变更或报价已过期，请重新勾选结合组合。'
+
+// Use this only for the security picker. The privacy, trading and interpretation
+// checks all receive the complete question, including any excluded phrases.
+function mentionedSecurity(question: string, rows: Quote[]) {
+  const text = question
+    .normalize('NFKC')
+    .toUpperCase()
+    .replace(/\b(?:MACD|BOLL|RSI\d*|MA\d*|VWAP)\b|\b[VW][ -]*[形型]/g, ' ')
+  const clauses = text.split(/[,;。!?\n]/).map((part) => part.trim())
+  const active = clauses.filter((clause, i) => {
+    // Only skip a standalone, explicitly excluded security followed by
+    // a correction. "不是不看 AAPL" still refers to AAPL.
+    if (!/^(?:只看|改看|改问|就看|我问的是)/.test(clauses[i + 1] ?? '')) return true
+    const excluded = clause.match(/^(?:先|暂时)?(?:别看|别讲|别聊|不要看|不看|忽略)\s*(.+)$/)
+    return (
+      !excluded ||
+      !rows.some(
+        (row) => row.symbol.toUpperCase() === excluded[1] || row.name.toUpperCase() === excluded[1],
+      )
+    )
+  })
+  return mentionedQuote(active.join(' '), rows)
+}
 
 function suggestions(brief: Snapshot['brief'], portfolio?: string[]) {
   const prompts: [string, string][] = []
@@ -111,6 +141,7 @@ function suggestions(brief: Snapshot['brief'], portfolio?: string[]) {
   return prompts
 }
 const issues: Record<string, string> = {
+  clarify: '请说清这次想核对的内容，或选一个推荐问题再试。',
   timeout: '本机推理超时。请关闭占用内存的应用后重试。',
   unavailable: '暂时无法运行模型。请检查安装、显卡驱动和可用内存后重试。',
   busy: '本机正在处理另一条提问，请稍后再试。',
@@ -134,21 +165,36 @@ function fields<K extends string>(data: unknown, ...keys: K[]): data is Record<K
   )
 }
 
+function milliseconds(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function checkedTiming(raw: unknown, total: number): Timing | undefined {
+  if (!fields(raw, 'verifyMs', 'loadMs', 'generateMs')) return
+  const { verifyMs, loadMs, generateMs } = raw
+  if (!milliseconds(verifyMs) || !milliseconds(loadMs) || !milliseconds(generateMs)) return
+  const sum = verifyMs + loadMs + generateMs
+  // The gateway rounds each phase separately to whole milliseconds.
+  if (!Number.isSafeInteger(sum) || Math.abs(sum - total) > 3) return
+  return { verifyMs, loadMs, generateMs }
+}
+
 // Rebuild from the exact submitted snapshot, including the question. A valid
 // citation with the wrong denominator, comparison or topic is still invalid.
 function verify(input: DottieRequest, model: string, reply: unknown): Snapshot['result'] {
+  const reading = chartReading(input)
+  if (!reading || reading.clarification) return
+  const extra: 'timing'[] = reading.direct ? [] : ['timing']
   if (
-    !fields(reply, 'model', 'mode', 'selection', 'inferenceMs', 'answer') ||
+    !fields(reply, 'model', 'mode', 'selection', 'inferenceMs', 'answer', ...extra) ||
     reply.model !== model ||
     !fields(reply.selection, 'focus', 'related') ||
-    typeof reply.inferenceMs !== 'number' ||
-    !Number.isSafeInteger(reply.inferenceMs)
+    !milliseconds(reply.inferenceMs)
   )
     return
   const { focus, related } = reply.selection
   if (typeof focus !== 'number' || typeof related !== 'number') return
-  const reading = chartReading(input)
-  if (!reading) return
+  let timing: Timing | undefined
   // The submitted facts determine which path is allowed. The service cannot
   // claim an instant answer for a question that requires the model to choose.
   if (reading.direct) {
@@ -156,6 +202,8 @@ function verify(input: DottieRequest, model: string, reply: unknown): Snapshot['
   } else {
     if (reply.mode !== 'chart' || reply.inferenceMs < 1) return
     if (reading.focusLabel ? focus !== 1 : focus !== related) return
+    timing = checkedTiming(reply.timing, reply.inferenceMs)
+    if (!timing) return
   }
   const answer = reading.render({ focus, related })
   if (!answer || !fields(reply.answer, 'overview', 'points', 'guide')) return
@@ -181,9 +229,13 @@ function verify(input: DottieRequest, model: string, reply: unknown): Snapshot['
     )
       return
   }
-  const label = reading.options.find((item) => item.ref === answer.points[0]?.refs[0])?.label
-  if (!label || (reading.focusLabel && reading.focusLabel !== label)) return
-  return { answer, inferenceMs: reply.inferenceMs, label }
+  const labels = answer.points.map(
+    ({ refs }) => reading.options.find((item) => item.ref === refs[0])?.label,
+  )
+  if (!labels[0] || reading.focusLabels.some((label, i) => labels[i] !== label)) return
+  const label = reading.focusLabels.join('、') || labels[0]
+  const topic = reading.followUpQuestion
+  return { answer, inferenceMs: reply.inferenceMs, timing, label, topic }
 }
 
 function Evidence({ lines, refs }: { lines: string[]; refs?: number[] }) {
@@ -206,7 +258,7 @@ function Insights({
   lines: string[]
   marketCount: number
 }) {
-  const { answer, label, inferenceMs } = result
+  const { answer, label, inferenceMs, timing } = result
   return (
     <div className="da-answer" data-testid="dottie-answer">
       <div className="da-reading" data-testid="dottie-chart-reading">
@@ -214,12 +266,25 @@ function Insights({
           <Check size={15} />
           按快照核对 · {answer.points.length} 项
         </span>
-        {inferenceMs === 0 ? (
-          <span>直接核对 · 未调用模型</span>
+        {timing ? (
+          <details className="da-timing" data-testid="dottie-timing">
+            <summary title="展开查看用时明细">
+              本机用时 {inferenceMs < 100 ? '不足 0.1' : (inferenceMs / 1000).toFixed(1)} 秒
+            </summary>
+            <div>
+              <dl>
+                <dt>文件校验</dt>
+                <dd>{timing.verifyMs} 毫秒</dd>
+                <dt>独立服务启动</dt>
+                <dd>{timing.loadMs ? timing.loadMs + ' 毫秒' : '未单列'}</dd>
+                <dt>本机问答</dt>
+                <dd>{timing.generateMs} 毫秒</dd>
+              </dl>
+              <small>Mac 和 Windows 的问答用时包含启动单次进程和加载模型。各阶段分别取整。</small>
+            </div>
+          </details>
         ) : (
-          <span>
-            本机用时 {inferenceMs < 100 ? '不足 0.1' : (inferenceMs / 1000).toFixed(1)} 秒
-          </span>
+          <span>直接核对 · 未调用模型</span>
         )}
       </div>
       <div className="da-focus" data-testid="dottie-focus">
@@ -296,6 +361,7 @@ function Session({
   const [snapshot, save] = useState<Snapshot>()
   const controller = useRef<AbortController | undefined>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
+  const previewId = useId()
   const { data, monitor, models, rates, currentPortfolio, chart } = analysis
   const live = marketBrief(q?.mode === 'live' ? { ...q, recent: monitor.minutes.get(q.id) } : q, {
     real,
@@ -319,13 +385,13 @@ function Session({
   const ready = !!model && model.state !== 'pending'
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
-  const previous = snapshot?.result ? snapshot.input.question : undefined
+  const previous = snapshot?.result?.topic
   const prompts = suggestions(live, now)
   const preview =
     enabled && !unavailable && !analysisInputIssue(query)
       ? chartReading({ question: query.trim(), previous, market: live.facts, portfolio: now })
-          ?.focusLabel
       : undefined
+  const clarification = preview?.clarification
   const availableOptions = rows.map((row) => (
     <option key={row.id} value={row.id}>
       {row.symbol} · {row.name}
@@ -369,11 +435,11 @@ function Session({
     include(city)
   }
   async function ask() {
-    if (!enabled || unavailable) return
+    if (!enabled || unavailable || clarification) return
     const question = query.trim()
     const problem = analysisInputIssue(question)
     if (problem) return alert(problem)
-    const other = mentionedQuote(question.replace(/MACD|BOLL|RSI\d*|MA\d*|VWAP|K线/gi, ' '), rows)
+    const other = mentionedSecurity(question, rows)
     if (other && other.id !== q?.id)
       return alert('问题提到了 ' + other.symbol + '，请先切换解读证券。')
     const task = new AbortController()
@@ -412,6 +478,10 @@ function Session({
       }
       if (signal.aborted) return
       const input: DottieRequest = { question, market: live.facts, portfolio, previous }
+      // Re-check the final authorized valuation, not just the draft preview.
+      const plan = chartReading(input)
+      if (!plan) return alert(issues.invalid)
+      if (plan.clarification) return alert(plan.clarification)
       const current = { q, input, time, brief: live }
       save(current)
       const res = await fetch('/api/dottie/ask', {
@@ -621,12 +691,14 @@ function Session({
               <textarea
                 ref={field}
                 aria-label="向 Dottie 提交行情问题"
+                aria-describedby={previewId}
+                aria-invalid={!!clarification}
                 maxLength={dottieQuestionLimit}
                 rows={2}
                 disabled={busy}
                 value={query}
                 placeholder={
-                  snapshot?.result ? '继续追问，将附上上一问并更新快照…' : '向 Dottie 提问…'
+                  snapshot?.result ? '继续追问，将沿用上一话题并更新快照…' : '向 Dottie 提问…'
                 }
                 autoComplete="off"
                 spellCheck={false}
@@ -641,15 +713,21 @@ function Session({
                   }
                 }}
               />
+              <small id={previewId} className="da-preview" role="status" aria-atomic="true">
+                {clarification ? (
+                  <span className="da-clarify" data-testid="dottie-clarification">
+                    {clarification} 请改写问题{prompts.length ? '，或点上方的问题重新填写' : ''}。
+                  </span>
+                ) : preview?.focusLabels.length ? (
+                  <span data-testid="dottie-preview">
+                    将核对 · {preview.focusLabels.join('、')}
+                  </span>
+                ) : null}
+              </small>
               <div>
-                <div className="da-draft">
-                  <small role="status" data-testid="dottie-preview">
-                    {preview && '将核对 · ' + preview}
-                  </small>
-                  <small>
-                    {query.length} / {dottieQuestionLimit}
-                  </small>
-                </div>
+                <small>
+                  {query.length} / {dottieQuestionLimit}
+                </small>
                 {busy ? (
                   <button onClick={clear}>
                     <Square size={14} />
@@ -657,7 +735,7 @@ function Session({
                   </button>
                 ) : (
                   <button
-                    disabled={!enabled || !query.trim() || unavailable}
+                    disabled={!enabled || !query.trim() || unavailable || !!clarification}
                     onClick={() => void ask()}
                   >
                     <SendHorizontal size={15} />

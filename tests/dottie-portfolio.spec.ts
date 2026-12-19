@@ -42,6 +42,7 @@ async function mockModel(
         model: localModel,
         mode: reading.direct ? 'snapshot' : 'chart',
         inferenceMs: reading.direct ? 0 : 2312,
+        timing: reading.direct ? undefined : { verifyMs: 149, loadMs: 0, generateMs: 2163 },
         selection,
         answer,
       },
@@ -225,6 +226,72 @@ test('从组合切换到分时问题时只看分时依据，取消授权后不�
   await expect(answer(page)).toContainText('分时首尾比较')
   expect(requests[2].portfolio).toBeUndefined()
   expect(requests[2].previous).toBeUndefined()
+})
+
+test('组合问题自相矛盾时在本机澄清，改写后按优先顺序核对组合与分时的三条依据', async ({ page }) => {
+  const requests = await mockModel(page)
+  await page.goto('/?renderer=cpu')
+  await enterCity(page)
+  await button(page, '全球市场').click()
+  await button(page, '专业 K 线').click()
+  await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
+  await page.getByTitle('询问 Dottie').click()
+  await button(page, 'AI 解读').click()
+  await permission(page).check()
+  await expect(button(page, '现金占比')).toBeEnabled()
+  await page.setViewportSize({ width: 320, height: 680 })
+  const field = question(page)
+  const blocked = page.getByTestId('dottie-clarification')
+  const preview = page.getByTestId('dottie-preview')
+  const submit = button(page, '开始解读')
+  await field.fill('只看现金占比，又不要看现金占比')
+  await expect(blocked).toBeVisible()
+  await expect(preview).toBeHidden()
+  await expect(submit).toBeDisabled()
+  await field.press('Control+Enter')
+  expect(requests).toHaveLength(0)
+  await field.fill('不是不看现金占比，别讲行业')
+  await expect(blocked).toBeHidden()
+  await expect(preview).toContainText('现金')
+  await expect(preview).not.toContainText('行业')
+  await submit.click()
+  await expect(answer(page).locator('section p')).toHaveText([/现金占总资产/])
+  expect(requests[0].previous).toBeUndefined()
+  const combined = '先讲现金占比，再看分时均价，最后看分钟成交量'
+  await field.fill(combined)
+  await expect(preview).toHaveText(/将核对 · .*现金.*均价.*成交量/)
+  const title = (await preview.innerText()).replace('将核对', '解读重点')
+  expect(requests).toHaveLength(1)
+  await submit.click()
+  await expect(page.getByTestId('dottie-focus')).toHaveText(title)
+  const { market, portfolio } = requests[1]
+  const lines = [...market, ...portfolio!]
+  const sections = answer(page).locator('section')
+  await expect(sections).toHaveCount(3)
+  for (const [i, prefix] of ['现金占总资产', '分时均价 ·', '分时成交量 ·'].entries()) {
+    const index = lines.findIndex((line) => line.startsWith(prefix))
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(index >= market.length).toBe(i === 0)
+    const section = sections.nth(i)
+    await expect(section.locator('p')).toHaveText(lines[index])
+    await expect(section.locator('summary')).toHaveText('查看依据 · ' + (index + 1))
+    await section.locator('summary').click()
+    await expect(section.locator('li')).toHaveText(lines[index])
+    await expect(section.locator('small')).toHaveText(
+      i === 0 ? '已授权的组合摘要' : '提问时的行情与图表',
+    )
+  }
+  await page.getByTestId('dottie-timing').locator('summary').click()
+  const modal = page.getByRole('dialog')
+  expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  await permission(page).uncheck()
+  await expect(answer(page)).toBeHidden()
+  await expect(page.getByTestId('dottie')).not.toContainText(combined)
+  await button(page, '分时均价').click()
+  await submit.click()
+  await expect(answer(page)).toContainText('分时均价 ·')
+  expect(requests[2].previous).toBeUndefined()
+  expect(requests[2].portfolio).toBeUndefined()
 })
 
 test('重新载入只分析已选城市，解读过程中另一标签改账后丢弃旧结果', async ({ page, context }) => {
