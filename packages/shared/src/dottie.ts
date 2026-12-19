@@ -44,6 +44,25 @@ function figures(text: string) {
       ) ?? []
   )
 }
+
+// A snapshot gives the relative position of indicators at one instant.
+// A crossing needs an earlier observation of the same pair. Check each
+// statement independently so that a warning doesn't invalidate another point.
+function unsupportedMovement(sentence: string) {
+  const text = sentence.normalize('NFKC').replace(/\s/g, '')
+  return (
+    /(?:MA\d+|均线|DIF|DEA|收盘价|股价|价格)(?:已|刚刚?|成功|首次|即将|正在|出现|发生|形成){0,2}(?:上穿|下穿|穿越|突破|跌破|金叉|死叉|交叉)/i.test(
+      text,
+    ) ||
+    /(?:形成|构成|提供|显示|存在|起到|获得|带来|表明)(?:了|出)?(?:短期|长期|明显|较强|较弱|均线|价格|有效|强劲|的|MA\d+){0,4}(?:支撑|阻力)|(?:均线|MA\d+)(?:为|是|作为)(?:支撑|阻力)/i.test(
+      text,
+    ) ||
+    /(?:上涨|下跌|持平)[+-]?\d+(?:\.\d+)?%,?但(?:未|没有|无法)(?:显示|反映|判断|确定)(?:具体|实际)?(?:价格|涨跌)(?:变化|变动)?方向/.test(
+      text,
+    )
+  )
+}
+
 export function supportedAnalysis(reply: DottieAnswer, facts: string[]) {
   if (
     !reply ||
@@ -80,12 +99,7 @@ export function supportedAnalysis(reply: DottieAnswer, facts: string[]) {
     )
   )
     return false
-  if (
-    /(?:形成|构成|提供|显示|存在|起到|获得|带来|表明)(?:了|出)?(?:短期|长期|明显|较强|较弱|均线|价格|有效|强劲|的|MA\d+){0,4}(?:支撑|阻力)|(?:均线|MA\d+)(?:为|是|作为)(?:支撑|阻力)/i.test(
-      claims,
-    )
-  )
-    return false
+  if (sentences.some(unsupportedMovement)) return false
   if (
     (held &&
       /未持有|未持仓|没有持有|无持仓|不持有|不在组合|持仓为零|不在持仓|未配置该|没有该.{0,5}持仓/.test(

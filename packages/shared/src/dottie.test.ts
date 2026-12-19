@@ -114,6 +114,19 @@ it('区分周月蜡烛与收盘线，均线相对位置不能证明支撑或阻�
   expect(accepts('收盘价高于 MA5，不能据此判断支撑或阻力。', position)).toBe(true)
 })
 
+it('单个时点的相对位置不能证明均线穿越，同一期间的涨跌解释应自洽', () => {
+  const accepts = (text: string) =>
+    supportedAnalysis(
+      { overview: '模拟行情。', points: [{ text, refs: [1] }], guide: '查看原图。' },
+      ['图表末点较上期收盘 +4.71%，MA5 高于 MA10，MA10 高于 MA20，DIF 高于 DEA。'],
+    )
+  expect(accepts('MA5 上穿 MA10 与 MA20。')).toBe(false)
+  expect(accepts('DIF 已下穿 DEA。')).toBe(false)
+  expect(accepts('周 K 线末点较上期收盘上涨 4.71%，但未显示具体价格变动方向。')).toBe(false)
+  expect(accepts('MA5 高于 MA10，无法判断是否上穿。')).toBe(true)
+  expect(accepts('周 K 线末点上涨 4.71%，但无法判断下期方向。')).toBe(true)
+})
+
 it('拒绝与组合持有状态、报价来源或已知指标范围矛盾的解释', () => {
   const accepts = (text: string, line: string) =>
     supportedAnalysis(
