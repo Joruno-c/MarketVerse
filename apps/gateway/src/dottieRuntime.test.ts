@@ -190,7 +190,7 @@ it('Windows 与 Mac 只将问题和候选标签写入一次性标准输入，单
     ]),
   )
   expect(args[args.indexOf('-n') + 1]).toBe('-2')
-  expect(completionText('\r\n> 1 [end of text]\r\n')).toBe('1')
-  for (const raw of ['0', 'NOTICE 1', '{"id":1}', '1 1', '01', '1'.repeat(6001)])
+  expect(completionText('\r\n> {"id":1} [end of text]\r\n')).toBe('{"id":1}')
+  for (const raw of ['0', 'NOTICE 1', '{"id":1', '1 1', '01', '1'.repeat(6001)])
     expect(() => completionText(raw)).toThrow()
 })

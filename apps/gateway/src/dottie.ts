@@ -34,26 +34,36 @@ type Reading = NonNullable<ReturnType<typeof chartReading>>
 // resolves the chosen index against this request's frozen evidence itself.
 export function chartPrompt(input: DottieRequest, reading: Reading, retry: boolean) {
   const ids = reading.options.map((_, i) => i + 1)
-  const labels = reading.options.map(({ label }, i) => i + 1 + label).join(' ')
-  const previous = !reading.focusLabel && input.previous ? input.previous + '\n' : ''
+  const labels = reading.options.map(({ label }, i) => i + 1 + '. ' + label).join('\n')
+  const previous = !reading.focusLabel && input.previous ? '上问：' + input.previous + '\n' : ''
   return {
     messages: [
       {
         role: 'system',
-        content: retry ? '按问题选最相关的一项，只输出有效编号。' : '选最相关的编号。',
+        content: retry
+          ? '根据问句分类，JSON 中只写最匹配的类别编号 id。'
+          : '把问句分到以下类别，返回最匹配的类别编号 id。',
       },
-      { role: 'user', content: labels + '\n' + previous + input.question + ' /no_think' },
+      {
+        role: 'user',
+        content: labels + '\n' + previous + '问句：' + input.question + ' /no_think',
+      },
     ],
     temperature: 0,
     top_p: 1,
-    max_tokens: 8,
+    max_tokens: 24,
     stream: false,
     response_format: {
       type: 'json_schema',
       json_schema: {
         name: 'evidence',
         strict: true,
-        schema: { type: 'integer', enum: ids },
+        schema: {
+          type: 'object',
+          required: ['id'],
+          additionalProperties: false,
+          properties: { id: { type: 'integer', enum: ids } },
+        },
       },
     },
   }
@@ -61,8 +71,11 @@ export function chartPrompt(input: DottieRequest, reading: Reading, retry: boole
 
 // Do not coerce strings, exponents, prose or old unverified answer formats.
 export function evidenceSelection(raw: string, reading: Reading) {
-  if (!/^[1-9]$/.test(raw.trim())) return
-  const related = Number(raw)
+  // A scalar-only grammar can force the first digit before the CLI has
+  // completed its JSON prefix. A named field leaves the choice to the model.
+  const match = /^\{\s*"id"\s*:\s*([1-9])\s*\}$/.exec(raw.trim())
+  if (!match) return
+  const related = Number(match[1])
   if (related > reading.options.length) return
   return { focus: reading.focusLabel ? 1 : related, related }
 }

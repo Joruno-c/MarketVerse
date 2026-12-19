@@ -205,7 +205,7 @@ export function completionJob(
     '--top-p',
     String(input.top_p),
     '--system-prompt',
-    '只答编号。',
+    '根据问题分类，返回 JSON。',
     '--json-schema',
     JSON.stringify(input.response_format.json_schema.schema),
   ]
@@ -218,7 +218,7 @@ export function completionText(raw: string) {
     .replace(/^>\s*/, '')
     .replace(/\s*\[end of text\]$/, '')
     .trim()
-  if (!/^[1-9]$/.test(text)) throw Error('invalid')
+  if (!text.startsWith('{') || !text.endsWith('}') || text.length > 128) throw Error('invalid')
   return text
 }
 

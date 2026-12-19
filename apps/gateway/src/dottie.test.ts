@@ -74,7 +74,7 @@ async function setup(supported = true, cached = 0) {
   const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
-    complete: vi.fn<LocalModel['complete']>().mockResolvedValue('1'),
+    complete: vi.fn<LocalModel['complete']>().mockResolvedValue('{"id":1}'),
     close: vi.fn<LocalModel['close']>(),
   }
   const api = createDottie(runtime, installationSession(download))
@@ -416,7 +416,7 @@ it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、�
     await verify(await ask(frame), 422, { code: 'unverified' })
   }
   expect(complete).toHaveBeenCalledTimes(12)
-  complete.mockResolvedValueOnce('2')
+  complete.mockResolvedValueOnce('{"id":2}')
   const result = await (await ask(frame)).json()
   expect(result).toMatchObject({
     mode: 'chart',
@@ -431,7 +431,7 @@ it('K 线只接受模型选出的有效编号，拒绝夹带原文、越界、�
   expect(result.inferenceMs).toBeGreaterThanOrEqual(1)
   expect(complete).toHaveBeenCalledTimes(13)
   expect(complete.mock.calls[0][0]).toMatchObject({
-    max_tokens: 8,
+    max_tokens: 24,
     temperature: 0,
   })
 })
@@ -443,6 +443,13 @@ it('只允许当前问题的单个数字编号，越界、小数、文本和旧�
     '-1',
     '+1',
     '1.0',
+    '1',
+    '{"id":3}',
+    '{"id":1,"id":2}',
+    '{"id":1.0}',
+    '{"id":1e0}',
+    '{"id":"1"}',
+    '{"id":2,"extra":true}',
     '1e0',
     '0',
     '3',
@@ -455,7 +462,7 @@ it('只允许当前问题的单个数字编号，越界、小数、文本和旧�
     JSON.stringify(pickOne),
   ])
     expect(evidenceSelection(raw, reading)).toBeUndefined()
-  expect(evidenceSelection(' 1\n', reading)).toEqual(pickOne)
+  expect(evidenceSelection(' {"id": 1}\n', reading)).toEqual(pickOne)
 })
 it('开放问题可带上一次问题，但仍不传递原始行情资料', () => {
   const input = { ...sample, question: '从哪里看起？', previous: '先核对取样' }
@@ -464,7 +471,12 @@ it('开放问题可带上一次问题，但仍不传递原始行情资料', () =
     const prompt = chartPrompt(input, reading, retry)
     expect(prompt.messages[1].content).toContain(input.previous)
     expect(prompt.messages[1].content).not.toContain('123.45')
-    expect(prompt.response_format.json_schema.schema).toEqual({ type: 'integer', enum: [1, 2] })
+    expect(prompt.response_format.json_schema.schema).toEqual({
+      type: 'object',
+      required: ['id'],
+      additionalProperties: false,
+      properties: { id: { type: 'integer', enum: [1, 2] } },
+    })
   }
 })
 
@@ -505,7 +517,7 @@ it('两份请求同时通过输入校验时，安装检查完成后仍只允许�
   await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce())
   finishCheck(true)
   await verify(await delayed, 429, { code: 'busy' })
-  finishInference('1')
+  finishInference('{"id":1}')
   await verify(await active, 200, response)
   expect(complete).toHaveBeenCalledOnce()
 })
@@ -557,4 +569,20 @@ it('模型进程仅收到独立临时密钥，不继承行情授权、代理和�
   const env = runnerEnv('synthetic')
   expect(env.LLAMA_API_KEY).toBe('synthetic')
   for (const key of blocked) expect(Object.hasOwn(env, key)).toBe(false)
+})
+it('开放问题按模型选出的非首项答复，不把首行自动置顶', async () => {
+  const { ask, complete } = await setup()
+  const body = {
+    market: [
+      ...sample.market,
+      '分时首尾比较 · 100.00 至 120.00。末点较首个观测点上涨。',
+      '分时相邻比较 · 110.00 至 120.00。末点较前一观测点上涨。',
+    ],
+    question: '各个采样值平均起来是多少？',
+  }
+  complete.mockResolvedValueOnce('{"id":3}')
+  const reply = await (await ask(body)).json()
+  expect(reply.mode).toBe('chart')
+  expect(reply.selection).toEqual({ focus: 3, related: 3 })
+  expect(reply.answer.points).toEqual([{ text: body.market[2], refs: [3] }])
 })

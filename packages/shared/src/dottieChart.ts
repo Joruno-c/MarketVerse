@@ -88,7 +88,7 @@ function intent(text: string) {
   )
 }
 const accountWords =
-  /组合|持仓|集中|权重|仓位|总资产|现金|占比|占.*市值|行业|类别|收益|盈亏|赚|亏|回撤|成本|股数|本金|金额|前三|最大单项|重仓|比重|估值|盈利|损益|分红|股息|板块|持有|整座城|这栋楼|多少股|多少钱/
+  /组合|持仓|集中|权重|仓位|总资产|现金|占比|占.*市值|行业|类别|收益|盈亏|赚|亏|回撤|成本|股数|本金|金额|前三|最大单项|重仓|比重|估值|盈利|损益|分红|股息|板块|持有|整座城|这栋楼|多少股/
 const plotWords =
   /均线|均价|指标|BOLL|RSI|MACD|DIF|DEA|MA\d|VWAP|成交|量价|价量|分钟量|光标|十字|定位|报价|昨日|昨收|涨|跌|价格|收盘|开盘|K线|[日周月]K|分时|末点|前一|上期|首个|首尾|首点|起点|上一个|最近|区间|周期|合并|交叉|金叉|死叉|上穿|下穿|支撑|阻力/
 function questionTopic(input: DottieRequest) {
@@ -163,7 +163,9 @@ export function chartReading(input: DottieRequest) {
   const allow = (...keys: Topic[]) => append(extras, keys)
   const hasAccount = !!input.portfolio?.length
   const account =
-    accountWords.test(q) ||
+    accountWords.test(
+      q.replace(/(?:观测点|样本|每(?:一)?个点)(?:的)?权重(?:相同|相等|一样)/g, ''),
+    ) ||
     (hasAccount && /风险|持股|多少仓/.test(q)) ||
     (!frame && hasAccount && !plotWords.test(q))
   const cursor = /光标|十字|定位|选中(?:点|位置|那根)/.test(q)
@@ -171,7 +173,7 @@ export function chartReading(input: DottieRequest) {
     /均线|指标|MA(?:\d+|CD)?|DIF|DEA|BOLL|RSI|交叉|金叉|死叉|上穿|下穿|支撑|阻力/.test(q)
   const priceMove = /前一|上一|上期|环比|涨|跌|变化|量价|价量|成交量|相邻|收盘|走势/.test(q)
   const grouping = /合并|聚合|周期|局限|完整|统计|首尾|最后一天|最后一个交易日/.test(q)
-  const status = /报价|快照|昨收|实时|延迟|来源/.test(q)
+  const status = /报价|快照|昨收|实时|延迟|来源|现价|报多少钱|股价多少/.test(q)
   const cash = /现金/.test(q)
   const stock = /当前|这(?:项|个|只|笔|支)|该(?:项|股|标的)|个股|它|标的|权重/.test(q)
   let guide = ''
@@ -262,10 +264,10 @@ export function chartReading(input: DottieRequest) {
     }
     if (session) {
       const vwap = /VWAP|加权/.test(q)
-      const mean = /均价|平均价|平均线|均值|算术平均|均线/.test(
+      const mean = /均价|平均价|平均线|均值|平均数|平均下来|算术平均|均线/.test(
         q.replace(/(?:成交量)?加权(?:平均价|均价)/g, ''),
       )
-      const step = /前一|上一|最近两|相邻|最后两|刚才|刚刚/.test(q)
+      const step = /前一|上一|最近两|相邻|最后两|刚才|刚刚|前后两|上个点|上个观测/.test(q)
       const first = /首个|首点|首尾|第一个|起点|开始|最初/.test(q)
       const volume = /量价|价量|分钟量|成交量|放量|缩量|缺报/.test(q.replace(/成交量加权/g, ''))
       if (vwap) prefer('vwap')
