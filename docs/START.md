@@ -6,7 +6,7 @@ v2.1.2 的 Windows、macOS 和 Linux 桌面包都带「行情分析」和本机�
 
 打开 **Dottie → 操作向导** 可直接问路。需要解读图表时，打开 **Dottie → AI 解读**，核对下载来源后点 **一键安装**。保持 MarketVerse 运行，关闭面板也可以继续下载。模型单独安装，默认不读取组合。详见[安装与隐私说明](DOTTIE.md#开启本机-ai)。
 
-安装器按系统和物理内存自动选择模型。内存低于 16 GiB 的 Mac 使用 [Qwen3 4B Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF)，首次约下载 2.6 GB，建议预留至少 4 GB 磁盘空间。其他 Mac、Windows 和 Linux 使用 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)，首次约下载 5.1 GB，建议预留至少 6 GB。
+Mac 全新安装使用 [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF)，首次约下载 660 MB，建议预留至少 2 GB。现有 Mac 用户可保留旧模型或[主动切换](DOTTIE.md#mac-如何切换到轻量模型)。Windows 和 Linux 使用 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)，首次约下载 5.1 GB，建议预留至少 6 GB。
 
 [选择下载](#下载哪个文件) · [第一次查股票](#第一次查股票) · [配置个人行情](#配置个人行情) · [查找更多公司](#找到自己的公司) · [排查启动问题](#排查预览打不开)
 

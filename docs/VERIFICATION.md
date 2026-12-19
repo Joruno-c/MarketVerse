@@ -6,7 +6,7 @@
 
 - 构造首尾上涨、相邻下跌、报价涨跌幅又有不同基准的分时序列，穷举候选编号。另测样本均价与滚动 VWAP、光标对应的历史均价、零量、观测间隔和分钟量缺失。
 - 示例组合覆盖总资产、持仓市值、现金、最大单项、前三项、当前行业和最大行业。用无行情、未持有、无法估值等快照检查误读。浏览器测试保留百分比后替换分母或打乱主次，并验证关闭授权和跨标签页改账。
-- Windows 本机用 WebGL 和 Qwen3 8B 在独立浏览器中核对模拟日 K、周 K、分时和示例组合。直接核对不计为模型推理。[本版发布记录](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.2)列出原生运行日志，首问沿用[上版原生测试](https://github.com/Joruno-c/MarketVerse/actions/runs/50485451045)的模拟日 K。各版本在独立托管机器上运行，计时包括首次模型校验与加载，排除安装和下载。
+- Windows 本机用 WebGL 和 Qwen3 8B 在独立浏览器中核对模拟日 K、周 K、分时和示例组合。直接核对不计为模型推理。[本版发布记录](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.2)列出原生运行日志，要求从候选中实际选中第三项的均价问题另有独立日志。两种 Mac 使用轻量模型，Windows 和 Linux 仍采用 8B。首问沿用[上版原生测试](https://github.com/Joruno-c/MarketVerse/actions/runs/50485451045)的模拟日 K。各版本在独立托管机器上运行，计时包括首次模型校验与加载，排除安装和下载。
 
 ## 2026 年 12 月 19 日 · v2.1.1 图表解读
 

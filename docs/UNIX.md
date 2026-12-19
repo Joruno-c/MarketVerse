@@ -43,8 +43,8 @@ cd MarketVerse
 
 安装器会自动选择模型。请在用户主目录所在磁盘预留空间。
 
-- **物理内存低于 16 GiB 的 Mac** 使用 [Qwen3 4B Q4_K_M](https://huggingface.co/Qwen/Qwen3-4B-GGUF)，首次约下载 2.6 GB，建议至少预留 4 GB。
-- **物理内存至少为 16 GiB 的 Mac 和所有受支持的 Linux 电脑** 使用 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)，首次约下载 5.1 GB，建议至少预留 6 GB。
+- **Mac 全新安装** 使用 [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF)，首次约下载 660 MB，建议至少预留 2 GB。支持沿用兼容的原模型，也可[安装轻量模型](DOTTIE.md#mac-如何切换到轻量模型)后重启。
+- **所有受支持的 Linux 电脑** 使用 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)，首次约下载 5.1 GB，建议至少预留 6 GB。
 
 也可以在解压或安装后的 `MarketVerse` 目录使用下列工具，按提示输入 `y` 开始安装。macOS 可双击 `Dottie.command`。完成后在应用的「AI 解读」里点「重新检查」。
 

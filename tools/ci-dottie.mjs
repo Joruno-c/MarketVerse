@@ -1,4 +1,5 @@
-// Explicitly opt in to a 2.6–5.1 GB download on a disposable Unix desktop.
+// Explicitly opt in to a ~0.66 GB (Mac) or ~5.1 GB (Linux) download
+// on a disposable Unix desktop.
 // Exercise the installed product with the same HTTP actions used by Dottie's UI.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -41,7 +42,7 @@ const weekly = {
     '相邻收盘比较 · 周 K，前期 2026-12-04 收盘 176.31，本期 2026-12-11 收盘 184.62。收盘价上涨，涨跌幅 +4.71%。',
   ],
 }
-// All four fixtures are synthetic. Make the first-to-last, latest step and
+// All fixtures are synthetic. Make the first-to-last, latest step and
 // quote use distinct baselines so copying a correct number cannot pass.
 const intraday = {
   question: '末点相对首个观测点、前一个观测点各涨跌多少？',
@@ -70,8 +71,12 @@ const portfolio = {
     '行业或资产类别中，信息技术占持仓市值 70.0%，占比最高。',
   ],
 }
-const small = process.platform === 'darwin' && totalmem() < 16 * 1024 ** 3
-const model = small ? 'Qwen3 4B · Q4_K_M' : 'Qwen3 8B · Q4_K_M'
+// Only the final Mac follow-up should have exactly one relevant observation.
+const cash = { ...portfolio, previous: portfolio.question, question: '现金占总资产的比例是多少？' }
+// No fixed focus. The correct topic is the third option, not the first.
+const ranking = { market: intraday.market, question: '各个采样值平均起来是多少？' }
+const small = process.platform === 'darwin'
+const model = small ? 'Qwen3 0.6B · Q8_0' : 'Qwen3 8B · Q4_K_M'
 
 async function digest(file) {
   const hash = createHash('sha256')
@@ -81,10 +86,16 @@ async function digest(file) {
 
 function verifyReply({ model: name, answer, mode, selection, inferenceMs }, input) {
   assert.equal(name, model)
-  assert.equal(mode, 'chart')
-  assert.equal(selection.focus, 1)
-  assert(Number.isInteger(selection.related) && selection.related >= 1 && selection.related <= 9)
-  assert(Number.isFinite(inferenceMs) && inferenceMs >= 1)
+  if (input === cash) {
+    assert.equal(mode, 'snapshot')
+    assert.equal(inferenceMs, 0)
+    assert.deepEqual(selection, { focus: 1, related: 1 })
+  } else {
+    assert.equal(mode, 'chart')
+    assert.equal(selection.focus, input === ranking ? 3 : 1)
+    assert(Number.isInteger(selection.related) && selection.related >= 1 && selection.related <= 9)
+    assert(Number.isFinite(inferenceMs) && inferenceMs >= 1)
+  }
   assert.match(answer.overview, /\p{Script=Han}/u)
   assert(answer.points.length >= 1 && answer.points.length <= 3)
   const facts = [...input.market, ...(input.portfolio ?? [])]
@@ -112,19 +123,27 @@ function verifyReply({ model: name, answer, mode, selection, inferenceMs }, inpu
     expectPoint(6, '末点收盘价低于光标处')
     expectPoint(8, '收盘价上涨，涨跌幅 +4.71%')
     assert.doesNotMatch(text, /(?:未|没有|没|无法)(?:体现|反映|显示)(?:此|这|该|涨幅|变化)|3\.25%/)
+  } else if (input === ranking) {
+    assert.deepEqual(refs, [4])
+    expectPoint(4, '价格等于样本算术均价')
   } else if (input === intraday) {
     assert.equal(answer.overview, '模拟行情 · 分时 · 末点较首个观测点上涨，涨跌幅 +10.00%')
     assert.deepEqual(refs, [5, 6])
     expectPoint(5, '末点较首个观测点上涨，涨跌幅 +10.00%')
     expectPoint(6, '末点较前一观测点下跌，涨跌幅 -8.33%')
     assert.doesNotMatch(text, /4\.00%|4\.71%|周 K/)
-  } else {
-    assert.equal(input, portfolio)
+  } else if (input === portfolio) {
     assert.equal(answer.overview, '个人组合 · 模拟估值 · 现金占总资产 25.0%')
     assert.deepEqual(refs, [4, 6])
     expectPoint(4, '现金占总资产 25.0%')
     expectPoint(6, '按持仓市值计算（不含现金），最大单项占 40%，前三项合计占 90%')
     assert.doesNotMatch(text, /行业|70\.0%|75\.0%|分时/)
+  } else {
+    assert.equal(input, cash)
+    assert.equal(answer.overview, '个人组合 · 模拟估值 · 现金占总资产 25.0%')
+    assert.deepEqual(refs, [4])
+    expectPoint(4, '现金占总资产 25.0%')
+    assert.doesNotMatch(text, /行业|最大单项|前三项|70\.0%|75\.0%|分时/)
   }
   return refs
 }
@@ -181,7 +200,7 @@ async function checkModel({ address, target, archive, home }) {
   assert.equal(blank.supported, true)
   assert.equal(blank.stage, 'idle')
   assert.equal(blank.downloaded, 0)
-  const bytes = small ? 2497280256 : 5027783488
+  const bytes = small ? 639446688 : 5027783488
   assert(blank.total > bytes && blank.total < bytes + 32_000_000)
   const end = Date.now() + 25 * 60_000
   let state = await api('install', { action: 'start' })
@@ -233,6 +252,8 @@ async function checkModel({ address, target, archive, home }) {
   await ask(weekly, 'DOTTIE_FOLLOWUP_PASS')
   await ask(intraday, 'DOTTIE_INTRADAY_PASS')
   await ask(portfolio, 'DOTTIE_PORTFOLIO_PASS')
+  await ask(ranking, 'DOTTIE_RANKING_PASS')
+  if (small) await ask(cash, 'DOTTIE_SNAPSHOT_PASS')
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
 }
 

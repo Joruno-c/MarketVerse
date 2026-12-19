@@ -13,11 +13,11 @@ import {
 } from 'node:fs'
 import { get } from 'node:http'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
-import { selectedModel } from './dottie.mjs'
+import { modelFor } from './dottie.mjs'
 import { releaseFiles, windowsZip } from './pack.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
@@ -90,7 +90,7 @@ async function launch(command, args, options, light = false, verify) {
     const dottie = JSON.parse(await request('/api/dottie/status'))
     assert.equal(dottie.installed, false)
     assert.equal(dottie.busy, false)
-    assert.equal(dottie.model, selectedModel.label)
+    assert.equal(dottie.model, modelFor(process.platform, totalmem(), options.env.HOME).label)
     assert.match(await request('/'), /<title>MarketVerse/)
     log('启动与健康检查通过', version, address)
     if (verify) await verify(address)
