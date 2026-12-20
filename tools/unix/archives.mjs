@@ -60,7 +60,12 @@ function makeTar(files) {
     parts.push(header, data, Buffer.alloc(rounded(data.length) - data.length))
   }
   parts.push(Buffer.alloc(1024))
-  return gzipSync(Buffer.concat(parts), { level: 6 })
+  // Build a Unix tarball on every host. Without an explicit OS byte,
+  // zlib emits 10 on Windows and 3 on Linux, producing different release
+  // hashes for the very same installed files.
+  const packed = gzipSync(Buffer.concat(parts), { level: 6 })
+  packed[9] = 3
+  return packed
 }
 
 export function archive(files, mac) {
