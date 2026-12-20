@@ -2,13 +2,17 @@
 
 **查股票行情需要运行完整桌面版或源码版。** 首次打开默认显示模拟行情。查价格前，请确认页面上的数据来源和时间。
 
-v2.2.1 的 Windows、macOS 和 Linux 桌面包都带「行情分析」和本机助手 [Dottie](DOTTIE.md)。进入模拟城市后可直接打开「专业 K 线」「分时」或「行情分析」，无须配置供应商。旧版用户请先在「我的帝国」导出备份，再退出旧版并按对应平台说明升级。
+v2.2.2 的 Windows、macOS 和 Linux 桌面包都带「行情分析」和本机助手 [Dottie](DOTTIE.md)。进入模拟城市后可直接打开「专业 K 线」「分时」或「行情分析」，无须配置供应商。旧版用户请先在「我的帝国」导出备份，再退出旧版并按对应平台说明升级。
 
 打开 **Dottie → 操作向导** 可直接问路。需要解读图表时，打开 **Dottie → AI 解读**，核对下载来源后点 **一键安装**。保持 MarketVerse 运行，关闭面板也可以继续下载。模型单独安装，默认不读取组合。详见[安装与隐私说明](DOTTIE.md#开启本机-ai)。
 
 Mac 和 Linux x64 新装使用 [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF)，首次约下载 660 MB，建议预留至少 2 GB。已有兼容模型可继续使用，也可[切换到轻量模型](UNIX.md#查股票和开启-dottie)。Windows x64 使用 [Qwen3 8B Q4_K_M](https://huggingface.co/Qwen/Qwen3-8B-GGUF)，首次约下载 5.1 GB，建议预留至少 6 GB。
 
 [选择下载](#下载哪个文件) · [第一次查股票](#第一次查股票) · [配置个人行情](#配置个人行情) · [查找更多公司](#找到自己的公司) · [排查启动问题](#排查预览打不开)
+
+### 一只股票没有报价时
+
+打开「真实行情 → 全部股票」，点「缺价」查看原因。先试「查报价」。在美股和港股输入完整代码后还可打开「扩展快照」，核对一个代码或一批公开缺价记录。有个人账户的用户可跟踪美股新成交或查港股延迟快照。更多说明见[行情来源与权限](DATA_PROVIDERS.md)。
 
 ## 下载哪个文件
 
@@ -27,7 +31,7 @@ Mac 和 Linux x64 新装使用 [Qwen3 0.6B Q8_0](https://huggingface.co/Qwen/Qwe
 在下载目录打开 PowerShell，执行下面的命令。检查其他文件或版本时，替换为实际文件名。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\MarketVerse-v2.2.1-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\MarketVerse-v2.2.2-win-x64.zip'
 ```
 
 把结果中的 Hash 与清单里**同名文件**的 64 个字符逐一核对，字母大小写可忽略。Linux 可用 `sha256sum 文件名`，macOS 可用 `shasum -a 256 文件名`。内容不符请停止使用并重新从可信来源获取。校验值不能代替开发者签名，请保留系统安全防护。
@@ -80,7 +84,7 @@ Windows x64 还支持[桌面安装](WINDOWS.md)。Apple 芯片和 Intel Mac、Li
 
 首页精选港股和 A 股需要个人授权。精选美股提供四项公开延迟样本，查看这四项、加密资产和汇率只需要联网。个人账户和行情授权不会随程序下载，换电脑后请在新电脑单独配置。详见[股票来源和范围](EQUITIES.md)。
 
-1. Windows 双击 **配置与检查行情.cmd**。便携版在解压目录中，安装版在 `%LOCALAPPDATA%\Programs\MarketVerse\2.2.1` 中。源码版在项目根目录运行 `pnpm setup:feeds`。Linux 和 macOS 入口见[桌面包指南](UNIX.md)。工具先在本机检查配置，不会发出行情请求。
+1. Windows 双击 **配置与检查行情.cmd**。便携版在解压目录中，安装版在 `%LOCALAPPDATA%\Programs\MarketVerse\2.2.2` 中。源码版在项目根目录运行 `pnpm setup:feeds`。Linux 和 macOS 入口见[桌面包指南](UNIX.md)。工具先在本机检查配置，不会发出行情请求。
 2. 选择 1、2 或 3，粘贴数据商提供的 API 密钥并回车。输入时屏幕不显示密钥。在提示后输入 `Y` 确认保存。请勿输入邮箱密码。系统环境变量会覆盖文件里的同名设置。
 3. 使用 EODHD 看港股时，先设置它的密钥，再选 4，将港股从 Tushare 日终切换到 EODHD 延迟快照。选 5 至 9 单独检查一条路径，选 `P` 只检查公开源。联网检查需要确认，可能消耗[供应商额度](DATA_PROVIDERS.md#本机配置工具)。
 4. 选 0 退出。Windows 安装版在启动窗口点「停止并退出」，其他版本在启动终端按 Ctrl+C。重新启动应用，再刷新浏览器。请不要将含 `.env` 的文件夹分享给别人。

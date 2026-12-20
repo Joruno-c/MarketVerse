@@ -61,7 +61,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       }
     }
     if (req.method !== 'GET') return send(405, { error: '仅支持读取' })
-    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.2.1' })
+    if (req.url === '/api/health') return send(200, { app: 'MarketVerse', version: '2.2.2' })
     if (
       req.headers['x-marketverse'] !== '1' ||
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
@@ -71,13 +71,30 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
     const series = req.url?.match(
       /^\/api\/history\/(US|HK|CN|CRYPTO)\/([A-Z0-9.-]{1,20})\/(1D|1W|1M|3M|1Y)$/,
     )
+    const pulse = req.url?.match(
+      /^\/api\/world\/US\/observe\?mode=finnhub&since=([1-9]\d{0,15})&id=([A-Za-z0-9.%_-]{1,200})$/,
+    )
+    const check = req.url?.match(
+      /^\/api\/world\/(US|HK)\/supplement\?mode=tencent&since=([1-9]\d{0,15})(?:&id=([A-Za-z0-9.%_-]{1,200}))?$/,
+    )
     const operation = req.url?.match(
-      /^\/api\/world\/(US|HK|CN|CRYPTO)\/(board|quotes|history|stock|personal|calendar|filings|events|venues)\?mode=(public|east|sample|file|bonds|szbonds|kraken|paprika)&(since|ids)=([^&]{1,9000})$/,
+      /^\/api\/world\/(US|HK|CN|CRYPTO)\/(board|quotes|history|stock|personal|intraday|calendar|filings|events|venues)\?mode=(public|east|sample|file|bonds|szbonds|kraken|paprika)&(since|ids)=([^&]{1,9000})$/,
     )
     const filing = req.url?.match(
       /^\/api\/corporate\/(US|CN|HK)\/([A-Za-z0-9:.%_-]{1,200})(\?(?:east|local)=1)?$/,
     )
     try {
+      if (pulse)
+        return send(
+          200,
+          await world.observeUS(Number(pulse[1]), decodeURIComponent(pulse[2]), (item) =>
+            feeds.observeStock(item),
+          ),
+        )
+      if (check) {
+        const id = check[3] ? decodeURIComponent(check[3]) : undefined
+        return send(200, await world.supplement(check[1] as 'US' | 'HK', Number(check[2]), id))
+      }
       if (filing)
         return send(
           200,
@@ -119,7 +136,8 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
             await world.detail(
               m,
               mode,
-              operation[2] as 'history' | 'quotes' | 'stock' | 'personal' | 'calendar' | 'venues',
+              operation[2] as
+                'history' | 'quotes' | 'stock' | 'personal' | 'intraday' | 'calendar' | 'venues',
               decodeURIComponent(operation[5]).split(','),
             ),
           )
@@ -135,7 +153,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
       if (e instanceof QuoteFileError) return send(422, { error: e.help, code: e.code })
       const failure = e instanceof ProviderError ? e : new ProviderError('offline')
       const retry = failure.retryAfterMs
-      if (operation || filing) {
+      if (operation || filing || check || pulse) {
         if (retry) res.setHeader('Retry-After', String(Math.ceil(retry / 1000)))
         const message = {
           unconfigured: '此来源需要另行授权',

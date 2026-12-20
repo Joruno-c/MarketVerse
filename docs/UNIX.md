@@ -1,16 +1,16 @@
 # 在 macOS 和 Linux 使用 MarketVerse
 
-MarketVerse 2.2.1 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟行情、Dottie 操作向导和内置社区可离线使用。查询真实行情、下载本机模型、打开外部资料或使用外部社区需要网络。行情数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
+MarketVerse 2.2.2 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟行情、Dottie 操作向导和内置社区可离线使用。查询真实行情、下载本机模型、打开外部资料或使用外部社区需要网络。行情数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
 
 ## 下载和解压
 
-在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.2.1.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
+在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.2.2.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
 
 | 文件名                                | 运行环境                                         | 标准启动               | 轻量启动             |
 | ------------------------------------- | ------------------------------------------------ | ---------------------- | -------------------- |
-| `MarketVerse-v2.2.1-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.2.1-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.2.1-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
+| `MarketVerse-v2.2.2-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.2.2-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.2.2-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
 
 macOS 可用 `shasum -a 256 文件名.zip` 核对，Linux 可用 `sha256sum 文件名.tar.gz` 核对。系统最低要求来自 [Node.js 24 平台说明](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)，请使用仍在维护的系统和浏览器。Linux 包需要 glibc 和 libstdc++ 6.0.25 或更高版本（`GLIBCXX_3.4.25`）。Alpine 原生 musl、Linux ARM 和 32 位设备不在本次范围内。
 
