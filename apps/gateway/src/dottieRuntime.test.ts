@@ -235,14 +235,23 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
     expect(arg(fast.args, flag)).toBe(arg(compact.args, flag))
   vi.stubEnv('GGML_METAL_DEVICES', '10')
   expect(runnerEnv()).not.toHaveProperty('GGML_METAL_DEVICES')
-  const mac = (job: typeof normal) => ({ ...job, args: [...job.args, '--no-repack'] })
-  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual(
-    mac(normal),
-  )
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual({
+    ...normal,
+    args: [...normal.args, '--no-repack'],
+  })
   expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
-  expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 7 * gb, tiny)).toEqual(mac(compact))
-  for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const)
+  for (const [memory, original] of [
+    [7 * gb, compact],
+    [14 * gb, normal],
+  ] as const)
+    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny)).toEqual({
+      ...original,
+      args: [...original.args, '--fit', 'off'],
+    })
+  for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const) {
     expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, label)).toEqual(compact)
+    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 14 * gb, label)).toEqual(normal)
+  }
 })
 
 it('双缓冲完整校验覆盖整块与非整块尾部，取消后不会继续读取', async () => {

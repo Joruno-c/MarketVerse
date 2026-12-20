@@ -232,9 +232,13 @@ export function nativeCompletionJob(
   const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
   const compactArm = smallMac && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
   const job = completionJob(model, input, smallMac, compactArm)
-  // A CLI process answers one small question before exiting. Avoid an
-  // additional in-memory copy of its 0.6B weights for a single turn.
-  if (platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0') job.args.push('--no-repack')
+  if (platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0') {
+    // The one-shot Arm CLI avoids an extra copy of the weights. The pinned
+    // Intel b13000 build has CPU/BLAS only, so keep its native tensor layout
+    // optimisations but skip device-memory fitting.
+    if (arch === 'arm64') job.args.push('--no-repack')
+    if (arch === 'x64') job.args.push('--fit', 'off')
+  }
   return job
 }
 export function completionText(raw: string) {
