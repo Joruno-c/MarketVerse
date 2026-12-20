@@ -59,4 +59,6 @@ export {
   dateOnly,
   matchesInstrument,
   supportsReferenceBars,
+  supportsPersonalQuote,
+  zeroTurnoverOn,
 } from './world'

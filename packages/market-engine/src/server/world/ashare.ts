@@ -61,12 +61,13 @@ function calendar(m: Region, day: number) {
   return { open, close }
 }
 
-function expected(m: Region, now: number) {
+export function expectedStockSession(m: Region, now: number) {
   // All regular sessions start and finish on the UTC date that equals their local trading date.
   for (let day = Math.floor(now / DAY) * DAY; day >= now - 18 * DAY; day -= DAY) {
     const hours = calendar(m, day)
     if (hours === 'unknown') return
-    if (hours !== 'closed' && now >= hours.open) return { day, partial: now < hours.close }
+    if (hours !== 'closed' && now >= hours.open)
+      return { day, partial: now < hours.close, ...hours }
   }
 }
 
@@ -124,7 +125,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
     raw.data.length > 30
   )
     throw new ProviderError('offline')
-  const session = expected(q.market, now)
+  const session = expectedStockSession(q.market, now)
   if (!session) throw new ProviderError('offline')
   const history: WorldHistory = {
     daily: true,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Quote, RealRow, WorldItem } from '@marketverse/shared'
+import { supportsReferenceBars } from '@marketverse/shared'
+import { byFacet, stockFacets, priorPrint } from './stockSources'
 import { catalogue, mergeStocks, stockGap, street, streetSize } from './stockBook'
 
 const date = '2026-12-18'
@@ -319,5 +321,73 @@ describe('股票缺价说明', () => {
     ).toBe('仅有历史参考价')
     expect(stockGap({ ...cn, note: '等待复牌公告' })).toBe('等待复牌公告')
     expect(stockGap(listing())).toBe('来源未给出可核实报价')
+  })
+})
+
+describe('来源、历史成交及除息当天的可比性', () => {
+  const missing: WorldItem = {
+    ...listing(),
+    market: 'HK',
+    exchange: 'HKEX',
+    symbol: '0090.HK',
+    id: 'HKEX:stock:0090.HK:HKD',
+    currency: 'HKD',
+    ref: '00090',
+    hkIndication: {
+      source: 'AlphaDojo',
+      date,
+      basis: 'noVolume',
+      price: 3.655,
+      priorTrade: { date: '2026-12-17', price: 3.655, amount: 3655, volume: 1000 },
+    },
+  }
+  it('整表零成交证据会撤回抢先返回的同日补价，下一交易日可正常恢复', () => {
+    const original = priced(missing)
+    const base = catalogue('HK', [original])
+    const observed = live({
+      ...missing,
+      kind: 'stock',
+      currency: 'HKD',
+      price: 3.655,
+      mode: 'delayed',
+      timestamp: date + 'T00:00:00.000Z',
+      source: 'EODHD · 单股收盘',
+    } as Partial<Quote>)
+    expect(mergeStocks(base, [observed]).priced).toBe(0)
+    expect(mergeStocks(base, [{ ...observed, timestamp: '2026-12-21T00:00:00.000Z' }]).priced).toBe(
+      1,
+    )
+  })
+  it('同一天有报价、无成交、此前成交分别统计', () => {
+    const items = [priced(), missing, listing('X')]
+    const facets = stockFacets(items)
+    expect(facets.sources).toEqual([[daily, 1]])
+    expect(facets.historical).toBe(1)
+    expect(byFacet(items, 'prior')).toEqual([missing])
+    expect(byFacet(items, 'gap:当日无成交')).toEqual([missing])
+    expect(byFacet(items, 'source:' + daily)).toEqual([items[0]])
+    expect(mergeStocks(catalogue('HK', items)).prices.size).toBe(0)
+  })
+  it('补价后不再显示过往成交，错币种和非正量历史不显示', () => {
+    const late = priced(missing)
+    expect(priorPrint(late)).toBeUndefined()
+    expect(priorPrint({ ...missing, currency: 'CNY' })).toBeUndefined()
+    const hk = missing.hkIndication!
+    for (const invalid of [{ volume: 0 }, { price: 0 }, { amount: NaN }, { date }]) {
+      expect(
+        priorPrint({
+          ...missing,
+          hkIndication: { ...hk, priorTrade: { ...hk.priorTrade!, ...invalid } },
+        }),
+      ).toBeUndefined()
+    }
+  })
+  it('前收基准不同的当日收盘保留价格，涨跌和跨日图表不可用', () => {
+    const q = priced(listing(), { change: undefined })
+    expect(supportsReferenceBars(q)).toBe(false)
+    expect(supportsReferenceBars(priced())).toBe(true)
+    const stock = mergeStocks(catalogue('US', [q]))
+    expect(stock.priced).toBe(1)
+    expect(stock.rows[0].change).toBeNaN()
   })
 })

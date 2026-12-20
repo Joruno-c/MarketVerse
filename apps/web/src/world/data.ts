@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { restrictedUSCounter } from '@marketverse/shared'
+import { restrictedUSCounter, zeroTurnoverOn } from '@marketverse/shared'
 import { priceOrder, setPublicPrices } from './assets'
 import { useEffect } from 'react'
 import type {
@@ -37,6 +37,8 @@ function priceMatches(item: WorldItem, row: RealRow) {
   return (
     !restrictedUSCounter(item) &&
     row.id === item.id &&
+    typeof row.timestamp === 'string' &&
+    !zeroTurnoverOn(item, row.timestamp.slice(0, 10)) &&
     Number.isFinite(row.price) &&
     row.price > 0 &&
     Number.isFinite(Date.parse(row.timestamp)) &&
@@ -104,6 +106,7 @@ function applyBatch(prev: PanelState | undefined, data: WorldBatch): PanelState 
     lookup.set(
       item.id,
       last &&
+        !zeroTurnoverOn(item, last.timestamp.slice(0, 10)) &&
         !data.stream &&
         !data.reset &&
         (!item.quote || !later({ ...item, quote: last }, item.quote))
@@ -314,12 +317,41 @@ export async function updateBlock(
   useAtlasCache.getState().patch(keyFor(m, source), rows)
   return rows.length
 }
+export async function personalSnapshot(item: WorldItem, signal: AbortSignal) {
+  const key = keyFor(item.market, 'public')
+  const before = useAtlasCache.getState().markets[key]?.status
+  if (!before?.personalQuote || before.loading) throw new Error('请等待目录核验完成')
+  const row = await local<RealRow>(
+    base(item.market, 'public', 'personal') + '&ids=' + encodeURIComponent(item.id),
+    signal,
+  )
+  const state = useAtlasCache.getState()
+  const current = state.markets[key]?.lookup.get(item.id)
+  if (
+    !current ||
+    state.markets[key].status?.cursor !== before.cursor ||
+    state.markets[key].status?.loading ||
+    item.name !== current.name ||
+    item.isin !== current.isin ||
+    !priceMatches(item, row) ||
+    !later(current, row)
+  )
+    throw new Error('目录已变更或返回记录较旧，已保留原报价')
+  if (!signal.aborted) state.patch(key, [row])
+  return { quote: row }
+}
 export async function stockSnapshot(item: WorldItem, source: WorldSource, signal: AbortSignal) {
   const result = await local<import('@marketverse/shared').StockSnapshot>(
     base(item.market, source, 'stock') + '&ids=' + encodeURIComponent(item.id),
     signal,
   )
-  if (result.quote.id !== item.id) throw new Error('代码核验失败')
+  const latest = useAtlasCache.getState().markets[keyFor(item.market, source)]?.lookup.get(item.id)
+  if (
+    result.quote.id !== item.id ||
+    (latest &&
+      (item.isin !== latest.isin || item.ref !== latest.ref || zeroTurnoverOn(latest, result.day)))
+  )
+    throw new Error('证券身份变更或同日成交量为零，已保留缺价说明')
   if (!signal.aborted && source !== 'sample')
     useAtlasCache.getState().patch(keyFor(item.market, source), [result.quote])
   return result

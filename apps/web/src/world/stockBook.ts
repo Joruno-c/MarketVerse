@@ -2,6 +2,7 @@ import { investable, quoteFor } from '@marketverse/market-engine'
 import {
   dateOnly,
   matchesInstrument,
+  zeroTurnoverOn,
   type RealRow,
   type Market,
   type Quote,
@@ -29,6 +30,7 @@ export function catalogue(market: Market, items: WorldItem[]) {
     if (
       item.quote &&
       validRow(item.quote, item.id) &&
+      !zeroTurnoverOn(item, item.quote.timestamp.slice(0, 10)) &&
       investable(item) &&
       matchesInstrument(item)
     ) {
@@ -65,6 +67,7 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
     if (
       !item ||
       !validRow(q, item.id) ||
+      zeroTurnoverOn(item, q.timestamp.slice(0, 10)) ||
       !investable(item) ||
       !matchesInstrument(item) ||
       !sameInstrument(item, q)

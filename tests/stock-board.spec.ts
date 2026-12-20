@@ -142,3 +142,91 @@ test('手机股票表直接进入，三地切换与缺价过滤不跨市场', as
   await panel.locator('.stk-name').click()
   await expect(page.getByTestId('asset-symbol')).toHaveText('600519.SH')
 })
+
+test('港股历史成交与个人核查分开，补价只影响原币同一柜台', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const seen: string[] = []
+  const items = ['0018.HK', '0090.HK', '0700.HK'].map((symbol, index) => {
+    const id = 'HKEX:stock:' + symbol + ':HKD'
+    return {
+      market: 'HK',
+      id,
+      kind: 'stock',
+      symbol,
+      exchange: 'HKEX',
+      currency: 'HKD',
+      ref: '0' + symbol.slice(0, 4),
+      name: '测试港股' + index,
+      sector: '金融',
+      category: '股票',
+      hkIndication:
+        index === 0
+          ? {
+              date: '2026-12-11',
+              source: 'AlphaDojo',
+              basis: 'noVolume',
+              price: 1.235,
+              priorTrade: { date: '2026-12-10', volume: 450, price: 1.235, amount: 556 },
+            }
+          : index === 1
+            ? { date: '2026-12-11', source: 'AlphaDojo', basis: 'outsideRange', price: 9.9 }
+            : undefined,
+      quote: index === 2 ? { id, price: 88, mode: 'delayed', timestamp: stamp, source } : undefined,
+    }
+  })
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/world/HK/board')
+      return route.fulfill({
+        json: {
+          market: 'HK',
+          source: '样例',
+          asOf: stamp,
+          notes: [],
+          reset: true,
+          cursor: 1,
+          loading: false,
+          count: 3,
+          priced: 1,
+          items,
+          classified: 3,
+          personalQuote: 'EODHD',
+          stockDay: '2026-12-11',
+        },
+      })
+    if (url.pathname.endsWith('/personal')) {
+      const id = url.searchParams.get('ids')
+      seen.push(id!)
+      return route.fulfill({
+        json: { id, price: 1.655, mode: 'delayed', source: 'EODHD · 单股收盘', timestamp: stamp },
+      })
+    }
+    return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
+  })
+  await page.goto('/?renderer=cpu#stocks-HK')
+  const panel = page.getByTestId('stock-table')
+  await expect(panel).toContainText('33.33%')
+  await panel.getByRole('button', { name: '历史成交 1' }).click()
+  const rows = panel.locator('tbody tr')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.locator('td').first()).toHaveText('—HKD')
+  await expect(rows).toContainText('2026-12-10')
+  await expect(rows).toContainText('1.235 HKD')
+  await page.setViewportSize({ width: 390, height: 840 })
+  await expect(rows.locator('.stk-history')).toBeInViewport()
+  expect(
+    await panel.locator('.stk-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 840 })
+  await expect(rows.getByRole('button', { name: /用EODHD核查/ })).toHaveCount(0)
+  await panel.getByLabel('报价来源或缺价原因').selectOption('gap:价格超出日内区间')
+  expect(seen).toEqual([])
+  await rows.getByRole('button', { name: '用EODHD核查 0090.HK' }).click()
+  await expect(panel).toContainText('66.67%')
+  await panel.getByLabel('报价来源或缺价原因').selectOption('source:EODHD · 单股收盘')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('0090.HK')
+  await expect(rows).toContainText('1.655')
+  await expect(rows).toContainText('2026-12-11 · 交易日')
+  expect(seen).toEqual([items[1].id])
+})

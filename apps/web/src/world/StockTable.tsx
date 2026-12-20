@@ -1,13 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { dateOnly, type Quote, type Market, type WorldItem } from '@marketverse/shared'
+import {
+  supportsPersonalQuote,
+  zeroTurnoverOn,
+  dateOnly,
+  type Quote,
+  type Market,
+  type WorldItem,
+} from '@marketverse/shared'
 import { cities, money, pct, sign, compact, usePrefs } from '../state'
 import { matches, initial, type Order } from './mapModel'
-import { type PanelState, stockSnapshot, later } from './data'
+import { type PanelState, stockSnapshot, personalSnapshot, later } from './data'
 import { stockGap, type StockBook } from './stockBook'
+import { byFacet, priorPrint, stockFacets } from './stockSources'
 import './stockTable.css'
 
 const pageSize = 50
+const precisePrice = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 8,
+})
+const displayPrice = (price: number) => (price < 1 ? money(price) : precisePrice.format(price))
 const scopes = ['全部', '有报价', '缺价', '自选'] as const
 type Scope = (typeof scopes)[number]
 const venue: Record<Market, string> = { US: '美股', HK: '港股', CN: 'A 股', CRYPTO: '加密资产' }
@@ -44,7 +57,8 @@ export default function StockTable({
     () => Array.from(new Set(book.items.map((i) => i.sector))).sort(),
     [book.items],
   )
-  const results = useMemo(
+  const [facet, setFacet] = useState('')
+  const matching = useMemo(
     () =>
       matches(
         book.items,
@@ -60,6 +74,17 @@ export default function StockTable({
       ),
     [book.items, order, query, sector, scope, stars],
   )
+  const facets = useMemo(() => stockFacets(matching), [matching])
+  const available =
+    facet === 'prior'
+      ? facets.historical
+      : facets.sources.some(([key]) => 'source:' + key === facet) ||
+        facets.gaps.some(([key]) => 'gap:' + key === facet)
+  const active = available ? facet : ''
+  useEffect(() => {
+    if (!active && facet) setFacet('')
+  }, [active, facet])
+  const results = useMemo(() => byFacet(matching, active), [matching, active])
   const pages = Math.max(1, Math.ceil(results.length / pageSize))
   const page = Math.min(pages - 1, at)
   const visible = results.slice(page * pageSize, (page + 1) * pageSize)
@@ -71,21 +96,25 @@ export default function StockTable({
     if (scroll.current) scroll.current.scrollTop = 0
   }
   const scroll = useRef<HTMLDivElement>(null)
-  const refresh = async (item: WorldItem) => {
+  const refresh = async (item: WorldItem, personal = false) => {
     if (request.current) return
+
+    const noPrint = info?.stockDay && zeroTurnoverOn(item, info.stockDay)
     const controller = new AbortController()
     request.current = controller
     wait(item.id)
     tell('正在查询 ' + item.symbol + '…')
     try {
-      const result = await stockSnapshot(item, 'public', controller.signal)
+      const result = personal
+        ? await personalSnapshot(item, controller.signal)
+        : await stockSnapshot(item, 'public', controller.signal)
       if (controller.signal.aborted) return
       const row = result.quote
       tell(
         item.symbol +
           ' · ' +
           (later(item, row)
-            ? row.source + ' · ' + money(row.price) + ' ' + item.currency
+            ? row.source + ' · ' + displayPrice(row.price) + ' ' + item.currency
             : '返回记录较旧或未通过核验，已保留原报价'),
       )
     } catch (error) {
@@ -93,9 +122,11 @@ export default function StockTable({
         tell(
           item.symbol +
             ' · ' +
-            (error instanceof Error && error.name === 'Error'
-              ? error.message
-              : '暂时无法核实，请稍后再试'),
+            (noPrint
+              ? '该日成交量为零，已保留缺价说明'
+              : error instanceof Error && error.name === 'Error'
+                ? error.message
+                : '暂时无法核实，请稍后再试'),
         )
     } finally {
       if (!controller.signal.aborted) {
@@ -171,6 +202,7 @@ export default function StockTable({
               aria-pressed={scope === s}
               onClick={() => {
                 filter(s)
+                setFacet('')
                 jump()
               }}
             >
@@ -206,6 +238,60 @@ export default function StockTable({
           <option value="cap">市值优先</option>
         </select>
       </div>
+      <div className="stk-line stk-evidence">
+        <select
+          value={active}
+          aria-label="报价来源或缺价原因"
+          onChange={(e) => {
+            setFacet(e.target.value)
+            jump()
+          }}
+        >
+          <option value="">全部来源与原因 · {matching.length}</option>
+          {facets.sources.length > 0 && (
+            <optgroup label="报价来源">
+              {facets.sources.map(([name, n]) => (
+                <option value={'source:' + name} key={name}>
+                  {name} · {n}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {facets.gaps.length > 0 && (
+            <optgroup label="缺价原因">
+              {facets.gaps.map(([name, n]) => (
+                <option value={'gap:' + name} key={name}>
+                  {name} · {n}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {facets.historical > 0 && (
+            <option value="prior">缺价但有历史成交 · {facets.historical}</option>
+          )}
+        </select>
+        {facets.historical > 0 && (
+          <button
+            className="stk-prior"
+            aria-pressed={active === 'prior'}
+            onClick={() => {
+              setFacet(active === 'prior' ? '' : 'prior')
+              jump()
+            }}
+          >
+            历史成交 {facets.historical}
+          </button>
+        )}
+        <span>
+          {active === 'prior'
+            ? '历史成交不计入现价、楼高或估值。'
+            : info?.personalQuote
+              ? '点「' + info.personalQuote + '」仅发送该股票代码，使用个人额度。'
+              : market === 'HK'
+                ? '历史成交单列，零成交不作现价。'
+                : '选择来源或缺价原因，查看对应股票。'}
+        </span>
+      </div>
       {record.error && (
         <p className="stk-warn">
           {record.error}
@@ -228,6 +314,10 @@ export default function StockTable({
           <tbody>
             {visible.map((i) => {
               const q = i.quote
+              const prior = priorPrint(i)
+              const noTrade = !!info?.stockDay && zeroTurnoverOn(i, info.stockDay)
+              const personal =
+                !q && !loading && !noTrade && info?.personalQuote && supportsPersonalQuote(i)
               const target = book.prices.get(i.id)
               const starred = stars.includes(i.id)
               const daily = q && (dateOnly(q.source) || q.source === 'Tushare · 港股日终')
@@ -247,7 +337,7 @@ export default function StockTable({
                         title={i.name + ' · ' + i.sector + ' · ' + i.exchange}
                         className="stk-name"
                         onClick={() => (target ? choose(target) : void refresh(i))}
-                        disabled={!target && !!busy}
+                        disabled={!target && (!!busy || loading)}
                       >
                         {i.symbol}
                         <small>{i.name}</small>
@@ -255,7 +345,7 @@ export default function StockTable({
                     </div>
                   </th>
                   <td>
-                    {q ? money(q.price) : '—'}
+                    {q ? displayPrice(q.price) : '—'}
                     <small>{i.currency}</small>
                   </td>
                   <td className={sign(q?.change ?? NaN)}>{pct(q?.change ?? NaN)}</td>
@@ -265,6 +355,10 @@ export default function StockTable({
                     {q ? (
                       <>
                         {q.source}
+                        {q.source === 'AlphaDojo · 美股独立日线收盘' &&
+                          !Number.isFinite(q.change) && (
+                            <small className="stk-warn">前收口径不同，仅列收盘价与成交量</small>
+                          )}
                         <small>
                           {daily
                             ? q.timestamp.slice(0, 10) + ' · 交易日'
@@ -274,18 +368,42 @@ export default function StockTable({
                         </small>
                       </>
                     ) : (
-                      <span className="stk-warn">{stockGap(i)}</span>
+                      <>
+                        <span className="stk-warn">{stockGap(i)}</span>
+                        {i.hkIndication && i.currency === 'HKD' && i.market === 'HK' && (
+                          <small>
+                            {i.hkIndication.date} · 来源记录 {displayPrice(i.hkIndication.price)}{' '}
+                            HKD（不计价）
+                          </small>
+                        )}
+                        {prior && (
+                          <small className="stk-history">
+                            历史成交 · <time dateTime={prior.date}>{prior.date}</time> ·{' '}
+                            {displayPrice(prior.price)} HKD
+                          </small>
+                        )}
+                      </>
                     )}
                   </td>
                   <td>
                     <button
                       className="stk-fetch"
-                      disabled={!!busy}
+                      disabled={!!busy || loading}
                       aria-label={'查询报价 ' + i.symbol}
                       onClick={() => void refresh(i)}
                     >
                       {busy === i.id ? '核验中' : '查报价'}
                     </button>
+                    {personal && (
+                      <button
+                        className="stk-personal"
+                        disabled={!!busy}
+                        aria-label={'用' + info.personalQuote + '核查 ' + i.symbol}
+                        onClick={() => void refresh(i, true)}
+                      >
+                        {info.personalQuote}
+                      </button>
+                    )}
                   </td>
                 </tr>
               )
@@ -303,7 +421,7 @@ export default function StockTable({
         )}
       </div>
       <div className="stk-line stk-bottom">
-        <span aria-live="polite">{feedback || '点代码查看建筑。单股查询限每分钟两次。'}</span>
+        <span aria-live="polite">{feedback || '点代码查看建筑。公开单股查询限每分钟两次。'}</span>
         <div className="stk-pages">
           <span>{results.length} 项</span>
           <button aria-label="股票上一页" disabled={!page} onClick={() => jump(page - 1)}>
@@ -330,6 +448,14 @@ export default function StockTable({
           仅统计已收到的股票柜台，双柜台分别计数。报价含日线参考、延迟和实时行情。缺价不按零计算。
           {market === 'US' ? '公开源可另读最多 40 MiB 的日线分段，核实缺价股票的收盘价。' : ''}
         </p>
+        {info?.personalQuote && (
+          <p>
+            个人核查仅在点击对应来源后发出，不自动补查自选或组合。
+            {market === 'US'
+              ? 'Finnhub 返回美股单股快照，按延迟显示。'
+              : 'EODHD 仅在港股收市后核对当日有成交的港元股票，零成交不补价。'}
+          </p>
+        )}
         {info?.notes.map((v, n) => (
           <p key={n}>{v}</p>
         ))}

@@ -186,7 +186,40 @@ export interface WorldBatch extends WorldBook {
   classified: number
   canRefresh: boolean
   canHistory: boolean
+  /** Explicit, user-triggered single-symbol lookup. Never includes a credential. */
+  personalQuote?: 'Finnhub' | 'EODHD'
+  /** Session checked by the local gateway, not the browser's calendar date. */
+  stockDay?: string
   paid?: boolean
+}
+/** Only a conflicting observation for the very same trading date can veto a new print. */
+export function zeroTurnoverOn(item: WorldItem, day: string) {
+  const hk = item.hkIndication,
+    us = item.usGap
+  return (
+    (item.market === 'HK' && hk?.basis === 'noVolume' && hk.date === day) ||
+    (item.market === 'US' && us?.reason === 'noVolume' && us.date === day)
+  )
+}
+/** Both ends require an unambiguous, listed counter in the provider's symbol format. */
+export function supportsPersonalQuote(i: WorldItem) {
+  if (i.kind !== 'stock' || i.usNonCommon || restrictedUSCounter(i) || hkRestrictedCounter(i))
+    return false
+  if (i.market === 'US' && i.currency === 'USD')
+    return (
+      matchesInstrument({ ...i, currency: i.currency, kind: i.kind }) &&
+      i.ref === i.symbol &&
+      ['NASDAQ', 'NYSE', 'NYSEAMERICAN'].includes(i.exchange) &&
+      /^[A-Z][A-Z0-9]{0,8}$/.test(i.symbol)
+    )
+  return (
+    i.market === 'HK' &&
+    i.currency === 'HKD' &&
+    matchesInstrument({ ...i, currency: i.currency, kind: i.kind }) &&
+    /^\d{4}\.HK$/.test(i.symbol) &&
+    i.symbol !== '0000.HK' &&
+    i.ref === '0' + i.symbol.slice(0, 4)
+  )
 }
 export function supportsReferenceBars(item: WorldItem) {
   if (hkRestrictedCounter(item) || restrictedUSCounter(item)) return false
@@ -218,7 +251,11 @@ export function supportsReferenceBars(item: WorldItem) {
     return item.market === 'HK' && item.currency === 'HKD' && item.kind === 'stock'
   if (source === 'AlphaDojo · 美股独立日线收盘')
     return (
-      item.market === 'US' && item.currency === 'USD' && item.kind === 'stock' && !item.usNonCommon
+      Number.isFinite(item.quote?.change) &&
+      item.market === 'US' &&
+      item.currency === 'USD' &&
+      item.kind === 'stock' &&
+      !item.usNonCommon
     )
   return (
     source === 'AlphaDojo · 交易日参考价' &&
@@ -286,6 +323,7 @@ export function dateOnly(source: string) {
   return (
     source.startsWith('AShareAPI') ||
     source === 'EODHD · 交易日收盘' ||
+    source === 'EODHD · 单股收盘' ||
     source === 'AlphaDojo · 美股独立日线收盘' ||
     source === 'AlphaDojo · 交易日参考价' ||
     source === 'MoneyTree · 交易日参考价' ||

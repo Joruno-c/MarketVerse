@@ -148,14 +148,18 @@ function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
-function setup(overrides: Partial<WorldProvider> = {}, settings: Partial<Options> = {}) {
+function setup(
+  overrides: Partial<WorldProvider> = {},
+  settings: Partial<Options> = {},
+  request: typeof fetch = neverFetch,
+) {
   const provider: WorldProvider = {
     book: async () => book([asset('AAA', 10), asset('BBB')]),
     quotes: async (items) => items.map((i) => quote(i.id)),
     history: async () => history(),
     ...overrides,
   }
-  const world = new World({ ...options, ...settings }, neverFetch, {
+  const world = new World({ ...options, ...settings }, request, {
     US: provider,
     HK: provider,
     CN: provider,
@@ -1265,5 +1269,67 @@ describe('按公开市场版本查询除息日历', () => {
     expect((await call(endpoint)).status).toBe(200)
     expect((await call(endpoint.replace('public', 'sample'))).body.code).toBe('unsupported')
     expect(stockRequest).toHaveBeenCalledOnce()
+  })
+})
+
+describe('个人补查只接受公开目录里的单个标的', () => {
+  const id = asset('BBB').id
+  const path = '/api/world/US/personal?mode=public&ids=' + encodeURIComponent(id)
+  it('浏览目录零调用，主动点击复用同一快照，密钥不进入响应或普通单股路径', async () => {
+    const request = vi.fn<typeof fetch>(async () =>
+      Response.json({ c: 11, o: 10, h: 12, l: 9, pc: 10, dp: 10, t: start / 1000 }),
+    )
+    const { opened, call } = setup({}, { us: 'synthetic-test-only' }, request)
+    const board = await opened()
+    expect(board.personalQuote).toBe('Finnhub')
+    expect(JSON.stringify(board)).not.toContain('synthetic-test-only')
+    for (const url of [
+      path.replace('public', 'sample'),
+      path.replace('BBB', 'ZZZ'),
+      path + ',' + encodeURIComponent(asset('AAA').id),
+    ]) {
+      expect((await call(url)).status).not.toBe(200)
+    }
+    expect(request).not.toHaveBeenCalled()
+    const replies = await Promise.all([call(path), call(path)])
+    for (const reply of replies) {
+      expect(reply.status).toBe(200)
+      expect(reply.body).toMatchObject({ id, price: 11, source: 'Finnhub · 单股快照' })
+      expect(reply.text).not.toContain('synthetic-test-only')
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(stockRequest).not.toHaveBeenCalled()
+  })
+  it('分批加载未结束和同日零成交均不发出个人查价', async () => {
+    const request = vi.fn<typeof fetch>()
+    const done = deferred<WorldBook>()
+    const { opened, call, world } = setup(
+      {
+        book: async (o) => {
+          o.publish?.(book([asset('BBB')]))
+          return done.promise
+        },
+      },
+      { us: 'test' },
+      request,
+    )
+    const first = await opened()
+    expect(first.loading).toBe(true)
+    expect(first.personalQuote).toBeUndefined()
+    expect((await call(path)).status).not.toBe(200)
+    done.resolve(
+      book([
+        { ...asset('BBB'), usGap: { source: 'AlphaDojo', reason: 'noVolume', date: '2026-12-11' } },
+      ]),
+    )
+    await advance()
+    expect(world.board('US', 'public').loading).toBe(false)
+    expect((await call(path)).status).not.toBe(200)
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('没有个人授权不显示入口也不能通过请求强开', async () => {
+    const { opened, call } = setup()
+    expect((await opened()).personalQuote).toBeUndefined()
+    expect((await call(path)).status).not.toBe(200)
   })
 })

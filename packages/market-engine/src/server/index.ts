@@ -12,7 +12,8 @@ export { krakenHistory } from './world/krakenHistory'
 export { fetchEquities, equityUniverse, fetchEquityHistory, fetchEquitySeries } from './equities'
 export { fetchFx } from './fx'
 
-export { ashareQuote, type AShareResult } from './world/ashare'
+export { PersonalQuotes } from './world/personalStock'
+export { expectedStockSession, ashareQuote, type AShareResult } from './world/ashare'
 
 export { parseQuoteFile, QuoteFileError } from './world/quoteFile'
 

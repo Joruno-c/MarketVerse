@@ -105,7 +105,7 @@
 .stk-scroll {
   margin: 12px 0;
   overflow: auto;
-  max-height: clamp(170px, 87dvh - 306px, 560px);
+  max-height: clamp(170px, 87dvh - 351px, 560px);
   scrollbar-width: thin;
   overscroll-behavior: contain;
 }
@@ -258,7 +258,7 @@
     gap: 5px;
   }
   .stk-scroll {
-    max-height: max(145px, 92dvh - 365px);
+    max-height: max(145px, 92dvh - 415px);
   }
   .stk-pages {
     margin-left: auto;
@@ -275,5 +275,175 @@
   }
   .stk-refresh {
     gap: 2px;
+  }
+}
+
+.stk-evidence {
+  margin-top: 10px;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #9eb5cd;
+  font-size: 12px;
+}
+.stk-evidence select,
+.stk-prior,
+.stk-personal {
+  color: #bcd5f5;
+  background: #132840;
+  border: 1px solid #32506e;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.stk-evidence select {
+  max-width: min(100%, 310px);
+  text-overflow: ellipsis;
+}
+.stk-prior[aria-pressed='true'],
+.stk-personal:hover,
+.stk-prior:hover {
+  border-color: #65eadd;
+  color: #83ecde;
+}
+.stk-personal {
+  display: block;
+  margin: 4px 0 0 auto;
+  font-size: 11px;
+  min-width: 67px;
+}
+.stk-scroll .stk-history {
+  color: #afc6df;
+  margin-top: 3px;
+}
+@media (max-width: 780px) {
+  .stk-evidence {
+    gap: 5px 9px;
+    font-size: 11px;
+  }
+  .stk-evidence select {
+    max-width: 60%;
+  }
+  .stk-evidence span {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .modal:has(.stock-table) {
+    padding: 15px;
+    max-width: 97vw;
+  }
+  .stk-state {
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  .stk-line .stk-refresh {
+    padding-inline: 4px;
+  }
+  .stk-scroll {
+    max-height: max(182px, 92dvh - 392px);
+    margin-block: 9px;
+  }
+  .stk-scroll table,
+  .stk-scroll tbody {
+    display: block;
+    min-width: 0;
+  }
+  .stk-scroll thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .stk-scroll tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    align-items: center;
+    gap: 7px 6px;
+    background: #101d31;
+    border: 1px solid #28415c;
+    border-radius: 9px;
+    margin-bottom: 8px;
+    padding: 9px;
+    min-width: 0;
+  }
+  .stk-scroll tbody tr[data-selected='true'] {
+    border-color: #60c7d4;
+  }
+  .stk-scroll tbody tr:is(:hover, [data-selected='true']) {
+    background: #1b3251;
+  }
+  .stk-scroll tbody tr :is(td, th):nth-child(n) {
+    position: static;
+    padding: 0;
+    border: 0;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+    background: transparent;
+  }
+  .stk-scroll tbody tr th:first-child {
+    grid-column: 1/4;
+    grid-row: 1;
+  }
+  .stk-scroll th div {
+    gap: 6px;
+  }
+  .stk-name {
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .stk-name small {
+    display: block;
+    max-width: 150px;
+  }
+  .stk-scroll td:nth-child(2) {
+    grid-column: 4;
+    grid-row: 1;
+    text-align: right !important;
+  }
+  .stk-scroll td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .stk-scroll td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .stk-scroll td:nth-child(5) {
+    grid-column: 3/5;
+    grid-row: 2;
+  }
+  .stk-scroll td:nth-child(3)::before,
+  .stk-scroll td:nth-child(4)::before,
+  .stk-scroll td:nth-child(5)::before {
+    display: block;
+    color: #90a9c4;
+    font-size: 10px;
+  }
+  .stk-scroll td:nth-child(3)::before {
+    content: '涨跌幅';
+  }
+  .stk-scroll td:nth-child(4)::before {
+    content: '成交量';
+  }
+  .stk-scroll td:nth-child(5)::before {
+    content: '市值';
+  }
+  .stk-scroll td:nth-child(6) {
+    grid-column: 1/4;
+    grid-row: 3;
+    overflow-wrap: anywhere;
+  }
+  .stk-scroll td:nth-child(7) {
+    grid-column: 4;
+    grid-row: 3;
+    justify-self: end;
+  }
+  .stk-scroll .stk-fetch,
+  .stk-personal {
+    width: 70px;
+    padding: 7px 3px;
   }
 }

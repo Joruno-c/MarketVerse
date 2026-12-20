@@ -1,6 +1,7 @@
 import { readLocalFile, readExchangeFiles } from './exchangeFiles'
 import {
   bondDirectory,
+  zeroTurnoverOn,
   hkRestrictedCounter,
   restrictedUSCounter,
   calendarListing,
@@ -25,6 +26,8 @@ import {
   parseQuoteFile,
   QuoteFileError,
   ashareQuote,
+  expectedStockSession,
+  PersonalQuotes,
   dividendCalendar,
   filingReports,
   marketCalendars,
@@ -140,6 +143,7 @@ function same(a: WorldItem | undefined, b: WorldItem) {
 }
 
 export class World {
+  private readonly personal = new PersonalQuotes()
   private spot?: KrakenSpotBoard
   private serial = Date.now()
   private watches = new Map<string, Watch>()
@@ -148,7 +152,7 @@ export class World {
     {
       until: number
       promise: Promise<
-        WorldHistory | RealRow[] | AShareResult | DividendCalendar | CryptoVenueReport
+        WorldHistory | RealRow[] | RealRow | AShareResult | DividendCalendar | CryptoVenueReport
       >
     }
   >()
@@ -345,6 +349,10 @@ export class World {
       items: [],
       partial: true,
     }
+    const stockSession =
+      source === 'public' && (m === 'HK' || m === 'US')
+        ? expectedStockSession(m, Date.now())
+        : undefined
     const remote =
       source !== 'file' &&
       source !== 'paprika' &&
@@ -362,6 +370,11 @@ export class World {
       count: w.items.size,
       priced: w.priced,
       classified: w.classified,
+      stockDay: stockSession && new Date(stockSession.day).toISOString().slice(0, 10),
+      personalQuote:
+        !w.loading && !w.error && stockSession && !(m === 'HK' && stockSession.partial)
+          ? this.personal.provider(m, this.opts)
+          : undefined,
       canRefresh: remote && !!this.sources[m].quotes,
       canHistory:
         !bondDirectory(source) && (remote || !!book.referenceBars) && !!this.sources[m].history,
@@ -456,7 +469,7 @@ export class World {
   async detail(
     m: Market,
     mode: WorldSource,
-    type: 'history' | 'quotes' | 'stock' | 'calendar' | 'venues',
+    type: 'history' | 'quotes' | 'stock' | 'personal' | 'calendar' | 'venues',
     ids: string[],
   ) {
     if (mode === 'file' || mode === 'paprika' || bondDirectory(mode)) throw blocked()
@@ -491,6 +504,24 @@ export class World {
     if (m === 'HK' && list.some((i) => hkRestrictedCounter(i))) throw blocked()
     if (m === 'US' && list.some(restrictedUSCounter)) throw blocked()
     if (type === 'calendar' && !calendarListing(list[0], mode)) throw blocked()
+    const sessionKey =
+      (type === 'personal' || type === 'stock') && (m === 'HK' || m === 'US')
+        ? expectedStockSession(m, now)
+        : undefined
+    const day = sessionKey && new Date(sessionKey.day).toISOString().slice(0, 10)
+    if (type === 'personal' && day && zeroTurnoverOn(list[0], day)) throw blocked()
+    const watch = type === 'personal' ? this.opened(m, mode) : undefined
+    const revision = watch?.revision
+    if (
+      watch &&
+      (mode !== 'public' ||
+        !this.personal.provider(m, this.opts) ||
+        watch.loading ||
+        watch.error ||
+        !day ||
+        (m === 'HK' && sessionKey?.partial))
+    )
+      throw blocked()
     if (type === 'stock' && list[0].usNonCommon) throw blocked()
     const key = JSON.stringify([
       m,
@@ -503,10 +534,23 @@ export class World {
               : new Date(now + 8 * 3600000).toISOString().slice(0, 10),
           ]
         : null,
-      type === 'stock'
-        ? null
-        : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
-      ...list.map((q) => [q.id, q.isin ?? null, q.ref ?? null]),
+      type === 'personal'
+        ? [mode, revision, day]
+        : type === 'stock'
+          ? [
+              day ?? null,
+              list[0].hkIndication?.basis,
+              list[0].hkIndication?.date,
+              list[0].usGap?.reason,
+              list[0].usGap?.date,
+            ]
+          : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
+      ...list.map((q) => [
+        q.id,
+        q.isin ?? null,
+        q.ref ?? null,
+        type === 'personal' ? q.name : null,
+      ]),
     ])
     const old = this.recent.get(key)
     if (old && old.until > now) {
@@ -547,11 +591,39 @@ export class World {
           throw new ProviderError('offline')
         return reply
       }
+      if (type === 'personal') {
+        const item = list[0]
+        if (!investable(item) || item.kind !== 'stock' || item.usNonCommon || item.market !== m)
+          throw blocked()
+        const row = await this.personal.read(item, this.opts, this.request, now)
+        const current = this.opened(m, mode)
+        const counter = current.items.get(item.id)
+        if (
+          current !== watch ||
+          current.loading ||
+          current.revision !== revision ||
+          !counter ||
+          zeroTurnoverOn(counter, row.timestamp.slice(0, 10)) ||
+          counter.isin !== item.isin ||
+          counter.name !== item.name ||
+          !trustedPrice(row, item.id)
+        )
+          throw new ProviderError('offline')
+        return row
+      }
       if (type === 'stock') {
         const item = list[0]
         if (!investable(item) || item.kind !== 'stock') throw blocked()
         const reply = await ashareQuote(instrumentOf(item), this.request, now)
-        if (!trustedPrice(reply.quote, item.id)) throw new ProviderError('offline')
+        const counter = this.opened(m, mode).items.get(item.id)
+        if (
+          !counter ||
+          counter.isin !== item.isin ||
+          counter.ref !== item.ref ||
+          zeroTurnoverOn(counter, reply.day) ||
+          !trustedPrice(reply.quote, item.id)
+        )
+          throw new ProviderError('offline')
         return reply
       }
       if (type === 'history') {
@@ -578,7 +650,7 @@ export class World {
         now +
         (type === 'history' || type === 'calendar'
           ? lifetime
-          : type === 'stock' || type === 'venues'
+          : type === 'stock' || type === 'personal' || type === 'venues'
             ? 300_000
             : 60_000)
       return value

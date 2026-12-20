@@ -2,7 +2,7 @@
   "name": "marketverse",
   "description": "用三维城市浏览全球市场，在本机管理投资组合、回放建造过程并分享城市外观。",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
