@@ -15,7 +15,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chartReading } from '@marketverse/shared'
 import { chartPrompt } from './dottie'
-import { completionJob, completionText, engineVersion, LocalRuntime } from './dottieRuntime'
+import {
+  completionJob,
+  completionText,
+  engineVersion,
+  LocalRuntime,
+  nativeCompletionJob,
+  runnerEnv,
+} from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
 const spawn = vi.hoisted(() =>
@@ -193,4 +200,37 @@ it('Windows 与 Mac 只将问题和候选标签写入一次性标准输入，单
   expect(completionText('\r\n> {"id":1} [end of text]\r\n')).toBe('{"id":1}')
   for (const raw of ['0', 'NOTICE 1', '{"id":1', '1 1', '01', '1'.repeat(6001)])
     expect(() => completionText(raw)).toThrow()
+})
+
+it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约束、校验方式或旧平台参数', () => {
+  const input = {
+    question: '看看分时首尾涨幅',
+    market: ['模拟行情', '分时 · 3 个点', '分时均价 · 样本算术均价 123.45。'],
+  }
+  const prompt = chartPrompt(input, chartReading(input)!, false)
+  const file = 'model.gguf'
+  const gb = 1024 ** 3
+  const tiny = 'Qwen3 0.6B · Q8_0'
+  const compact = completionJob(file, prompt, true)
+  const normal = completionJob(file, prompt, false)
+  const fast = nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, tiny)
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb, tiny)).toEqual(fast)
+  expect(fast.stdin).toBe(compact.stdin)
+  expect(fast.args.join(' ')).not.toMatch(/首尾涨幅|123\.45/)
+  expect(fast.env).toEqual({ GGML_METAL_DEVICES: '0' })
+  expect(fast.args).toEqual(expect.arrayContaining(['--no-repack', '--offline', '--no-warmup']))
+  const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
+  expect(arg(fast.args, '--fit')).toBe('off')
+  expect(arg(fast.args, '--device')).toBe('none')
+  expect(arg(fast.args, '--gpu-layers')).toBe('0')
+  expect(arg(fast.args, '--ubatch-size')).toBe('128')
+  for (const flag of ['--ctx-size', '--cache-type-k', '--json-schema', '--temp', '--top-p'])
+    expect(arg(fast.args, flag)).toBe(arg(compact.args, flag))
+  vi.stubEnv('GGML_METAL_DEVICES', '10')
+  expect(runnerEnv()).not.toHaveProperty('GGML_METAL_DEVICES')
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual(normal)
+  expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 7 * gb, tiny)).toEqual(compact)
+  for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const)
+    expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, label)).toEqual(compact)
 })

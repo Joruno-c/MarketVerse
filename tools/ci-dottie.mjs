@@ -1,7 +1,7 @@
 // Explicitly opt in to a ~0.66 GB download on a disposable Unix desktop.
 // Exercise the installed product with the same HTTP actions used by Dottie's UI.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { log } from 'node:console'
 import { createHash } from 'node:crypto'
 import { createReadStream, lstatSync } from 'node:fs'
@@ -183,6 +183,64 @@ function verifyReply({ model: name, answer, mode, selection, inferenceMs, timing
   return refs
 }
 
+// After the actual packaged API run, compare CLI launch policies on the same
+// host. Each observation starts a new engine and rechecks the same weights.
+// The OS file cache can be warm, so these never replace the first API timing.
+async function compareMac({ home, engine, executable, weights }) {
+  const { tsImport } = await import('tsx/esm/api')
+  const source = (path) => tsImport('../' + path, import.meta.url)
+  const { chartReading } = await source('packages/shared/src/index.ts')
+  const { chartPrompt, evidenceSelection } = await source('apps/gateway/src/dottie.ts')
+  const { completionJob, nativeCompletionJob, completionText } = await source(
+    'apps/gateway/src/dottieRuntime.ts',
+  )
+  const { modelFor } = await import('./dottie.mjs')
+  const expected = modelFor('darwin', totalmem(), home, 'arm64')
+  assert.equal(expected.label, model)
+  const reading = chartReading(daily)
+  const prompt = chartPrompt(daily, reading, false)
+  const jobs = {
+    baseline: completionJob(weights, prompt, true),
+    candidate: nativeCompletionJob(weights, prompt, 'darwin', 'arm64', totalmem(), model),
+  }
+  assert.equal(jobs.baseline.stdin, jobs.candidate.stdin)
+  assert.notDeepEqual(jobs.baseline, jobs.candidate)
+  const times = { baseline: [], candidate: [] }
+  const order = ['baseline', 'candidate', 'candidate', 'baseline']
+  for (const profile of [
+    ...order,
+    ...order.map((p) => (p === 'baseline' ? 'candidate' : 'baseline')),
+  ]) {
+    const job = jobs[profile]
+    const started = performance.now()
+    assert.equal(await digest(weights), expected.sha)
+    const verified = performance.now()
+    const run = spawnSync(join(engine, executable), job.args, {
+      cwd: engine,
+      env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8', ...job.env },
+      input: job.stdin,
+      encoding: 'utf8',
+      timeout: 420000,
+    })
+    const ended = performance.now()
+    assert.ifError(run.error)
+    assert.equal(run.status, 0, profile + ' 引擎异常退出')
+    const selection = evidenceSelection(completionText(run.stdout), reading)
+    assert.equal(selection?.focus, 1)
+    const answer = reading.render(selection)
+    assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
+    const verifyMs = Math.round(verified - started)
+    const engineMs = Math.round(ended - verified)
+    const totalMs = Math.round(ended - started)
+    times[profile].push(totalMs)
+    log('DOTTIE_MAC_PAIR', profile, JSON.stringify({ verifyMs, engineMs, totalMs, selection }))
+  }
+  for (const [profile, samples] of Object.entries(times)) {
+    const [, a, b] = samples.toSorted((a, b) => a - b)
+    log('DOTTIE_MAC_MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
+  }
+}
+
 async function checkModel({ address, target, archive, home }) {
   assert.equal(address, 'http://127.0.0.1:5173/')
   log(target, 'SHA-256', await digest(archive))
@@ -255,7 +313,8 @@ async function checkModel({ address, target, archive, home }) {
     state = await api('install')
   }
   assert.equal(state.downloaded, blank.total)
-  const weights = lstatSync(join(home, '.marketverse', 'dottie', 'Qwen3-0.6B-Q8_0.gguf'))
+  const modelFile = join(home, '.marketverse', 'dottie', 'Qwen3-0.6B-Q8_0.gguf')
+  const weights = lstatSync(modelFile)
   assert(weights.isFile())
   assert.equal(weights.size, modelBytes)
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
@@ -263,12 +322,6 @@ async function checkModel({ address, target, archive, home }) {
   const engine = join(home, '.marketverse', 'dottie', build)
   const executable = target.startsWith('macos-') ? 'llama-completion' : 'llama-server'
   log('Dottie', executable, Math.round(totalmem() / 1024 ** 2), 'MiB')
-  execFileSync(join(engine, executable), ['--version'], {
-    cwd: engine,
-    env: { HOME: home, PATH: '/usr/bin:/bin' },
-    stdio: 'inherit',
-    timeout: 30000,
-  })
   async function ask(input, marker) {
     const started = performance.now()
     const reply = await api('ask', input)
@@ -298,6 +351,13 @@ async function checkModel({ address, target, archive, home }) {
     )
   }
   await ask(daily, 'DOTTIE_NATIVE_PASS')
+  // The application gets the very first engine launch, before --version.
+  execFileSync(join(engine, executable), ['--version'], {
+    cwd: engine,
+    env: { HOME: home, PATH: '/usr/bin:/bin' },
+    stdio: 'inherit',
+    timeout: 30000,
+  })
   await ask(weekly, 'DOTTIE_FOLLOWUP_PASS')
   await ask(intraday, 'DOTTIE_INTRADAY_PASS')
   await ask(portfolio, 'DOTTIE_PORTFOLIO_PASS')
@@ -309,6 +369,8 @@ async function checkModel({ address, target, archive, home }) {
   assert.deepEqual(clarification, { code: 'clarify' })
   log('DOTTIE_CLARIFY_PASS', target, 'HTTP 422', clarification.code)
   assert.deepEqual(await api('status'), { installed: true, busy: false, model })
+  if (target === 'macos-arm64' && totalmem() <= 8 * 1024 ** 3)
+    await compareMac({ home, engine, executable, weights: modelFile })
 }
 
 if (import.meta.main) {

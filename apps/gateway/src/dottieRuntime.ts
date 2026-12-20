@@ -165,6 +165,7 @@ export function completionJob(
   model: string,
   input: LocalPrompt,
   smallMac = process.platform === 'darwin' && totalmem() <= 8 * 1024 ** 3,
+  compactArm = false,
 ) {
   // The CLI's context also holds the input. Budget against the UTF-8 byte
   // count (including long pasted questions) and leave room for the template.
@@ -182,8 +183,11 @@ export function completionJob(
     '--batch-size',
     smallMac ? '256' : '512',
     '--ubatch-size',
-    smallMac ? '64' : '128',
+    smallMac && !compactArm ? '64' : '128',
     ...(smallMac ? ['--device', 'none', '--gpu-layers', '0', '--cache-type-k', 'q8_0'] : []),
+    // The small Q8 model is read once for each short ranking task. Avoid
+    // searching GPU memory budgets or repacking the weights for this one turn.
+    ...(compactArm ? ['--fit', 'off', '--no-repack'] : []),
     '--offline',
     '--no-warmup',
     '--conversation',
@@ -211,7 +215,23 @@ export function completionJob(
     JSON.stringify(input.response_format.json_schema.schema),
   ]
   // Single-turn mode reads one line. Do not let pasted newlines delimit it.
-  return { args, stdin: text + '\n' }
+  // In b13410, --device none keeps tensors on CPU but Metal registers devices
+  // before the model is loaded. Disable that registration in this child only.
+  const env: NodeJS.ProcessEnv = compactArm ? { GGML_METAL_DEVICES: '0' } : {}
+  return { args, stdin: text + '\n', env }
+}
+
+export function nativeCompletionJob(
+  model: string,
+  input: LocalPrompt,
+  platform = process.platform,
+  arch = process.arch,
+  memory = totalmem(),
+  label = selectedModel.label,
+) {
+  const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
+  const compactArm = smallMac && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
+  return completionJob(model, input, smallMac, compactArm)
 }
 export function completionText(raw: string) {
   const text = raw
@@ -325,12 +345,12 @@ export class LocalRuntime implements LocalModel {
     const { engine, model } = files
     await this.verify(model, signal, timing)
     signal.throwIfAborted()
-    const { args, stdin } = completionJob(model, input)
+    const { args, stdin, env } = nativeCompletionJob(model, input)
     const proc = spawn(engine, args, {
       cwd: dirname(engine),
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
-      env: runnerEnv(),
+      env: { ...runnerEnv(), ...env },
       signal,
     })
     this.completion = proc
