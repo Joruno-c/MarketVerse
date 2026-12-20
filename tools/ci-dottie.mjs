@@ -94,7 +94,9 @@ const modelBytes = 639446688
 
 async function digest(file) {
   const hash = createHash('sha256')
-  for await (const bytes of createReadStream(file)) hash.update(bytes)
+  // Match the runtime's streaming checksum, including the read buffer size.
+  for await (const bytes of createReadStream(file, { highWaterMark: 4 * 1024 * 1024 }))
+    hash.update(bytes)
   return hash.digest('hex')
 }
 
@@ -115,8 +117,9 @@ function verifyReply({ model: name, answer, mode, selection, inferenceMs, timing
     assert([verifyMs, loadMs, generateMs].every((ms) => Number.isSafeInteger(ms) && ms >= 0))
     // Individual stages are rounded independently to the nearest millisecond.
     assert(Math.abs(verifyMs + loadMs + generateMs - inferenceMs) <= 3, '分段计时与推理总耗时不符')
+    if (input === daily) assert(verifyMs > 0, '首次回答未计入模型校验')
+    else assert.equal(verifyMs, 0, '连续提问重复校验了模型文件')
     if (target === 'linux-x64' && input !== daily) {
-      assert.equal(verifyMs, 0, '连续提问重复校验了模型文件')
       assert.equal(loadMs, 0, '连续提问重新加载了模型')
     }
   }

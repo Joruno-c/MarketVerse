@@ -218,12 +218,15 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   expect(fast.stdin).toBe(compact.stdin)
   expect(fast.args.join(' ')).not.toMatch(/首尾涨幅|123\.45/)
   expect(fast.env).toEqual({ GGML_METAL_DEVICES: '0' })
-  expect(fast.args).toEqual(expect.arrayContaining(['--no-repack', '--offline', '--no-warmup']))
+  expect(fast.args).toEqual(expect.arrayContaining(['--offline', '--no-warmup']))
+  const unchanged = [...fast.args]
+  unchanged.splice(unchanged.indexOf('--fit'), 2)
+  expect(unchanged).toEqual(compact.args)
   const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
   expect(arg(fast.args, '--fit')).toBe('off')
   expect(arg(fast.args, '--device')).toBe('none')
   expect(arg(fast.args, '--gpu-layers')).toBe('0')
-  expect(arg(fast.args, '--ubatch-size')).toBe('128')
+  expect(arg(fast.args, '--ubatch-size')).toBe('64')
   for (const flag of ['--ctx-size', '--cache-type-k', '--json-schema', '--temp', '--top-p'])
     expect(arg(fast.args, flag)).toBe(arg(compact.args, flag))
   vi.stubEnv('GGML_METAL_DEVICES', '10')

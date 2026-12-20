@@ -183,11 +183,11 @@ export function completionJob(
     '--batch-size',
     smallMac ? '256' : '512',
     '--ubatch-size',
-    smallMac && !compactArm ? '64' : '128',
+    smallMac ? '64' : '128',
     ...(smallMac ? ['--device', 'none', '--gpu-layers', '0', '--cache-type-k', 'q8_0'] : []),
-    // The small Q8 model is read once for each short ranking task. Avoid
-    // searching GPU memory budgets or repacking the weights for this one turn.
-    ...(compactArm ? ['--fit', 'off', '--no-repack'] : []),
+    // No GPU memory budget needs to be estimated for a CPU-only model.
+    // Keep the same kernels, weight layout and micro-batch for answer parity.
+    ...(compactArm ? ['--fit', 'off'] : []),
     '--offline',
     '--no-warmup',
     '--conversation',
