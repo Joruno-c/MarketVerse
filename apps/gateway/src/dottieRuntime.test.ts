@@ -221,8 +221,8 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   const tiny = 'Qwen3 0.6B · Q8_0'
   const compact = completionJob(file, prompt, true)
   const normal = completionJob(file, prompt, false)
-  const lightCompact = completionJob(file, prompt, true, false, 'x64')
-  const lightNormal = completionJob(file, prompt, false, false, 'x64')
+  const lightCompact = completionJob(file, prompt, true, false, true)
+  const lightNormal = completionJob(file, prompt, false, false, true)
   const fast = nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, tiny)
   expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb, tiny)).toEqual(fast)
   expect(fast.stdin).toBe(lightCompact.stdin)
@@ -232,7 +232,7 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   expect(fast.args).toContain('--no-repack')
   const unchanged = fast.args.filter((arg) => arg !== '--no-repack')
   unchanged.splice(unchanged.indexOf('--fit'), 2)
-  expect(unchanged).toEqual(lightCompact.args)
+  expect(unchanged).toEqual(lightCompact.args.filter((arg) => arg !== '--no-repack'))
   const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
   expect(arg(fast.args, '--fit')).toBe('off')
   expect(arg(fast.args, '--device')).toBe('none')
@@ -242,14 +242,13 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
     expect(arg(fast.args, flag)).toBe(arg(compact.args, flag))
   vi.stubEnv('GGML_METAL_DEVICES', '10')
   expect(runnerEnv()).not.toHaveProperty('GGML_METAL_DEVICES')
-  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual({
-    ...lightNormal,
-    args: [...lightNormal.args, '--no-repack'],
-  })
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual(
+    lightNormal,
+  )
   expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
   for (const [memory, original] of [
-    [7 * gb, lightCompact],
-    [14 * gb, lightNormal],
+    [7 * gb, compact],
+    [14 * gb, normal],
   ] as const)
     expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny)).toEqual(original)
   for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const) {
@@ -258,7 +257,7 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   }
 })
 
-it('轻量 Mac 只对已明确重点的问题合并首轮指令，开放排序和重试保留原文', () => {
+it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，开放排序和重试保留原文', () => {
   const request = {
     question: '各个采样值平均起来是多少？',
     previous: '上次询问的内容',
@@ -286,6 +285,11 @@ it('轻量 Mac 只对已明确重点的问题合并首轮指令，开放排序�
       nativeCompletionJob('file', input, 'darwin', arch, 7 * 1024 ** 3, 'Qwen3 0.6B · Q8_0')
     const original = (input: typeof full) => completionJob('file', input, true, arch === 'arm64')
     expect(native(open)).toEqual(original(open))
+    if (arch === 'x64') {
+      expect(native(full)).toEqual(original(full))
+      expect(native(retry)).toEqual(original(retry))
+      continue
+    }
     const job = native(full)
     expect(job.stdin).toBe(full.messages[1].content.replaceAll('\n', '  ') + '\n')
     expect(job.stdin.length).toBeLessThan(original(full).stdin.length)
@@ -307,22 +311,27 @@ it('轻量 Mac 只对已明确重点的问题合并首轮指令，开放排序�
   }
 })
 
-it('双缓冲完整校验覆盖整块与非整块尾部，取消后不会继续读取', async () => {
-  const path = join(root, 'sample.bin')
-  const mb = 1024 * 1024
-  for (const bytes of [0, 1, mb - 1, mb, mb + 1, 4 * mb + 9]) {
-    const data = Buffer.alloc(bytes)
-    for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
-    writeFileSync(path, data)
-    const expected = createHash('sha256').update(data).digest('hex')
-    expect(await modelDigest(path, new AbortController().signal)).toBe(expected)
-  }
-  const controller = new AbortController()
-  const reading = modelDigest(path, controller.signal)
-  controller.abort()
-  await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
-  await expect(modelDigest(path, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
-})
+it.each([true, false])(
+  '完整校验覆盖整块、非整块尾部与取消，采用 Intel 流式读取 %s',
+  async (stream) => {
+    const path = join(root, 'sample.bin')
+    const mb = 1024 * 1024
+    for (const bytes of [0, 1, mb - 1, mb, mb + 1, 4 * mb, 4 * mb + 9]) {
+      const data = Buffer.alloc(bytes)
+      for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
+      writeFileSync(path, data)
+      const expected = createHash('sha256').update(data).digest('hex')
+      expect(await modelDigest(path, new AbortController().signal, stream)).toBe(expected)
+    }
+    const controller = new AbortController()
+    const reading = modelDigest(path, controller.signal, stream)
+    controller.abort()
+    await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(modelDigest(path, controller.signal, stream)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+  },
+)
 
 it('引擎启动前拒绝尺寸正确但摘要不符的权重，不缓存失败的校验', async () => {
   fixture()

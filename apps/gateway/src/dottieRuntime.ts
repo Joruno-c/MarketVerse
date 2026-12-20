@@ -170,13 +170,13 @@ export function completionJob(
   input: LocalPrompt,
   smallMac = process.platform === 'darwin' && totalmem() <= 8 * 1024 ** 3,
   compactArm = false,
-  lightMac?: NodeJS.Architecture,
+  lightArm = false,
 ) {
   // Preserve open-ended ranking. Only shorten a known instruction when the
   // reading has already fixed the primary topic. Retries and unfamiliar
   // message layouts retain the full prompt and the original engine options.
   const singleInstruction =
-    (lightMac === 'arm64' || lightMac === 'x64') &&
+    lightArm &&
     input[fixedFocus] === true &&
     input.messages.length === 2 &&
     input.messages[0].role === 'system' &&
@@ -236,7 +236,7 @@ export function completionJob(
   // In b13410, --device none keeps tensors on CPU but Metal registers devices
   // before the model is loaded. Disable that registration in this child only.
   const env: NodeJS.ProcessEnv = compactArm ? { GGML_METAL_DEVICES: '0' } : {}
-  if (singleInstruction && lightMac === 'arm64') args.push('--no-repack')
+  if (singleInstruction) args.push('--no-repack')
   return { args, stdin: text + '\n', env }
 }
 
@@ -249,8 +249,8 @@ export function nativeCompletionJob(
   label = selectedModel.label,
 ) {
   const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
-  const lightMac = platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0' ? arch : undefined
-  return completionJob(model, input, smallMac, smallMac && lightMac === 'arm64', lightMac)
+  const lightArm = platform === 'darwin' && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
+  return completionJob(model, input, smallMac, smallMac && lightArm, lightArm)
 }
 export function completionText(raw: string) {
   const text = raw
@@ -264,11 +264,27 @@ export function completionText(raw: string) {
 
 // Pipeline a single read ahead of hashing. Two fixed buffers avoid allocating
 // a new block for every read. Never start the engine before checking the digest.
-export async function modelDigest(path: string, signal: AbortSignal) {
+export async function modelDigest(
+  path: string,
+  signal: AbortSignal,
+  stream = process.platform === 'darwin' && process.arch === 'x64',
+) {
   signal.throwIfAborted()
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
+    signal.throwIfAborted()
     const hash = createHash('sha256')
+    // Match v2.2.1 on Intel Macs. Two independent runs showed no benefit
+    // from the combined read-ahead and abbreviated prompt there.
+    if (stream) {
+      for await (const part of file.createReadStream({
+        signal,
+        highWaterMark: 4 * 1024 * 1024,
+        autoClose: false,
+      }))
+        hash.update(part)
+      return hash.digest('hex')
+    }
     const blocks = [Buffer.allocUnsafe(1024 * 1024), Buffer.allocUnsafe(1024 * 1024)]
     let index = 0
     let reading = file.read(blocks[index])
