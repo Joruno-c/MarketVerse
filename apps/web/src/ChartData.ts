@@ -2,6 +2,34 @@ import { history, quotes, type HistoryRange } from '@marketverse/market-engine'
 import type { Quote, RealPoint, AdjustedDaily, WorldBar } from '@marketverse/shared'
 import { hkVendorTag, type HkVendor } from './hkQuotes'
 
+const nominal = 'AlphaDojo · 港股名义收市参考'
+const singleSource = new Set([
+  '腾讯财经 · 美股延迟快照',
+  '腾讯财经 · 港股延迟快照',
+  'Finnhub · 逐笔成交',
+  'Finnhub · 单股快照',
+  'EODHD · 港股延迟快照',
+])
+
+// A detail quote overlays a directory entry on this device. Its history
+// route would still resolve the underlying public entry, not the overlay.
+export function worldHistoryNotice(q: Quote) {
+  if (!q.worldQuote || q.mode === 'demo' || q.market === 'CRYPTO') return
+  if (q.source === nominal) return '名义收市参考价可能在成交区间外，不能用作成交价绘制分时或 K 线。'
+  if (q.source === 'EODHD · 单股收盘') return '当前仅有一个交易日的收盘价，缺少同源分时和历史日线。'
+  if (singleSource.has(q.source))
+    return '当前报价没有配套的同源日线。可在分时图查看本次会话收到的报价。'
+}
+
+export function singleDayReference(q: Quote) {
+  return (
+    !!q.worldQuote &&
+    q.mode !== 'demo' &&
+    q.market !== 'CRYPTO' &&
+    (q.source === nominal || q.source === 'EODHD · 单股收盘')
+  )
+}
+
 const spans = { '1D': 86400, '1W': 604800, '1M': 2592000, '3M': 7776000, '1Y': 31536000 }
 
 export function demoPoints(q: Quote, range: HistoryRange): RealPoint[] {
@@ -19,6 +47,7 @@ export function demoPoints(q: Quote, range: HistoryRange): RealPoint[] {
 
 export function historyPath(q: Quote, range: HistoryRange) {
   if (q.mode === 'demo') throw new Error('模拟行情无需在线查询')
+  if (worldHistoryNotice(q)) return ''
   if (q.worldQuote && q.market !== 'CRYPTO')
     return '/api/world/' + q.market + '/history?mode=public&ids=' + encodeURIComponent(q.id)
   return (
@@ -33,6 +62,7 @@ export function historyPath(q: Quote, range: HistoryRange) {
 
 export function visiblePoints(points: RealPoint[], q: Quote, range: HistoryRange): RealPoint[] {
   if (q.mode === 'demo') throw new Error('模拟报价不可拼接至真实走势')
+  if (worldHistoryNotice(q)) return []
   const last = points.at(-1)
   if (!last) return []
   if (q.market !== 'CRYPTO') {
@@ -264,6 +294,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
 
 /** Memory only. Concurrent requests share a promise, including Strict Mode's double mount. */
 export function loadHistory(path: string, vendor?: HkVendor): Promise<RealPoint[]> {
+  if (!path) return Promise.reject(new Error('当前报价没有配套的同源日线'))
   const points = cachedHistory(path, vendor)
   if (points) return Promise.resolve(points)
   const key = historyKey(path, vendor)

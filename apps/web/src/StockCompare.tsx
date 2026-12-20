@@ -9,6 +9,8 @@ import {
   historyDelay,
   historyPath,
   loadHistory,
+  singleDayReference,
+  worldHistoryNotice,
 } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import { sampleTime, zoneLabel } from './proChartData'
@@ -181,6 +183,8 @@ function Study({
 }: CompareProps) {
   const crypto = market === 'CRYPTO'
   const remote = real && !session
+  const unavailable =
+    real && rows.find((q) => (session ? singleDayReference(q) : worldHistoryNotice(q)))
   const [index, cursor] = useState(-1)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
@@ -194,6 +198,7 @@ function Study({
   }, [])
 
   async function request() {
+    if (unavailable) return
     setError('')
     const next: RealPoint[][] = []
     for (const q of rows) {
@@ -223,7 +228,7 @@ function Study({
   }
 
   const enough = rows.length === picked.length && rows.length >= 2
-  const pending = remote && !history.every(Boolean)
+  const pending = !!unavailable || (remote && !history.every(Boolean))
   const daily = !session && range !== '1D' && (!real || !crypto || range === '1Y')
   const points = useMemo(() => {
     if (!enough || pending) return []
@@ -252,11 +257,13 @@ function Study({
     ? rows.length < picked.length
       ? '有证券暂缺报价，请等待恢复或移除后再对比。'
       : '至少选择两只证券进行对比。'
-    : pending
-      ? '按需查询所选证券历史，可能消耗行情接口额度。'
-      : session
-        ? '需至少两个共同分钟。请等待报价更新，或选择其他证券。'
-        : '共同时间点不足，请扩大区间或更换证券。'
+    : unavailable
+      ? unavailable.symbol + ' · ' + worldHistoryNotice(unavailable)
+      : pending
+        ? '按需查询所选证券历史，可能消耗行情接口额度。'
+        : session
+          ? '需至少两个共同分钟。请等待报价更新，或选择其他证券。'
+          : '共同时间点不足，请扩大区间或更换证券。'
   return (
     <>
       <div className="scx-series">
@@ -294,7 +301,7 @@ function Study({
           )
         })}
       </div>
-      {remote && (
+      {remote && !unavailable && (
         <div className="scx-request">
           <button disabled={!enough || !!progress} onClick={request}>
             加载所选历史
@@ -414,7 +421,12 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
         )}
       </div>
       <Study
-        key={JSON.stringify([picked, chosen.map((q) => q.id), session, range])}
+        key={JSON.stringify([
+          picked,
+          chosen.map((q) => [q.id, q.mode, q.source, q.worldQuote]),
+          session,
+          range,
+        ])}
         market={market}
         real={real}
         observations={observations}

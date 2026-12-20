@@ -9,7 +9,15 @@ import {
 } from 'react'
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react'
 import type { Quote, RealPoint } from '@marketverse/shared'
-import { cachedBars, cachedHistory, historyDelay, historyPath, loadHistory } from './ChartData'
+import {
+  cachedBars,
+  cachedHistory,
+  historyDelay,
+  historyPath,
+  loadHistory,
+  worldHistoryNotice,
+  singleDayReference,
+} from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import { historyToken, type ChartFocus } from './dottieMarket'
 import { pct, sign, usePrefs } from './state'
@@ -217,8 +225,11 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
   const demo = q.mode === 'demo',
     crypto = q.market === 'CRYPTO'
   const vendor = hkVendorFor(q)
+  const notice = worldHistoryNotice(q)
+  const singleDay = singleDayReference(q)
   const enabled =
     !demo &&
+    !notice &&
     (q.worldQuote ||
       (crypto
         ? q.source === 'Kraken'
@@ -303,21 +314,25 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
     if (!show) report()
   }, [report, show])
   const source = demo ? '离线模拟' : q.source
-  const note = intraday
-    ? demo
-      ? '模拟时钟 · UTC · 成交量按样本分配'
-      : q.source.startsWith('Tushare')
-        ? '仅日终报价'
-        : zoneLabel[q.market] +
-          ' · 最近报价日 · ' +
-          (haveVolume
-            ? '分钟收盘与会话采样，量柱按完整分钟的起点标注'
-            : '本次会话采样，按观测顺序等距显示')
-    : demo
-      ? '模拟日线 · 量价均为演示数据'
-      : crypto
-        ? 'UTC · 仅已完成日线'
-        : '未复权 · 按交易日期显示'
+  const note = singleDay
+    ? q.timestamp.slice(0, 10) + ' · 交易日'
+    : notice && !intraday
+      ? '仅有当前来源的报价'
+      : intraday
+        ? demo
+          ? '模拟时钟 · UTC · 成交量按样本分配'
+          : q.source.startsWith('Tushare')
+            ? '仅日终报价'
+            : zoneLabel[q.market] +
+              ' · 最近报价日 · ' +
+              (haveVolume
+                ? '分钟收盘与会话采样，量柱按完整分钟的起点标注'
+                : '本次会话采样，按观测顺序等距显示')
+        : demo
+          ? '模拟日线 · 量价均为演示数据'
+          : crypto
+            ? 'UTC · 仅已完成日线'
+            : '未复权 · 按交易日期显示'
   return (
     <section className="pc-root" data-testid="pro-chart" aria-label={q.symbol + ' 专业图表'}>
       <div className="pc-controls">
@@ -417,7 +432,9 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
         </>
       ) : (
         <div className="pc-empty" role="status">
-          {intraday ? (
+          {singleDay ? (
+            <strong>{notice}</strong>
+          ) : intraday ? (
             <>
               <strong>
                 {q.source.startsWith('Tushare')
@@ -441,7 +458,7 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
             </>
           ) : !enabled ? (
             <>
-              <strong>当前来源没有接入历史日线</strong>
+              <strong>{notice ?? '当前来源没有接入历史日线'}</strong>
               <button type="button" onClick={() => setPeriod('intraday')}>
                 查看分时
               </button>
@@ -475,5 +492,10 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
 
 export default function ProChart(props: ChartProps) {
   const { q, initialView } = props
-  return <Panel key={[q.id, q.mode, q.source, q.splitFactor, initialView].join('/')} {...props} />
+  return (
+    <Panel
+      key={[q.id, q.mode, q.source, q.worldQuote, q.splitFactor, initialView].join('/')}
+      {...props}
+    />
+  )
 }

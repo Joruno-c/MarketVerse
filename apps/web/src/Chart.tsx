@@ -17,6 +17,7 @@ import {
   historyPath,
   loadHistory,
   visiblePoints,
+  worldHistoryNotice,
 } from './ChartData'
 
 function makeGraph(element: HTMLDivElement, range: HistoryRange, setHint: (text: string) => void) {
@@ -251,6 +252,18 @@ function ChartPanel({ q, onHistory }: Omit<ChartProps, 'range'>) {
 }
 
 export function Chart({ q, onHistory }: Omit<ChartProps, 'range'>) {
+  const notice = worldHistoryNotice(q)
+  if (notice)
+    return (
+      <div
+        role="status"
+        className="my-4 rounded-lg border border-white/10 p-3 text-xs/6 text-slate-300"
+      >
+        {q.source}
+        <br />
+        {notice}
+      </div>
+    )
   if (q.source === 'Finnhub' && q.mode === 'live')
     return (
       <div className="my-4 rounded-lg border border-white/10 p-3 text-xs/6 text-slate-300">
