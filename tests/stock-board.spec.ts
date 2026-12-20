@@ -84,7 +84,8 @@ async function intercept(page: Page) {
   })
   return seen
 }
-test('全市场行情按挂牌柜台计数，跨页选股联动建筑、专业图表和可复核日线', async ({ page }) => {
+test('全市场按挂牌柜台计数，逐只核查缺价后更新统计和筛选', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const calls = await intercept(page)
   await page.goto('/?renderer=cpu')
   const open = page.getByTestId('stocks-open')
@@ -100,7 +101,18 @@ test('全市场行情按挂牌柜台计数，跨页选股联动建筑、专业�
   await panel.getByRole('button', { name: '查询报价 MV02' }).click()
   await expect(panel).toContainText('100.00%')
   await expect(panel.locator('tbody tr')).toHaveCount(0)
+  expect(calls.filter((c) => c.endsWith('/stock'))).toHaveLength(1)
   await panel.getByRole('button', { name: '全部', exact: true }).click()
+  await expect(panel.locator('tbody tr')).toHaveCount(50)
+  await expect(panel.locator('tbody tr').filter({ hasText: 'MV02' })).toContainText('AShareAPI')
+})
+
+test('跨页选股联动建筑、专业图表和可复核日线，切回模拟时恢复有效选股', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const calls = await intercept(page)
+  await page.goto('/?renderer=cpu#stocks-US')
+  const panel = page.getByTestId('stock-table')
+  await expect(panel.locator('tbody tr')).toHaveCount(50)
   await panel.getByLabel('股票下一页').click()
   await panel.getByRole('button', { name: /^MV64/ }).click()
   await expect(page.getByTestId('asset-symbol')).toHaveText('MV64')
@@ -110,7 +122,7 @@ test('全市场行情按挂牌柜台计数，跨页选股联动建筑、专业�
   await page.getByRole('button', { name: '加载日线', exact: true }).click()
   await expect(page.getByTestId('pro-values')).toBeVisible()
   expect(calls).toContain('/api/world/US/history')
-  expect(calls.filter((c) => c.endsWith('/stock'))).toHaveLength(1)
+  expect(calls.filter((c) => c.endsWith('/stock'))).toHaveLength(0)
   await page.keyboard.press('Escape')
   await page.getByTestId('live').click()
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
