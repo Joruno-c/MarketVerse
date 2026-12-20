@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { parseLocalEnv } from './feedSettings'
 import { MinuteArchive } from './minuteArchive'
 import { ProviderError, quotes, type HistoryRange } from '@marketverse/market-engine'
-import type { Market } from '@marketverse/shared'
+import type { Market, WorldItem } from '@marketverse/shared'
 import {
   UsLive,
   KrakenTicker,
@@ -75,6 +75,10 @@ export class Feeds {
     private readonly cryptoHistory = new MinuteArchive('CRYPTO'),
     private readonly usHistory = new MinuteArchive('US', keys.us),
   ) {}
+  observeStock(item: WorldItem) {
+    if (!this.us) throw new ProviderError('unconfigured')
+    return this.us.observe(item)
+  }
   get streamingUS() {
     return !!this.us
   }

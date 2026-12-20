@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WorldItem } from '@marketverse/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UsLive } from './usLive'
 
 const friday = '2026-12-11T21:00:00.000Z'
@@ -40,6 +41,269 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-13T12:00:00Z'))
 })
 afterEach(() => vi.useRealTimers())
+
+describe('手动观察目录中的美股逐笔成交', () => {
+  const time = Date.parse('2026-12-14T15:20:00Z')
+  const item = (symbol = 'AMD', exchange = 'NASDAQ'): WorldItem => ({
+    id: exchange + ':stock:' + symbol + ':USD',
+    market: 'US',
+    kind: 'stock',
+    currency: 'USD',
+    category: '股票',
+    exchange,
+    sector: '信息技术',
+    name: '示例公司',
+    symbol,
+    ref: symbol,
+  })
+  const amd = item()
+  const tick = { s: amd.symbol, p: 111, v: 30, t: time, c: ['1'] }
+  const actions = (socket: Socket, symbol: string) =>
+    socket.send.mock.calls
+      .map(([payload]) => JSON.parse(payload))
+      .filter((m) => m.symbol === symbol)
+      .map((m) => m.type)
+  beforeEach(() => vi.setSystemTime(time))
+
+  it('一个连接处理六只精选与手动代码，多次轮询不重复订阅或请求行情快照', async () => {
+    const { live, sockets, connect, request } = setup()
+    const pending = [live.observe(amd), live.observe(amd), live.observe(item('NVDA'))]
+    const defaults = live.read()
+    const socket = sockets[0]
+    socket.onopen?.()
+    expect(await Promise.all(pending)).toEqual([undefined, undefined, undefined])
+    expect((await defaults).length).toBe(6)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(6)
+    expect(request.mock.calls.some(([url]) => String(url).includes(amd.symbol))).toBe(false)
+    expect(socket.send).toHaveBeenCalledTimes(7)
+    expect(actions(socket, amd.symbol)).toEqual(['subscribe'])
+    expect(actions(socket, 'NVDA')).toEqual(['subscribe'])
+    expect(JSON.parse(socket.send.mock.calls[6][0])).toEqual({
+      type: 'subscribe',
+      symbol: amd.symbol,
+    })
+    socket.trades(tick)
+    expect(await live.observe(amd)).toEqual({
+      id: amd.id,
+      source: 'Finnhub · 逐笔成交',
+      price: 111,
+      mode: 'live',
+      timestamp: new Date(time).toISOString(),
+    })
+    const rows = await live.read()
+    expect(rows).toHaveLength(6)
+    expect(rows.every((r) => r.id !== amd.id && r.price === 105 && !r.minutes)).toBe(true)
+    expect(await live.observe(item('NVDA'))).toBeUndefined()
+    socket.trades({ ...tick, s: 'NVDA' })
+    expect((await live.observe(item('NVDA')))?.price).toBe(111)
+    expect((await live.read()).find((r) => r.id === item('NVDA').id)?.price).toBe(111)
+    live.close()
+  })
+
+  it('最多额外三只，按最近一次轮询续租 16 秒，到期退订且不影响精选股票', async () => {
+    const { live, sockets, start } = setup()
+    await start()
+    const socket = sockets[0]
+    await Promise.all([
+      live.observe(amd),
+      live.observe(item('QCOM')),
+      live.observe(item('CSCO')),
+      live.observe(item('NVDA')),
+    ])
+    await expect(live.observe(item('ORCL', 'NYSE'))).rejects.toMatchObject({
+      code: 'throttled',
+      retryAfterMs: 16000,
+    })
+    await vi.advanceTimersByTimeAsync(5000)
+    await live.observe(amd)
+    await expect(live.observe(item('ORCL', 'NYSE'))).rejects.toMatchObject({
+      code: 'throttled',
+      retryAfterMs: 11000,
+    })
+    expect(actions(socket, 'ORCL')).toEqual([])
+    await vi.advanceTimersByTimeAsync(11000)
+    expect(actions(socket, 'AMD')).toEqual(['subscribe'])
+    expect(actions(socket, 'NVDA')).toEqual(['subscribe'])
+    expect(actions(socket, 'CSCO')).toEqual(['subscribe', 'unsubscribe'])
+    expect(actions(socket, 'QCOM')).toEqual(['subscribe', 'unsubscribe'])
+    await live.observe(item('ORCL', 'NYSE'))
+    expect(actions(socket, 'ORCL')).toEqual(['subscribe'])
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(actions(socket, 'AMD')).toEqual(['subscribe', 'unsubscribe'])
+    socket.trades({ ...tick, t: Date.now() })
+    expect(await live.observe(amd)).toBeUndefined()
+    expect(actions(socket, 'AMD')).toEqual(['subscribe', 'unsubscribe', 'subscribe'])
+    await vi.advanceTimersByTimeAsync(25000)
+    expect(socket.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('拒绝早到、无量、错序、标记异常和旧成交，去重后保留最新一笔，不累计成交量', async () => {
+    const { live, sockets, start } = setup()
+    await start()
+    const socket = sockets[0]
+    await live.observe(amd)
+    for (const delta of [
+      { v: 0 },
+      { v: -1 },
+      { v: 0.5 },
+      { v: '100' },
+      { v: undefined },
+      { v: 1e20 },
+      { v: 1e13 },
+      { active: false },
+      { t: time - 1 },
+      { t: time + 1 },
+      { t: time - 86400000 },
+      { t: time / 1000 },
+      { p: 0 },
+      { p: 1e12 },
+      { s: 'OTHER' },
+      { s: 'amd' },
+      { c: ['8'] },
+      { c: ['1', '2'] },
+      { c: '1' },
+      { halted: true },
+      { stale: true },
+    ])
+      socket.trades({ ...tick, ...delta })
+    expect(await live.observe(amd)).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(100)
+    const next = { ...tick, t: Date.now(), p: 112, c: undefined }
+    socket.trades(next, { ...next, p: 113 }, next, tick)
+    expect((await live.observe(amd))?.price).toBe(113)
+    await vi.advanceTimersByTimeAsync(15001)
+    expect(await live.observe(amd)).toBeUndefined()
+    socket.trades({ ...tick, t: Date.now(), p: 114, c: [] })
+    expect((await live.observe(amd))?.price).toBe(114)
+    live.close()
+  })
+
+  it('不订阅身份、币种、股类或当日成交有冲突的记录，演示令牌不建立连接', async () => {
+    const { live, sockets, connect, request } = setup()
+    const date = '2026-12-14'
+    const gap = { source: 'AlphaDojo' as const, date, reason: 'noVolume' as const }
+    const rejected: WorldItem[] = [
+      item('AMD?x'),
+      item('BRK.B', 'NYSE'),
+      item('NVDA', 'NYSE'),
+      item('AMD', 'TXSE'),
+      { ...amd, ref: 'AAPL' },
+      { ...amd, id: item('AAPL').id },
+      { ...amd, kind: 'etf' },
+      { ...amd, currency: 'HKD' },
+      { ...amd, market: 'HK' },
+      { ...amd, usNonCommon: 'preferred' },
+      { ...amd, usGap: gap },
+      { ...amd, usGap: { ...gap, reason: 'conflict' } },
+      {
+        ...amd,
+        quote: {
+          id: amd.id,
+          mode: 'delayed',
+          price: 100,
+          volume: 0,
+          source: '示例',
+          timestamp: new Date(time).toISOString(),
+        },
+      },
+    ]
+    for (const i of rejected)
+      await expect(live.observe(i)).rejects.toMatchObject({ code: 'unsupported' })
+    for (const key of [' ', 'demo'])
+      await expect(new UsLive(key, request, connect).observe(amd)).rejects.toMatchObject({
+        code: 'unconfigured',
+      })
+    expect(connect).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+    const allowed = live.observe({ ...amd, usGap: { ...gap, date: '2026-12-11' } })
+    sockets[0].onopen?.()
+    await allowed
+    await expect(live.observe(item('AMD', 'NYSE'))).rejects.toMatchObject({ code: 'unsupported' })
+    await expect(live.observe({ ...amd, usGap: gap })).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+    expect(actions(sockets[0], amd.symbol)).toEqual(['subscribe', 'unsubscribe'])
+    live.close()
+  })
+
+  it('休眠唤醒先检查心跳，失效连接不会收到新的观察代码', async () => {
+    const { live, sockets, start } = setup()
+    await start()
+    vi.setSystemTime(time + 75_001)
+    await expect(live.observe(amd)).rejects.toMatchObject({ code: 'offline', retryAfterMs: 3000 })
+    expect(actions(sockets[0], amd.symbol)).toEqual([])
+    expect(sockets[0].close).toHaveBeenCalledTimes(1)
+  })
+
+  it('订阅写入失败时关闭连接，不泄露令牌或留下额外订阅', async () => {
+    const { live, sockets, start } = setup()
+    await start()
+    sockets[0].send.mockImplementationOnce(() => {
+      throw new Error(auth)
+    })
+    await expect(live.observe(amd)).rejects.toMatchObject({ code: 'offline', message: 'offline' })
+    expect(sockets[0].close).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('休市、节假日、半日市收盘和未知日历均不使用旧成交，按夏令时开盘', async () => {
+    const { live, sockets, connect } = setup(async () =>
+      Response.json({ ...base, t: Math.floor(Date.now() / 1000) }),
+    )
+    for (const stamp of [
+      '2026-12-13T15:30Z',
+      '2026-12-14T14:29Z',
+      '2026-12-14T21:00Z',
+      '2026-12-25T15:00Z',
+      '2026-12-24T18:00Z',
+      '2030-12-13T16:00Z',
+    ]) {
+      vi.setSystemTime(new Date(stamp))
+      expect(await live.observe(amd)).toBeUndefined()
+    }
+    expect(connect).not.toHaveBeenCalled()
+    for (const stamp of ['2026-07-15T13:30Z', '2026-12-24T17:59:59Z']) {
+      vi.setSystemTime(new Date(stamp))
+      const pending = live.observe(amd)
+      const socket = sockets.at(-1)!
+      socket.onopen?.()
+      socket.trades({ ...tick, t: Date.now() })
+      expect((await pending)?.price).toBe(tick.p)
+      if (stamp.includes('12-24')) {
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(await live.observe(amd)).toBeUndefined()
+        expect(actions(socket, 'AMD')).toEqual(['subscribe', 'unsubscribe'])
+      }
+      live.close()
+    }
+  })
+
+  it('断线重连只恢复仍在请求的股票，休眠过期后清空旧成交', async () => {
+    const { live, sockets, start } = setup()
+    await start()
+    await live.observe(amd)
+    await live.observe(item('QCOM'))
+    sockets[0].trades(tick)
+    sockets[0].onclose?.({ code: 1006 })
+    await expect(live.observe(amd)).rejects.toMatchObject({ code: 'offline', retryAfterMs: 3000 })
+    await vi.advanceTimersByTimeAsync(3000)
+    const reconnect = live.observe(amd)
+    sockets[1].onopen?.()
+    sockets[0].trades({ ...tick, t: Date.now() })
+    expect(await reconnect).toBeUndefined()
+    expect(actions(sockets[1], 'QCOM')).toEqual([])
+    expect(actions(sockets[1], 'AMD')).toEqual(['subscribe'])
+    sockets[1].trades(tick, { ...tick, t: Date.now(), p: 115 })
+    expect((await live.observe(amd))?.price).toBe(115)
+    vi.setSystemTime(time + 60000)
+    sockets[1].trades({ ...tick, t: Date.now() })
+    expect(await live.observe(amd)).toBeUndefined()
+    expect(actions(sockets[1], 'AMD')).toEqual(['subscribe', 'unsubscribe', 'subscribe'])
+    live.close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
 
 it('缺少密钥时不访问上游', async () => {
   const { connect, request } = setup()

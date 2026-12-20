@@ -1,5 +1,6 @@
 import {
   supportsPersonalQuote,
+  canCheckSnapshot,
   zeroTurnoverOn,
   type Market,
   type RealRow,
@@ -47,6 +48,7 @@ export class PersonalQuotes {
     keys: Settings,
     request: typeof fetch,
     now: number,
+    intraday = false,
   ): Promise<RealRow> {
     const { market, id, symbol } = item
     if (!supportsPersonalQuote(item)) throw new ProviderError('unsupported')
@@ -54,11 +56,13 @@ export class PersonalQuotes {
     if (!vendor) throw new ProviderError('unconfigured')
     if (market !== 'US' && market !== 'HK') throw new ProviderError('unsupported')
     const session = expectedStockSession(market, now)
-    if (!session || (market === 'HK' && session.partial)) throw fail()
+    if (intraday && market !== 'HK') throw new ProviderError('unsupported')
+    if (!session || (market === 'HK' && session.partial && !intraday)) throw fail()
     const day = new Date(session.day).toISOString().slice(0, 10)
     // A missing print is not an invitation to use yesterday's close or a
     // different currency counter. Do not override explicit no-trade evidence.
-    if (zeroTurnoverOn(item, day)) throw new ProviderError('unsupported')
+    if ((intraday && !canCheckSnapshot(item, day)) || zeroTurnoverOn(item, day))
+      throw new ProviderError('unsupported')
     const wait = (this.next.get(market) ?? 0) - now
     if (wait > 0) throw new ProviderError('throttled', wait)
     this.next.set(market, now + 3000)
@@ -114,6 +118,31 @@ export class PersonalQuotes {
           timestamp: new Date(time).toISOString(),
           price,
           change,
+        }
+      }
+      if (intraday) {
+        const raw = await equityJson(request, keys.eod.trim(), { path: 'real-time/' + symbol }, {})
+        if (
+          !record(raw) ||
+          raw.code !== symbol ||
+          raw.error !== undefined ||
+          (raw.symbol !== undefined && raw.symbol !== symbol) ||
+          (raw.currency !== undefined && raw.currency !== 'HKD') ||
+          typeof raw.timestamp !== 'number' ||
+          !Number.isSafeInteger(raw.timestamp) ||
+          !Number.isSafeInteger(raw.volume) ||
+          !positive(raw.volume)
+        )
+          throw fail()
+        const ms = raw.timestamp * 1000
+        if (ms < session.open || ms > session.close || ms > now) throw fail()
+        const price = checked(raw, ['close', 'open', 'high', 'low'])
+        return {
+          id,
+          mode: 'delayed',
+          timestamp: new Date(ms).toISOString(),
+          price,
+          source: 'EODHD · 港股延迟快照',
         }
       }
       const data = await equityJson(

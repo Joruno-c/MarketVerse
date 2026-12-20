@@ -18,6 +18,7 @@ const us: WorldItem = {
 const hk: WorldItem = {
   ...us,
   symbol: '0090.HK',
+  isin: 'HK0000000123',
   ref: '00090',
   id: 'HKEX:stock:0090.HK:HKD',
   exchange: 'HKEX',
@@ -167,5 +168,44 @@ describe('逐股个人来源', () => {
       )
       .catch((e) => e)
     expect(String(error)).not.toContain(keys.eod)
+  })
+})
+
+describe('港股按已配置的 EODHD 账户主动查单股盘中快照', () => {
+  const at = Date.parse('2026-12-18T02:10Z')
+  const raw = {
+    code: '0090.HK',
+    open: 100,
+    low: 98,
+    high: 103,
+    close: 102,
+    volume: 99,
+    timestamp: (at - 3000) / 1000,
+  }
+  it('只发送已核实的港元柜台，盘中不读取收盘日线', async () => {
+    const req = respond(raw)
+    const value = await new PersonalQuotes().read(hk, keys, req, at, true)
+    expect(value).toEqual({
+      id: hk.id,
+      mode: 'delayed',
+      price: 102,
+      source: 'EODHD · 港股延迟快照',
+      timestamp: '2026-12-18T02:09:57.000Z',
+    })
+    expect(new URL(String(req.mock.calls[0][0])).pathname).toBe('/api/real-time/0090.HK')
+    expect(req).toHaveBeenCalledOnce()
+  })
+  it.each([
+    { code: '9000.HK' },
+    { currency: 'CNY' },
+    { volume: 0 },
+    { timestamp: (at - 86400000) / 1000 },
+    { timestamp: at / 1000 + 5 },
+    { stale: true },
+    { close: 104 },
+  ])('拒绝错单、错日和异常价 %j', async (overrides) => {
+    await expect(
+      new PersonalQuotes().read(hk, keys, respond({ ...raw, ...overrides }), at, true),
+    ).rejects.toMatchObject({ code: 'offline' })
   })
 })

@@ -2,6 +2,8 @@ import { readLocalFile, readExchangeFiles } from './exchangeFiles'
 import {
   bondDirectory,
   zeroTurnoverOn,
+  canCheckSnapshot,
+  type MarketCheck,
   hkRestrictedCounter,
   restrictedUSCounter,
   calendarListing,
@@ -27,6 +29,7 @@ import {
   QuoteFileError,
   ashareQuote,
   expectedStockSession,
+  checkSnapshots,
   PersonalQuotes,
   dividendCalendar,
   filingReports,
@@ -88,6 +91,7 @@ function remainingError(error: unknown, until: number) {
 const isFailure = (e: unknown) => (e instanceof ProviderError ? e : new ProviderError('offline'))
 
 type Watch = {
+  continuation?: { cursor: number; day: string; offset: number }
   events?: {
     cursor: number
     date: string
@@ -157,6 +161,11 @@ export class World {
     }
   >()
   private calls: number[] = []
+  private readonly marketChecks = new Map<
+    string,
+    { until: number; promise: Promise<MarketCheck> }
+  >()
+  private nextSnapshot = 0
   private regular: Corporate
   private extra: Corporate
   constructor(
@@ -174,6 +183,7 @@ export class World {
     for (const w of this.watches.values()) w.controller.abort()
     this.watches.clear()
     this.recent.clear()
+    this.marketChecks.clear()
   }
   private opened(m: Market, mode: WorldSource) {
     const watch = this.watches.get(cacheKey(m, mode))
@@ -371,10 +381,9 @@ export class World {
       priced: w.priced,
       classified: w.classified,
       stockDay: stockSession && new Date(stockSession.day).toISOString().slice(0, 10),
+      intradayOnly: (m === 'HK' && stockSession?.partial) || undefined,
       personalQuote:
-        !w.loading && !w.error && stockSession && !(m === 'HK' && stockSession.partial)
-          ? this.personal.provider(m, this.opts)
-          : undefined,
+        !w.loading && !w.error && stockSession ? this.personal.provider(m, this.opts) : undefined,
       canRefresh: remote && !!this.sources[m].quotes,
       canHistory:
         !bondDirectory(source) && (remote || !!book.referenceBars) && !!this.sources[m].history,
@@ -386,6 +395,122 @@ export class World {
           !!this.opts.eod &&
           this.opts.full) ||
         undefined,
+    }
+  }
+
+  async observeUS(
+    cursor: number,
+    id: string,
+    observe: (item: WorldItem) => Promise<RealRow | undefined>,
+  ) {
+    const watch = this.opened('US', 'public'),
+      item = watch.items.get(id)
+    const now = Date.now(),
+      session = expectedStockSession('US', now)
+    if (
+      !item ||
+      !session ||
+      !Number.isSafeInteger(cursor) ||
+      watch.revision !== cursor ||
+      watch.loading ||
+      watch.error ||
+      this.personal.provider('US', this.opts) !== 'Finnhub' ||
+      item.market !== 'US' ||
+      !investable(item)
+    )
+      throw blocked()
+    const day = new Date(session.day).toISOString().slice(0, 10)
+    if (!canCheckSnapshot(item, day)) throw blocked()
+    if (!session.partial) return { cursor, day, open: false, quote: undefined }
+    const row = await observe(item)
+    const latest = this.opened('US', 'public')
+    if (
+      watch !== latest ||
+      latest.revision !== cursor ||
+      latest.loading ||
+      latest.error ||
+      latest.items.get(id) !== item ||
+      expectedStockSession('US', Date.now())?.day !== session.day
+    )
+      throw blocked()
+    if (
+      row &&
+      (!trustedPrice(row, id) ||
+        row.source !== 'Finnhub · 逐笔成交' ||
+        row.mode !== 'live' ||
+        Date.parse(row.timestamp) < Math.max(session.open, Date.now() - 20000) ||
+        Date.parse(row.timestamp) > Math.min(session.close, Date.now()))
+    )
+      throw new ProviderError('offline')
+    return { cursor, day, quote: row, open: session.partial }
+  }
+
+  // Separate, manual extension. The bulk request has no client-provided codes
+  // or filters. It always derives its universe from a finished public directory.
+  async supplement(m: 'US' | 'HK', cursor: number, id?: string): Promise<MarketCheck> {
+    if ((m !== 'HK' && m !== 'US') || !Number.isSafeInteger(cursor) || cursor <= 0) throw blocked()
+    const w = this.opened(m, 'public')
+    const now = Date.now(),
+      session = expectedStockSession(m, now)
+    if (!session || !w.book || w.loading || w.error || cursor !== w.revision) throw blocked()
+    const day = new Date(session.day).toISOString().slice(0, 10)
+    const one = id !== undefined ? w.items.get(id) : undefined
+    if (id !== undefined && (!one || !canCheckSnapshot(one, day))) throw blocked()
+    const key = JSON.stringify([m, cursor, day, id ?? null])
+    const pending = this.marketChecks.get(key)
+    if (pending && pending.until > now) {
+      try {
+        return await pending.promise
+      } catch (error) {
+        throw remainingError(error, pending.until)
+      }
+    }
+    if (now < this.nextSnapshot) throw new ProviderError('throttled', this.nextSnapshot - now)
+    const list = one
+      ? [one]
+      : [...w.items.values()].filter((i) => !i.quote && canCheckSnapshot(i, day))
+    if (list.some((i) => i.market !== m || !investable(i))) throw blocked()
+    const next = w.continuation
+    const offset =
+      !one && next?.cursor === cursor && next.day === day && next.offset < list.length
+        ? next.offset
+        : 0
+    this.nextSnapshot = now + 3000
+    for (const [k, v] of this.marketChecks) if (v.until <= now) this.marketChecks.delete(k)
+    if (this.marketChecks.size >= 64) throw new ProviderError('throttled', 60000)
+    const run = async () => {
+      const result = await checkSnapshots(m, cursor, list.slice(offset), {
+        request: this.request,
+        now,
+        tencent: true,
+        signal: AbortSignal.any([w.controller.signal, AbortSignal.timeout(30000)]),
+      })
+      const current = this.opened(m, 'public')
+      if (
+        current !== w ||
+        current.revision !== cursor ||
+        current.loading ||
+        current.error ||
+        expectedStockSession(m, Date.now())?.day !== session.day ||
+        result.rows.some((row) => {
+          const counter = current.items.get(row.id)
+          return !counter || !canCheckSnapshot(counter, day) || !trustedPrice(row, counter.id)
+        })
+      )
+        throw new ProviderError('offline')
+      if (!one)
+        w.continuation = { cursor, day, offset: result.partial ? offset + result.attempted : 0 }
+      return result
+    }
+    const task = { until: Infinity, promise: run() }
+    this.marketChecks.set(key, task)
+    try {
+      const result = await task.promise
+      task.until = Date.now() + (one ? 15000 : 60000)
+      return result
+    } catch (error) {
+      task.until = Date.now() + (isFailure(error).retryAfterMs ?? 30000)
+      throw error
     }
   }
 
@@ -469,7 +594,7 @@ export class World {
   async detail(
     m: Market,
     mode: WorldSource,
-    type: 'history' | 'quotes' | 'stock' | 'personal' | 'calendar' | 'venues',
+    type: 'history' | 'quotes' | 'stock' | 'personal' | 'intraday' | 'calendar' | 'venues',
     ids: string[],
   ) {
     if (mode === 'file' || mode === 'paprika' || bondDirectory(mode)) throw blocked()
@@ -504,13 +629,16 @@ export class World {
     if (m === 'HK' && list.some((i) => hkRestrictedCounter(i))) throw blocked()
     if (m === 'US' && list.some(restrictedUSCounter)) throw blocked()
     if (type === 'calendar' && !calendarListing(list[0], mode)) throw blocked()
+    const direct = type === 'personal' || type === 'intraday'
+    if (type === 'intraday' && m !== 'HK') throw blocked()
     const sessionKey =
-      (type === 'personal' || type === 'stock') && (m === 'HK' || m === 'US')
+      (direct || type === 'stock') && (m === 'HK' || m === 'US')
         ? expectedStockSession(m, now)
         : undefined
     const day = sessionKey && new Date(sessionKey.day).toISOString().slice(0, 10)
-    if (type === 'personal' && day && zeroTurnoverOn(list[0], day)) throw blocked()
-    const watch = type === 'personal' ? this.opened(m, mode) : undefined
+    if (type === 'intraday' && (!day || !canCheckSnapshot(list[0], day))) throw blocked()
+    if (direct && day && zeroTurnoverOn(list[0], day)) throw blocked()
+    const watch = direct ? this.opened(m, mode) : undefined
     const revision = watch?.revision
     if (
       watch &&
@@ -519,7 +647,7 @@ export class World {
         watch.loading ||
         watch.error ||
         !day ||
-        (m === 'HK' && sessionKey?.partial))
+        (type === 'personal' && m === 'HK' && sessionKey?.partial))
     )
       throw blocked()
     if (type === 'stock' && list[0].usNonCommon) throw blocked()
@@ -534,7 +662,7 @@ export class World {
               : new Date(now + 8 * 3600000).toISOString().slice(0, 10),
           ]
         : null,
-      type === 'personal'
+      direct
         ? [mode, revision, day]
         : type === 'stock'
           ? [
@@ -545,12 +673,7 @@ export class World {
               list[0].usGap?.date,
             ]
           : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
-      ...list.map((q) => [
-        q.id,
-        q.isin ?? null,
-        q.ref ?? null,
-        type === 'personal' ? q.name : null,
-      ]),
+      ...list.map((q) => [q.id, q.isin ?? null, q.ref ?? null, direct ? q.name : null]),
     ])
     const old = this.recent.get(key)
     if (old && old.until > now) {
@@ -591,11 +714,17 @@ export class World {
           throw new ProviderError('offline')
         return reply
       }
-      if (type === 'personal') {
+      if (direct) {
         const item = list[0]
         if (!investable(item) || item.kind !== 'stock' || item.usNonCommon || item.market !== m)
           throw blocked()
-        const row = await this.personal.read(item, this.opts, this.request, now)
+        const row = await this.personal.read(
+          item,
+          this.opts,
+          this.request,
+          now,
+          type === 'intraday',
+        )
         const current = this.opened(m, mode)
         const counter = current.items.get(item.id)
         if (
@@ -606,6 +735,11 @@ export class World {
           zeroTurnoverOn(counter, row.timestamp.slice(0, 10)) ||
           counter.isin !== item.isin ||
           counter.name !== item.name ||
+          counter.ref !== item.ref ||
+          (type === 'intraday' &&
+            (!day ||
+              !canCheckSnapshot(counter, day) ||
+              expectedStockSession('HK', Date.now())?.day !== sessionKey?.day)) ||
           !trustedPrice(row, item.id)
         )
           throw new ProviderError('offline')
@@ -650,9 +784,11 @@ export class World {
         now +
         (type === 'history' || type === 'calendar'
           ? lifetime
-          : type === 'stock' || type === 'personal' || type === 'venues'
-            ? 300_000
-            : 60_000)
+          : type === 'intraday'
+            ? 60_000
+            : type === 'stock' || type === 'personal' || type === 'venues'
+              ? 300_000
+              : 60_000)
       return value
     } catch (e) {
       entry.until = Date.now() + (isFailure(e).retryAfterMs ?? 30000)

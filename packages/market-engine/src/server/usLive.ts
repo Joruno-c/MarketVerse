@@ -1,10 +1,12 @@
-import type { RealRow } from '@marketverse/shared'
+import { canCheckSnapshot, type RealRow, type WorldItem } from '@marketverse/shared'
 import { z } from 'zod'
 import { quotes } from '../demo'
 import { ProviderError } from '../provider'
+import { tradingHours } from '../session'
 import { MinuteCollector } from './minutes'
 
-// One fixed USD universe for all tabs. No watchlists, holdings or URL-supplied symbols.
+// All tabs share six defaults. Only an explicitly selected, server-resolved
+// directory entry may lease a separate last trade. No watchlists or holdings.
 const symbols = ['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA']
 const listings = quotes.filter(
   (q) => q.market === 'US' && q.currency === 'USD' && symbols.includes(q.symbol),
@@ -20,6 +22,16 @@ const quote = z.object({
   dp: z.number().gt(-100).nullish(),
 })
 const trade = z.object({ s: z.enum(symbols), p: price, t: epoch })
+const leaseMs = 16_000
+const freshMs = 15_000
+const maxExtras = 3
+type Observation = {
+  id: string
+  since: number
+  until: number
+  expiry?: ReturnType<typeof setTimeout>
+  latest?: { time: number; price: number; prints: Set<string> }
+}
 // A source clock can run slightly ahead of the PC. Hold these trades until the
 // local clock reaches the original timestamp. Never shift a print across bars.
 const leadLimit = 5000
@@ -94,6 +106,7 @@ export class UsLive {
   private idle?: ReturnType<typeof setTimeout>
   private readonly bases = new Map<string, Mark>()
   private readonly trades = new Map<string, Mark & { prints: Set<string> }>()
+  private readonly observations = new Map<string, Observation>()
   private readonly minutes = new MinuteCollector('US')
   private early: Print[] = []
   private due = Infinity
@@ -116,11 +129,67 @@ export class UsLive {
     this.stream = undefined
     this.bases.clear()
     this.trades.clear()
+    for (const watch of this.observations.values()) clearTimeout(watch.expiry)
+    this.observations.clear()
     this.early = []
     this.due = Infinity
     this.minutes.interrupt()
     stream?.abort.abort()
     stream?.socket.close()
+  }
+
+  private release(symbol: string, watch: Observation) {
+    if (this.observations.get(symbol) !== watch) return
+    clearTimeout(watch.expiry)
+    this.observations.delete(symbol)
+    if (ids.has(symbol) || !this.stream?.opened) return
+    try {
+      this.stream.socket.send(JSON.stringify({ type: 'unsubscribe', symbol }))
+    } catch {
+      // A failed unsubscribe must not leave an untracked live subscription.
+      this.pause(new ProviderError('offline'))
+    }
+  }
+
+  private expire(now: number) {
+    for (const [symbol, watch] of this.observations)
+      if (now < watch.since || now >= watch.until) this.release(symbol, watch)
+  }
+
+  private observeTrade(watch: Observation, value: Record<string, unknown>, now: number) {
+    const { p, t, v, c } = value
+    // Only regular, unambiguous prints after subscription. Never turn a
+    // snapshot, missing size, price-only update or late replay into a trade.
+    if (
+      typeof t !== 'number' ||
+      !Number.isSafeInteger(t) ||
+      t < watch.since ||
+      t > now ||
+      now - t > freshMs ||
+      now >= watch.until ||
+      typeof p !== 'number' ||
+      !(p > 0 && p <= 1e9) ||
+      typeof v !== 'number' ||
+      !Number.isSafeInteger(v) ||
+      v <= 0 ||
+      v > 1e12 ||
+      value.active === false ||
+      (c !== undefined &&
+        (!Array.isArray(c) ||
+          c.length > 1 ||
+          c.some((condition) => condition !== '1' && condition !== 1))) ||
+      ['stale', 'suspended', 'halted', 'degraded', 'paused'].some(
+        (key) => value[key] !== undefined && value[key] !== false,
+      )
+    )
+      return
+    const previous = watch.latest
+    if (previous && t < previous.time) return
+    const prints = previous?.time === t ? previous.prints : new Set<string>()
+    const fingerprint = p + '/' + v
+    if (prints.has(fingerprint) || prints.size >= 256) return
+    prints.add(fingerprint)
+    watch.latest = { time: t, price: p, prints }
   }
 
   private resumeMinutes(now: number) {
@@ -214,7 +283,12 @@ export class UsLive {
         if (this.stream !== stream) return
         clearTimeout(timer)
         try {
+          this.expire(Date.now())
           for (const symbol of symbols) socket.send(JSON.stringify({ type: 'subscribe', symbol }))
+          for (const [symbol, watch] of this.observations) {
+            watch.since = Date.now()
+            if (!ids.has(symbol)) socket.send(JSON.stringify({ type: 'subscribe', symbol }))
+          }
           stream.opened = Date.now()
           this.heartbeat = stream.opened
           this.resumeMinutes(stream.opened)
@@ -252,6 +326,8 @@ export class UsLive {
           (message?.type === 'trade' && Array.isArray(message.data))
         ) {
           const now = Date.now()
+          this.expire(now)
+          if (this.stream !== stream) return
           if (now < this.heartbeat || now - this.heartbeat > 75_000) this.resumeMinutes(now)
           this.heartbeat = now
         }
@@ -260,6 +336,10 @@ export class UsLive {
         // regardless of whether a browser tab happened to poll in between.
         this.drain(this.heartbeat)
         for (const value of message.data) {
+          const watch = this.observations.get(value?.s)
+          if (watch && stream.opened) this.observeTrade(watch, value, this.heartbeat)
+          // Extras must not enter the default trade queue or minute collector.
+          if (!ids.has(value?.s)) continue
           const parsed = trade.safeParse(value)
           if (!parsed.success) continue
           const { p, t } = parsed.data
@@ -292,9 +372,12 @@ export class UsLive {
     return stream
   }
 
-  async read(): Promise<RealRow[]> {
+  private connection() {
     if (!this.key.trim()) throw new ProviderError('unconfigured')
     if (Date.now() < this.retryAt) throw this.unavailable()
+    // A suspended device can resume before the idle timer fires. Do not
+    // transmit a new symbol to a connection whose heartbeat is stale.
+    if (this.stream?.opened) this.checkHeartbeat(Date.now())
     let stream: Stream
     try {
       stream = this.stream ?? this.start()
@@ -305,14 +388,88 @@ export class UsLive {
     clearTimeout(this.idle)
     this.idle = setTimeout(() => this.close(), 25000)
     this.idle.unref()
+    return stream
+  }
+
+  private async ready(stream: Stream) {
     await stream.ready
     if (this.stream !== stream) throw this.unavailable()
     const now = Date.now()
+    this.checkHeartbeat(now)
+    if (now - stream.opened >= 60_000) this.failures = 0
+    return now
+  }
+
+  private checkHeartbeat(now: number) {
     if (now < this.heartbeat || now - this.heartbeat > 75_000) {
       this.pause(new ProviderError('offline'))
       throw this.unavailable()
     }
-    if (now - stream.opened >= 60_000) this.failures = 0
+  }
+
+  async observe(item: WorldItem): Promise<RealRow | undefined> {
+    const now = Date.now()
+    const day = new Date(now).toISOString().slice(0, 10)
+    const { symbol, id } = item
+    if (
+      item.market !== 'US' ||
+      !canCheckSnapshot(item, day) ||
+      (ids.has(symbol) && ids.get(symbol) !== id) ||
+      (item.quote?.volume === 0 && item.quote.timestamp.slice(0, 10) === day)
+    ) {
+      const watch = this.observations.get(symbol)
+      if (watch && watch.id === id) this.release(symbol, watch)
+      throw new ProviderError('unsupported')
+    }
+    if (!this.key.trim() || this.key.trim().toLowerCase() === 'demo')
+      throw new ProviderError('unconfigured')
+    this.expire(now)
+    const hours = tradingHours('US', Date.parse(day))
+    if (typeof hours !== 'object' || now < hours.open || now >= hours.close) return
+    const active = this.observations.get(symbol)
+    if (active && active.id !== id) throw new ProviderError('unsupported')
+    if (!active && !ids.has(symbol)) {
+      const extra = [...this.observations].filter(([s]) => !ids.has(s))
+      if (extra.length >= maxExtras)
+        throw new ProviderError('throttled', Math.min(...extra.map(([, w]) => w.until)) - now)
+    }
+    const stream = this.connection()
+    const watch: Observation = active ?? { id, since: now, until: now }
+    clearTimeout(watch.expiry)
+    watch.until = Math.min(now + leaseMs, hours.close)
+    watch.expiry = setTimeout(() => this.release(symbol, watch), watch.until - now)
+    watch.expiry.unref()
+    this.observations.set(symbol, watch)
+    if (!active && !ids.has(symbol) && stream.opened) {
+      try {
+        stream.socket.send(JSON.stringify({ type: 'subscribe', symbol }))
+      } catch {
+        this.pause(new ProviderError('offline'))
+        throw this.unavailable()
+      }
+    }
+    const at = await this.ready(stream)
+    const latest = watch.latest
+    if (
+      this.observations.get(symbol) !== watch ||
+      at >= watch.until ||
+      !latest ||
+      at < latest.time ||
+      at - latest.time > freshMs
+    )
+      return
+    return {
+      id,
+      price: latest.price,
+      timestamp: new Date(latest.time).toISOString(),
+      mode: 'live',
+      source: 'Finnhub · 逐笔成交',
+    }
+  }
+
+  async read(): Promise<RealRow[]> {
+    const stream = this.connection()
+    const now = await this.ready(stream)
     this.drain(now)
     let needsBase = false
     const rows: RealRow[] = []

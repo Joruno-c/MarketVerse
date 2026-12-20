@@ -1333,3 +1333,84 @@ describe('个人补查只接受公开目录里的单个标的', () => {
     expect((await call(path)).status).not.toBe(200)
   })
 })
+
+describe('按公开目录核验延迟快照和跟踪成交', () => {
+  it('必须指定扩展方式和当前目录，整批只发出缺价代码，同一批在多个窗口间复用', async () => {
+    const request = vi.fn<typeof fetch>(async () => new Response('v_pv_none="1";'))
+    const { opened, call } = setup({}, {}, request)
+    const board = await opened()
+    const path = '/api/world/US/supplement?mode=tencent&since=' + board.cursor
+    expect(request).not.toHaveBeenCalled()
+    for (const bad of [
+      path + '0',
+      path + '&id=unlisted',
+      path + '&id=BBB%2CAAA',
+      path.replace('mode=tencent', 'mode=public'),
+      path.replace('US', 'CN'),
+    ]) {
+      expect((await call(bad)).status).not.toBe(200)
+    }
+    expect(request).not.toHaveBeenCalled()
+    const replies = await Promise.all([call(path), call(path)])
+    for (const r of replies)
+      expect(r.body).toMatchObject({
+        cursor: board.cursor,
+        day: '2026-12-11',
+        attempted: 1,
+        rows: [],
+      })
+    expect(request).toHaveBeenCalledOnce()
+    expect(request.mock.calls[0][0]).toBe('https://qt.gtimg.cn/q=usBBB')
+    expect((await call(path + '&id=' + encodeURIComponent(asset('AAA').id))).status).not.toBe(200)
+  })
+  it('路由接受编码后的完整证券编号，时段外仅回答休市且不打开行情连接', async () => {
+    const request = vi.fn<typeof fetch>(async () => new Response('v_pv_none="1";'))
+    const { opened, call } = setup({}, { us: 'synthetic-test-only' }, request)
+    const board = await opened(),
+      end = '&since=' + board.cursor + '&id=' + encodeURIComponent(asset('BBB').id)
+    const feed = '/api/world/US/observe?mode=finnhub' + end
+    const check = '/api/world/US/supplement?mode=tencent' + end
+    expect((await call(feed)).body).toMatchObject({ cursor: board.cursor, open: false })
+    expect(request).not.toHaveBeenCalled()
+    expect((await call(check)).status).toBe(200)
+    expect(request).toHaveBeenCalledOnce()
+    expect(request.mock.calls[0][0]).toBe('https://qt.gtimg.cn/q=usBBB')
+    for (const path of [feed, check]) {
+      expect((await call(path.replace('BBB', 'BAD'))).status).not.toBe(200)
+      expect((await call(path, { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+    }
+  })
+  it('只有当前目录且在交易时段才订阅一个指定柜台，验证新成交时间和归属', async () => {
+    vi.setSystemTime(start - 60000)
+    const { world, opened } = setup({}, { us: 'synthetic-test-only' })
+    const { cursor } = await opened()
+    const id = asset('BBB').id
+    const mark = { ...quote(id), mode: 'live' as const, source: 'Finnhub · 逐笔成交' }
+    const observe = vi.fn(async () => mark)
+    for (const key of [id + ',AAA', asset('CCC').id])
+      await expect(world.observeUS(cursor, key, observe)).rejects.toMatchObject({
+        code: 'unsupported',
+      })
+    await expect(world.observeUS(cursor + 1, id, observe)).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+    expect(observe).not.toHaveBeenCalled()
+    expect(await world.observeUS(cursor, id, observe)).toMatchObject({ open: true, quote: mark })
+    expect(observe).toHaveBeenCalledWith(expect.objectContaining({ id }))
+    for (const bad of [
+      { id: 'other' },
+      { source: 'Finnhub' },
+      { timestamp: clock(start - 90000) },
+      { price: 0 },
+    ])
+      await expect(
+        world.observeUS(cursor, id, async () => ({ ...mark, ...bad })),
+      ).rejects.toMatchObject({ code: 'offline' })
+    vi.setSystemTime(start + 1000)
+    expect(await world.observeUS(cursor, id, observe)).toMatchObject({
+      open: false,
+      quote: undefined,
+    })
+    expect(observe).toHaveBeenCalledOnce()
+  })
+})
