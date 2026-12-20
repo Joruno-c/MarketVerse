@@ -444,7 +444,13 @@ function quantity(v: unknown) {
   if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) return n
 }
 
-type Observation = { name: string; count: number; hkTrade?: boolean; cnTrade?: boolean }
+type Observation = {
+  name: string
+  count: number
+  hkTrade?: boolean
+  cnTrade?: boolean
+  hkPrice?: number
+}
 type ObservationDays = (Observation | null | undefined)[]
 
 // The snapshot file may contain older trading dates too. Reuse only the
@@ -481,7 +487,8 @@ function observedShares(
     !(Math.abs((price * count) / cap - 1) < 0.002)
   )
     return null
-  if (r.exchange === 'hk') return { name, count, hkTrade: hkActivity(r, price, low, high) }
+  if (r.exchange === 'hk')
+    return { name, count, hkTrade: hkActivity(r, price, low, high), hkPrice: price }
   if (
     (r.exchange === 'SH' || r.exchange === 'SZ') &&
     typeof r.symbol === 'string' &&
@@ -696,7 +703,7 @@ export function dojoRows(
       if (point.hkTrade && index === verified + 1) verified++
       ;(item.priorShares ??= []).push({ date: sessions[index], count: point.count })
     }
-    if (info.market === 'HK' && main.hkTrade) bindHk(item, verified)
+    if (info.market === 'HK' && main.hkTrade) bindHk(item, verified, days[1]?.hkPrice)
     if (info.market === 'CN' && main.cnTrade && !invalidNameProof.has(symbol))
       bindMainlandName(item, days, sessions)
   }
@@ -706,6 +713,7 @@ export function dojoRows(
     dojoDates('HK', now, 7).slice(archive ? 1 : 0),
     now,
     hkActivity,
+    master,
   )
   gaps.finish(result)
   return Object.assign(result, { hkIndications })

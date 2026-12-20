@@ -138,16 +138,29 @@ export async function loadHk(
           if (result.outsideRange) {
             publish('已载入港股行情，正在用日线核对价格越界的股票。')
             try {
-              const restored = await reconcileHkCloses(items, data, o)
+              const details = { nominal: 0, historical: 0 }
+              const restored = await reconcileHkCloses(items, data, o, details)
               if (restored) {
                 result.priced += restored
                 result.outsideRange -= restored
+              }
+              if (restored > details.nominal)
                 notes.push(
                   '另有 ' +
-                    restored +
+                    (restored - details.nominal) +
                     ' 只港元股票的快照价格超出快照区间，已用同日独立日线核对收盘、前收与成交量额。',
                 )
-              }
+              if (details.nominal)
+                notes.push(
+                  details.nominal +
+                    ' 只港元股票的名义收市参考价在成交区间外。已逐日核对 AlphaDojo 快照和日线，仅展示交易日和收市参考价，不作实际成交或官方报价。',
+                )
+              if (details.historical)
+                notes.push(
+                  '另用同一批日线确认 ' +
+                    details.historical +
+                    ' 只零成交股票的历史成交，仅供查阅。',
+                )
             } catch {
               o.signal?.throwIfAborted()
               notes.push('港股独立日线暂不可用，越界的快照价格不计入行情。')

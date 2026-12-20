@@ -10,8 +10,11 @@ import { dojoDates, dojoQuotes, type HkIndicationRow, type Snapshot } from './do
 import { dojoDailyBars } from './dojoHistory'
 import { referenceQuote } from './referenceQuote'
 import type { WorldOptions } from './types'
+import { validIsin } from './usFinance'
+import { sameHkEvidenceListing } from './hkDailyEvidence'
 
 export const hkCloseSource = 'AlphaDojo · 港股日线核验收盘'
+export const hkNominalSource = 'AlphaDojo · 港股名义收市参考'
 type Proof = { row: HkIndicationRow; signature: string; bars: WorldBar[] }
 const proofs = new WeakMap<RealRow, Proof>()
 
@@ -49,13 +52,19 @@ function signature(item: WorldItem) {
 // The snapshot and daily OHLCV are separate files from the same provider.
 // A price outside the snapshot range is never used alone. Require consecutive
 // closes, identical volume and the actual turnover average inside the daily range.
-function candidate(code: string, item: WorldItem, data: Snapshot, latest: string) {
+function candidate(
+  code: string,
+  item: WorldItem,
+  data: Snapshot,
+  latest: string,
+  basis: HkIndicationRow['basis'] = 'outsideRange',
+) {
   const field = item.hkIndication,
     row = data.hkIndications?.get(item.symbol)
   if (
     !field ||
     field.archive ||
-    field.basis !== 'outsideRange' ||
+    field.basis !== basis ||
     field.source !== 'AlphaDojo' ||
     item.quote ||
     item.market !== 'HK' ||
@@ -71,7 +80,7 @@ function candidate(code: string, item: WorldItem, data: Snapshot, latest: string
     data.has(item.symbol) ||
     !row ||
     row.archive ||
-    row.basis !== 'outsideRange' ||
+    row.basis !== basis ||
     row.exchange !== 'hk' ||
     row.venue !== 'HKSE' ||
     row.currency !== 'HKD' ||
@@ -82,8 +91,7 @@ function candidate(code: string, item: WorldItem, data: Snapshot, latest: string
     row.price !== field.price ||
     !row.listed ||
     row.listed > latest ||
-    !row.volume ||
-    !row.amount ||
+    (basis === 'outsideRange' ? !row.volume || !row.amount : !!row.volume || !!row.amount) ||
     !row.previous ||
     !row.totalShares ||
     !row.marketCap ||
@@ -102,6 +110,7 @@ export async function reconcileHkCloses(
   items: Map<string, WorldItem>,
   data: Snapshot,
   o: WorldOptions,
+  details?: { nominal: number; historical: number },
 ) {
   const [latest, previous] = dojoDates('HK', o.now)
   if (
@@ -125,6 +134,33 @@ export async function reconcileHkCloses(
     if (items.get(code) !== item) continue
     const row = candidate(code, item, data, latest)
     if (!row?.amount || !row.volume || !row.listed || row.listed > previous) continue
+    if (
+      item.isin &&
+      validIsin(item.isin) &&
+      !item.note &&
+      sameHkEvidenceListing(item, row) &&
+      table.hkEvidence?.(row)?.nominal
+    ) {
+      // Only report the vendor's dated close. Its reference price can
+      // legitimately be outside matched trades. Do not invent a timestamp,
+      // trade at that price, conventional OHLC bar or percentage change.
+      const next: WorldItem = {
+        ...item,
+        quote: {
+          id: item.id,
+          source: hkNominalSource,
+          mode: 'delayed',
+          timestamp: new Date(latest).toISOString(),
+          price: row.price,
+        },
+        note: '两份同源日表核对的名义收市参考高于最高成交价或低于最低成交价。仅按交易日展示，非实际成交或官方报价。',
+      }
+      delete next.hkIndication
+      items.set(code, next)
+      count++
+      if (details) details.nominal++
+      continue
+    }
     const bars = table.get(item.symbol)
     const bar = bars?.at(-1),
       prior = bars?.at(-2)
@@ -165,6 +201,26 @@ export async function reconcileHkCloses(
     items.set(code, next)
     count++
   }
+  // Reuse the same daily read for verified historical prints only. A
+  // no-volume listing by itself never triggers a chart download.
+  if (table.hkEvidence)
+    for (const [code, item] of items) {
+      const field = item.hkIndication
+      if (
+        !field ||
+        field.basis !== 'noVolume' ||
+        field.priorTrade ||
+        !item.isin ||
+        !validIsin(item.isin)
+      )
+        continue
+      const row = candidate(code, item, data, latest, 'noVolume')
+      const prior =
+        row && sameHkEvidenceListing(item, row) ? table.hkEvidence(row)?.prior : undefined
+      if (!prior || prior.date >= latest || prior.totalShares !== row?.totalShares) continue
+      items.set(code, { ...item, hkIndication: { ...field, priorTrade: prior } })
+      if (details) details.historical++
+    }
   return count
 }
 

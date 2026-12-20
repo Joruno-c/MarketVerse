@@ -188,6 +188,8 @@ export interface WorldBatch extends WorldBook {
   canHistory: boolean
   /** Explicit, user-triggered single-symbol lookup. Never includes a credential. */
   personalQuote?: 'Finnhub' | 'EODHD'
+  /** HK daily bars are unavailable while the current session is partial. */
+  intradayOnly?: boolean
   /** Session checked by the local gateway, not the browser's calendar date. */
   stockDay?: string
   paid?: boolean
@@ -219,6 +221,24 @@ export function supportsPersonalQuote(i: WorldItem) {
     /^\d{4}\.HK$/.test(i.symbol) &&
     i.symbol !== '0000.HK' &&
     i.ref === '0' + i.symbol.slice(0, 4)
+  )
+}
+/** An explicit extension request reads only the stock directory. No account or portfolio. */
+export type MarketCheck = {
+  market: 'US' | 'HK'
+  cursor: number
+  day: string
+  rows: RealRow[]
+  eligible: number
+  attempted: number
+  partial: boolean
+}
+export function canCheckSnapshot(item: WorldItem, day: string) {
+  return (
+    supportsPersonalQuote(item) &&
+    !zeroTurnoverOn(item, day) &&
+    !(item.usGap?.reason === 'conflict' && item.usGap.date === day) &&
+    !(item.market === 'HK' && (!item.isin || /停牌|暂停交易/.test(item.note ?? '')))
   )
 }
 export function supportsReferenceBars(item: WorldItem) {
@@ -328,6 +348,7 @@ export function dateOnly(source: string) {
     source === 'AlphaDojo · 交易日参考价' ||
     source === 'MoneyTree · 交易日参考价' ||
     source === 'AlphaDojo · 港股日线核验收盘' ||
+    source === 'AlphaDojo · 港股名义收市参考' ||
     source === '深交所 · 现券日汇总' ||
     source.startsWith('Global X')
   )

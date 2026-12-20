@@ -60,5 +60,6 @@ export {
   matchesInstrument,
   supportsReferenceBars,
   supportsPersonalQuote,
+  canCheckSnapshot,
   zeroTurnoverOn,
 } from './world'

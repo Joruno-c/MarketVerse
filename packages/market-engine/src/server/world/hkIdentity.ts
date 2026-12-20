@@ -7,6 +7,7 @@ import {
 } from '@marketverse/shared'
 import type { DojoRow, Snapshot } from './dojo'
 import { figiIssuerLabel, verifyHkCounters, type Counter } from './hkOpenFigi'
+import { reviewedHShare, approvedHShare } from './hkListedNames'
 import { referenceQuote, attachReferenceShares } from './referenceQuote'
 import { exactHkRename, exactHkRenameSites, needsHkRename } from './hkRenames'
 import { isSupplementalHkFund } from './hkFundIdentity'
@@ -76,6 +77,8 @@ const masters = new WeakMap<DojoRow, Master>()
 // independent security identifiers even when two issuers share a domain.
 const publicListings = new WeakMap<WorldItem, string>()
 const publicTrades = new WeakMap<DojoRow, string>()
+type HShare = NonNullable<ReturnType<typeof reviewedHShare>>
+const reviewedTrades = new WeakMap<DojoRow, HShare>()
 
 // Count by document, including delisted, wrong-currency and rejected rows.
 // Only compact, checked facts for each live object survive the join.
@@ -210,6 +213,7 @@ export function hkMasterIndex(profiles: unknown[]) {
   const index = new HkIssuerIndex()
   const active = new Set<string>()
   const explicit = new Set<string>()
+  const reviewed = new Map<string, HShare>()
   for (const p of profiles) {
     if (
       !record(p) ||
@@ -234,10 +238,13 @@ export function hkMasterIndex(profiles: unknown[]) {
       p.website !== undefined &&
       safeLabel(p.short_name, 140) &&
       safeLabel(p.zh_short_name, 90)
-    )
+    ) {
       active.add(p.ticker)
+      const issue = reviewedHShare(p)
+      if (issue) reviewed.set(p.ticker, issue)
+    }
   }
-  return (row: DojoRow, priorCount: number) => {
+  return (row: DojoRow, priorCount: number, priorPrice?: number) => {
     if (
       !active.has(row.symbol) ||
       !row.listed ||
@@ -260,6 +267,19 @@ export function hkMasterIndex(profiles: unknown[]) {
     )
       publicTrades.set(row, signature(row))
     const entry = index.unique(code, row.isin)
+    const issue = reviewed.get(row.symbol)
+    if (
+      issue &&
+      entry?.uniqueShort &&
+      !!entry.site &&
+      entry.local === issue.local &&
+      priorPrice === row.previous &&
+      (issue.long === null || entry.uniqueName) &&
+      approvedHShare(issue, row, priorCount)
+    ) {
+      reviewedTrades.set(row, issue)
+      publicTrades.set(row, signature(row))
+    }
     if (
       !entry ||
       !/[\u3400-\u9fff]{2}/.test(entry.local) ||
@@ -330,7 +350,7 @@ export function disclosedHkQuote(q: RealRow) {
 }
 
 const figiNote =
-  '目录与行情中的英文名称不同。已按目录 ISIN、OpenFIGI 的香港普通股柜台和发行人名称核对，报价来自 AlphaDojo。'
+  '目录与行情中的英文名称不同或不完整。已按目录 ISIN、OpenFIGI 的香港普通股柜台和发行人名称核对，报价来自 AlphaDojo。'
 const mapped = new WeakMap<RealRow, { row: DojoRow; check: string }>()
 
 function listingKey(item: WorldItem) {
@@ -364,6 +384,7 @@ function counterFor(
   row: DojoRow,
   latest: string,
 ): Counter | undefined {
+  const issue = reviewedTrades.get(row)
   if (
     item.quote ||
     item.referenceShares ||
@@ -383,7 +404,7 @@ function counterFor(
     !item.isin ||
     item.isin.startsWith('US') ||
     hkRestrictedCounter(item) ||
-    special.test(normalize(item.name)) ||
+    (!issue && special.test(normalize(item.name))) ||
     requiresHkDisclosure(item) ||
     publicListings.get(original) !== listingKey(item) ||
     publicListings.get(original) !== listingKey(original) ||
@@ -393,7 +414,7 @@ function counterFor(
     row.kind !== 'stock' ||
     row.symbol !== item.symbol ||
     row.date !== latest ||
-    !row.company ||
+    (!issue && !row.company) ||
     (row.isin && row.isin !== item.isin) ||
     publicTrades.get(row) !== signature(row) ||
     special.test(normalize(row.name)) ||
@@ -405,6 +426,11 @@ function counterFor(
     !(Math.abs((row.price * row.totalShares) / row.marketCap - 1) < 0.002)
   )
     return
+  if (issue) {
+    if (item.isin !== issue.isin || item.name !== issue.directory) return
+    return { isin: item.isin, ticker: String(Number(code)), issuer: issue.issuer, ids: issue.ids }
+  }
+  if (!row.company) return
   const issuer = figiIssuerLabel(row.company, item.isin.startsWith('CN'))
   if (issuer) return { isin: item.isin, ticker: String(Number(code)), issuer }
 }

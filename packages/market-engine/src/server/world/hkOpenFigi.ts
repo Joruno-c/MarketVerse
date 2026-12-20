@@ -7,7 +7,12 @@ import type { WorldOptions } from './types'
 // never a security requested by a client, user file, account or watchlist.
 const endpoint = 'https://api.openfigi.com/v3/mapping'
 const limit = 50
-export type Counter = { isin: string; ticker: string; issuer: string }
+export type Counter = {
+  isin: string
+  ticker: string
+  issuer: string
+  ids?: readonly [string, string, string]
+}
 type Result = { checked: number; verified: Set<string>; incomplete: boolean }
 type Cache = { key: string; time: number; ttl: number; result: Promise<Result> }
 const cache = new WeakMap<typeof fetch, Cache>()
@@ -74,7 +79,11 @@ function match(raw: unknown, counter: Counter) {
     (row.isin !== undefined && row.isin !== counter.isin) ||
     !identifier(row.figi) ||
     !identifier(row.compositeFIGI) ||
-    !identifier(row.shareClassFIGI)
+    !identifier(row.shareClassFIGI) ||
+    (counter.ids &&
+      (counter.ids[0] !== row.figi ||
+        counter.ids[1] !== row.compositeFIGI ||
+        counter.ids[2] !== row.shareClassFIGI))
   )
     return
   const ids = new Set([row.figi, row.compositeFIGI, row.shareClassFIGI])

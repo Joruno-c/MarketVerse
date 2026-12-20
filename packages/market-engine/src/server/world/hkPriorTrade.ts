@@ -1,6 +1,7 @@
 import { hkTemporaryCounter, type WorldItem } from '@marketverse/shared'
 import { marketSession } from '../../session'
 import type { HkIndicationRow } from './dojo'
+import { recordHkEvidence } from './hkDailyEvidence'
 import { validIsin } from './usFinance'
 import { record } from './usTransport'
 
@@ -27,6 +28,7 @@ function previous(
   dates: ReturnType<typeof hkTradeSession>[],
   now: number,
   trade: TradeCheck,
+  confirmDaily = false,
 ): PriorTrade | undefined {
   if (!item.listed || item.date !== dates[0]?.date || hkTemporaryCounter(item.symbol)) return
   let expected: number | undefined
@@ -38,7 +40,21 @@ function previous(
     // The vendor date label and the HK local day must both agree. A quote
     // received after local midnight is ambiguous, even if the date looks valid.
     const at = r.quote_time
-    if (!(at instanceof Date) || !(+at >= day.close && +at < day.midnight && +at <= now)) return
+    if (!(at instanceof Date) || !(+at >= day.close && +at <= now)) return
+    if (+at >= day.midnight) {
+      // Some full-session labels encode the Hong Kong clock as UTC.
+      // Only defer a positive 16:00 or 16:08–16:09 print for an exact
+      // independent daily check. Never roll the date or skip a zero day.
+      const offset = +at - day.midnight
+      if (
+        !confirmDaily ||
+        !r.volume ||
+        day.close !== day.start + 490 * 60000 ||
+        (offset !== 0 && offset < 8 * 60000) ||
+        offset >= 10 * 60000
+      )
+        return
+    }
     const price = r.last_price,
       low = r.low,
       high = r.high,
@@ -114,6 +130,7 @@ export function bindHkPriorTrades(
   sessions: readonly string[],
   now: number,
   trade: TradeCheck,
+  master?: ReadonlyMap<string, { hkName?: string }>,
 ) {
   if (!indications.size || sessions.length < 2) return
   const dates = sessions.slice(0, 7).map(hkTradeSession)
@@ -137,6 +154,20 @@ export function bindHkPriorTrades(
     const row = indications.get(symbol)!
     const result = previous(row, rows, dates, now, trade)
     if (result) verified.set(row, result)
+    if (
+      row.archive ||
+      row.kind !== 'stock' ||
+      !row.company ||
+      row.name !== master?.get(symbol)?.hkName ||
+      (row.basis === 'noVolume' && result) ||
+      !rows[0] ||
+      !dates[1]
+    )
+      continue
+    const prior = result ?? previous(row, rows, dates, now, trade, true)
+    if (!prior) continue
+    const raw = rows[sessions.indexOf(prior.date)]
+    if (raw) recordHkEvidence(row, rows[0], raw, prior, dates[1].date)
   }
 }
 

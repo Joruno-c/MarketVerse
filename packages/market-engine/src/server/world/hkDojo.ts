@@ -15,6 +15,7 @@ import {
 import { dailyHkQuote, hkFundPrice, hkFundUnitNote, supplementalHkFund } from './hkFundIdentity'
 import { reviewedEtf } from './hkReviewedEtf'
 import { hkPriorTrade } from './hkPriorTrade'
+import { bindHkEvidenceListing } from './hkDailyEvidence'
 import { bindArchivedHkIndication } from './hkArchive'
 import { sameListedName, validIsin } from './usFinance'
 import { financeIndustry, financeSectors } from './usFinanceTaxonomy'
@@ -463,6 +464,7 @@ export function applyHkDojo(
         archivedStocks++
       } else if (basis === 'noVolume') noVolume++
       else outsideRange++
+      bindHkEvidenceListing(display, row)
       items.set(code, display)
     }
   }

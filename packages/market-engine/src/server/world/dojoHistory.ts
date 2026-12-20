@@ -20,6 +20,7 @@ import { conflictingUSFund, extraUSNameMatch } from './usExtraIdentity'
 import { recheckUSRegistry } from './usRegistryIdentity'
 import { newUSHistoryFloor } from './usNewListings'
 import { usGapScan } from './usGapRows'
+import { hkDailyReview } from './hkDailyEvidence'
 
 type Master = Snapshot
 type Region = 'CN' | 'HK' | 'US'
@@ -144,7 +145,7 @@ type Working = {
   ohlv?: Float64Array
 }
 type DailySeries = { points: Float64Array; ohlv?: Float64Array }
-type Series = Map<string, DailySeries>
+type Series = Map<string, DailySeries> & { hkEvidence: ReturnType<typeof hkDailyReview>['result'] }
 type ReadValue = (i: number) => unknown
 type CandleColumns = { open: ReadValue; high: ReadValue; low: ReadValue }
 
@@ -243,6 +244,7 @@ function collect(
     dividend = column('dividends')
   const working = new Map<string, Working>()
   const extra = extraListings(master, now)
+  const review = hkDailyReview(master, dojoDates('HK', now)[0])
   for (let n = first; n < end; n++) {
     const day = time(n)
     if (
@@ -255,6 +257,19 @@ function collect(
       continue
     const ticker = symbol(n)
     if (typeof ticker !== 'string') continue
+    if (candles && review.wants(ticker, day))
+      review.check(ticker, day, {
+        open: candles.open(n),
+        high: candles.high(n),
+        low: candles.low(n),
+        close: price(n),
+        volume: volume(n),
+        factor: factor(n),
+        split: split(n),
+        dividend: dividend(n),
+        exchange: venue(n),
+        name: name(n),
+      })
     const row = master.get(ticker) ?? extra.get(ticker)
     if (!row || (row.currency !== 'USD' && row.currency !== 'CNY' && row.currency !== 'HKD'))
       continue
@@ -326,7 +341,9 @@ function collect(
       extra[offset + 3] = v
     }
   }
-  const results: Series = new Map()
+  const results: Series = Object.assign(new Map<string, DailySeries>(), {
+    hkEvidence: review.result,
+  })
   for (const [symbol, data] of working) {
     const points = compact(data)
     if (points) results.set(symbol, points)
@@ -446,6 +463,7 @@ function materializeBars(data: DailySeries) {
 export async function dojoDailyBars(master: Master, o: WorldOptions) {
   const series = await dailySeries(master, o)
   return {
+    hkEvidence: series.hkEvidence,
     get(symbol: string) {
       const data = series.get(symbol)
       if (data) return materializeBars(data)

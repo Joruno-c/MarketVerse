@@ -99,6 +99,115 @@ const quote = {
   quote_time: hour(day),
 }
 type Patch = Record<string, unknown>
+
+describe('H 股上市资料与香港普通股份额交叉核实', () => {
+  const date = '2026-12-18'
+  const listing = {
+    symbol: '2041.HK',
+    name: 'Medcaptain Medical Technology Co. Ltd. Class H',
+    website: 'http://www.medcaptain.com',
+    isin: 'CNE100007PC4',
+    delisted: 'False',
+  }
+  const master = {
+    ...profile,
+    ticker: listing.symbol,
+    long_name: null,
+    short_name: 'MEDCAPTAIN',
+    zh_short_name: '麦科田',
+    website: 'https://www.medcaptain.com',
+    first_traded_date: '2026-09-07T00:00:00+00:00',
+  }
+  const tick = {
+    ...quote,
+    symbol: listing.symbol,
+    name: '麦科田',
+    quote_time: hour(date),
+    pre_close: 10,
+    change: 0,
+    change_percent: 0,
+  }
+  const prior = { ...tick, quote_time: hour('2026-12-17') }
+  const identity = {
+    name: 'MEDCAPTAIN MEDICAL TECHNOL-H',
+    ticker: '2041',
+    securityDescription: '2041',
+    exchCode: 'HK',
+    securityType: 'Common Stock',
+    securityType2: 'Common Stock',
+    marketSector: 'Equity',
+    figi: 'BBG024R67JJ7',
+    compositeFIGI: 'BBG020Q5PSH0',
+    shareClassFIGI: 'BBG020Q5PSJ8',
+  }
+  async function check(
+    o: {
+      listing?: Partial<typeof listing>
+      master?: Patch
+      other?: Patch
+      tick?: Patch
+      prior?: Patch
+      identity?: Patch
+    } = {},
+  ) {
+    const equities = readHkCompanies([headers, csv({ ...listing, ...o.listing })].join('\n'))
+    const items = new Map(equities)
+    const when = Date.parse('2026-12-20T01:00Z')
+    const data = dojoRows(
+      [{ ...master, ...o.master }, ...(o.other ? [o.other] : [])],
+      [
+        { ...tick, ...o.tick },
+        { ...prior, ...o.prior },
+      ],
+      when,
+    )
+    const request = vi.fn<typeof fetch>(async () =>
+      Response.json([{ data: [{ ...identity, ...o.identity }] }]),
+    )
+    const result = await attachMappedHkStocks(items, data, equities, new Set(), date, {
+      request,
+      now: when,
+    })
+    return { result, item: items.get('02041')!, request, row: data.get(listing.symbol) }
+  }
+  it('核实挂牌日、公司域名、完整 H 股名称、股本及三份证券标识，才接入行情', async () => {
+    const good = await check()
+    expect(good.result).toMatchObject({ count: 1, checked: 1 })
+    expect(good.item.quote?.price).toBe(10)
+    expect(recheckHkStock(good.item, good.row!, date)).toBe(true)
+    for (const identity of [
+      { shareClassFIGI: 'BBG000000034' },
+      { figi: 'BBG000000016' },
+      { compositeFIGI: 'BBG000000025' },
+      { name: 'MEDCAPTAIN MEDICAL TECHNOL' },
+    ]) {
+      const result = await check({ identity })
+      expect(result.request).toHaveBeenCalledOnce()
+      expect(result.item.quote).toBeUndefined()
+    }
+  })
+  it('空白或冲突的主档、重名、非H股、成交缺失、股数变化均不发起映射', async () => {
+    for (const options of [
+      { master: { long_name: 'OTHER' } },
+      { master: { long_name: undefined } },
+      { master: { short_name: 'MED' } },
+      { master: { zh_short_name: '其他企业' } },
+      { master: { website: 'https://example.org' } },
+      { master: { first_traded_date: '2026-09-08T00:00:00+00:00' } },
+      { listing: { name: 'Medcaptain Medical Technology Co. Ltd. Class A' } },
+      { listing: { isin: 'CNE100007X88' } },
+      { tick: { volume: 0 } },
+      { prior: { amount: 0 } },
+      { prior: { total_shares: 90000, market_cap: 900000 } },
+      { tick: { pre_close: 8, change: 2, change_percent: 25 } },
+      { other: { ...otherProfile, short_name: 'MEDCAPTAIN' } },
+    ]) {
+      const result = await check(options)
+      expect(result.request).not.toHaveBeenCalled()
+      expect(result.item.quote).toBeUndefined()
+    }
+  })
+})
 type Options = {
   listing?: Partial<typeof finance>
   master?: Patch
