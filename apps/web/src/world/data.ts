@@ -1,11 +1,17 @@
 import { create } from 'zustand'
-import { restrictedUSCounter, zeroTurnoverOn } from '@marketverse/shared'
+import {
+  canCheckSnapshot,
+  dateOnly,
+  restrictedUSCounter,
+  zeroTurnoverOn,
+} from '@marketverse/shared'
 import { priceOrder, setPublicPrices } from './assets'
 import { useEffect } from 'react'
 import type {
   Market,
   RealRow,
   WorldBatch,
+  MarketCheck,
   WorldItem,
   WorldHistory,
   WorldSource,
@@ -317,12 +323,166 @@ export async function updateBlock(
   useAtlasCache.getState().patch(keyFor(m, source), rows)
   return rows.length
 }
-export async function personalSnapshot(item: WorldItem, signal: AbortSignal) {
+export function newerSnapshot(item: WorldItem, row: RealRow) {
+  const prior = item.quote
+  if (!later(item, row)) return false
+  if (!prior) return true
+  const day = row.timestamp.slice(0, 10)
+  if (
+    dateOnly(prior.source) &&
+    prior.timestamp.slice(0, 10) === day &&
+    !prior.source.includes('盘中')
+  )
+    return false
+  return Date.parse(prior.timestamp) !== Date.parse(row.timestamp) || prior.price === row.price
+}
+export async function supplementStocks(
+  market: 'US' | 'HK',
+  signal: AbortSignal,
+  single?: WorldItem,
+) {
+  const key = keyFor(market, 'public')
+  const before = useAtlasCache.getState().markets[key]
+  const info = before?.status
+  if (!info?.stockDay || info.loading || before.error) throw new Error('请等待目录核验完成')
+  const day = info.stockDay
+  const url =
+    '/api/world/' +
+    market +
+    '/supplement?mode=tencent&since=' +
+    info.cursor +
+    (single ? '&id=' + encodeURIComponent(single.id) : '')
+  const result = await local<MarketCheck>(url, signal)
+  signal.throwIfAborted()
+  const state = useAtlasCache.getState(),
+    current = state.markets[key]
+  if (
+    !current?.status ||
+    current.status.loading ||
+    current.error ||
+    current.status.cursor !== info.cursor ||
+    current.status.stockDay !== day ||
+    result.day !== day ||
+    result.market !== market ||
+    result.cursor !== info.cursor
+  )
+    throw new Error('目录或交易日已变更，请重新同步后核查')
+  const limit = single ? 1 : 300
+  if (
+    !Array.isArray(result.rows) ||
+    !Number.isSafeInteger(result.attempted) ||
+    !Number.isSafeInteger(result.eligible) ||
+    result.attempted > limit ||
+    result.eligible < result.attempted ||
+    result.rows.length > result.attempted ||
+    new Set(result.rows.map((row) => row.id)).size !== result.rows.length
+  )
+    throw new Error('快照批次不完整，已保留原报价')
+  const accepted: RealRow[] = []
+  for (const row of result.rows) {
+    const item = current.lookup.get(row.id),
+      original = before.lookup.get(row.id)
+    if (
+      !item ||
+      !original ||
+      item.name !== original.name ||
+      item.isin !== original.isin ||
+      item.ref !== original.ref ||
+      (single && single.id !== item.id) ||
+      item.market !== market ||
+      !canCheckSnapshot(item, day) ||
+      !priceMatches(item, row) ||
+      row.mode !== 'delayed' ||
+      row.timestamp.slice(0, 10) !== day ||
+      row.source !== (market === 'US' ? '腾讯财经 · 美股延迟快照' : '腾讯财经 · 港股延迟快照') ||
+      !Number.isSafeInteger(row.volume) ||
+      !(Number(row.volume) > 0)
+    )
+      throw new Error('快照身份、日期或成交量不符，整批未写入')
+    if ((single || !item.quote) && newerSnapshot(item, row)) accepted.push(row)
+  }
+  if (accepted.length) state.patch(key, accepted)
+  return { ...result, accepted }
+}
+export async function observeTicker(id: string, cursor: number, signal: AbortSignal) {
+  const key = 'US/public'
+  const previous = useAtlasCache.getState().markets[key]
+  const day = previous?.status?.stockDay
+  const item = previous?.lookup.get(id)
+  if (
+    !item ||
+    !day ||
+    previous.status?.cursor !== cursor ||
+    previous.status.personalQuote !== 'Finnhub' ||
+    previous.status.loading ||
+    previous.error ||
+    !canCheckSnapshot(item, day)
+  )
+    throw new Error('请等待美股目录核验完成')
+  const response = await local<{ cursor: number; day: string; open: boolean; quote?: RealRow }>(
+    '/api/world/US/observe?mode=finnhub&since=' + cursor + '&id=' + encodeURIComponent(id),
+    signal,
+    18000,
+  )
+  signal.throwIfAborted()
+  const state = useAtlasCache.getState(),
+    current = state.markets[key]
+  const latest = current?.lookup.get(id)
+  if (
+    !latest ||
+    current.error ||
+    current.status?.cursor !== cursor ||
+    current.status.loading ||
+    current.status.stockDay !== day ||
+    !canCheckSnapshot(latest, day) ||
+    latest.name !== item.name ||
+    latest.ref !== item.ref ||
+    response.cursor !== cursor ||
+    response.day !== day ||
+    typeof response.open !== 'boolean'
+  )
+    throw new Error('目录已更新，请重新选择股票')
+  const row = response.quote
+  if (row) {
+    const time = Date.parse(row.timestamp),
+      age = Date.now() - time
+    if (
+      !response.open ||
+      !priceMatches(latest, row) ||
+      row.source !== 'Finnhub · 逐笔成交' ||
+      row.mode !== 'live' ||
+      age < 0 ||
+      age > 20000 ||
+      row.timestamp.slice(0, 10) !== day ||
+      row.volume !== undefined ||
+      row.change !== undefined
+    )
+      throw new Error('成交时间或证券信息不符，已停止跟踪')
+    if (
+      later(latest, row) &&
+      (latest.quote?.timestamp !== row.timestamp || latest.quote.price !== row.price)
+    )
+      // Live state belongs to the active observer only. The directory retains a timestamped last trade.
+      state.patch(key, [{ ...row, mode: 'delayed' }])
+  }
+  return response
+}
+
+export async function personalSnapshot(item: WorldItem, signal: AbortSignal, intraday = false) {
   const key = keyFor(item.market, 'public')
   const before = useAtlasCache.getState().markets[key]?.status
   if (!before?.personalQuote || before.loading) throw new Error('请等待目录核验完成')
+  if (
+    intraday &&
+    (!before.stockDay ||
+      before.personalQuote !== 'EODHD' ||
+      !canCheckSnapshot(item, before.stockDay))
+  )
+    throw new Error('该柜台当前无法核查盘中快照')
   const row = await local<RealRow>(
-    base(item.market, 'public', 'personal') + '&ids=' + encodeURIComponent(item.id),
+    base(item.market, 'public', intraday ? 'intraday' : 'personal') +
+      '&ids=' +
+      encodeURIComponent(item.id),
     signal,
   )
   const state = useAtlasCache.getState()
@@ -333,12 +493,22 @@ export async function personalSnapshot(item: WorldItem, signal: AbortSignal) {
     state.markets[key].status?.loading ||
     item.name !== current.name ||
     item.isin !== current.isin ||
+    item.ref !== current.ref ||
+    (intraday &&
+      (!before.stockDay ||
+        !canCheckSnapshot(current, before.stockDay) ||
+        state.markets[key].status?.stockDay !== before.stockDay ||
+        before.personalQuote !== 'EODHD' ||
+        item.market !== 'HK' ||
+        row.source !== 'EODHD · 港股延迟快照' ||
+        row.timestamp.slice(0, 10) !== before.stockDay)) ||
     !priceMatches(item, row) ||
-    !later(current, row)
+    (!intraday && !later(current, row))
   )
     throw new Error('目录已变更或返回记录较旧，已保留原报价')
-  if (!signal.aborted) state.patch(key, [row])
-  return { quote: row }
+  const preserved = intraday && !newerSnapshot(current, row)
+  if (!signal.aborted && !preserved) state.patch(key, [row])
+  return { quote: row, preserved }
 }
 export async function stockSnapshot(item: WorldItem, source: WorldSource, signal: AbortSignal) {
   const result = await local<import('@marketverse/shared').StockSnapshot>(

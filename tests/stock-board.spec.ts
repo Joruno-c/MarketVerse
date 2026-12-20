@@ -230,3 +230,168 @@ test('港股历史成交与个人核查分开，补价只影响原币同一柜�
   await expect(rows).toContainText('2026-12-11 · 交易日')
   expect(seen).toEqual([items[1].id])
 })
+
+test('手动扩展只查公开缺价，切换后看到来源，保留已核实的同日收盘', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const calls: string[] = []
+  const day = '2026-12-11'
+  const items = ['AAA', 'BBB', 'CCC'].map((symbol, n) => {
+    const id = 'NASDAQ:stock:' + symbol + ':USD'
+    return {
+      id,
+      symbol,
+      market: 'US',
+      category: '股票',
+      currency: 'USD',
+      exchange: 'NASDAQ',
+      name: '测试' + symbol,
+      sector: '金融',
+      kind: 'stock',
+      ref: symbol,
+      quote: n === 0 ? { id, price: 101, timestamp: stamp, mode: 'delayed', source } : undefined,
+      usGap: n === 2 ? { reason: 'noVolume', source: 'AlphaDojo', date: day } : undefined,
+    }
+  })
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url())
+    const send = (json: unknown) => route.fulfill({ json })
+    if (url.pathname.endsWith('/board'))
+      return send({
+        market: 'US',
+        cursor: 91,
+        stockDay: day,
+        reset: true,
+        loading: false,
+        count: 3,
+        priced: 1,
+        items,
+        source: '测试',
+        notes: [],
+        canRefresh: false,
+        canHistory: false,
+        classified: 3,
+        asOf: stamp,
+      })
+    if (url.pathname.endsWith('/supplement')) {
+      calls.push(url.search)
+      return send({
+        market: 'US',
+        day,
+        cursor: 91,
+        eligible: 1,
+        attempted: 1,
+        partial: false,
+        rows: [
+          {
+            id: url.searchParams.get('id') ?? items[1].id,
+            source: '腾讯财经 · 美股延迟快照',
+            mode: 'delayed',
+            price: 35.69,
+            volume: 2100,
+            timestamp: day + 'T18:02:01.000Z',
+          },
+        ],
+      })
+    }
+    return route.fulfill({ status: 503, json: { error: 'unconfigured' } })
+  })
+  await page.goto('/?renderer=cpu#stocks-US')
+  const panel = page.getByTestId('stock-table')
+  await expect(panel).toContainText('33.33%')
+  await panel.getByRole('button', { name: '扩展快照' }).click()
+  await panel.getByLabel('搜索全部股票').fill('CCC')
+  await expect(panel.locator('.stk-actions')).not.toContainText('只查')
+  expect(calls).toEqual([])
+  await panel.getByRole('button', { name: '核查缺价' }).click()
+  await expect(panel.locator('.stk-summary')).toContainText('66.67%')
+  const rows = panel.locator('tbody tr')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('BBB')
+  await expect(rows).toContainText('35.69')
+  await expect(rows).toContainText('延迟快照')
+  expect(calls).toEqual(['?mode=tencent&since=91'])
+  await panel.getByRole('button', { name: '全部', exact: true }).click()
+  await panel.getByLabel('搜索全部股票').fill('AAA')
+  await panel.getByRole('button', { name: '扩展快照' }).click()
+  await panel.getByRole('button', { name: '只查 AAA' }).click()
+  await expect(panel.locator('.stk-bottom')).toContainText('已保留原记录')
+  await expect(rows).toContainText('101.00')
+  expect(calls[1]).toBe('?mode=tencent&since=91&id=' + encodeURIComponent(items[0].id))
+})
+test('逐笔成交在明确点击后跟踪，结束后单列最近成交时间且不把旧价标成实时', async ({ page }) => {
+  const now = new Date().toISOString(),
+    day = now.slice(0, 10)
+  const symbol = 'TEST',
+    id = 'NASDAQ:stock:TEST:USD'
+  let seen = 0
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route('**/api/**', (route) => {
+    const u = new URL(route.request().url())
+    if (u.pathname.endsWith('/board'))
+      return route.fulfill({
+        json: {
+          market: 'US',
+          stockDay: day,
+          cursor: 12,
+          reset: true,
+          loading: false,
+          count: 1,
+          priced: 0,
+          classified: 1,
+          personalQuote: 'Finnhub',
+          items: [
+            {
+              symbol,
+              id,
+              ref: symbol,
+              name: '测试公司',
+              kind: 'stock',
+              exchange: 'NASDAQ',
+              sector: '工业',
+              category: '股票',
+              currency: 'USD',
+              market: 'US',
+            },
+          ],
+          notes: [],
+          source: '样例',
+          asOf: now,
+        },
+      })
+    if (u.pathname.endsWith('/observe')) {
+      seen++
+      expect(u.searchParams.get('id')).toBe(id)
+      return route.fulfill({
+        json: {
+          cursor: 12,
+          day,
+          open: true,
+          quote: {
+            id,
+            timestamp: new Date().toISOString(),
+            price: 75.51,
+            source: 'Finnhub · 逐笔成交',
+            mode: 'live',
+          },
+        },
+      })
+    }
+    return route.fulfill({ status: 503, json: { error: 'unconfigured' } })
+  })
+  await page.goto('/?renderer=cpu#stocks-US')
+  const p = page.getByTestId('stock-table')
+  await p.getByLabel('搜索全部股票').fill('TEST')
+  await p.getByRole('button', { name: '扩展快照' }).click()
+  const watch = p.getByRole('button', { name: '跟踪成交 · TEST' })
+  await expect(watch).toBeVisible()
+  expect(await p.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
+  expect(seen).toBe(0)
+  await watch.click()
+  await expect(p.locator('.stk-stream')).toContainText('最近成交 75.51')
+  await p.getByRole('button', { name: '停止跟踪 · TEST' }).click()
+  await expect(p.locator('tbody')).toContainText('成交时间')
+  await expect(p.locator('tbody')).not.toContainText('实时')
+  await p.getByLabel('搜索全部股票').clear()
+  await expect(p.locator('.stk-stream')).toHaveCount(0)
+  expect(seen).toBeGreaterThan(0)
+})

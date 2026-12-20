@@ -447,3 +447,127 @@
     padding: 7px 3px;
   }
 }
+
+.stk-batch {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  margin-block: 10px;
+  border: 1px solid #315577;
+  border-radius: 9px;
+  background: #10233a;
+  font-size: 12px;
+}
+.stk-batch p {
+  margin: 3px 0 0;
+  max-width: 610px;
+}
+.stk-batch strong,
+.stk-evidence .stk-more {
+  color: #85e3d9;
+}
+.stk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.stk-actions button {
+  min-height: 34px;
+}
+.stk-actions button:last-child {
+  background: #194548;
+  border-color: #317371;
+  color: #a1f2e1;
+}
+@media (max-width: 900px) {
+  .stk-batch {
+    flex-direction: column;
+    align-items: start;
+    gap: 8px;
+  }
+  .stk-actions {
+    width: 100%;
+  }
+  .stk-batch + .stk-scroll {
+    max-height: max(152px, 92dvh - 546px);
+  }
+}
+@media (max-width: 680px) {
+  .stk-evidence:has(.stk-more) select {
+    max-width: 100%;
+    min-width: 90px;
+    flex: 1;
+    width: 0;
+  }
+  .stk-evidence .stk-prior {
+    white-space: nowrap;
+  }
+  .stk-evidence .stk-more {
+    padding-inline: 6px;
+  }
+}
+
+.stk-batch {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.stk-stream {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-basis: 100%;
+  border-top: 1px solid #34506c;
+  padding-top: 9px;
+  flex-wrap: wrap;
+}
+.stk-stream button[aria-pressed='true'] {
+  color: #81f0d8;
+  border-color: #47c9b6;
+}
+.stk-stream span {
+  flex: 1 1 190px;
+}
+.stk-stream button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .stk-stream {
+    flex-basis: auto;
+    width: 100%;
+  }
+  .stk-stream span {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 680px) {
+  .stk-batch {
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.5;
+    row-gap: 6px;
+  }
+  .stk-batch p {
+    font-size: 11px;
+    line-height: 1.5;
+    margin: 2px 0;
+  }
+  .stk-stream {
+    padding-top: 6px;
+    gap: 6px;
+  }
+  .stk-batch .stk-actions button,
+  .stk-batch .stk-stream button {
+    font-size: 11px;
+    padding: 5px 7px;
+    min-height: 32px;
+  }
+  .stk-stream span {
+    flex: 1 1 106px;
+    line-height: 1.5;
+  }
+}

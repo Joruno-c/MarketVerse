@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
   supportsPersonalQuote,
+  canCheckSnapshot,
   zeroTurnoverOn,
   dateOnly,
   type Quote,
@@ -10,9 +11,10 @@ import {
 } from '@marketverse/shared'
 import { cities, money, pct, sign, compact, usePrefs } from '../state'
 import { matches, initial, type Order } from './mapModel'
-import { type PanelState, stockSnapshot, personalSnapshot, later } from './data'
+import { type PanelState, stockSnapshot, personalSnapshot, supplementStocks, later } from './data'
 import { stockGap, type StockBook } from './stockBook'
 import { byFacet, priorPrint, stockFacets } from './stockSources'
+import { StockStream } from './StockStream'
 import './stockTable.css'
 
 const pageSize = 50
@@ -57,6 +59,7 @@ export default function StockTable({
     () => Array.from(new Set(book.items.map((i) => i.sector))).sort(),
     [book.items],
   )
+  const [expanded, expand] = useState(false)
   const [facet, setFacet] = useState('')
   const matching = useMemo(
     () =>
@@ -96,7 +99,7 @@ export default function StockTable({
     if (scroll.current) scroll.current.scrollTop = 0
   }
   const scroll = useRef<HTMLDivElement>(null)
-  const refresh = async (item: WorldItem, personal = false) => {
+  const refresh = async (item: WorldItem, personal: boolean | 'intraday' = false) => {
     if (request.current) return
 
     const noPrint = info?.stockDay && zeroTurnoverOn(item, info.stockDay)
@@ -106,16 +109,24 @@ export default function StockTable({
     tell('正在查询 ' + item.symbol + '…')
     try {
       const result = personal
-        ? await personalSnapshot(item, controller.signal)
+        ? await personalSnapshot(item, controller.signal, personal === 'intraday')
         : await stockSnapshot(item, 'public', controller.signal)
       if (controller.signal.aborted) return
       const row = result.quote
       tell(
         item.symbol +
           ' · ' +
-          (later(item, row)
-            ? row.source + ' · ' + displayPrice(row.price) + ' ' + item.currency
-            : '返回记录较旧或未通过核验，已保留原报价'),
+          ('preserved' in result && result.preserved
+            ? '延迟快照 ' +
+              displayPrice(row.price) +
+              ' ' +
+              item.currency +
+              ' · ' +
+              row.timestamp.slice(11, 19) +
+              ' UTC，已保留原报价'
+            : later(item, row)
+              ? row.source + ' · ' + displayPrice(row.price) + ' ' + item.currency
+              : '返回记录较旧或未通过核验，已保留原报价'),
       )
     } catch (error) {
       if (!controller.signal.aborted)
@@ -127,6 +138,63 @@ export default function StockTable({
               : error instanceof Error && error.name === 'Error'
                 ? error.message
                 : '暂时无法核实，请稍后再试'),
+        )
+    } finally {
+      if (!controller.signal.aborted) {
+        if (personal === 'intraday') expand(false)
+        wait('')
+        request.current = undefined
+      }
+    }
+  }
+  const day = info?.stockDay
+  const eligible = useMemo(
+    () => (day ? book.items.filter((i) => !i.quote && canCheckSnapshot(i, day)).length : 0),
+    [book.items, day],
+  )
+  const single =
+    day && query.trim()
+      ? book.items.find((i) => i.symbol === query.trim().toUpperCase() && canCheckSnapshot(i, day))
+      : undefined
+  const supplement = async (item?: WorldItem) => {
+    if (request.current || !day || (market !== 'HK' && market !== 'US')) return
+    const controller = new AbortController()
+    request.current = controller
+    wait('extension')
+    tell('正在向腾讯财经核对' + (item?.symbol ?? venue[market] + '公开目录缺价') + '…')
+    try {
+      const result = await supplementStocks(market, controller.signal, item)
+      if (controller.signal.aborted) return
+      const q = result.accepted[0]
+      tell(
+        item
+          ? item.symbol +
+              ' · ' +
+              (q
+                ? '快照 ' + displayPrice(q.price) + ' ' + item.currency
+                : '无更新或未通过核验，已保留原记录')
+          : (result.partial ? '部分完成 · ' : '') +
+              '核查 ' +
+              result.attempted +
+              ' 项，补回 ' +
+              result.accepted.length +
+              ' 项' +
+              (result.partial ? '，请在一分钟后继续核查' : '，已保留未核实记录'),
+      )
+      if (q) {
+        expand(false)
+        if (!item) {
+          setQuery('')
+          filter('有报价')
+          group('')
+          setFacet('source:' + q.source)
+          jump()
+        }
+      }
+    } catch (e) {
+      if (!controller.signal.aborted)
+        tell(
+          e instanceof Error && e.name === 'Error' ? e.message : '扩展快照暂不可用，已保留原记录',
         )
     } finally {
       if (!controller.signal.aborted) {
@@ -282,16 +350,81 @@ export default function StockTable({
             历史成交 {facets.historical}
           </button>
         )}
+        {day && (market === 'US' || market === 'HK') && (
+          <button
+            className="stk-prior stk-more"
+            onClick={() => expand(!expanded)}
+            aria-expanded={expanded}
+            aria-controls="stk-check"
+          >
+            扩展快照
+          </button>
+        )}
         <span>
           {active === 'prior'
             ? '历史成交不计入现价、楼高或估值。'
             : info?.personalQuote
-              ? '点「' + info.personalQuote + '」仅发送该股票代码，使用个人额度。'
+              ? (market === 'US'
+                  ? '输入完整美股代码，展开快照可跟踪成交。'
+                  : '输入完整港股代码，展开快照可查盘中报价。') + '个人查询使用账户额度。'
               : market === 'HK'
                 ? '历史成交单列，零成交不作现价。'
                 : '选择来源或缺价原因，查看对应股票。'}
         </span>
       </div>
+      {expanded && day && (market === 'US' || market === 'HK') && (
+        <div id="stk-check" className="stk-batch">
+          <div>
+            <strong>腾讯财经 · 延迟快照</strong> {day}
+            <p>
+              请确认有权使用。只查公开目录中的缺价，每批最多 300
+              个代码，不发送持仓或筛选条件。无需密钥。
+              {!single &&
+                (market === 'US'
+                  ? ' 搜索完整代码可单查，如 AAPL。'
+                  : ' 搜索完整代码可单查，如 0700.HK。')}
+            </p>
+          </div>
+          <div className="stk-actions">
+            {single && (
+              <button
+                className="stk-prior"
+                disabled={!!busy || loading}
+                onClick={() => void supplement(single)}
+              >
+                只查 {single.symbol}
+              </button>
+            )}
+            <button
+              className="stk-prior"
+              disabled={!!busy || loading || !eligible}
+              onClick={() => void supplement()}
+            >
+              {busy === 'extension' ? '正在核查…' : '核查缺价'}
+            </button>
+          </div>
+          {single && info?.personalQuote === 'Finnhub' && !loading && (
+            <StockStream
+              key={single.id + ':' + info.cursor}
+              symbol={single.symbol}
+              id={single.id}
+              cursor={info.cursor}
+            />
+          )}
+          {single && info?.personalQuote === 'EODHD' && !loading && (
+            <div className="stk-stream">
+              <button
+                className="stk-prior"
+                disabled={!!busy}
+                onClick={() => void refresh(single, 'intraday')}
+              >
+                EODHD 快照 · {single.symbol}
+              </button>
+              <span>查询个人账户的延迟快照，只提交该港元代码并使用一次查询额度。</span>
+            </div>
+          )}
+        </div>
+      )}
       {record.error && (
         <p className="stk-warn">
           {record.error}
@@ -317,7 +450,12 @@ export default function StockTable({
               const prior = priorPrint(i)
               const noTrade = !!info?.stockDay && zeroTurnoverOn(i, info.stockDay)
               const personal =
-                !q && !loading && !noTrade && info?.personalQuote && supportsPersonalQuote(i)
+                !q &&
+                !loading &&
+                !noTrade &&
+                info?.personalQuote &&
+                supportsPersonalQuote(i) &&
+                (!info.intradayOnly || (!!day && canCheckSnapshot(i, day)))
               const target = book.prices.get(i.id)
               const starred = stars.includes(i.id)
               const daily = q && (dateOnly(q.source) || q.source === 'Tushare · 港股日终')
@@ -355,6 +493,9 @@ export default function StockTable({
                     {q ? (
                       <>
                         {q.source}
+                        {q.source === 'AlphaDojo · 港股名义收市参考' && (
+                          <small className="stk-warn">名义收市价，可能超出成交区间</small>
+                        )}
                         {q.source === 'AlphaDojo · 美股独立日线收盘' &&
                           !Number.isFinite(q.change) && (
                             <small className="stk-warn">前收口径不同，仅列收盘价与成交量</small>
@@ -364,7 +505,11 @@ export default function StockTable({
                             ? q.timestamp.slice(0, 10) + ' · 交易日'
                             : q.timestamp.slice(0, 19).replace('T', ' ') +
                               ' UTC · ' +
-                              (q.mode === 'live' ? '实时' : '延迟')}
+                              (q.source === 'Finnhub · 逐笔成交'
+                                ? '成交时间'
+                                : q.mode === 'live'
+                                  ? '实时'
+                                  : '延迟')}
                         </small>
                       </>
                     ) : (
@@ -399,7 +544,7 @@ export default function StockTable({
                         className="stk-personal"
                         disabled={!!busy}
                         aria-label={'用' + info.personalQuote + '核查 ' + i.symbol}
-                        onClick={() => void refresh(i, true)}
+                        onClick={() => void refresh(i, info.intradayOnly ? 'intraday' : true)}
                       >
                         {info.personalQuote}
                       </button>

@@ -1,3 +1,4 @@
+import { newerSnapshot } from './data'
 import { describe, expect, it } from 'vitest'
 import type { Quote, RealRow, WorldItem } from '@marketverse/shared'
 import { supportsReferenceBars } from '@marketverse/shared'
@@ -390,4 +391,23 @@ describe('来源、历史成交及除息当天的可比性', () => {
     expect(stock.priced).toBe(1)
     expect(stock.rows[0].change).toBeNaN()
   })
+})
+
+it('有秒数的延迟快照不冲掉同日已经核实的收盘或同刻异价', () => {
+  const stock = priced(),
+    tick: RealRow = {
+      id: stock.id,
+      source: '腾讯财经 · 美股延迟快照',
+      timestamp: date + 'T16:30:00.000Z',
+      price: 85,
+      mode: 'delayed',
+    }
+  expect(newerSnapshot(stock, tick)).toBe(false)
+  expect(
+    newerSnapshot(priced(listing(), { source: tick.source, timestamp: tick.timestamp }), tick),
+  ).toBe(false)
+  expect(newerSnapshot(priced(listing(), { timestamp: '2026-12-17T00:00:00Z' }), tick)).toBe(true)
+  expect(newerSnapshot(priced(listing(), { source: 'AShareAPI · 盘中日线（仅日期）' }), tick)).toBe(
+    true,
+  )
 })
