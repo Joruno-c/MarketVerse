@@ -15,6 +15,9 @@ import * as industry from './usIndustry'
 import * as registry from './usRegistry'
 import * as quotes from './usQuotes'
 import { completeUSDaily, usDailySource } from './usDaily'
+import { reviewedDailyListing } from './usDailyEvidence'
+import { newUSHistoryFloor } from './usNewListings'
+import type { GapIdentity } from './usGapRows'
 import { usProvider } from './us'
 import { explainUSGaps } from './usGap'
 
@@ -139,6 +142,249 @@ afterEach(() => {
 })
 
 describe('美股公开版图按交易日核实独立日线', () => {
+  it('前收不符时不跨日计算涨跌，已由发行人证实的特别除息只保留双重核实的当日收盘', async () => {
+    const symbol = 'HAFN'
+    const title = 'Hafnia Limited'
+    const listing = title + ' Common Shares'
+    const i = {
+      ...item,
+      symbol,
+      ref: symbol,
+      id: 'NYSE:stock:HAFN:USD',
+      name: listing,
+      board: '纽约证券交易所',
+    }
+    const data = source()
+    const sec = { name: 'Hafnia Ltd', exchange: 'NYSE', cik: 1815779 }
+    data.records.exchange.set(symbol, sec)
+    data.issuers.set(i.id, { listing, company: sec.name })
+    const metadata = {
+      ...profile,
+      ticker: symbol,
+      short_name: title,
+      long_name: title,
+      first_traded_date: '2024-04-10',
+    }
+    const make = () =>
+      fixture(
+        [{ ...raw, name: title, symbol, pre_close: 95 }],
+        [metadata],
+        { ...book, items: [i] },
+        data,
+      )
+    const f = make()
+    const current = { symbol, open: 115, close: 102, high: 115, low: 90, vol: 100 }
+    series([daily(17, { symbol, close: 105 }), daily(18, current)])
+    const priced = (await completeUSDaily(f.missing, f.master, data, options)).items[0]
+    expect(priced.quote?.price).toBe(102)
+    expect(priced.quote?.volume).toBe(100)
+    expect(priced.quote?.change).toBeUndefined()
+    expect(priced.quote?.absoluteChange).toBeUndefined()
+    expect(priced.note).toContain('特别除息')
+    expect(supportsReferenceBars(priced)).toBe(false)
+    expect(newUSHistoryFloor(priced)).toBe(Date.parse(date) / 1000)
+    expect(newUSHistoryFloor({ ...priced, name: 'Different Issuer' })).toBeUndefined()
+    await expect(usProvider.history!(priced, options)).rejects.toThrow('unsupported')
+    for (const diff of [{ close: 103 }, { open: 114 }, { vol: 102 }, { low: 91 }]) {
+      series([daily(17, { symbol, close: 105 }), daily(18, { ...current, ...diff })])
+      const trial = make()
+      expect(
+        (await completeUSDaily(trial.missing, trial.master, data, options)).items[0].quote,
+      ).toBeUndefined()
+    }
+    series([daily(17, { symbol, close: 105 }), daily(18, current)])
+    data.records.exchange.set(symbol, { ...sec, cik: 999 })
+    expect(
+      (await completeUSDaily(f.missing, f.master, data, options)).items[0].quote,
+    ).toBeUndefined()
+    series()
+    for (const pre_close of [0, 99.999, 106]) {
+      const test = fixture([{ ...raw, pre_close }])
+      expect(
+        (await completeUSDaily(test.missing, test.master, test.s, options)).items[0].quote,
+      ).toBeUndefined()
+    }
+  })
+
+  it('复核过的存托份额须完全匹配证券名称、股类、发行人及有效期，不能沿用普通股股本', async () => {
+    const title = 'Sony Group Corporation'
+    const i: WorldItem = {
+      ...item,
+      id: 'NYSE:stock:SONY:USD',
+      symbol: 'SONY',
+      ref: 'SONY',
+      name: title + ' American Depositary Shares',
+      category: '美国存托凭证',
+      board: '纽约证券交易所',
+    }
+    const metadata = {
+      ...profile,
+      ticker: 'SONY',
+      short_name: title,
+      long_name: title,
+      first_traded_date: '1973-02-21',
+    }
+    const sec = { name: 'Sony Group Corp', exchange: 'NYSE', cik: 313838, multiple: true as const }
+    const registered = source()
+    registered.records.exchange.set('SONY', sec)
+    const observation = { ...raw, symbol: 'SONY', name: '索尼' }
+    const f = fixture([observation], [metadata], { ...book, items: [i] }, registered)
+    series([daily(17, { symbol: 'SONY' }), daily(18, { symbol: 'SONY' })])
+    const priced = (await completeUSDaily(f.missing, f.master, f.s, options)).items[0]
+    expect(priced.quote?.source).toBe(usDailySource)
+    expect(priced.quote?.marketCap).toBeUndefined()
+    expect(priced.referenceShares).toBeUndefined()
+    for (const diff of [
+      { name: title + ' Common Stock' },
+      { category: '股票' },
+      { isin: 'US0378331005' },
+    ]) {
+      const changed = { ...f.missing, items: [{ ...f.missing.items[0], ...diff }] }
+      expect(await completeUSDaily(changed, f.master, f.s, options)).toBe(changed)
+    }
+    for (const diff of [{ cik: 999 }, { name: 'Other Issuer' }, { exchange: 'NASDAQ' }]) {
+      registered.records.exchange.set('SONY', { ...sec, ...diff })
+      expect(await completeUSDaily(f.missing, f.master, f.s, options)).toBe(f.missing)
+    }
+  })
+
+  it('NYSE American 须有完整申报、主档和上市资料，不将 NYSE 标签普遍视为同一交易所', () => {
+    const i: WorldItem = {
+      ...item,
+      symbol: 'BKTI',
+      ref: 'BKTI',
+      exchange: 'NYSEAMERICAN',
+      id: 'NYSEAMERICAN:stock:BKTI:USD',
+      name: 'BK Technologies Corporation Common Stock',
+      board: '纽交所美国板',
+    }
+    const owner = { name: 'BK Technologies Corp', exchange: 'NYSE', cik: 2186 }
+    const evidence = { company: owner.name, listing: i.name }
+    const g: GapIdentity = {
+      symbol: i.symbol,
+      date,
+      listed: '1980-03-18',
+      kind: 'stock',
+      reason: 'openRange',
+      company: 'BK Technologies Corporation',
+      shortName: 'BK Technologies Corporation',
+      name: 'Bk Technologies Corporation',
+      currency: 'USD',
+      venue: 'NYSE American',
+      exchange: 'AM',
+    }
+    expect(reviewedDailyListing(i, g, owner, evidence, undefined, date)).toBe(true)
+    expect(reviewedDailyListing(i, g, owner, undefined, undefined, date)).toBe(false)
+    expect(reviewedDailyListing(i, g, owner, evidence, undefined, '2027-06-01')).toBe(false)
+    for (const diff of [
+      { venue: 'NYSE' },
+      { company: 'Other Corp' },
+      { listed: '2026-05-01' },
+      { date: '2026-12-17' },
+    ]) {
+      expect(reviewedDailyListing(i, { ...g, ...diff }, owner, evidence, undefined, date)).toBe(
+        false,
+      )
+    }
+  })
+
+  it('快照和完整日线分开核算量额，只展示复核后的独立日线价量', async () => {
+    const snapshot = {
+      ...raw,
+      low: 98,
+      high: 104,
+      open: 96,
+      last_price: 100.15,
+      amount: 10012,
+      avg_price: 100.12,
+      change: 0.15,
+      change_percent: 0.15,
+    }
+    const bar = { open: 96, low: 96, high: 104.1, close: 100.2, vol: 119 }
+    series([daily(17), daily(18, bar)])
+    const { master, missing, s } = fixture([snapshot])
+    const result = await completeUSDaily(missing, master, s, options)
+    const q = result.items[0].quote
+    expect(q).toMatchObject({
+      source: usDailySource,
+      price: 100.2,
+      volume: 119,
+      change: expect.closeTo(0.2),
+    })
+    expect(q?.turnover).toBeUndefined()
+    expect(q?.marketCap).toBeUndefined()
+    expect(result.items[0].usGap).toBeUndefined()
+    expect(missing.items[0].usGap?.reason).toBe('openRange')
+    for (const diff of [
+      { open: 95 },
+      { avg_price: 102 },
+      { change: -1 },
+      { change_percent: 0.5 },
+      { pre_close: 99, change: 1.15, change_percent: 1.16 },
+      { last_price: 103, change: 3, change_percent: 3 },
+    ]) {
+      const test = fixture([{ ...snapshot, ...diff }])
+      expect(
+        (await completeUSDaily(test.missing, test.master, test.s, options)).items[0].quote,
+      ).toBeUndefined()
+    }
+    for (const diff of [
+      { close: 103 },
+      { high: 103 },
+      { high: 106 },
+      { low: 95.95 },
+      { vol: 126 },
+      { vol: 85 },
+    ]) {
+      series([daily(17), daily(18, { ...bar, ...diff })])
+      const test = fixture([snapshot])
+      expect(
+        (await completeUSDaily(test.missing, test.master, test.s, options)).items[0].quote,
+      ).toBeUndefined()
+    }
+  })
+
+  it('缺公司栏时需完整行情名称、发行人及上市记录同指一个股类', async () => {
+    series([daily(17), daily(18, { close: 102 })])
+    const observation = { ...raw, open: 100, change_percent: 2 }
+    const metadata = { ...profile, long_name: '' }
+    const { master, missing, s } = fixture([observation], [metadata])
+    vi.spyOn(dojo.dojoQuotes, 'peek').mockResolvedValue(master)
+    const result = await completeUSDaily(missing, master, s, options)
+    expect(result.items[0].quote).toMatchObject({ price: 102, volume: 101 })
+    expect(result.items[0].note).toContain('复核证券登记')
+    expect((await usProvider.history!(result.items[0], options)).bars?.at(-1)?.close).toBe(102)
+    const conflict = fixture([observation], [metadata])
+    conflict.s.records.exchange.set(item.symbol, { ...owner, name: 'Other Company' })
+    for (const test of [
+      conflict,
+      fixture([{ ...observation, name: '示例' }], [metadata]),
+      fixture([{ ...observation, name: 'Example' }], [metadata]),
+      fixture([{ ...observation, pre_close: 99 }], [metadata]),
+      fixture([{ ...observation, volume: 200, amount: 20200 }], [metadata]),
+      fixture([observation], [{ ...metadata, is_delisted: true }]),
+      fixture([observation], [{ ...metadata, long_name: 'Different Co.' }]),
+      fixture([observation], [{ ...metadata, short_name: 'Different Co.' }]),
+      fixture([observation], [metadata, metadata]),
+    ]) {
+      expect(
+        (await completeUSDaily(test.missing, test.master, test.s, options)).items[0].quote,
+      ).toBeUndefined()
+    }
+  })
+
+  it('SEC 注册地后缀不能掩盖发行人的差异', async () => {
+    series()
+    for (const registered of [owner.name + ' /DE/', 'Another Company /DE/']) {
+      const data = source()
+      data.records.exchange.set(item.symbol, { ...owner, name: registered })
+      data.issuers.set(item.id, { ...issuer, company: registered })
+      const test = fixture([raw], [profile], book, data)
+      const result = await completeUSDaily(test.missing, test.master, test.s, options)
+      expect(!!result.items[0].quote).toBe(registered.startsWith(owner.name))
+    }
+  })
+
   it('只用独立日线补价和计算相邻涨跌，复用行情与图表的同批读取', async () => {
     const { missing, master, s } = fixture()
     const archive = series()

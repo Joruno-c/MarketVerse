@@ -85,8 +85,22 @@ export function independentUSRows(book: WorldBook, master: ReadonlyMap<string, D
   return clean ?? master
 }
 
+// The issuer confirmed a special distribution of TORM shares in New York.
+// Until the provider supplies an adjustment, keep later price comparisons
+// on the same side of the ex-date, including in the regular quote path.
+export function specialDistributionDate(item: WorldItem) {
+  if (
+    item.id === 'NYSE:stock:HAFN:USD' &&
+    item.symbol === 'HAFN' &&
+    item.name === 'Hafnia Limited Common Shares'
+  )
+    return '2026-12-18'
+}
+
 export function newUSHistoryFloor(item: WorldItem) {
   if (listing(item)) return Date.parse(effective) / 1000
+  const exDate = specialDistributionDate(item)
+  if (exDate) return Date.parse(exDate) / 1000
 }
 
 // Dated pre-trade business evidence only. Actual trades, issuer data, a

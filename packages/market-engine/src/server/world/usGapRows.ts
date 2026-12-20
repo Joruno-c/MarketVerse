@@ -1,4 +1,5 @@
 import type { DojoRow } from './dojo'
+import type { WorldBar } from '@marketverse/shared'
 import { safeLabel } from './usTransport'
 
 // These are not quote rows. A rejected open, last price or volume must
@@ -15,18 +16,89 @@ type Profile = Pick<
 type Master = ReadonlyMap<string, DojoRow>
 type Scan = { date: string; signals: ReadonlyMap<string, Signal> }
 const scans = new WeakMap<Master, Scan>()
-// The original session bounds and cash amount can veto a mismatched bar.
-// They cannot supply or correct any value published for that bar.
-const bounds = new WeakMap<GapIdentity, { low: number; high: number; amount: number }>()
-export function consistentUSBar(row: GapIdentity, close: number, volume: number) {
+// These private checks can veto a mismatched bar. They cannot supply or
+// correct any value published for that bar.
+type TradeCheck = {
+  previous: number
+  open: number
+  price: number
+  volume: number
+  verified: boolean
+}
+const bounds = new WeakMap<
+  GapIdentity,
+  {
+    low: number
+    high: number
+    amount: number
+    trade?: TradeCheck
+  }
+>()
+
+function verifiedTrade(
+  raw: Record<string, unknown>,
+  open: number,
+  price: number,
+  volume: number,
+  amount: number,
+) {
+  const { pre_close: previous, avg_price: average, change, change_percent: ratio } = raw
+  if (typeof previous !== 'number' || !(previous > 0 && previous < 1e9)) return
+  const verified =
+    typeof average === 'number' &&
+    average > 0 &&
+    Math.abs(amount / volume - average) <= 0.005001 &&
+    typeof change === 'number' &&
+    Math.abs(price - previous - change) <= 0.005001 &&
+    typeof ratio === 'number' &&
+    ratio > -100 &&
+    Math.abs((price / previous - 1) * 100 - ratio) <= 0.015
+  return { previous, open, price, volume, verified }
+}
+
+export function consistentUSBar(
+  row: GapIdentity,
+  prior: WorldBar,
+  last: WorldBar,
+  distribution = false,
+) {
   const range = bounds.get(row)
-  if (!range || !Number.isSafeInteger(volume) || volume <= 0) return false
+  const { close, volume, open, low, high } = last
+  const t = range?.trade
+  if (!range || !t || !Number.isSafeInteger(volume) || volume <= 0) return false
+  if (!(close >= range.low && close <= range.high)) return false
+  // A verified distribution permits today's matching close only. The
+  // differing previous closes never enter a return, adjustment or chart.
+  if (distribution)
+    return (
+      open === t.open &&
+      close === t.price &&
+      low <= range.low &&
+      high >= range.high &&
+      Math.abs(volume / t.volume - 1) <= 0.005
+    )
+  if (prior.close !== t.previous) return false
   const average = range.amount / volume
+  if (average >= range.low * 0.995 && average <= range.high * 1.005) return true
+  // A snapshot and a completed bar can include different volumes. In that
+  // case check the snapshot's own price/volume/amount and require matching
+  // open, prior close and enclosing day range. Never calculate a blended VWAP.
+  if (
+    !t.verified ||
+    open !== t.open ||
+    volume < t.volume ||
+    volume > t.volume * 1.25 ||
+    Math.abs(close / t.price - 1) > 0.005
+  )
+    return false
+  const bottom = Math.min(open, range.low)
+  const top = Math.max(open, range.high)
   return (
-    close >= range.low &&
-    close <= range.high &&
-    average >= range.low * 0.995 &&
-    average <= range.high * 1.005
+    (low === bottom || high === top) &&
+    low <= bottom &&
+    low >= bottom * 0.995 &&
+    high >= top &&
+    high <= top * 1.005
   )
 }
 export function usGapScan(master: Master) {
@@ -103,7 +175,8 @@ export function observeUSGaps(date: string, now: number) {
         kind,
         isin,
       }
-      if (!zero && typeof amount === 'number') bounds.set(signal, { low, high, amount })
+      if (!zero && typeof amount === 'number' && typeof qty === 'number')
+        bounds.set(signal, { low, high, amount, trade: verifiedTrade(r, open, price, qty, amount) })
       signals.set(code, signal)
     },
     finish(master: Master) {

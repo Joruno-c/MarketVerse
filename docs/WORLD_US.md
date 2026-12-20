@@ -2,7 +2,34 @@
 
 离线演示不需要网络请求。用户打开真实地图或选择额外来源后，网关从本机直接访问相应数据源。地图只在内存保存结果，停止查看后由网关结束同步。项目不附带行情文件、供应商密钥或上市公司清单，也不提供交易、再分发和公开托管。
 
-## v2.2 美股真实行情
+## v2.2.1 美股公开报价
+
+打开[美股版图](http://127.0.0.1:5173/#atlas-US)，按代码查找挂牌证券。选择「AlphaDojo · 美股独立日线收盘」可以单独查看通过日线核对的股票。这里展示的是最近完整交易日的收盘数据。开市期间，盘中价格可能不同。
+
+2026 年 12 月 20 日，本机重新读取了 [Nasdaq Trader 挂牌目录](https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs)和当批公开文件，用同一批数据回放两个版本的核对规则。目录生成于 12 月 18 日 23:03 UTC。下表的股票类包含存托凭证，剔除保留旧股票编号的优先股和其他特殊证券。全部挂牌证券还包括 ETF、权证和债券等品种。两者均不含场外市场及测试代码。
+
+| 范围         |   目录 | v2.2.0 有价 | v2.2.1 有价 | 最新覆盖率 | 仍缺价 |
+| ------------ | -----: | ----------: | ----------: | ---------: | -----: |
+| 股票类       |  5,494 |       5,102 |       5,205 |     94.74% |    289 |
+| 全部挂牌证券 | 13,274 |      11,167 |      11,270 |     84.90% |  2,004 |
+
+5,205 只股票的报价全部属于 12 月 18 日。其中 4,986 只来自 [AlphaDojo 交易日快照](https://huggingface.co/datasets/AlphaDojo/dojo_quote)，3 只来自 EODHD 公开样本，216 只来自 [AlphaDojo 独立日线](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline)。本次新增 104 只，撤回 1 只，净增加 103 只。按当前挂牌和快照检查的首个缺价原因分类，148 只缺少可确认的证券条款或身份，75 只主档待核实，41 只无当天记录，24 只快照开盘价越界且未通过其他核对，1 只资料冲突。覆盖数随交易日和来源可用性变化。
+
+### 独立日线怎样核对
+
+- 只有公开模式会使用这组规则。核对[证券主档](https://huggingface.co/datasets/AlphaDojo/dojo_stock_info)、[SEC 发行人登记](https://www.sec.gov/files/company_tickers_exchange.json)和 [JANalytics 挂牌资料](https://github.com/JANalytics/us-stock-universe)中的股票代码、发行人、交易所、美元币种、上市日与股类。允许对照已知的注册地后缀。若主档缺少公司全称，须由快照英文名称、发行人和挂牌全称相互印证。单独的缩写、译名或相同代码都不够。
+- 同批 255 只候选共用已经下载的日线文件。必须至少有两根连续完整的日线，最后一根必须是快照当天。保留开盘越界时的原有区间和量额检查，并要求快照前收与上一根日线收盘完全相等。若两份文件覆盖的成交量不同，另用快照自己的成交量核对成交额、均价及涨跌，再对照日线开盘、日内高低及收盘，完整日线的成交量不能少于快照，也不能多出 25% 以上。若开盘正常但此前未能匹配证券，则另要求两份收盘相差不超过 0.5%，成交量相差不超过 5%。
+- 新增的 104 只中有 96 只快照开盘越界，另有 8 只重新核实了挂牌身份。只采用独立日线的收盘和成交量。两份文件来自同一发布方，复权口径未明。没有从快照推算股本、市值、成交均价或分红。无需个人密钥，也没有新增逐股网络请求。
+- 逐只回查 215 只股票的日线，末日收盘、成交量和相邻收盘涨跌幅全部一致。另 1 只 HAFN 在[发行人公告所列的纽约特别除息日](https://investor.hafnia.com/ir-news/news-details/2026/HAFNIA-LIMITED-Ex-Dividend-on-the-Oslo-Stock-Exchange-Today-2026-PDENDF3fLX/default.aspx)有两种前收口径，快照与日线的当日收盘一致。核实后只显示当天收盘和成交量，关闭当天涨跌和跨日对比。后续公开参考图表从该除息日开始，避免跨越未核实的复权变化。TSQ 的前收差异无法确认原因，因此撤回原报价。
+
+### 需要单独核实的证券
+
+下列代码分别链接至发行人提交的 SEC 文件。程序只保存证券身份的核对结果。证券全称、主档、上市日期、交易所、发行人登记等字段变动，或者纽约日期到达 2027 年 6 月 1 日，这批核对结果就会失效。每次报价仍须通过当日价格和成交量检查。
+
+- NYSE American 普通股的 SEC 登记可能只列 NYSE。逐项核实交易所的 10 只为[BKTI](https://www.sec.gov/Archives/edgar/data/2186/000143774926027476/bkti20260630_10q.htm)、[CMCL](https://www.sec.gov/Archives/edgar/data/766011/000110465926047739/cmcl-20251231x20f.htm)、[CMT](https://www.sec.gov/Archives/edgar/data/1026655/000102665526000076/cmt-20260930.htm)、[CVU](https://www.sec.gov/Archives/edgar/data/889348/000199937126017859/cvu-10q_063026.htm)、[EVI](https://www.sec.gov/Archives/edgar/data/65312/000143774926033252/evi20260630_10ka.htm)、[MPTI](https://www.sec.gov/Archives/edgar/data/1902314/000143774926036399/mpti20260930_10q.htm)、[NHC](https://www.sec.gov/Archives/edgar/data/1047335/000143774926035256/nhc20260930_10q.htm)、[REI](https://www.sec.gov/Archives/edgar/data/1384195/000138419526000086/rei-20260930.htm)、[SEB](https://www.sec.gov/Archives/edgar/data/88121/000008812126000067/seb-20261003x10q.htm)、[VENU](https://www.sec.gov/Archives/edgar/data/1770501/000149315226052001/form10-q.htm)。
+- 美国存托凭证按其在美挂牌的份额、股类和发行人核对，不套用境外普通股股本。逐项核实的 12 只为[CRESY](https://www.sec.gov/Archives/edgar/data/1034957/000165495426009074/cresud_20f.htm)、[EDU](https://www.sec.gov/Archives/edgar/data/1372920/000119312526397192/d157159d20f.htm)、[ERIC](https://www.sec.gov/Archives/edgar/data/717826/000119312526104149/d948057d20f.htm)、[HKD](https://www.sec.gov/Archives/edgar/data/1809691/000121390026021555/ea0276786-20f_amtd.htm)、[IX](https://www.sec.gov/Archives/edgar/data/1070304/000119312526276640/d29000d20f.htm)、[NWG](https://www.sec.gov/Archives/edgar/data/844150/000110465926016245/nwg-20251231xex2d4.htm)、[PHI](https://www.sec.gov/Archives/edgar/data/78150/000119312526401539/phi-ex99_1.htm)、[RERE](https://www.sec.gov/Archives/edgar/data/1838957/000119312526146260/rere-20251231.htm)、[SONY](https://www.sec.gov/Archives/edgar/data/313838/000119312526274893/d28719d20f.htm)、[TUYA](https://www.sec.gov/Archives/edgar/data/1829118/000110465926046399/tuya-20251231x20f.htm)、[TX](https://www.sec.gov/Archives/edgar/data/1342874/000134287426000020/tx-20251231.htm)、[VOD](https://www.sec.gov/Archives/edgar/data/839923/000119312526235425/R1.htm)。
+
+## v2.2.0 美股真实行情记录
 
 打开[美股版图](http://127.0.0.1:5173/#atlas-US)，搜索代码可以找到已同步的挂牌证券，包括本批缺价的股票。按来源筛选「AlphaDojo · 美股独立日线收盘」可以单独核对补入的收盘价。收盘数据按纽约交易日标识，盘中价格可能不同。使用授权行情、试用样本或本机文件时，程序保持所选来源的范围。
 
