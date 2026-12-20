@@ -11,7 +11,7 @@ import { dojoDates, dojoQuotes, type DojoRow, type Snapshot } from './dojo'
 import { dojoDailyBars } from './dojoHistory'
 import { referenceVenue } from './referenceListings'
 import type { WorldOptions } from './types'
-import { reviewedDailyListing } from './usDailyEvidence'
+import { disclosedClass, reviewedDailyListing } from './usDailyEvidence'
 import type { USCompanyProfile } from './usFinance'
 import { consistentUSBar, usGapScan, type GapIdentity } from './usGapRows'
 import type { USIssuerNames } from './usIndustry'
@@ -82,6 +82,16 @@ function eligible(i: WorldItem, row: Identity, sources: Sources, today: string) 
     (profile && [row.isin, i.isin].some((id) => id && id !== profile.isin))
   )
     return false
+  if (disclosedClass(i.symbol)) {
+    // A pre-reviewed filing may disambiguate a ticker in a multi-class
+    // registration. Any change to the signed roster and master fields blocks
+    // this path, as do changed ISINs or another market above.
+    return (
+      (owner.exchange === i.exchange ||
+        (i.exchange === 'NYSEAMERICAN' && owner.exchange === 'NYSE')) &&
+      reviewedDailyListing(i, row, owner, issuer, profile, today)
+    )
+  }
   if (i.category === '美国存托凭证') {
     return (
       owner.exchange === i.exchange && reviewedDailyListing(i, row, owner, issuer, profile, today)
@@ -210,7 +220,9 @@ export async function completeUSDaily(
       item.usNonCommon ||
       item.nasdaqStatus ||
       item.kind !== 'stock' ||
-      (item.category !== '股票' && item.category !== '美国存托凭证') ||
+      (item.category !== '股票' &&
+        item.category !== '美国存托凭证' &&
+        !(item.category === '房地产投资信托' && disclosedClass(item.symbol) === 'share')) ||
       !plain(item) ||
       !matchesInstrument({ ...item, kind: 'stock', currency: 'USD' }) ||
       item.usGap?.source !== 'AlphaDojo' ||
@@ -290,7 +302,10 @@ export async function completeUSDaily(
         ('reason' in row ? '快照开盘越界。' : '已复核证券登记和挂牌全称。') +
         '采用同日独立日线，涨跌按相邻收盘计算，复权口径未明。'
     }
-    const next = { ...item, quote, note }
+    const depositary = disclosedClass(item.symbol) === 'ads'
+    const category = depositary ? '美国存托凭证' : item.category
+    if (depositary) note = '按发行人披露核对在美挂牌的存托凭证。' + note
+    const next = { ...item, category, quote, note }
     delete next.usGap
     if (!distribution) proofs.set(quote, { row, signature: JSON.stringify(next) })
     count++

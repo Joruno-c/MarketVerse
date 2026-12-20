@@ -17,7 +17,7 @@ import * as quotes from './usQuotes'
 import { completeUSDaily, usDailySource } from './usDaily'
 import { reviewedDailyListing } from './usDailyEvidence'
 import { newUSHistoryFloor } from './usNewListings'
-import type { GapIdentity } from './usGapRows'
+import { usGapScan, type GapIdentity } from './usGapRows'
 import { usProvider } from './us'
 import { explainUSGaps } from './usGap'
 
@@ -142,6 +142,102 @@ afterEach(() => {
 })
 
 describe('美股公开版图按交易日核实独立日线', () => {
+  it.each([
+    {
+      symbol: 'BIO',
+      listing: 'Bio-Rad Laboratories, Inc. Class A Common Stock',
+      company: 'Bio-Rad Laboratories, Inc.',
+      short: 'Bio-Rad Laboratories, Inc.',
+      label: 'Bio Rad实验室',
+      listed: '1980-02-27',
+      registered: 'BIO-RAD LABORATORIES, INC.',
+      cik: 12208,
+      category: '股票',
+    },
+    {
+      symbol: 'TGS',
+      listing: 'Transportadora de Gas del Sur SA TGS Common Stock',
+      company: 'Transportadora de Gas del Sur S.A.',
+      short: 'Transportadora de Gas del Sur S',
+      label: "Transportadora De Gas Del Sur S.A Spons Ads Each Repr 5 Class'B'Ars1",
+      listed: '1994-11-17',
+      registered: 'GAS TRANSPORTER OF THE SOUTH INC',
+      cik: 931427,
+      category: '美国存托凭证',
+    },
+  ])('逐项核对 $symbol 的申报股类，不把同发行人的另一股类当作本股', async (v) => {
+    const { symbol, listing } = v
+    const i = {
+      ...item,
+      symbol,
+      ref: symbol,
+      id: 'NYSE:stock:' + symbol + ':USD',
+      name: listing,
+      board: '纽约证券交易所',
+    }
+    const data = source()
+    const sec = {
+      name: v.registered,
+      exchange: 'NYSE',
+      cik: v.cik,
+      ...(symbol === 'BIO' ? { multiple: true as const } : {}),
+    }
+    data.records.exchange.set(symbol, sec)
+    data.issuers.set(i.id, { listing, company: sec.name })
+    const metadata = {
+      ...profile,
+      ticker: symbol,
+      short_name: v.short,
+      long_name: v.company,
+      first_traded_date: v.listed,
+    }
+    const snapshot = { ...raw, name: v.label, symbol }
+    const f = fixture([snapshot], [metadata], { ...book, items: [i] }, data)
+    const candles = series([daily(17, { symbol }), daily(18, { symbol })])
+    const priced = (await completeUSDaily(f.missing, f.master, data, options)).items[0]
+    expect(priced.quote).toMatchObject({ source: usDailySource, price: 105, volume: 101 })
+    expect(priced.category).toBe(v.category)
+    expect(priced.id).toBe(i.id)
+    expect(priced.referenceShares).toBeUndefined()
+    expect(priced.quote?.marketCap).toBeUndefined()
+    expect(f.missing.items[0].category).toBe('股票')
+    vi.spyOn(dojo.dojoQuotes, 'peek').mockResolvedValue(f.master)
+    expect((await usProvider.history!(priced, options)).bars?.at(-1)?.close).toBe(105)
+    const changed = {
+      ...f.missing,
+      items: [{ ...f.missing.items[0], name: v.company + ' Class B Common Stock' }],
+    }
+    expect(await completeUSDaily(changed, f.master, data, options)).toBe(changed)
+    const gap = f.missing.items[0].usGap
+    const identity = usGapScan(f.master)?.signals.get(symbol)
+    expect(typeof identity).toBe('object')
+    if (typeof identity !== 'object') throw new Error('missing identity')
+    const issuer = data.issuers.get(i.id)
+    expect(reviewedDailyListing(i, identity, sec, issuer, undefined, '2027-04-01')).toBe(false)
+    for (const trial of [
+      fixture(
+        [snapshot],
+        [{ ...metadata, short_name: v.short + ' B' }],
+        { ...book, items: [i] },
+        data,
+      ),
+      fixture([snapshot], [{ ...metadata, currency: 'EUR' }], { ...book, items: [i] }, data),
+      fixture(
+        [snapshot],
+        [{ ...metadata, first_traded_date: '2020-01-01' }],
+        { ...book, items: [i] },
+        data,
+      ),
+    ]) {
+      expect(await completeUSDaily(trial.missing, trial.master, data, options)).toBe(trial.missing)
+    }
+    data.issuers.clear()
+    expect(await completeUSDaily(f.missing, f.master, data, options)).toBe(f.missing)
+    expect(f.missing.items[0].usGap).toEqual(gap)
+    expect(candles).toHaveBeenCalledTimes(1)
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('前收不符时不跨日计算涨跌，已由发行人证实的特别除息只保留双重核实的当日收盘', async () => {
     const symbol = 'HAFN'
     const title = 'Hafnia Limited'
