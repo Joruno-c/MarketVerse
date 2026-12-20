@@ -7,7 +7,7 @@ import {
   type DottieRequest,
 } from '@marketverse/shared'
 import { selectedModel } from '../../../tools/dottie.mjs'
-import { LocalRuntime, type LocalModel } from './dottieRuntime'
+import { classificationInstruction, LocalRuntime, type LocalModel } from './dottieRuntime'
 import { installationSession } from './dottieInstall'
 
 const question = z
@@ -45,7 +45,7 @@ export function chartPrompt(input: DottieRequest, reading: Reading, retry: boole
         role: 'system',
         content: retry
           ? '根据问句分类，JSON 中只写最匹配的类别编号 id。'
-          : '把问句分到以下类别，返回最匹配的类别编号 id。',
+          : classificationInstruction,
       },
       {
         role: 'user',

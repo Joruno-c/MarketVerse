@@ -216,16 +216,18 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   const tiny = 'Qwen3 0.6B · Q8_0'
   const compact = completionJob(file, prompt, true)
   const normal = completionJob(file, prompt, false)
+  const lightCompact = completionJob(file, prompt, true, false, 'x64')
+  const lightNormal = completionJob(file, prompt, false, false, 'x64')
   const fast = nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, tiny)
   expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb, tiny)).toEqual(fast)
-  expect(fast.stdin).toBe(compact.stdin)
+  expect(fast.stdin).toBe(lightCompact.stdin)
   expect(fast.args.join(' ')).not.toMatch(/首尾涨幅|123\.45/)
   expect(fast.env).toEqual({ GGML_METAL_DEVICES: '0' })
   expect(fast.args).toEqual(expect.arrayContaining(['--offline', '--no-warmup']))
   expect(fast.args).toContain('--no-repack')
   const unchanged = fast.args.filter((arg) => arg !== '--no-repack')
   unchanged.splice(unchanged.indexOf('--fit'), 2)
-  expect(unchanged).toEqual(compact.args)
+  expect(unchanged).toEqual(lightCompact.args)
   const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
   expect(arg(fast.args, '--fit')).toBe('off')
   expect(arg(fast.args, '--device')).toBe('none')
@@ -236,21 +238,60 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   vi.stubEnv('GGML_METAL_DEVICES', '10')
   expect(runnerEnv()).not.toHaveProperty('GGML_METAL_DEVICES')
   expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual({
-    ...normal,
-    args: [...normal.args, '--no-repack'],
+    ...lightNormal,
+    args: [...lightNormal.args, '--no-repack'],
   })
   expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
   for (const [memory, original] of [
-    [7 * gb, compact],
-    [14 * gb, normal],
+    [7 * gb, lightCompact],
+    [14 * gb, lightNormal],
   ] as const)
-    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny)).toEqual({
-      ...original,
-      args: [...original.args, '--fit', 'off'],
-    })
+    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny)).toEqual(original)
   for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const) {
     expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, label)).toEqual(compact)
     expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 14 * gb, label)).toEqual(normal)
+  }
+})
+
+it('轻量 Mac 首次分类只给一条系统指令，保留全部候选、上文和问句，重试走原路径', () => {
+  const request = {
+    question: '各个采样值平均起来是多少？',
+    previous: '上次询问的内容',
+    market: [
+      '模拟行情',
+      '分时 · 3 个点',
+      '分时均价 · 样本算术均价 110.00。',
+      '分时首尾比较 · USD，涨跌幅 +10.00%。',
+      '分时相邻比较 · USD，涨跌幅 -8.33%。',
+    ],
+  }
+  const reading = chartReading(request)!
+  const full = chartPrompt(request, reading, false)
+  const retry = chartPrompt(request, reading, true)
+  expect(reading.options).toHaveLength(3)
+  expect(full.messages[1].content).toContain(request.previous)
+  for (const arch of ['arm64', 'x64'] as const) {
+    const native = (input: typeof full) =>
+      nativeCompletionJob('file', input, 'darwin', arch, 7 * 1024 ** 3, 'Qwen3 0.6B · Q8_0')
+    const original = (input: typeof full) => completionJob('file', input, true, arch === 'arm64')
+    const job = native(full)
+    expect(job.stdin).toBe(full.messages[1].content.replaceAll('\n', '  ') + '\n')
+    expect(job.stdin.length).toBeLessThan(original(full).stdin.length)
+    expect(job.args[job.args.indexOf('--system-prompt') + 1]).toBe(
+      '按问句选最匹配的类别编号 id，返回 JSON。',
+    )
+    expect(job.args.join(' ')).not.toMatch(/各个采样|上次询问|首尾变化|观测点|样本算术均价/)
+    expect(job.args[job.args.indexOf('--json-schema') + 1]).toBe(
+      JSON.stringify(full.response_format.json_schema.schema),
+    )
+    expect(native(retry)).toEqual(original(retry))
+    const other = {
+      ...full,
+      messages: [{ role: 'system', content: '其他系统指令' }, full.messages[1]],
+    }
+    expect(native(other)).toEqual(original(other))
+    const userOnly = { ...full, messages: full.messages.slice(1) }
+    expect(native(userOnly)).toEqual(original(userOnly))
   }
 })
 

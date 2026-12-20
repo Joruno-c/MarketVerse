@@ -13,6 +13,7 @@ import { selectedModel } from '../../../tools/dottie.mjs'
 const { sha: modelHash, bytes: modelBytes } = selectedModel
 export const engineVersion =
   process.platform === 'darwin' && process.arch === 'x64' ? 'b13000' : 'b13410'
+export const classificationInstruction = '把问句分到以下类别，返回最匹配的类别编号 id。'
 
 export type LocalPrompt = {
   messages: { role: string; content: string }[]
@@ -166,10 +167,22 @@ export function completionJob(
   input: LocalPrompt,
   smallMac = process.platform === 'darwin' && totalmem() <= 8 * 1024 ** 3,
   compactArm = false,
+  lightMac?: NodeJS.Architecture,
 ) {
+  // Only combine the known first-pass instruction. Retries and unfamiliar
+  // message layouts retain the full prompt and the original engine options.
+  const singleInstruction =
+    (lightMac === 'arm64' || lightMac === 'x64') &&
+    input.messages.length === 2 &&
+    input.messages[0].role === 'system' &&
+    input.messages[0].content === classificationInstruction &&
+    input.messages[1].role === 'user'
+  // Keep the user message (all candidates, context and question) on stdin.
+  // Never substitute any message text into the process arguments.
+  const messages = singleInstruction ? input.messages.slice(1) : input.messages
   // The CLI's context also holds the input. Budget against the UTF-8 byte
   // count (including long pasted questions) and leave room for the template.
-  const text = input.messages.map((m) => m.content.replace(/[\r\n\u2028\u2029]+/g, '  ')).join('  ')
+  const text = messages.map((m) => m.content.replace(/[\r\n\u2028\u2029]+/g, '  ')).join('  ')
   // Each response is a single digit. Bound by UTF-8 bytes even on all-CJK
   // input, with room for the control tokens and the end marker.
   const context = Math.max(512, Math.ceil((Buffer.byteLength(text) + 192) / 256) * 256)
@@ -210,7 +223,7 @@ export function completionJob(
     '--top-p',
     String(input.top_p),
     '--system-prompt',
-    '根据问题分类，返回 JSON。',
+    singleInstruction ? '按问句选最匹配的类别编号 id，返回 JSON。' : '根据问题分类，返回 JSON。',
     '--json-schema',
     JSON.stringify(input.response_format.json_schema.schema),
   ]
@@ -218,6 +231,7 @@ export function completionJob(
   // In b13410, --device none keeps tensors on CPU but Metal registers devices
   // before the model is loaded. Disable that registration in this child only.
   const env: NodeJS.ProcessEnv = compactArm ? { GGML_METAL_DEVICES: '0' } : {}
+  if (singleInstruction && lightMac === 'arm64') args.push('--no-repack')
   return { args, stdin: text + '\n', env }
 }
 
@@ -230,16 +244,8 @@ export function nativeCompletionJob(
   label = selectedModel.label,
 ) {
   const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
-  const compactArm = smallMac && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
-  const job = completionJob(model, input, smallMac, compactArm)
-  if (platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0') {
-    // The one-shot Arm CLI avoids an extra copy of the weights. The pinned
-    // Intel b13000 build has CPU/BLAS only, so keep its native tensor layout
-    // optimisations but skip device-memory fitting.
-    if (arch === 'arm64') job.args.push('--no-repack')
-    if (arch === 'x64') job.args.push('--fit', 'off')
-  }
-  return job
+  const lightMac = platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0' ? arch : undefined
+  return completionJob(model, input, smallMac, smallMac && lightMac === 'arm64', lightMac)
 }
 export function completionText(raw: string) {
   const text = raw
