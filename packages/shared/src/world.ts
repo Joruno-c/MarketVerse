@@ -204,7 +204,22 @@ export function supportsReferenceBars(item: WorldItem) {
       !!item.quote.turnover
     )
   if (item.market === 'CN' && item.exchange !== 'BSE' && item.currency === 'CNY')
-    return source === '上交所 · 沪深快照' || source === 'AlphaDojo · 交易日参考价'
+    return (
+      source === '上交所 · 沪深快照' ||
+      source === 'AlphaDojo · 交易日参考价' ||
+      (source === 'MoneyTree · 交易日参考价' &&
+        item.kind === 'stock' &&
+        matchesInstrument({ ...item, kind: 'stock', currency: 'CNY' }) &&
+        item.ref === (item.exchange === 'SSE' ? '1.' : '0.') + item.symbol.slice(0, 6) &&
+        !!item.quote?.volume &&
+        !!item.quote.turnover)
+    )
+  if (source === 'AlphaDojo · 港股日线核验收盘')
+    return item.market === 'HK' && item.currency === 'HKD' && item.kind === 'stock'
+  if (source === 'AlphaDojo · 美股独立日线收盘')
+    return (
+      item.market === 'US' && item.currency === 'USD' && item.kind === 'stock' && !item.usNonCommon
+    )
   return (
     source === 'AlphaDojo · 交易日参考价' &&
     ((item.market === 'US' && item.currency === 'USD') ||
@@ -271,8 +286,10 @@ export function dateOnly(source: string) {
   return (
     source.startsWith('AShareAPI') ||
     source === 'EODHD · 交易日收盘' ||
+    source === 'AlphaDojo · 美股独立日线收盘' ||
     source === 'AlphaDojo · 交易日参考价' ||
     source === 'MoneyTree · 交易日参考价' ||
+    source === 'AlphaDojo · 港股日线核验收盘' ||
     source === '深交所 · 现券日汇总' ||
     source.startsWith('Global X')
   )

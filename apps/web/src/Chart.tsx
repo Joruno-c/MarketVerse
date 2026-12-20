@@ -127,9 +127,9 @@ export function Graph({ points, range }: { points: RealPoint[]; range: HistoryRa
   )
 }
 
-type ChartProps = { q: Quote; range: HistoryRange }
+type ChartProps = { q: Quote; range: HistoryRange; onHistory?: () => void }
 
-function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
+function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string }) {
   const crypto = q.market === 'CRYPTO'
   const vendor = hkVendorFor(q)
   const [points, setPoints] = useState(() => cachedHistory(path, vendor))
@@ -150,6 +150,7 @@ function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
         if (!active) return
         loaded = true
         setPoints(next)
+        onHistory?.()
         if (crypto) timeout = window.setTimeout(update, 61_000)
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : '历史行情暂不可用')
@@ -162,12 +163,14 @@ function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
       active = false
       window.clearTimeout(timeout)
     }
-  }, [attempt, path, crypto, vendor])
+  }, [attempt, path, crypto, vendor, onHistory])
   const visible = useMemo(() => (points ? visiblePoints(points, q, range) : []), [points, q, range])
   const label = crypto ? '历史价格' : '未复权日线'
-  const prompt = q.source.includes('公开样本')
-    ? '按需查询这只证券近一年的收盘价'
-    : '按需查询一年日线，可能消耗接口额度'
+  const prompt = q.worldQuote
+    ? '按需查询可核实的连续日线'
+    : q.source.includes('公开样本')
+      ? '按需查询这只证券近一年的收盘价'
+      : '按需查询一年日线，可能消耗接口额度'
   const request = () => {
     setError('')
     setAttempt((n) => n + 1)
@@ -216,7 +219,7 @@ function RemoteGraph({ q, range, path }: ChartProps & { path: string }) {
   )
 }
 
-function ChartPanel({ q }: { q: Quote }) {
+function ChartPanel({ q, onHistory }: Omit<ChartProps, 'range'>) {
   const daily = q.mode !== 'demo' && q.market !== 'CRYPTO'
   const [range, change] = useState<HistoryRange>(daily ? '1Y' : '1D')
   const simulated = useMemo(() => (q.mode === 'demo' ? demoPoints(q, range) : null), [q, range])
@@ -235,13 +238,19 @@ function ChartPanel({ q }: { q: Quote }) {
       {simulated ? (
         <Graph key={range} points={simulated} range={range} />
       ) : (
-        <RemoteGraph key={path + '/' + q.source} q={q} range={range} path={path} />
+        <RemoteGraph
+          key={path + '/' + q.source}
+          q={q}
+          range={range}
+          path={path}
+          onHistory={onHistory}
+        />
       )}
     </section>
   )
 }
 
-export function Chart({ q }: { q: Quote }) {
+export function Chart({ q, onHistory }: Omit<ChartProps, 'range'>) {
   if (q.source === 'Finnhub' && q.mode === 'live')
     return (
       <div className="my-4 rounded-lg border border-white/10 p-3 text-xs/6 text-slate-300">
@@ -250,5 +259,5 @@ export function Chart({ q }: { q: Quote }) {
         此来源未接入历史日线。休市时请查看最近报价时间。
       </div>
     )
-  return <ChartPanel key={q.mode + '/' + q.id} q={q} />
+  return <ChartPanel key={q.mode + '/' + q.id} q={q} onHistory={onHistory} />
 }

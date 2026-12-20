@@ -2,15 +2,15 @@
 @source './**/*.{ts,tsx}';
 :root {
   font-family: 'Inter Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  color: #f4f7ff;
-  background: #080e1b;
+  color: #f2f7fe;
+  background: #07101b;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   color-scheme: dark;
-  --muted: #93a4bc;
-  --line: #ffffff15;
+  --muted: #a1b3c7;
+  --line: #253345;
   --edge: #ffffff22;
-  --blue: #589aff;
+  --blue: #a7d7ff;
 }
 * {
   box-sizing: border-box;
@@ -20,8 +20,8 @@ body {
   overflow: hidden;
 }
 .app {
-  --green: #2ee5b1;
-  --red: #ff6076;
+  --green: #36e6b1;
+  --red: #ff7785;
   --top: 70px;
   --side: 86px;
   --foot: 46px;
@@ -29,8 +29,8 @@ body {
   --space: 22px;
 }
 .app.reverse {
-  --green: #ff6076;
-  --red: #2ee5b1;
+  --green: #ff7785;
+  --red: #36e6b1;
 }
 .up {
   color: var(--green);
@@ -93,7 +93,7 @@ header,
 .rail,
 footer {
   position: absolute;
-  background: #0b1220;
+  background: #0d1929;
   display: flex;
   align-items: center;
   z-index: 5;
@@ -168,7 +168,7 @@ nav button[aria-pressed='true'] {
   display: flex;
   position: relative;
   gap: 9px;
-  background: #141e30;
+  background: #122238;
   color: #8496af;
   border-radius: 10px;
   align-items: center;
@@ -232,7 +232,7 @@ nav button[aria-pressed='true'] {
   flex-shrink: 0;
 }
 .rail .current {
-  color: #6ca8ff;
+  color: var(--blue);
   background: linear-gradient(145deg, #2764ce3d, #235ad11f);
   font-weight: 600;
 }
@@ -361,7 +361,7 @@ footer {
   background: #66ceff;
 }
 .glass {
-  background: #0d1728f5;
+  background: #0d1929f5;
   border: 1px solid #879ecd40;
   border-radius: 15px;
   box-shadow: 0 8px 36px #0107164a;
@@ -1154,13 +1154,16 @@ input[type='checkbox'] {
   color: #f0c188;
 }
 @media (max-width: 800px) {
-  .app .rail {
-    overflow-x: auto;
-    justify-content: flex-start;
-    scrollbar-width: thin;
+  .app:not(.full) .rail {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow: hidden;
+    border-right-width: 0;
   }
   .app .rail button:nth-child(n) {
-    flex: 1 0 50px;
-    min-width: 50px;
+    width: 100%;
+    min-width: 0;
+    font-size: 11px;
+    border-radius: 8px;
   }
 }

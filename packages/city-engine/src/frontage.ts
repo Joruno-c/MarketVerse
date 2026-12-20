@@ -1,4 +1,5 @@
 import { buildingDesign } from './industry'
+import { buildingDistrict } from './architectureProfile'
 import { pitch, type Tower } from './layout'
 import type { Prop } from './landmark'
 import { sunX, sunZ } from './sunlight'
@@ -10,7 +11,16 @@ export const fixtureBudget = 15
 export const frontageLightBudget = 3
 export function frontage(t: Tower, day: boolean): Prop[] {
   const parts: Prop[] = []
-  const design = buildingDesign(t)
+  const base = buildingDesign(t)
+  const street = buildingDistrict(t)
+  const design =
+    street === '半导体'
+      ? '半导体'
+      : street === '消费' && base !== '农业'
+        ? '消费'
+        : street === '新能源'
+          ? '新能源'
+          : base
   const slate = day ? 0x43566d : 0x243855
   const silver = day ? 0xd2e3e3 : 0x879cba
   const ink = day ? 0x17416a : 0x0b213b
@@ -75,6 +85,7 @@ export function frontage(t: Tower, day: boolean): Prop[] {
     case '结算中心':
     case '指数基金':
       // Cash machines bracket a public clock with brass hour markers.
+      piece(0, 0, 0.551, 0.014, 0.188, silver)
       for (const side of [-1, 1]) {
         piece(0.16 * side, 0, 0.136, 0.194, 0.132, slate)
         piece(0.16 * side, 0.096, 0.11, 0.077, 0.014, cool, false, 1.551)
@@ -102,6 +113,8 @@ export function frontage(t: Tower, day: boolean): Prop[] {
       for (const side of [-1, 1]) piece(0.172 * side, 0.042, 0.04, 0.119, 0.15, cool)
       piece(0, 0.115, 0.15, 0.036, 0.021, ivory, false, 1.558)
       piece(0, 0.076, 0.035, 0.113, 0.022, ivory, false, 1.558)
+      for (const side of [-1, 1])
+        piece(side * 0.261, 0, 0.081, 0.089, 0.126, day ? 0x588e66 : 0x317d67)
       break
     case '半导体':
     case '电子仪器': {
@@ -110,7 +123,7 @@ export function frontage(t: Tower, day: boolean): Prop[] {
       const display = design === '半导体' ? cool : gold
       piece(0, 0, 0.486, 0.06, 0.162, slate)
       piece(0, 0.06, 0.419, 0.067, 0.123, ink)
-      piece(0, 0.127, 0.517, 0.034, 0.175, silver)
+      piece(0, 0.127, 0.517, 0.034, 0.175, display)
       for (const slot of [-1, 0, 1]) {
         const height = slot === 0 ? 0.174 : 0.124
         const u = slot * 0.153
@@ -159,6 +172,7 @@ export function frontage(t: Tower, day: boolean): Prop[] {
         piece(0.187 * s, 0.13, 0.021, 0.14, 0.06, slate)
         piece(0.124 * s, 0.204, 0.06, 0.044, 0.07, gold)
       }
+      piece(0, 0.165, 0.218, 0.082, 0.017, day ? 0x28628c : 0xf9b65c, false, 1.531)
       for (let j = -2; j <= 2; j++)
         piece(
           j * 0.1,
@@ -199,6 +213,7 @@ export function frontage(t: Tower, day: boolean): Prop[] {
       piece(0, 0, 0.483, 0.081, 0.143, slate)
       piece(0, 0.081, 0.516, 0.026, 0.169, ivory)
       piece(0, 0.107, 0.482, 0.018, 0.153, 0x418164)
+      for (const side of [-1, 1]) piece(side * 0.206, 0.125, 0.05, 0.062, 0.107, 0x519666)
       for (const i of [-1, 0, 1]) {
         const height = i === 0 ? 0.215 : i < 0 ? 0.157 : 0.091
         piece(i * 0.127, 0.125, 0.097, height, 0.106, silver)
@@ -216,9 +231,19 @@ export function frontage(t: Tower, day: boolean): Prop[] {
       }
       break
     default: {
-      // Network cabinet and a three-panel directory. Token districts use
-      // violet surfaces to distinguish the cabinet from the stock sector.
-      const tint = t.kind === 'crypto' ? 0x986cff : 0x328bbe
+      if (t.kind === 'crypto') {
+        // Three staggered fibre terminals emit light even on the day shift.
+        piece(0, 0, 0.507, 0.059, 0.169, slate)
+        for (const i of [-1, 0, 1]) {
+          const h = i ? 0.149 : 0.246
+          piece(i * 0.178, 0.059, 0.035, h, 0.052, silver)
+          piece(i * 0.178, h + 0.033, 0.108, 0.102, 0.121, 0x9569ff)
+          piece(i * 0.178, h + 0.054, 0.066, 0.057, 0.135, cool)
+        }
+        piece(0, 0.124, 0.391, 0.028, 0.061, 0xbb8dff)
+        break
+      }
+      const tint = 0x328bbe
       piece(0, 0, 0.462, 0.045, 0.157, slate)
       piece(0, 0.045, 0.099, 0.14, 0.089, silver)
       piece(0, 0.152, 0.455, 0.164, 0.137, ink)

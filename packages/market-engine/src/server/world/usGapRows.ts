@@ -1,12 +1,12 @@
 import type { DojoRow } from './dojo'
 import { safeLabel } from './usTransport'
 
-// These are *not* quote rows. Retain only the title and minimal fields
-// needed for a second identity check, never a rejected price or volume.
+// These are not quote rows. A rejected open, last price or volume must
+// never be available to a quote, chart, valuation or calendar.
 export type GapIdentity = Pick<
   DojoRow,
   'symbol' | 'name' | 'date' | 'exchange' | 'venue' | 'kind' | 'company' | 'shortName' | 'isin'
-> & { reason: 'openRange' | 'noVolume' }
+> & { reason: 'openRange' | 'noVolume'; listed: string; currency: 'USD' }
 type Signal = GapIdentity | 'master' | 'conflict' | 'terms'
 type Profile = Pick<
   DojoRow,
@@ -15,6 +15,20 @@ type Profile = Pick<
 type Master = ReadonlyMap<string, DojoRow>
 type Scan = { date: string; signals: ReadonlyMap<string, Signal> }
 const scans = new WeakMap<Master, Scan>()
+// The original session bounds and cash amount can veto a mismatched bar.
+// They cannot supply or correct any value published for that bar.
+const bounds = new WeakMap<GapIdentity, { low: number; high: number; amount: number }>()
+export function consistentUSBar(row: GapIdentity, close: number, volume: number) {
+  const range = bounds.get(row)
+  if (!range || !Number.isSafeInteger(volume) || volume <= 0) return false
+  const average = range.amount / volume
+  return (
+    close >= range.low &&
+    close <= range.high &&
+    average >= range.low * 0.995 &&
+    average <= range.high * 1.005
+  )
+}
 export function usGapScan(master: Master) {
   return scans.get(master)
 }
@@ -75,9 +89,11 @@ export function observeUSGaps(date: string, now: number) {
       const name = safeLabel(r.name, 100)
       if (!name) return
       const { company, shortName, exchange, venue, kind, isin } = info
-      signals.set(code, {
+      const signal: GapIdentity = {
         symbol: code,
         reason: zero ? 'noVolume' : 'openRange',
+        listed: info.listed,
+        currency: info.currency,
         date,
         name,
         company,
@@ -86,7 +102,9 @@ export function observeUSGaps(date: string, now: number) {
         venue,
         kind,
         isin,
-      })
+      }
+      if (!zero && typeof amount === 'number') bounds.set(signal, { low, high, amount })
+      signals.set(code, signal)
     },
     finish(master: Master) {
       let current = false

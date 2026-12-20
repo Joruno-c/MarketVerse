@@ -1,5 +1,25 @@
 # A 股与香港市场地图
 
+## v2.2 逐股核对与断线补查
+
+2026 年 12 月 20 日在本机读取公开资料，最近完整交易日为 12 月 18 日。以下数字只描述该批次。股票按交易所、代码和币种计数，港股双柜台分列。目录包含部分待核实记录，不能据此推算所有在市公司的覆盖率。
+
+- **沪深北**　分别取得沪深快照和北交所交易日资料后，在本机重放共 5,584 个人民币股票类条目，含按股票展示的存托凭证。沪市 2,314、深市 2,904、北交所 360 项有价，合计 5,578 项。600180、603213、603359、688311 和 301611 在收市快照中带停牌标志且零成交。前四项的价格字段等于昨收，已从现价剔除。920316 仍待核实挂牌。另有 77 项 B 股报价，沪市以美元、深市以港元计价，单列只读。
+- **断线对照**　真实请求出现沪市股票接口两次超时、深市成功的情况，备用文件核对了沪市 2,314 项。另在本机模拟沪深股票快照同时不可用，用同日的[巨潮目录](https://www.cninfo.com.cn/new/data/szse_stock.json)和 [MoneyTree 在市名单及全市场未复权日线](https://money-tree.eyunzhu.com/)重放。排除 168 条有明确退市记录、名称代码相符且无当日成交证据的历史代码，保留 5,622 项目录。5,578 条有价记录与正常路径逐一对照，价格一致。其余 44 条含未核实挂牌和缺少当日成交的条目。未收到交易所停牌标志时不推断停牌。
+- **香港**　直接同步默认公开源的 2,762 个股票柜台，2,098 项有交易日参考价，含 15 个人民币柜台。516 项零成交，62 项价格仍越界，86 项未能确认证券身份或有效交易。没有将这些记录的历史成交、参考字段或另一柜台的报价当作现价。另行查询 1449.HK，核实可回看 3 根连续日线。
+
+### 备用数据怎样进入行情
+
+沪深股票整批不可用时，复用北交所已读取的公开文件，不向来源发送所选个股。只有同一交易日的在市记录、交易所、板块、币种、上市日、简称和量价都通过核对，才可使用未复权收盘。巨潮缺失时再要求国证分类独立核实名称。交易所已返回的停牌或无成交行不走这条路径。遇到整批已过期、日历未知或公开文件错误时保留缺价。历史图最多回看连续四个交易日，遇到缺口停止。
+
+简称差异另核对交易所代码、完整公司名称和上市日。920097 仅在[北交所上市公告](https://www.bse.cn/disclosure/2026/2026-12-16/393466b5445947f0a061aae204122b24.pdf#page=1)所列首日接受 N 泓毅的交易简称。沪深另对照交易所扩展简称与发行人资料，包括[九号公司](https://www.sse.com.cn/assortment/stock/list/info/company/index.shtml?COMPANY_CODE=689009)、[思维列控](https://www.sse.com.cn/assortment/stock/list/info/company/index.shtml?COMPANY_CODE=603508)、[华润新能源](https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-01/096100d6-39c2-4521-9848-9645e16e108e.PDF#page=17)、[三六五网](https://static.cninfo.com.cn/finalpage/2013-03-06/62186197.PDF#page=73)和[粤芯半导体](https://www.szse.cn/disclosure/notice/t20261012_623256.html)。
+
+香港依据[香港结算双柜台对照表附录 A](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/HKSCC/2025/ce_HKSCC_SET_026_2025.pdf#page=3)，补入本批有同日交易资料的 12 个人民币柜台。逐一核对发行人、证券简称后缀、两种货币的成交和股本，原币报价独立，市值与股数不可重复相加。程序未因此开放港交所网站自动取数。
+
+港元股票的快照价格越界时，先显示缺价，再按需批量核对 [AlphaDojo 独立日线文件](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline)。本批 1449、2230、2347、6667、8132、8232 的同日收盘、前收和成交量均一致，成交均价落在日线区间内，补为日期型参考价。两个文件来自同一发布者，复权口径未列。零成交、历史记录或文件读取失败均不补价。快照日期编码为 UTC 零时，不能当成实时成交时刻。
+
+可运行 `pnpm exec vitest run packages/market-engine/src/server/world/beijingReference.test.ts packages/market-engine/src/server/world/mainlandGap.test.ts packages/market-engine/src/server/world/hkCounters.test.ts` 复核正常和异常分支。测试采用构造样本，公开行情文件只在本机验证，不随软件分发。
+
 ## 2026 年 12 月 14 日晚间新增的北交所目录条目
 
 当晚的[巨潮公司目录](https://www.cninfo.com.cn/new/data/szse_stock.json)中，920316 对应鑫巨宏，机构编号为 `gfbj0874885`。[北交所招股说明书披露稿第 34 页](https://www.bse.cn/disclosure/2026/2026-12-09/1796802007333_441025.pdf#page=34)列出的原代码为 874885，简称一致，主营为精密光器件。仅按业务给 920316.BJ 分配信息技术街区，保留「交易状态待核实」。不沿用原代码的行情，不把发行文件中的注册资本、发行价或申购日期当成当前股本、成交价或上市日期。
@@ -8,14 +28,14 @@
 
 用 2026 年 12 月 14 日香港时间 17:56:39 的同一批开放目录、行情主档、成交表和历史窗口回放。另对照 RC6 完整目录的编号、原报价、当期股本数，以及本批新增记录原来的缺价状态。未重新拉取整本行情。这里的参考价来自 AlphaDojo 延迟数据。下表列出的交易所、发行人资料用于核对证券身份与主题。
 
-| 目录范围 | RC6 | 补充后 |
-| --- | ---: | ---: |
-| 目录条目 | 3,021 | 3,021 |
-| 有参考价的 ETF | 78 | 104 |
-| 合计有参考价 | 2,223 | 2,249 |
-| 缺价 | 798 | 772 |
-| 参考股本 | 2,485 | 2,485 |
-| 仍待分类的临时柜台 | 13 | 13 |
+| 目录范围           |   RC6 | 补充后 |
+| ------------------ | ----: | -----: |
+| 目录条目           | 3,021 |  3,021 |
+| 有参考价的 ETF     |    78 |    104 |
+| 合计有参考价       | 2,223 |  2,249 |
+| 缺价               |   798 |    772 |
+| 参考股本           | 2,485 |  2,485 |
+| 仍待分类的临时柜台 |    13 |     13 |
 
 新增 26 项均为独立港元柜台。开、高、低、收与 18:35 另取的同源日线一致。日线成交量均为快照的 100 倍，继续隐藏快照成交量、金额，不推算份额、股本或换手率。其余 2,995 项在同批回放中逐字段一致，原有 394 个缺价提示保留。31 个当天只有日线的股票，日线本身缺少公司名、场所和成交额，也不借用前一交易日重复的成交记录补价。
 
@@ -26,50 +46,50 @@
 - 03435 只按文件中的上市港元份额匹配。03440 和 03483 的旧类别与发行人披露不一致，分别按美国短债及亚太高股息权益标注。03160 的旧管理人见[华夏基金年中报告](https://www.hkexnews.hk/listedco/listconews/sehk/2025/0820/2025082000958_c.pdf#page=9)。03140 的人民币柜台保留供应商的中文简称字段。03533 的美元柜台号为 41533，不能按代码前缀拼接。
 - 02800、02801、02836 的行情主档与目录 ISIN 不同，继续缺价。03410 的成交金额除以成交量超出当日区间，即使显示均价四舍五入后落入区间也不接纳。
 
-| 港元柜台 | 发行人或交易所文件 | 港元 ISIN | 另核主档 | 当批成交 |
-| --- | --- | --- | --- | --- |
-| 02802 | [国企指数备兑策略](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=873) | HK0001226486 | — | 已核对 |
-| 02823 | [富时中国 A50](https://www.blackrock.com/hk/en/literature/fact-sheet/2823-ishares-ftse-china-a50-index-etf-fund-fact-sheet-en-hk.pdf#page=3) | HK2823028546 | 82823 | 已核对 |
-| 02845 | [中国电动车与电池](https://www.globalxetfs.com.hk/funds/china-electric-vehicle-etf/) | HK0000562659 | 09845 | 已核对 |
-| 03003 | [明晟中国 A50 互联互通](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0424/2025042402712.pdf#page=1) | HK0000805785 | — | 已核对 |
-| 03010 | [亚洲（日本除外）](https://www.blackrock.com/hk/en/literature/fact-sheet/3010-ishares-core-msci-asia-ex-japan-etf-fund-fact-sheet-en-hk.pdf#page=3) | HK0000051877 | 09010、83010 | 已核对 |
-| 03039 | [恒指 ESG 增强](https://www.efunds.com.hk/products/32/info/) | HK0000862711 | — | 已核对 |
-| 03042 | [比特币](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0424/2024042401926.pdf#page=105) | HK0001009700 | 09042、83042 | 已核对 |
-| 03046 | [以太币](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0424/2024042401926.pdf#page=132) | HK0001009734 | 09046、83046 | 已核对 |
-| 03071 | [港元货币市场](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0612/2026061200582.pdf#page=141) | HK0000658895 | — | 已核对 |
-| 03097 | [原油期货](https://www.globalxetfs.com.hk/funds/sp-crude-oil-futures-etf/) | HK0000296944 | — | 已核对 |
-| 03140 | [港美人工智能](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0312/2026031200011.pdf#page=1) | HK0001233946 | 09140、83140 | 已核对 |
-| 03160 | [日本股票美元对冲](https://www.chinaamc.com.hk/detail?fundId=HKMJUF) | HK0000280997 | — | 已核对 |
-| 03169 | [G2 科技 50](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0223/2026022300537.pdf#page=96) | HK0001267233 | — | 已核对 |
-| 03410 | [日本东证 100](https://cms.hangseng.com/cms/ivp/hsvm/document/etf_TOPIX100_en.pdf#page=2) | HK0001023446 | — | 均价越界，缺价 |
-| 03431 | [港韩科技](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=815) | HK0001197646 | — | 已核对 |
-| 03435 | [7 至 10 年期美国国债](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0127/2026012700272.pdf#page=272) | HK0001048260 | — | 已核对 |
-| 03440 | [0 至 3 个月美国国债](https://www.globalxetfs.com.hk/funds/global-x-us-treasury-0-3-month-etf/) | HK0001084349 | 09440 | 已核对 |
-| 03441 | [东西精选](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=788) | HK0001127072 | — | 已核对 |
-| 03442 | [港美科技](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=758) | HK0001127064 | — | 已核对 |
-| 03457 | [港元货币市场](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0125/2026012500017.pdf#page=1) | HK0001243747 | — | 已核对 |
-| 03471 | [港元数字货币市场基金](https://www.chinaamc.com.hk/detail?fundId=DTHKDMMF&fundName=ChinaAMC-HKD-Digital-Money-Market-Fund-%283471-HK%29) | HK0001224937 | — | 已核对 |
-| 03473 | [亚洲科技与股息](https://www.hkex.com.hk/Market-Data/Securities-Prices/Exchange-Traded-Products/Exchange-Traded-Products-Quote?sc_lang=en&sym=3473) | HK0001275350 | — | 已核对 |
-| 03476 | [美国股票入息策略](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0127/2026012700272.pdf#page=300) | HK0001157814 | — | 已核对 |
-| 03483 | [亚太高股息](https://www.efunds.com.hk/uploadfiles/files/2026_02_06/dETKGpxRvEY.pdf#page=154) | HK0001176731 | 09483、83483 | 已核对 |
-| 03488 | [港美高股息低波动](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0807/2026080701009.pdf#page=195) | HK0001288114 | — | 已核对 |
-| 03533 | [黄金备兑策略（合成）](https://www.globalxetfs.com.hk/funds/gold-covered-call-active-etf/) | HK0001279717 | 41533 | 已核对 |
-| 03535 | [港日现金流](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=934) | HK0001281473 | — | 已核对 |
+| 港元柜台 | 发行人或交易所文件                                                                                                                                  | 港元 ISIN    | 另核主档     | 当批成交       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------ | -------------- |
+| 02802    | [国企指数备兑策略](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=873)                                          | HK0001226486 | —            | 已核对         |
+| 02823    | [富时中国 A50](https://www.blackrock.com/hk/en/literature/fact-sheet/2823-ishares-ftse-china-a50-index-etf-fund-fact-sheet-en-hk.pdf#page=3)        | HK2823028546 | 82823        | 已核对         |
+| 02845    | [中国电动车与电池](https://www.globalxetfs.com.hk/funds/china-electric-vehicle-etf/)                                                                | HK0000562659 | 09845        | 已核对         |
+| 03003    | [明晟中国 A50 互联互通](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0424/2025042402712.pdf#page=1)                                       | HK0000805785 | —            | 已核对         |
+| 03010    | [亚洲（日本除外）](https://www.blackrock.com/hk/en/literature/fact-sheet/3010-ishares-core-msci-asia-ex-japan-etf-fund-fact-sheet-en-hk.pdf#page=3) | HK0000051877 | 09010、83010 | 已核对         |
+| 03039    | [恒指 ESG 增强](https://www.efunds.com.hk/products/32/info/)                                                                                        | HK0000862711 | —            | 已核对         |
+| 03042    | [比特币](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0424/2024042401926.pdf#page=105)                                                    | HK0001009700 | 09042、83042 | 已核对         |
+| 03046    | [以太币](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0424/2024042401926.pdf#page=132)                                                    | HK0001009734 | 09046、83046 | 已核对         |
+| 03071    | [港元货币市场](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0612/2026061200582.pdf#page=141)                                              | HK0000658895 | —            | 已核对         |
+| 03097    | [原油期货](https://www.globalxetfs.com.hk/funds/sp-crude-oil-futures-etf/)                                                                          | HK0000296944 | —            | 已核对         |
+| 03140    | [港美人工智能](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0312/2026031200011.pdf#page=1)                                                | HK0001233946 | 09140、83140 | 已核对         |
+| 03160    | [日本股票美元对冲](https://www.chinaamc.com.hk/detail?fundId=HKMJUF)                                                                                | HK0000280997 | —            | 已核对         |
+| 03169    | [G2 科技 50](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0223/2026022300537.pdf#page=96)                                                 | HK0001267233 | —            | 已核对         |
+| 03410    | [日本东证 100](https://cms.hangseng.com/cms/ivp/hsvm/document/etf_TOPIX100_en.pdf#page=2)                                                           | HK0001023446 | —            | 均价越界，缺价 |
+| 03431    | [港韩科技](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=815)                                                  | HK0001197646 | —            | 已核对         |
+| 03435    | [7 至 10 年期美国国债](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0127/2026012700272.pdf#page=272)                                      | HK0001048260 | —            | 已核对         |
+| 03440    | [0 至 3 个月美国国债](https://www.globalxetfs.com.hk/funds/global-x-us-treasury-0-3-month-etf/)                                                     | HK0001084349 | 09440        | 已核对         |
+| 03441    | [东西精选](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=788)                                                  | HK0001127072 | —            | 已核对         |
+| 03442    | [港美科技](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=758)                                                  | HK0001127064 | —            | 已核对         |
+| 03457    | [港元货币市场](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0125/2026012500017.pdf#page=1)                                                | HK0001243747 | —            | 已核对         |
+| 03471    | [港元数字货币市场基金](https://www.chinaamc.com.hk/detail?fundId=DTHKDMMF&fundName=ChinaAMC-HKD-Digital-Money-Market-Fund-%283471-HK%29)            | HK0001224937 | —            | 已核对         |
+| 03473    | [亚洲科技与股息](https://www.hkex.com.hk/Market-Data/Securities-Prices/Exchange-Traded-Products/Exchange-Traded-Products-Quote?sc_lang=en&sym=3473) | HK0001275350 | —            | 已核对         |
+| 03476    | [美国股票入息策略](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0127/2026012700272.pdf#page=300)                                          | HK0001157814 | —            | 已核对         |
+| 03483    | [亚太高股息](https://www.efunds.com.hk/uploadfiles/files/2026_02_06/dETKGpxRvEY.pdf#page=154)                                                       | HK0001176731 | 09483、83483 | 已核对         |
+| 03488    | [港美高股息低波动](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0807/2026080701009.pdf#page=195)                                          | HK0001288114 | —            | 已核对         |
+| 03533    | [黄金备兑策略（合成）](https://www.globalxetfs.com.hk/funds/gold-covered-call-active-etf/)                                                          | HK0001279717 | 41533        | 已核对         |
+| 03535    | [港日现金流](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400812.pdf#page=934)                                                | HK0001281473 | —            | 已核对         |
 
 ## RC6 港股柜台、改名与主营复核
 
 以 2026 年 12 月 14 日香港时间 17:56:39 的同一份原始目录、主档、成交表和历史样本回放。以另行读取的同源日线核对新增报价。发行人公告用于人工核对身份和业务，运行时不访问公告或公司网站。以下是单次覆盖，不能视为未来每日都有报价。
 
-| 范围 | RC5 | RC6 |
-| --- | ---: | ---: |
-| 目录编号 | 3,021 | 3,021 |
-| 股票有参考价 | 2,100 | 2,107 |
-| 每日杠杆与反向产品有参考价 | 20 | 27 |
-| 普通 ETF 与只读 REIT 有参考价 | 89 | 89 |
-| 合计有参考价 | 2,209 | 2,223 |
-| 缺价 | 812 | 798 |
-| 有参考股本 | 2,478 | 2,485 |
-| 待分类 | 23 | 13 |
+| 范围                          |   RC5 |   RC6 |
+| ----------------------------- | ----: | ----: |
+| 目录编号                      | 3,021 | 3,021 |
+| 股票有参考价                  | 2,100 | 2,107 |
+| 每日杠杆与反向产品有参考价    |    20 |    27 |
+| 普通 ETF 与只读 REIT 有参考价 |    89 |    89 |
+| 合计有参考价                  | 2,209 | 2,223 |
+| 缺价                          |   812 |   798 |
+| 有参考股本                    | 2,478 | 2,485 |
+| 待分类                        |    23 |    13 |
 
 原有编号、2,209 份报价、2,478 份参考股本和 394 条缺价提示在同批回放中逐项不变。对照 RC5 完整目录也确认了原编号、报价、当期股本计数和新增项目此前的缺价状态。回放未复刻完整目录的其他行业补充步骤。新增 14 项的港元柜台均有唯一当日成交，开高低收与日线一致。7 只普通股的成交量与日线一致。7 只每日产品的日线量仍为快照的 100 倍，隐藏成交量、金额和股本。仍待分类的 13 项均为可能重用代码的临时柜台。
 
@@ -77,16 +97,16 @@
 
 对照代码、ISIN、旧名、现名、中英文简称、主档首日与公告时间。域名仍须在各自全表唯一。对同时更名换站的公司，只准许公告中明确列出的旧域名出现在开放目录、现域名出现在行情主档，不反向匹配，不合并临时柜台。还须通过当日量价和市值股本检查。
 
-| 代码 | 复核依据 | 当批结果 |
-| --- | --- | --- |
-| 00412 | [山高控股更名、换站与并行交易安排](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0816/2022081601388.pdf#page=2) | 仅并行交易结束后的原柜台 |
-| 00952 | 华富建业金融[更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0721/2023072100293.pdf)与[新旧网址](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0914/2023091400850.pdf#page=57) | 已核对 |
-| 01253 | 绿博生态[更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1216/2025121600981.pdf)与[换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0113/2026011300294.pdf#page=2) | 已核对 |
-| 01312 | 华控康泰[更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0920/2022092000790.pdf#page=2)与[年报业务回顾](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0423/2026042302056.pdf#page=9) | 已核对，纠正建筑材料旧分类，标为制药与健康服务 |
-| 01501 | [瑛泰医疗更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0116/2024011600337.pdf#page=2) | 已核对 |
-| 01735 | [中环控股至中环新能源](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0529/2023052901782.pdf)及[中环新能源至中环智算](https://www.hkexnews.hk/listedco/listconews/sehk/2026/1123/2026112301116.pdf)，[原公司业务说明](https://www.hkexnews.hk/listedco/listconews/sehk/2026/0429/2026042904178.pdf#page=5) | 已核对，标为光伏电池与工程总承包 |
-| 01830 | 完美医疗[更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2021/0622/2021062200925.pdf)及[中期业绩](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1116/2026111601407.pdf#page=6) | 已核对，细分医疗美容与健康护理 |
-| 09677 | [威海银行更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0226/2025022600527.pdf) | 成交均价在日内区间外，缺价 |
+| 代码  | 复核依据                                                                                                                                                                                                                                                                                                           | 当批结果                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| 00412 | [山高控股更名、换站与并行交易安排](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0816/2022081601388.pdf#page=2)                                                                                                                                                                                           | 仅并行交易结束后的原柜台                       |
+| 00952 | 华富建业金融[更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0721/2023072100293.pdf)与[新旧网址](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0914/2023091400850.pdf#page=57)                                                                                                               | 已核对                                         |
+| 01253 | 绿博生态[更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1216/2025121600981.pdf)与[换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0113/2026011300294.pdf#page=2)                                                                                                                        | 已核对                                         |
+| 01312 | 华控康泰[更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0920/2022092000790.pdf#page=2)与[年报业务回顾](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0423/2026042302056.pdf#page=9)                                                                                                   | 已核对，纠正建筑材料旧分类，标为制药与健康服务 |
+| 01501 | [瑛泰医疗更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0116/2024011600337.pdf#page=2)                                                                                                                                                                                                         | 已核对                                         |
+| 01735 | [中环控股至中环新能源](https://www1.hkexnews.hk/listedco/listconews/sehk/2023/0529/2023052901782.pdf)及[中环新能源至中环智算](https://www.hkexnews.hk/listedco/listconews/sehk/2026/1123/2026112301116.pdf)，[原公司业务说明](https://www.hkexnews.hk/listedco/listconews/sehk/2026/0429/2026042904178.pdf#page=5) | 已核对，标为光伏电池与工程总承包               |
+| 01830 | 完美医疗[更名与换站](https://www1.hkexnews.hk/listedco/listconews/sehk/2021/0622/2021062200925.pdf)及[中期业绩](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1116/2026111601407.pdf#page=6)                                                                                                              | 已核对，细分医疗美容与健康护理                 |
+| 09677 | [威海银行更名](https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0226/2025022600527.pdf)                                                                                                                                                                                                                      | 成交均价在日内区间外，缺价                     |
 
 **只读产品核对**
 
@@ -101,14 +121,14 @@
 
 2026 年 12 月 14 日，用下节同一份 17:56:39 公开资料和单独读取的同源日线，在本机逐项对照 RC4 与此次补充。没有新增网络请求。3,021 个原有编号、2,194 份原有报价、2,473 份原有参考股本和 394 条缺价提示均逐项相同。
 
-| 范围 | RC4 | 补充后 |
-| --- | ---: | ---: |
-| 股票有价 | 2,095 | 2,100 |
-| 有价的只读证券 | 21 | 31 |
-| ETF 有价 | 78 | 78 |
-| 合计有价 | 2,194 | 2,209 |
-| 有参考股本 | 2,473 | 2,478 |
-| 待分类 | 34 | 23 |
+| 范围           |   RC4 | 补充后 |
+| -------------- | ----: | -----: |
+| 股票有价       | 2,095 |  2,100 |
+| 有价的只读证券 |    21 |     31 |
+| ETF 有价       |    78 |     78 |
+| 合计有价       | 2,194 |  2,209 |
+| 有参考股本     | 2,473 |  2,478 |
+| 待分类         |    34 |     23 |
 
 新增的 15 项均为 12 月 14 日港元柜台，开高低收与日线吻合。5 只股票的成交量与日线相同。10 只只读产品的日线量均为快照数量的 100 倍，继续隐藏快照量额。
 
@@ -116,15 +136,15 @@
 
 英文旧名与新名不直接互换。要求公告明确更名，目录的证券编号、旧名和 ISIN 对应同一条记录，主档的长名、中英文简称和首次观察日吻合，域名在两表均唯一且相同，当日成交及股本核验通过。域名只用于比较两表，不作为现行网址展示。下表日期指新股份简称生效日。01196 与 02922、01657 与 02936 在原始主档分别共用域名，不能据此连接临时柜台。
 
-| 代码与发行人披露 | 简称 | 生效日 | 当批参考价 |
-| --- | --- | --- | --- |
-| [00527](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0805/2026080501318.pdf#page=2) | 瑞风绿能智算 | 2026-08-10 | 已核对 |
-| [00905](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0829/2022082901050.pdf#page=13) | 胡桃资本 | 2022-08-03 | 已核对 |
-| [01196](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0706/2026070600886.pdf#page=1) | 伟禄科技股份 | 2026-07-09 | 域名非唯一，缺价 |
-| [01489](https://www.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700809_c.pdf#page=17) | 智盈科创 | 2026-11-13 | 已核对 |
-| [01570](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1028/2026102801097.pdf#page=2) | 鼎吉盛国际 | 2026-11-04 | 已核对 |
-| [01657](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1116/2026111600249.pdf#page=1) | 四方伟业控股 | 2026-11-19 | 域名非唯一，缺价 |
-| [01981](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0625/2024062501039.pdf#page=1) | 华夏控股 | 2024-06-28 | 已核对 |
+| 代码与发行人披露                                                                                | 简称         | 生效日     | 当批参考价       |
+| ----------------------------------------------------------------------------------------------- | ------------ | ---------- | ---------------- |
+| [00527](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0805/2026080501318.pdf#page=2)   | 瑞风绿能智算 | 2026-08-10 | 已核对           |
+| [00905](https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0829/2022082901050.pdf#page=13)  | 胡桃资本     | 2022-08-03 | 已核对           |
+| [01196](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0706/2026070600886.pdf#page=1)   | 伟禄科技股份 | 2026-07-09 | 域名非唯一，缺价 |
+| [01489](https://www.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700809_c.pdf#page=17) | 智盈科创     | 2026-11-13 | 已核对           |
+| [01570](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1028/2026102801097.pdf#page=2)   | 鼎吉盛国际   | 2026-11-04 | 已核对           |
+| [01657](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1116/2026111600249.pdf#page=1)   | 四方伟业控股 | 2026-11-19 | 域名非唯一，缺价 |
+| [01981](https://www1.hkexnews.hk/listedco/listconews/sehk/2024/0625/2024062501039.pdf#page=1)   | 华夏控股     | 2024-06-28 | 已核对           |
 
 [中港照相 01123 年度业绩，第 10 至 11 页](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0623/2026062300549_c.pdf#page=10)列示产品销售和服务等业务。依据销售分部收入及业务说明归入「可选消费 · 专业零售」，保留影像产品与家电的细分说明。该证券此次没有当日可核报价，分类不产生价格。
 
@@ -148,13 +168,13 @@
 - 当日须有至少 1,000 家不同公司名称的在市港元股票通过价格区间、正成交、均价、昨收、涨跌、股数与市值核对。其中早市至少 16 家，午后连续交易至少 128 家，16:08 至 16:10 的收市竞价至少 256 家。这些数字是项目的保守校验条件。每只补充证券仍须单独通过主档、柜台、身份、原币及成交校验。零量和报价越界不补价。
 - 用同一份 17:56:39 资料回放 RC3 与改动后的程序。总目录均为 3,021 项，原有 2,093 项价格及日期逐项不变，新增 101 项均为 12 月 14 日港元柜台。仍有 827 项缺价。原先因当日时钟无法核对而缺失的连续股本也可单独对照，至少有一日紧邻历史股本的股票从 11 家增加到 1,759 家。该对比固定在上述采集时刻，和其他时间的目录统计分开。
 
-| 同批项目 | RC3 | 调整后 |
-| --- | ---: | ---: |
-| 股票有价 | 2,040 | 2,095 |
-| ETF 有价 | 42 | 78 |
-| 只读证券有价 | 11 | 21 |
-| 有交易日参考价合计 | 2,093 | 2,194 |
-| 有市值口径参考股本 | 2,418 | 2,473 |
+| 同批项目           |   RC3 | 调整后 |
+| ------------------ | ----: | -----: |
+| 股票有价           | 2,040 |  2,095 |
+| ETF 有价           |    42 |     78 |
+| 只读证券有价       |    11 |     21 |
+| 有交易日参考价合计 | 2,093 |  2,194 |
+| 有市值口径参考股本 | 2,418 |  2,473 |
 
 新增 55 只股票的成交股数与日线相同。另有 78 只 ETF、11 只房地产信托、10 只每日杠杆或反向产品的日线数量均为快照数量的 100 倍。AlphaDojo 港股这几类产品的快照统一隐藏成交量、成交额，保留价格、涨跌和核验提示，涵盖港元与外币柜台。程序没有按比例换算，不会把这些数量用于换手率或持仓。
 
@@ -545,16 +565,16 @@ v0.8.2 在本机复用 [FinanceDatabase 股票目录](https://raw.githubusercont
 
 截至 2026 年 12 月 14 日，核对了下列八只 Global X 基金的发行人资料。链接仅供人工核实，程序不访问发行人网站，沿用版图已有的公开目录与快照。
 
-| 港元柜台 | 发行人产品资料 | ISIN | 同一基金的美元柜台 |
-| --- | --- | --- | --- |
-| 2806 | [中国消费品牌](https://www.globalxetfs.com.hk/funds/china-consumer-brand-etf/) | HK0000562634 | 9806 |
-| 2807 | [中国机器人及人工智能](https://www.globalxetfs.com.hk/funds/global-x-china-robotics-ai-etf/) | HK0000637857 | 9807 |
-| 3075 | [亚洲美元投资级债券](https://www.globalxetfs.com.hk/cn/funds/asia-usd-investment-grade-bond-etf/) | HK0000945664 | 9075 |
-| 3116 | [亚太高股息率](https://www.globalxetfs.com.hk/funds/asia-pacific-high-dividend-yield-etf/) | HK0000866985 | — |
-| 3119 | [亚洲半导体](https://www.globalxetfs.com.hk/funds/asia-semiconductor-etf/) | HK0000756236 | — |
-| 3150 | [日本全球领导企业](https://www.globalxetfs.com.hk/funds/japan-global-leaders-etf/) | HK0000962941 | — |
-| 3448 | [中国核心科技](https://www.globalxetfs.com.hk/funds/china-core-tech-etf/) | HK0001149431 | — |
-| 3450 | [美国国债 3 至 5 年期](https://www.globalxetfs.com.hk/funds/global-x-us-treasury-3-5-year-etf/) | HK0001025037 | 9450 |
+| 港元柜台 | 发行人产品资料                                                                                    | ISIN         | 同一基金的美元柜台 |
+| -------- | ------------------------------------------------------------------------------------------------- | ------------ | ------------------ |
+| 2806     | [中国消费品牌](https://www.globalxetfs.com.hk/funds/china-consumer-brand-etf/)                    | HK0000562634 | 9806               |
+| 2807     | [中国机器人及人工智能](https://www.globalxetfs.com.hk/funds/global-x-china-robotics-ai-etf/)      | HK0000637857 | 9807               |
+| 3075     | [亚洲美元投资级债券](https://www.globalxetfs.com.hk/cn/funds/asia-usd-investment-grade-bond-etf/) | HK0000945664 | 9075               |
+| 3116     | [亚太高股息率](https://www.globalxetfs.com.hk/funds/asia-pacific-high-dividend-yield-etf/)        | HK0000866985 | —                  |
+| 3119     | [亚洲半导体](https://www.globalxetfs.com.hk/funds/asia-semiconductor-etf/)                        | HK0000756236 | —                  |
+| 3150     | [日本全球领导企业](https://www.globalxetfs.com.hk/funds/japan-global-leaders-etf/)                | HK0000962941 | —                  |
+| 3448     | [中国核心科技](https://www.globalxetfs.com.hk/funds/china-core-tech-etf/)                         | HK0001149431 | —                  |
+| 3450     | [美国国债 3 至 5 年期](https://www.globalxetfs.com.hk/funds/global-x-us-treasury-3-5-year-etf/)   | HK0001025037 | 9450               |
 
 同一只基金可以有多个交易币种，ISIN 可能相同。程序还会逐一核对港元柜台代码、在市状态、交易场所、首个交易日字段、中英文简称、主档全名、基金家族、类别及目录说明摘要的校验值。四只另有美元柜台的基金，还要求主档同时包含唯一的对应美元柜台，名称、币种、状态、日期和代码均一致。只采纳港元柜台自身的当日成交，不转用美元价。以 3075 为例，债券以美元计价，3075 本身按港元交易。
 
@@ -587,26 +607,26 @@ v0.8.2 在本机复用 [FinanceDatabase 股票目录](https://raw.githubusercont
 
 以 2026 年 12 月 11 日香港交易日为样本，沿用 FinanceDatabase 香港基金目录及 AlphaDojo 批量主档、当日快照。在已具备有效成交、币种明确的缺价条目中，新增下表 18 个可独立查阅发行人资料的港元柜台。目录复核包括代码、ISIN 及校验位、交易所、币种、未退市标志、名称、组别、品类、管理人字段及说明摘要的 SHA-256。空管理人字段也必须精确一致。再逐项核对主档的市场、场所、产品种类、币种、中英简称、英文全称、未退市和上游首笔日期字段。该日期仅用于发现主档变化，不代表发行人公布的上市日期。新规则不用于 2026 年 12 月 11 日以前的快照。多柜台产品额外固定同名美元柜台身份，美元名称或美元底层资产不会改变港元交易币种。发行人资料用于人工审查，程序不额外访问发行人网站。
 
-|港元柜台|ISIN|发行人资料|
-|---|---|---|
-|02812|HK0000422805|[三星中国龙网，另核 09812](https://www.samsungetfhk.com/upload/news/89/document1/Samsung-CSI-China-Dragon-Internet-ETF-Announcement-USD-counter-change-stock_nameen.pdf#page=2)|
-|02827|HK2827039002|[中银保诚标智沪深 300](https://www.boci-pru.com.hk/Doc/Fund_cd_PDF_E/E_FDC_02827.pdf#page=2)|
-|03024|HK0000052297|[中银保诚标智上证 50](https://www.boci-pru.com.hk/Doc/Fund_cd_PDF_E/E_FDC_03024.pdf#page=2)|
-|03064|HK0001107736|[Global X 亚太除日本，另核 09064](https://www.globalxetfs.com.hk/funds/msci-asia-pacific-ex-japan-etf/)|
-|03070|HK0000098449|[平安香港高息，另核 09070](https://asset.pingan.com.hk/en/PACT-PAEWS/Prospectus-EN.pdf#page=26)|
-|03076|HK0000817103|[富邦台湾半导体](https://fubonfund.com.hk/eng/retail-funds-details?pkey=121&tab=keyfacts)|
-|03132|HK0000792413|[三星环球半导体](https://www.samsungetfhk.com/en/product/3132)|
-|03139|HK0000838257|[Global X 电动车与人形机器人](https://www.globalxetfs.com.hk/funds/ev-and-humanoid-robot-active-etf/)|
-|03186|HK0001254553|[易方达生物医药](https://www.efunds.com.hk/products/52/info/)|
-|03190|HK0000865532|[富邦沪深港高股息](https://www.fubonfund.com.hk/eng/retail-funds-details?pkey=123)|
-|03419|HK0000978962|[Global X 恒指备兑](https://www.globalxetfs.com.hk/funds/covered-call-etf/)|
-|03436|HK0001048344|[恒生招商一至三年美债](https://cms.hangsenginvestment.com/cms/ivp/hsvm/document/3436_brochure_listed_en.pdf#page=4)|
-|03444|HK0001298493|[恒生香港股票](https://www.hangsenginvestment.com/zh-cn/individual-investor/our-products/etf-listed-details/?FundClass=NA&FundUnit=NA&TrustNo=H01343)|
-|03456|HK0001311247|[易方达港交所科技 100](https://www.efunds.com.hk/products/56/info/)|
-|03472|HK0001224945|[华夏美元数字货币市场基金，另核 09472](https://www.chinaamc.com.hk/detail?fundId=DTUSDMMF&fundName=ChinaAMC-USD-Digital-Money-Market-Fund%EF%BC%883472-HK-%2F-9472-HK%EF%BC%89)|
-|03486|HK0001254546|[易方达亚洲半导体](https://www.efunds.com.hk/tc/products/53/info/)|
-|03519|HK0001298436|[恒生国指备兑](https://www.hangsenginvestment.com/en-hk/individual-investor/our-products/etf-listed-details/?FundClass=NA&FundUnit=NA&TrustNo=H01341)|
-|03589|HK0001298378|[恒生科技备兑](https://cms.hangsenginvestment.com/cms/hsvm/feature_product/HSTECHCCETF/eng.html)|
+| 港元柜台 | ISIN         | 发行人资料                                                                                                                                                                      |
+| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 02812    | HK0000422805 | [三星中国龙网，另核 09812](https://www.samsungetfhk.com/upload/news/89/document1/Samsung-CSI-China-Dragon-Internet-ETF-Announcement-USD-counter-change-stock_nameen.pdf#page=2) |
+| 02827    | HK2827039002 | [中银保诚标智沪深 300](https://www.boci-pru.com.hk/Doc/Fund_cd_PDF_E/E_FDC_02827.pdf#page=2)                                                                                    |
+| 03024    | HK0000052297 | [中银保诚标智上证 50](https://www.boci-pru.com.hk/Doc/Fund_cd_PDF_E/E_FDC_03024.pdf#page=2)                                                                                     |
+| 03064    | HK0001107736 | [Global X 亚太除日本，另核 09064](https://www.globalxetfs.com.hk/funds/msci-asia-pacific-ex-japan-etf/)                                                                         |
+| 03070    | HK0000098449 | [平安香港高息，另核 09070](https://asset.pingan.com.hk/en/PACT-PAEWS/Prospectus-EN.pdf#page=26)                                                                                 |
+| 03076    | HK0000817103 | [富邦台湾半导体](https://fubonfund.com.hk/eng/retail-funds-details?pkey=121&tab=keyfacts)                                                                                       |
+| 03132    | HK0000792413 | [三星环球半导体](https://www.samsungetfhk.com/en/product/3132)                                                                                                                  |
+| 03139    | HK0000838257 | [Global X 电动车与人形机器人](https://www.globalxetfs.com.hk/funds/ev-and-humanoid-robot-active-etf/)                                                                           |
+| 03186    | HK0001254553 | [易方达生物医药](https://www.efunds.com.hk/products/52/info/)                                                                                                                   |
+| 03190    | HK0000865532 | [富邦沪深港高股息](https://www.fubonfund.com.hk/eng/retail-funds-details?pkey=123)                                                                                              |
+| 03419    | HK0000978962 | [Global X 恒指备兑](https://www.globalxetfs.com.hk/funds/covered-call-etf/)                                                                                                     |
+| 03436    | HK0001048344 | [恒生招商一至三年美债](https://cms.hangsenginvestment.com/cms/ivp/hsvm/document/3436_brochure_listed_en.pdf#page=4)                                                             |
+| 03444    | HK0001298493 | [恒生香港股票](https://www.hangsenginvestment.com/zh-cn/individual-investor/our-products/etf-listed-details/?FundClass=NA&FundUnit=NA&TrustNo=H01343)                           |
+| 03456    | HK0001311247 | [易方达港交所科技 100](https://www.efunds.com.hk/products/56/info/)                                                                                                             |
+| 03472    | HK0001224945 | [华夏美元数字货币市场基金，另核 09472](https://www.chinaamc.com.hk/detail?fundId=DTUSDMMF&fundName=ChinaAMC-USD-Digital-Money-Market-Fund%EF%BC%883472-HK-%2F-9472-HK%EF%BC%89) |
+| 03486    | HK0001254546 | [易方达亚洲半导体](https://www.efunds.com.hk/tc/products/53/info/)                                                                                                              |
+| 03519    | HK0001298436 | [恒生国指备兑](https://www.hangsenginvestment.com/en-hk/individual-investor/our-products/etf-listed-details/?FundClass=NA&FundUnit=NA&TrustNo=H01341)                           |
+| 03589    | HK0001298378 | [恒生科技备兑](https://cms.hangsenginvestment.com/cms/hsvm/feature_product/HSTECHCCETF/eng.html)                                                                                |
 
 每次查询仍要求最新已结束交易日的真实成交、均价、涨跌及价格区间自洽。任一字段变化、额外重名或重复代码、冲突 ISIN、跨币种、已占用的股票代码、旧价、零成交、量额不符都不会产生补价。03435 的份额类别、03440 的目录内分类冲突、03476 的缺失分类等继续保留缺价。没有拼接旧值或其他柜台，也没有按市值和净值推算份额。
 

@@ -7,6 +7,8 @@ import { loadHkReferences } from './asiaReference'
 import { eodBulk } from './usQuotes'
 import { dojoDates, dojoQuotes } from './dojo'
 import { applyHkDojo } from './hkDojo'
+import { addHkDualCounters } from './hkCounters'
+import { reconcileHkCloses } from './hkReconciled'
 import type { WorldOptions } from './types'
 
 /** Distinct sources with independent rights. Default metadata requests never
@@ -114,6 +116,33 @@ export async function loadHk(
         )
         if (result.priced) {
           sources.add('AlphaDojo')
+          const dual = latest && funds ? addHkDualCounters(items, data, latest, reserved) : 0
+          if (dual) {
+            result.priced += dual
+            notes.push(
+              '依据港交所双柜台名单，逐一核对发行人、两种货币的成交和同日股数，补充 ' +
+                dual +
+                ' 个人民币股票柜台。原币价格独立，两柜台的股本和市值不可相加。',
+            )
+          }
+          if (result.outsideRange) {
+            publish('已载入港股行情，正在用日线核对价格越界的股票。')
+            try {
+              const restored = await reconcileHkCloses(items, data, o)
+              if (restored) {
+                result.priced += restored
+                result.outsideRange -= restored
+                notes.push(
+                  '另有 ' +
+                    restored +
+                    ' 只港元股票的快照价格超出快照区间，已用同日独立日线核对收盘、前收与成交量额。',
+                )
+              }
+            } catch {
+              o.signal?.throwIfAborted()
+              notes.push('港股独立日线暂不可用，越界的快照价格不计入行情。')
+            }
+          }
           if (result.renamed)
             notes.push(
               '经发行人更名公告、两份目录唯一域名及新旧名称核对，补充 ' +

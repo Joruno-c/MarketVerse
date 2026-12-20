@@ -1,6 +1,7 @@
 import { fundFamily, fundShape } from './fundShape'
 import { companyPlan } from './companyDesign'
 import { companyShape, glazing } from './companyShapes'
+import { companyGrowth } from './companyGrowth'
 import { buildingDesign, isDebtDesign, type BuildingDesign } from './industry'
 import { industryShape } from './industryShapes'
 import { stockShape } from './stockShapes'
@@ -12,6 +13,7 @@ export type Profile = [number, number, number, number]
 // A shared podium comes first, then the wings, then any spanning roof.
 type Wing = readonly [tier: number, x: number, z: number]
 export const curveFlag = 32
+export const courtyardRatio = 0.624
 export type Piece = {
   profile?: Profile
   wing?: Wing
@@ -22,8 +24,10 @@ export type Piece = {
   id?: string
   yaw: number
   round: boolean
+  ring?: true
   paint?: 'glass' | 'strip'
   stage?: number
+  lift?: number
   mount?: 'base' | 'body' | 'roof'
   rest?: [number, number]
 }
@@ -86,6 +90,7 @@ export const surfaces = {
   rack: -20,
   cooler: -21,
   enamel: -22,
+  courtyard: -23,
 } as const
 const {
   solid,
@@ -108,10 +113,12 @@ const {
 } = surfaces
 type Placement = { x?: number; z?: number; yaw?: number; round?: boolean }
 export type Finish = Placement & {
+  ring?: true
   color?: Color
   skin?: number
   profile?: Profile
   stage?: number
+  lift?: number
   wing?: Wing
 }
 const taper = (x: number, z = x): Profile => [1, 1, x, z]
@@ -282,9 +289,11 @@ export function building(
         Number.isFinite(t.activity) ? Math.min(t.activity, 2.5) : 1,
       ],
       profile: opts.profile,
+      ring: opts.ring,
       wing: opts.wing,
       paint: color === tint ? 'glass' : color === led ? 'strip' : undefined,
       stage: opts.stage,
+      lift: opts.lift,
       mount: y + h <= floor + 1e-8 ? 'base' : y >= t.height - 1e-8 ? 'roof' : 'body',
       rest: [floor, t.height],
       color,
@@ -321,6 +330,7 @@ export function building(
         yaw,
         round,
         skin: cap,
+        ring: opts.ring,
         wing: opts.wing,
         color,
       })
@@ -426,9 +436,14 @@ export function building(
       // Each hall presents its service rack to a different street. Keep
       // the service gallery, vents and racks on the existing box budget.
       const interconnect = company?.bespoke && t.symbol === 'EQIX'
-      const start = interconnect ? 0.19 : 0.34
-      const ends = interconnect ? [1, 0.944, 0.654, 0.582] : [1, 0.91, 0.842, 0.713 + drift]
-      volume(0, start, 0.963, 0.963, { skin: 3, cap: edge })
+      const cloudGarden = company?.bespoke && t.symbol === 'MSFT'
+      const start = interconnect ? 0.19 : cloudGarden ? 0.253 : 0.34
+      const ends = interconnect
+        ? [1, 0.944, 0.654, 0.582]
+        : cloudGarden
+          ? [1, 0.844, 0.707, 0.55]
+          : [1, 0.91, 0.842, 0.713 + drift]
+      volume(0, start, 0.963, 0.963, { skin: 3, cap: cloudGarden ? garden : edge })
       for (let i = 0; i < 4; i++) {
         const x = i % 2 ? 0.241 : -0.241,
           z = (i > 1 ? 0.241 : -0.241) + (interconnect ? 0.06 : 0)
@@ -439,17 +454,23 @@ export function building(
           z,
           wing,
           skin: i % 2 ? 1 : 2,
-          cap: i === 0 ? solar : edge,
+          cap: i === 0 ? solar : cloudGarden ? garden : edge,
         })
         if (!simple) {
           if (i > 0)
-            volume(end, end + 0.043, 0.332, interconnect && i > 1 ? 0.257 : 0.332, {
-              x,
-              z,
-              wing,
-              skin: surfaces.cooler,
-              color: steel,
-            })
+            volume(
+              end,
+              end + 0.043,
+              cloudGarden ? 0.193 : 0.332,
+              interconnect && i > 1 ? 0.257 : cloudGarden ? 0.193 : 0.332,
+              {
+                x,
+                z,
+                wing,
+                skin: surfaces.cooler,
+                color: steel,
+              },
+            )
           const side = i === 0 || i === 3
           const rx = side ? Math.sign(x) * 0.457 : x
           const rz = side ? z : Math.sign(z) * 0.457
@@ -1243,11 +1264,34 @@ export function building(
     // Keep the lobby and structural awning in every state.
     // The extra frame is anchored at the edges of the original canopy.
     parts.push(...portalFrame(t, 0), ...portalFrame(t, 1))
+    const studio = company?.bespoke && t.symbol === 'MSFT' ? 'MSFT' : company?.plan
+    if (companyGrowth(studio, shapeBuilder())) return parts
 
-    // Locate a real structural roof, including offset towers. The glass
-    // lantern and the paired planters are contained within its footprint.
+    // These shafts start at the occupied floor. All four stay strictly
+    // below the measured peak and co-move with the main structure. Keep
+    // them off the centreline so light wells and skybridges stay open.
+    for (const i of [-1, 1]) {
+      volume(0, 0.218, 0.251, 0.18, {
+        x: i * 0.381,
+        z: -i * 0.417,
+        skin: glazing.ribbon,
+        stage: 2,
+        wing: [1, i * 0.381, -i * 0.417],
+      })
+      volume(0, i < 0 ? 0.616 : 0.479, 0.179, 0.248, {
+        x: i * 0.418,
+        z: i * 0.382,
+        skin: glazing.lattice,
+        stage: 5,
+        profile: taper(0.744, 0.806),
+        wing: [1, i * 0.418, i * 0.382],
+      })
+    }
+
+    // Plant one terrace and a lookout on the largest structural roof.
+    // An annular building has only a narrow strip of roof to build on.
     const roof = parts
-      .filter((p) => Math.abs(p.pos[1] + p.pos[4] / 2 - t.height) < 0.00001)
+      .filter((p) => !p.stage && Math.abs(p.pos[1] + p.pos[4] / 2 - t.height) < 0.00001)
       .sort((a, b) => b.pos[3] * b.pos[5] - a.pos[3] * a.pos[5])[0]
     if (roof) {
       const {
@@ -1255,65 +1299,43 @@ export function building(
         yaw,
         profile,
         round,
+        ring,
       } = roof
       const width = t.width * parcelScale
       const span = Math.min(w * (profile?.[2] ?? 1), d * (profile?.[3] ?? 1)) / width
-      const shoulder = {
-        x: (x - t.x * pitch) / width,
-        z: (z - t.z * pitch) / width,
+      const pad = ring ? span * (1 - courtyardRatio) * 0.442 : span * 0.698
+      const balcony = (offset: number, side = 0) => ({
+        x: (x - t.x * pitch) / width + offset * Math.cos(yaw) + side * Math.sin(yaw),
+        z: (z - t.z * pitch) / width - offset * Math.sin(yaw) + side * Math.cos(yaw),
         yaw,
-        round,
-      }
-      if (span > 0.16) {
-        add(t.height, 0.066, span * 0.96, span * 0.96, {
-          ...shoulder,
+      })
+      const shift = ring ? span * (1 + courtyardRatio) * 0.25 : 0
+      const shoulder = { ...balcony(shift), round: round && !ring }
+      add(t.height, 0.066, pad, pad, { ...shoulder, skin: garden, color: leaf, stage: 3 })
+      // The two corner gardens rise on opposite sides of the courtyard.
+      for (const i of [-1, 1]) {
+        const pos = ring ? balcony(-0.9 * shift, i * span * 0.151) : balcony(i * span * 0.418)
+        add(t.height, 0.118, span * 0.111, span * (ring ? 0.188 : 0.256), {
+          ...pos,
           skin: garden,
           color: leaf,
-          stage: 2,
-        })
-        add(t.height + 0.066, 0.19, span * 0.56, span * 0.56, {
-          ...shoulder,
-          skin: atrium,
-          color: pearl,
-          profile: taper(0.76),
           stage: 3,
         })
-        add(t.height + 0.256, 0.043, span * 0.48, span * 0.48, {
-          ...shoulder,
-          skin: edge,
-          color: gold,
-          stage: 4,
-        })
-        for (const s of [-1, 1]) {
-          add(t.height + 0.066, 0.098, span * 0.123, span * 0.29, {
-            x: shoulder.x + s * span * 0.376 * Math.cos(yaw),
-            z: shoulder.z - s * span * 0.376 * Math.sin(yaw),
-            yaw,
-            skin: garden,
-            color: leaf,
-            stage: 4,
-          })
-        }
-        // Narrow beacons frame the lantern. Rotate the local offsets as
-        // well as the finials so they stay inside an angled roof terrace.
-        if (span > 0.245) {
-          const radius = span * (round ? 0.289 : 0.355)
-          for (const sx of [-1, 1])
-            for (const sz of [-1, 1]) {
-              const dx = radius * (sx * Math.cos(yaw) + sz * Math.sin(yaw))
-              const dz = radius * (sz * Math.cos(yaw) - sx * Math.sin(yaw))
-              add(t.height + 0.066, 0.284 + (sx === sz ? 0.072 : 0), span * 0.042, span * 0.042, {
-                x: shoulder.x + dx,
-                z: shoulder.z + dz,
-                yaw,
-                profile: taper(0.46),
-                color: gold,
-                skin: edge,
-                stage: 3,
-              })
-            }
-        }
       }
+      add(t.height + 0.066, 0.171, pad * 0.527, pad * 0.527, {
+        ...shoulder,
+        skin: atrium,
+        color: pearl,
+        profile: taper(0.766),
+        stage: 4,
+      })
+      add(t.height + 0.237, 0.04, pad * 0.469, pad * 0.469, {
+        ...shoulder,
+        skin: edge,
+        color: gold,
+        stage: 4,
+        lift: 0.171,
+      })
     }
   }
   return parts

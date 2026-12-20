@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mainlandAsset } from './mainland'
 import { asiaBook, asiaHistory } from './asia'
 import { supportsReferenceBars, type WorldItem } from '@marketverse/shared'
-import { attachBeijingReferences, beijingHistory } from './beijingReference'
+import { attachBeijingReferences, beijingHistory, recoverMainland } from './beijingReference'
 import { beijingCapital, readBsePage } from './beijingCapital'
 
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }))
@@ -82,6 +82,126 @@ const a = '920001',
   c = '920003',
   d = '920004',
   e = '920005'
+
+describe('沪深整市异常时的已核收盘', () => {
+  const venue = new Set(['sh', 'sz'] as const)
+  const watch = (code: string, name = '示例制造') => ({
+    ...mainlandAsset(code.startsWith('6') ? 'sh' : 'sz', code, name)!,
+    note: '巨潮公司目录 · 交易状态待核实',
+  })
+  function company(code: string, patch: Record<number, string> = {}) {
+    const sh = code.startsWith('6')
+    const exchange = sh ? 'SH' : 'SZ'
+    return profileRow(code, {
+      0: code + '.' + exchange,
+      2: exchange,
+      9: code.startsWith('30') ? '创业板' : '主板',
+      10: sh ? 'SSE' : 'SZSE',
+      ...patch,
+    })
+  }
+  const candle = (code: string, patch: Record<number, string> = {}) =>
+    priceRow(code, { 0: watch(code).symbol, ...patch })
+  it('只在整所快照缺失时补价，与北交所共用同一份每日文件并保留可查的真实日线', async () => {
+    const u = '600001',
+      v = '300001'
+    const request = source(
+      [company(u), company(v, { 13: '20261211' }), profileRow(a)],
+      [candle(u), candle(v), priceRow(a)],
+    )
+    const data = new Map<string, WorldItem>([
+      [u, watch(u)],
+      [v, watch(v)],
+    ])
+    expect(await recoverMainland(data, { now, request }, new Set(['sh']))).toMatchObject({
+      count: 1,
+    })
+    expect(data.get(v)?.quote).toBeUndefined()
+    expect(await recoverMainland(data, { now, request }, venue)).toMatchObject({ count: 1 })
+    expect((await attachBeijingReferences(items(a), { now, request }, sector)).count).toBe(1)
+    expect(request).toHaveBeenCalledTimes(4)
+    const stock = data.get(v)!
+    expect(stock.quote).toMatchObject({
+      price: 11,
+      mode: 'delayed',
+      volume: 13857,
+      turnover: 150112.5,
+      source: 'MoneyTree · 交易日参考价',
+      timestamp: '2026-12-11T00:00:00.000Z',
+    })
+    expect(supportsReferenceBars(stock)).toBe(true)
+    expect((await asiaHistory(stock, { now, request })).bars?.at(-1)).toMatchObject({
+      close: 11,
+      volume: 13857,
+    })
+    await expect(asiaHistory({ ...stock, name: '另一家' }, { now, request })).rejects.toThrow()
+  })
+  it('单行停牌、错交易所、非在市、重复记录、错日、参考量额无效或身份可疑均不补价', async () => {
+    const codes = Array.from({ length: 9 }, (_, i) => String(600001 + i))
+    const names = codes.map((code) => company(code)),
+      bars = codes.map((code) => candle(code))
+    names[1] = company(codes[1], { 10: 'SZSE' })
+    names[2] = company(codes[2], { 12: 'P' })
+    names.push(names[3])
+    bars[4] = candle(codes[4], { 1: '20261210' })
+    bars[5] = candle(codes[5], { 10: '' })
+    bars[6] = candle(codes[6], { 9: '0' })
+    bars.push(bars[7])
+    const request = source(names, bars)
+    const data = new Map<string, WorldItem>(codes.map((code) => [code, watch(code)]))
+    data.get(codes[0])!.note = '交易所快照显示停牌标志'
+    data.get(codes[8])!.name = '示例'
+    expect((await recoverMainland(data, { now, request }, venue)).count).toBe(0)
+    expect([...data.values()].some((item) => item.quote)).toBe(false)
+  })
+  it('只排除身份及退市日期齐全且无相反证据的巨潮历史代码', async () => {
+    const codes = ['600110', '600111', '600112', '600113', '600114']
+    const delisted = (code: string) => company(code, { 3: '示例制造(退)', 12: 'D', 14: '20250320' })
+    const records = codes.map(delisted)
+    records.push(records[2], profileRow(a))
+    const request = source(records, [candle(codes[1]), priceRow(a)])
+    const data = new Map<string, WorldItem>(codes.map((code) => [code, watch(code)]))
+    data.get(codes[3])!.name = '另一家公司'
+    data.get(codes[4])!.note = '交易所停牌'
+    const result = await recoverMainland(data, { now, request }, venue)
+    expect(result.removed).toBe(1)
+    expect([...data.keys()]).toEqual(codes.slice(1))
+  })
+  it('巨潮也中断时仅使用国证独立确认名称和代码的当前在市记录', async () => {
+    const u = '600021',
+      v = '600022'
+    const request = source([company(u), company(v)], [candle(u), candle(v)])
+    const data = new Map<string, WorldItem>()
+    const tags = new Map([
+      [u, { name: '示例制造' }],
+      [v, { name: '另一家' }],
+    ])
+    expect(
+      (await recoverMainland(data, { now, request }, venue, { date: '2025-10', tags })).added,
+    ).toBe(0)
+    expect(
+      await recoverMainland(data, { now, request }, venue, { date: '2026-06', tags }),
+    ).toMatchObject({ added: 1, count: 1 })
+    expect([...data.keys()]).toEqual([u])
+  })
+  it('新股简称仅在上市当日且代码、公告全称、证券简称全部一致时生效', async () => {
+    const issue = '920097',
+      when = Date.parse('2026-12-20T02:00Z')
+    const check = async (code: string, issuer: string, listed = '20261218') => {
+      const request = source(
+        [profileRow(code, { 3: 'N泓毅', 6: issuer, 13: listed, 19: '20261218' })],
+        [priceRow(code, { 1: '20261218' })],
+      )
+      const data = new Map([[code, mainlandAsset('bj', code, '泓毅股份')!]])
+      return (await attachBeijingReferences(data, { now: when, request }, sector)).count
+    }
+    const full = '安徽泓毅汽车技术股份有限公司'
+    expect(await check(issue, full)).toBe(1)
+    expect(await check(issue, full, '20261217')).toBe(0)
+    expect(await check(issue, '安徽泓毅其他股份有限公司')).toBe(0)
+    expect(await check('920098', full)).toBe(0)
+  })
+})
 
 describe('北交所交易日参考价', () => {
   it('只请求全市场名单及最近完整交易日的文件，日线按手、千元换算且不泄露签名', async () => {

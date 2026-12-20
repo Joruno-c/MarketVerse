@@ -77,6 +77,7 @@ export function buildSigns(assets: Badge[]) {
   mesh.raycast = (raycaster, hits) => {
     const ray = picker.localRay(raycaster)
     for (let i = 0; i < mesh.count; i++) {
+      if (!mesh.userData.ids?.[i]) continue
       center.fromArray(mesh.instanceMatrix.array, i * 16 + 12)
       if (ray.distanceSqToPoint(center) <= maxSide * maxSide) picker.cast(i, raycaster, hits)
     }
@@ -90,18 +91,26 @@ export function buildSigns(assets: Badge[]) {
   let previousCamera: T.Camera | undefined
   const previousView = new T.Matrix4()
   const orientation = new T.Matrix4()
-  function place(cam: T.Camera, towers: Tower[], selected: string, version?: number) {
+  function place(
+    cam: T.Camera,
+    towers: Tower[],
+    selected: string,
+    version?: number,
+    focusOnly = false,
+    compact = false,
+  ) {
+    const placement = JSON.stringify([selected, focusOnly, compact])
     // Translating an orthographic camera does not turn the signs.
     orientation.copy(cam.matrixWorld).setPosition(0, 0, 0)
     if (
       version !== undefined &&
       version === previousVersion &&
-      previousSelection === selected &&
+      previousSelection === placement &&
       previousCamera === cam &&
       previousView.equals(orientation)
     )
       return
-    previousSelection = selected
+    previousSelection = placement
     previousVersion = version
     previousCamera = cam
     previousView.copy(orientation)
@@ -113,13 +122,16 @@ export function buildSigns(assets: Badge[]) {
     maxSide = 0
     towers.forEach((t, i) => {
       const height = t.height
-      const size = Math.min(t.width * (t.id === selected ? 0.56 : 0.47), height * 0.55)
+      const size =
+        focusOnly && t.id !== selected
+          ? 0
+          : Math.min(t.width * (t.id === selected ? 0.49 : compact ? 0.29 : 0.38), height * 0.45)
       maxSide = Math.max(maxSide, size)
       const x = t.x * pitch,
         z = t.z * pitch
-      ids[i] = t.id
+      ids[i] = size ? t.id : ''
       pos
-        .set(x, Math.max(height * 0.66, height - size * 0.81), z)
+        .set(x, Math.max(height * 0.66, height * 0.78 - size * 0.17), z)
         .addScaledVector(dir, t.width * 0.58)
       mesh.setMatrixAt(i, mat.compose(pos, cam.quaternion, scale.setScalar(size)))
     })

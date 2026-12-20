@@ -1,0 +1,48 @@
+.quote-peek {
+  position: fixed;
+  pointer-events: none;
+  z-index: 24;
+  inset: 0 auto auto 0;
+  width: 204px;
+  padding: 12px;
+  border: 1px solid #a7c3dd45;
+  border-radius: 13px;
+  color: #edf5ff;
+  background: #0c192af5;
+  box-shadow: 0 9px 28px #02071240;
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.quote-peek strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quote-peek div {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.quote-peek svg {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  color: #87bfdc;
+}
+.quote-peek small {
+  color: #abc0d6;
+}
+.sky-breadth {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42%;
+  background: linear-gradient(180deg, #f4ecdb, transparent);
+  pointer-events: none;
+}
+.sky-breadth[data-tone='dim'] {
+  background: linear-gradient(180deg, #10233e, transparent);
+}

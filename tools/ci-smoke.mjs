@@ -15,10 +15,12 @@ import { get } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir, totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
 import { modelFor } from './dottie.mjs'
 import { releaseFiles, windowsZip } from './pack.mjs'
+import { sha } from './unix/archives.mjs'
 
 const root = realpathSync(join(import.meta.dirname, '..'))
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -66,6 +68,7 @@ async function launch(command, args, options, light = false, verify) {
   const closed = once(guard, 'close')
   guard.close()
   await closed
+  const started = performance.now()
   const child = spawn(command, [...args, '--no-open'], {
     ...options,
     timeout: verify ? 35 * 60_000 : 30000,
@@ -87,13 +90,14 @@ async function launch(command, args, options, light = false, verify) {
       })
     })
     assert.deepEqual(JSON.parse(await request('/api/health')), { app: 'MarketVerse', version })
+    const startupMs = Math.round(performance.now() - started)
     const dottie = JSON.parse(await request('/api/dottie/status'))
     assert.equal(dottie.installed, false)
     assert.equal(dottie.busy, false)
     assert.equal(dottie.model, modelFor(process.platform, totalmem(), options.env.HOME).label)
     assert.match(await request('/'), /<title>MarketVerse/)
     log('启动与健康检查通过', version, address)
-    if (verify) await verify(address)
+    if (verify) await verify(address, startupMs)
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit')
@@ -141,7 +145,12 @@ function offlineDottie(entry, args, options) {
   assert(!existsSync(join(options.env.HOME, '.marketverse', 'dottie')))
 }
 
-async function windows(folder, options) {
+function profileCity(measure, target, bytes) {
+  const sha256 = sha(bytes)
+  return (address, startupMs) => measure({ address, target, version, sha256, startupMs })
+}
+
+async function windows(folder, options, { measure }) {
   assert.equal(process.arch, 'x64')
   const portable = unzipSync(readFileSync(prefix + 'portable.zip'))
   const allowed = releaseFiles(root)
@@ -160,12 +169,13 @@ async function windows(folder, options) {
   const entry = join(full, 'tools', 'launcher.mjs')
   offlineStatus(runtime, [join(full, 'dist', 'Feeds.mjs')], full, options)
   offlineDottie(runtime, [join(full, 'tools', 'dottie.mjs')], options)
-  await launch(runtime, [entry], options)
-  await launch(runtime, [entry, '--light'], options, true)
+  const profile = measure && profileCity(measure, 'win-x64', bytes)
+  await launch(runtime, [entry], options, false, profile)
+  await launch(runtime, [entry, '--light'], options, true, profile)
   return bytes
 }
 
-async function unix(folder, options, checkModel) {
+async function unix(folder, options, { checkModel, measure }) {
   const mac = process.platform === 'darwin'
   const target = (mac ? 'macos-' : 'linux-') + process.arch
   const archive = prefix + target + (mac ? '.zip' : '.tar.gz')
@@ -211,7 +221,9 @@ async function unix(folder, options, checkModel) {
   for (const menu of menus) assert.ok(readFileSync(menu, 'utf8').includes(installed))
   checkFeeds(installed)
   offlineDottie(join(installed, entry('Dottie')), [], options)
-  await launch(join(installed, entry('Light')), [], options, true)
+  const profile = measure && profileCity(measure, target, readFileSync(archive))
+  if (profile) await launch(join(installed, start), [], options, false, profile)
+  await launch(join(installed, entry('Light')), [], options, true, profile)
   if (checkModel) {
     const { MARKETVERSE_TEST, ...env } = options.env
     assert.equal(MARKETVERSE_TEST, '1')
@@ -234,7 +246,7 @@ async function unix(folder, options, checkModel) {
   log('临时用户安装和卸载通过', target)
 }
 
-export async function smoke(checkModel) {
+export async function smoke(checkModel, measure) {
   const scratch = mkdtempDisposableSync(join(realpathSync(tmpdir()), 'MarketVerse CI '))
   try {
     const home = join(scratch.path, '临时 用户')
@@ -252,7 +264,7 @@ export async function smoke(checkModel) {
       env.WINDIR = process.env.WINDIR
     }
     const run = process.platform === 'win32' ? windows : unix
-    return await run(scratch.path, { cwd: scratch.path, env }, checkModel)
+    return await run(scratch.path, { cwd: scratch.path, env }, { checkModel, measure })
   } finally {
     scratch.remove()
   }

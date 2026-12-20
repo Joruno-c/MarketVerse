@@ -226,8 +226,8 @@ const dailyBlocks = [
   ['adj_factor_cum', 'dividends', 'splits', 'exchange', 'name'],
 ]
 const candleColumns = ['open', 'high', 'low']
-// Only opt-in daily history may use this budget. The existing close/vol
-// fields must still fit their own 16 MiB limit before extending the range.
+// Daily charts and the public directory's independent daily-bar check share
+// this budget. Close/vol still have to fit their own 16 MiB limit first.
 const candleBudget = 40 * MB
 /** The snapshot contains many sessions despite its title. Both files are
  * range-only: fetch a bounded footer, then only the selected column blocks.

@@ -10,7 +10,7 @@ import { fileURLToPath, URL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const port = 5173
-export const version = '2.1.3'
+export const version = '2.2.0'
 export function launchAddress(args) {
   const root = `http://127.0.0.1:${port}/`
   return args.includes('--light') ? root + '?renderer=cpu' : root
@@ -114,7 +114,7 @@ async function main() {
       ? 'MarketVerse 已启动。保留此窗口，按 Ctrl+C 可停止服务。'
       : 'MarketVerse 已在运行。',
   )
-  log('默认显示模拟行情。选择美股、港股或 A 股，点击「真实行情」联网查询报价。')
+  log('默认显示模拟行情。选美股、港股或 A 股，点「真实行情」打开「全部股票」，查看报价来源和时间。')
   const address = launchAddress(process.argv.slice(2))
   log(address)
   if (!process.argv.includes('--no-open')) openBrowser(address)

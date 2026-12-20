@@ -50,45 +50,112 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
 
   switch (plan) {
     case 'NVDA': {
-      deck(0.21, s.vent)
-      volume(0.21, 0.856, 0.566, 0.798, { ...at(0), skin: circuit, cap: s.edge })
-      volume(0.856, 0.925, 0.644, 0.694, { ...at(0), ...slate, profile: flare(0.86) })
-      volume(0.925, 1, 0.515, 0.515, { ...at(0), ...porcelain, cap: s.chip })
+      // The central die rises clear of the comb. Retain the two outermost
+      // blade pairs at skyline distance so the fins never turn into a box.
+      const start = 0.154
+      deck(start, s.vent)
+      volume(start, simple ? 1 : 0.898, 0.43, 0.744, {
+        ...at(0),
+        skin: circuit,
+        cap: s.vent,
+        profile: simple ? taper(0.979, 0.653) : undefined,
+      })
+      if (!simple) {
+        volume(0.898, 1, 0.479, 0.479, { ...at(0), skin: s.enamel, color: b.dark, cap: s.chip })
+        trim(0.898, 0.476, 0.725, slate)
+      }
       for (const i of sides) {
-        const p = at(i * 0.383)
-        volume(0.21, 0.687, 0.181, 0.872, { ...p, ...hall })
-        if (!simple)
-          for (let j = -1; j <= 1; j++) {
-            volume(0.687, 0.766 + (1 - Math.abs(j)) * 0.037, 0.166, 0.126, {
-              ...p,
-              z: 0.268 * j,
-              ...b.rail,
-              profile: taper(0.48, 1),
-            })
+        for (const k of simple ? [0, 3] : [0, 1, 2, 3]) {
+          const pin = at(i * (0.264 + k * 0.067))
+          const end = 0.844 - k * 0.096
+          const d = 0.906 - k * 0.04
+          volume(start, end, simple ? 0.083 : 0.05, d, {
+            ...pin,
+            ...slate,
+            color: { r: 0.221, g: 0.343, b: 0.45 },
+            profile: taper(0.78, 0.73),
+          })
+          if (!simple && (k === 0 || k === 3)) {
+            volume(0.154, end, 0.048, 0.025, { ...pin, z: d * 0.36, ...porcelain })
           }
+        }
       }
       break
     }
     case 'AAPL': {
-      // A sunken court enclosed by tangential sections. Alternating tiny
-      // height differences keep overlapping roof mitres from z-fighting.
-      disk(0, 0.737, 0.881, { skin: ribbon, cap: s.solid })
-      disk(0.737, 0.909, 0.968, { skin: 1, profile: flare(0.83), cap: s.garden })
-      const count = simple ? 4 : 10
-      for (let i = 0; i < count; i++) {
-        const yaw = (i * 2 * Math.PI) / count
-        const w = simple ? 0.638 : 0.312
-        volume(0.909, 1 - (i % 2) * 0.003, w, 0.173, {
-          ...at(0.396 * Math.sin(yaw), 0.396 * Math.cos(yaw)),
-          yaw,
-          skin: s.enamel,
-          color: b.pearl,
-        })
-      }
+      // Every band is an annular prism with a genuine inner elevation.
+      // The recessed garden sits below the lip, including in the skyline.
+      const ring = { round: true, ring: true as const }
+      const rim = { ...ring, skin: s.enamel, color: b.pearl }
+      disk(0, 0.225, 0.649, { ...ring, skin: 1 })
+      disk(0.225, 0.653, 0.815, { ...ring, skin: ribbon, profile: flare(0.859) })
+      disk(0.653, 0.798, 0.972, { ...ring, skin: 1, profile: flare(0.815) })
+      volume(0.834, 0.871, 0.622, 0.622, grove)
       if (!simple) {
-        disk(0.909, 0.926, 0.571, { ...grove, ...at(0) })
-        disk(0.926, 0.937, 0.233, { skin: s.enamel, color: b.dark, ...at(0) })
-        for (const y of [0.22, 0.46, 0.692]) trim(y, 0.9, 0.9, { round: true, ...porcelain })
+        for (const [y, d] of [
+          [0.225, 0.707],
+          [0.431, 0.784],
+          [0.653, 0.84],
+          [0.798, 0.981],
+        ])
+          trim(y, d, d, rim)
+        volume(0.871, 0.881, 0.219, 0.155, { skin: s.enamel, color: b.dark })
+        for (const i of sides) {
+          volume(0.871, 0.909, 0.044, 0.272, { x: i * 0.188, ...grove })
+          volume(0.871, 0.894, 0.195, 0.038, { z: i * 0.192, ...grove })
+        }
+      }
+      // The outer parapet conceals the four corners of the garden slab.
+      disk(0.798, 0.964, 0.95, { ...at(0, 0, 2), ...ring, skin: ribbon })
+      disk(0.964, 1, 1.014, { ...at(0, 0, 2), ...rim })
+      break
+    }
+    case 'TSM': {
+      // Keep the wafer notch visible even in plan view. The street-level
+      // service hall sits below the circular light well, not across it.
+      deck(0.137, s.vent)
+      const ring = { round: true, ring: true as const }
+      disk(0.137, 0.91, 0.751, { ...ring, ...at(0), skin: circuit })
+      for (const [k, y] of [0.265, 0.493, 0.72, 0.91].entries()) {
+        const diameter = k === 3 ? 0.922 : 0.99
+        const plate = { ...ring, ...at(0, 0, k === 3 ? 2 : 1) }
+        disk(y, y + 0.09, diameter, { ...plate, ...porcelain, profile: taper(0.946) })
+        if (!simple) {
+          trim(y + 0.042, diameter - 0.033, diameter - 0.033, { ...plate, ...slate })
+          trim(y, diameter - 0.024, diameter - 0.024, {
+            ...plate,
+            skin: s.enamel,
+            color: { r: 0.21, g: 0.55, b: 0.76 },
+          })
+        }
+      }
+      if (!simple)
+        for (const i of sides) {
+          volume(0.137, 0.868, 0.135, 0.136, { ...at(0.339 * i, -0.331), skin: 1, cap: s.vent })
+        }
+      break
+    }
+    case 'ASML': {
+      deck(0.202, s.vent)
+      disk(0.202, 0.483, 0.78, { ...porcelain, profile: taper(0.695) })
+      disk(0.483, 0.677, 0.455, { skin: 1 })
+      disk(0.677, 0.862, 0.668, { ...slate, profile: flare(0.748) })
+      disk(0.862, 0.934, 0.758, { ...porcelain })
+      disk(0.934, 1, 0.546, {
+        skin: s.enamel,
+        color: { r: 0.18, g: 0.55, b: 0.76 },
+        profile: taper(0.729),
+      })
+      if (!simple) {
+        for (const y of [0.42, 0.483, 0.658, 0.769, 0.881]) {
+          const d = y > 0.86 ? 0.757 : y < 0.46 || y > 0.72 ? 0.613 : 0.536
+          trim(y, d, d, { round: true, ...(y === 0.42 || y > 0.86 ? slate : porcelain) })
+        }
+        for (const i of sides) {
+          const p = at(i * 0.409)
+          volume(0.202, 0.643, 0.101, 0.53, { ...p, skin: circuit, cap: s.edge })
+          volume(0.643, 0.695, 0.256, 0.584, { ...p, x: i * 0.344, ...porcelain })
+        }
       }
       break
     }
@@ -108,13 +175,15 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       }
       break
     }
+    case 'GOOG':
     case 'GOOGL': {
+      const east = plan === 'GOOG'
       deck(0.32, s.garden)
       for (const i of sides) {
         const p = at(i * 0.234)
-        const ridge = i < 0 ? 1 : 0.832
+        const ridge = i < 0 ? (east ? 0.767 : 1) : east ? 1 : 0.832
         const eave = ridge - 0.207
-        volume(0.32, eave, 0.407, 0.805, { ...p, skin: lattice, cap: s.edge })
+        volume(0.32, eave, 0.351, 0.782, { ...p, skin: lattice })
         volume(eave, ridge, 0.475, 0.981, {
           ...p,
           ...slate,
@@ -124,9 +193,26 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
         })
         trim(eave, 0.449, 0.958, { ...p, ...porcelain })
         if (!simple)
-          for (const z of [-0.333, 0, 0.333])
-            volume(0.32, eave, 0.037, 0.034, { ...p, x: i * 0.442, z, ...porcelain })
+          for (const z of [-0.333, 0.333])
+            volume(0.32, eave, 0.037, 0.034, { ...p, x: i * 0.414, z, ...porcelain })
       }
+      const hues = [
+        { r: 0.2, g: 0.518, b: 0.955 },
+        { r: 0.889, g: 0.266, b: 0.223 },
+        { r: 0.998, g: 0.745, b: 0.098 },
+        { r: 0.203, g: 0.701, b: 0.394 },
+      ]
+      const n = simple ? 1 : hues.length
+      const y = east ? 0.421 : 0.478
+      for (let k = 0; k < n; k++) {
+        volume(y, y + 0.103, 0.728 / n, 0.166, {
+          ...at(0, 0.406, 2),
+          x: 0.728 * ((k + 0.5) / n - 0.5),
+          skin: s.enamel,
+          color: hues[k],
+        })
+      }
+      if (!simple) trim(y + 0.104, 0.719, 0.149, { ...at(0, 0.406, 2), ...porcelain })
       break
     }
     case 'META':
@@ -194,6 +280,12 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
     case 'AMZN': {
       deck(0.17, s.garden)
       volume(0.17, 1, 0.826, 0.298, { ...at(0, -0.298), ...hall })
+      const conveyor = at(0, -0.118)
+      volume(0.436, 0.512, 0.931, 0.095, { ...conveyor, ...amber })
+      if (!simple) {
+        volume(0.454, 0.495, 0.911, 0.101, { ...conveyor, ...slate })
+        volume(0.512, 0.534, 0.948, 0.133, { ...conveyor, ...porcelain })
+      }
       for (const i of [-1, 0, 1]) {
         const radius = i ? 0.153 : 0.217
         const p = { ...at(i * 0.336, i ? 0.076 : 0.242), skin: lattice }
@@ -219,7 +311,7 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
         const p = at(i * 0.316, rail && !i ? 0 : -0.093)
         const end = i === (rail ? -1 : 0) ? 1 : rail ? (i ? 0.819 : 0.536) : i < 0 ? 0.781 : 0.672
         const roof: Volume = electric
-          ? { cap: s.solar }
+          ? { cap: s.solar, profile: taper(0.934, 0.913) }
           : { profile: taper(rail ? 0.64 : 0.235, 1), cap: s.edge }
         const shape = { ...p, round: rail && !i }
         const depth = rail && !i ? 0.965 : 0.747
@@ -228,7 +320,7 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
         volume(simple ? start : level, end, 0.299, depth, {
           ...shape,
           ...roof,
-          skin: electric ? ribbon : s.atrium,
+          skin: electric ? (simple ? ribbon : s.solar) : s.atrium,
         })
         if (!simple) {
           const z = rail && !i ? 0.473 : 0.286
@@ -238,6 +330,12 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
             ...(rail ? slate : electric ? vermilion : amber),
           })
         }
+      }
+      if (electric) {
+        volume(0.599, 0.648, 0.986, 0.163, { ...at(0, 0.344, 2), ...porcelain, skin: s.truss })
+        if (!simple)
+          for (const i of sides)
+            volume(start, 0.599, 0.041, 0.154, { ...at(i * 0.452, 0.344, 2), ...slate })
       }
       if (!rail) {
         volume(start, start + 0.105, 0.901, 0.166, {
@@ -514,23 +612,34 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
     }
     case '0700.HK':
     case '0939.HK':
+    case 'BABA':
     case '9988.HK': {
       const seaside = plan === '0700.HK'
-      const cloud = plan === '9988.HK'
-      const x = seaside ? 0.293 : 0.334
+      const cloud = plan === '9988.HK' || plan === 'BABA'
+      const x = seaside ? 0.293 : plan === 'BABA' ? 0.307 : 0.334
       const width = seaside ? 0.33 : 0.284
       for (const i of sides) {
         const end = seaside ? (i < 0 ? 1 : 0.846) : cloud ? 0.734 : 0.755
         const p = at(i * x, seaside ? -i * 0.046 : 0)
         const depth = seaside ? 0.731 : 0.824
-        volume(0, end, width, depth, { ...p, skin: cloud ? 3 : 1, cap: s.edge })
+        volume(0, seaside && !simple ? end - 0.052 : end, width, depth, {
+          ...p,
+          skin: cloud ? 3 : 1,
+          cap: s.edge,
+        })
+        if (seaside && !simple)
+          volume(end - 0.052, end, width, depth, {
+            ...p,
+            skin: ribbon,
+            profile: taper(0.873, 0.783),
+          })
         if (!simple) {
           for (const j of sides) {
             volume(0.016, end - 0.013, 0.031, 0.046, {
               ...p,
               x: p.x + j * width * 0.5,
               z: p.z + depth * 0.461,
-              ...(seaside ? b.rail : copper),
+              ...(seaside ? porcelain : copper),
             })
           }
         }
@@ -539,18 +648,24 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       // gaps reaches the street behind the building, even at far LOD.
       const gap = x * 2 - width
       if (seaside) {
-        for (const y of [0.123, 0.401, 0.702]) {
-          const p = at(0)
-          volume(y, y + 0.091, gap, 0.584, { ...p, ...copper })
+        for (const [k, y] of [0.123, 0.401, 0.702].entries()) {
+          const p = at(0, k === 1 ? -0.098 : 0.082)
+          const depth = 0.532 - k * 0.076
+          volume(y, y + 0.091, gap, depth, { ...p, ...copper })
           if (!simple) {
-            volume(y + 0.021, y + 0.069, gap, 0.59, { ...p, ...glass })
-            trim(y + 0.089, gap, 0.584, { ...p, ...copper })
+            volume(y + 0.021, y + 0.069, gap, depth + 0.01, { ...p, ...glass })
+            trim(y + 0.089, gap, depth, { ...p, ...copper })
           }
         }
       } else if (cloud) {
-        volume(0.256, 0.363, gap, 0.582, { ...at(0), ...glass, cap: s.garden })
+        for (const i of sides) {
+          const y = i === 1 ? 0.257 : plan === 'BABA' ? 0.481 : 0.527
+          const p = at(0, i * 0.289)
+          volume(y, y + 0.091, gap, 0.219, { ...p, ...amber, cap: s.garden })
+          if (!simple) volume(y + 0.024, y + 0.068, gap, 0.23, { ...p, skin: ribbon })
+        }
         volume(0.734, 0.824, 0.995, 0.967, { ...at(0, 0, 2), ...amber, profile: flare(0.893) })
-        volume(0.824, 1, 0.782, 0.744, { ...at(0, 0, 2), skin: circuit, cap: s.solar })
+        volume(0.824, 1, 0.731, 0.574, { ...at(0.096, -0.13, 3), skin: circuit, cap: s.solar })
         trim(0.824, 0.986, 0.957, { ...at(0, 0, 2), ...porcelain })
       } else {
         volume(0.755, 0.921, 0.958, 0.871, { ...at(0, 0, 2), skin: lattice, cap: s.solid })
@@ -817,13 +932,19 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       const electric = plan === '002594.SZ'
       deck(0.244, s.vent)
       if (electric) volume(0.244, 1, 0.253, 0.903, { ...at(-0.331), skin: circuit, cap: s.solar })
+      const arc = electric ? 0.811 : 0.926
       for (let i = 0; i < 4; i++) {
         const x = electric ? 0.131 : (i - 1.5) * 0.238
         const z = electric ? (i - 1.5) * 0.223 : 0
         const p = { ...at(x, z), yaw: electric ? Math.PI * 0.5 : 0 }
-        const end = electric ? 0.804 - 0.087 * i : i < 2 ? 1 : 0.707
+        const end = electric ? arc - 0.087 * i : i < 2 ? arc : 0.686
         const d = electric ? 0.627 : 0.846
-        volume(0.244, end, 0.164, d, { ...p, skin: ribbon, cap: s.solid })
+        volume(0.244, end, 0.164, d, {
+          ...p,
+          skin: ribbon,
+          profile: taper(0.874, 0.97),
+          cap: s.solid,
+        })
         if (!simple)
           volume(0.263, end - 0.021, 0.096, 0.049, {
             ...p,
@@ -832,25 +953,51 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
             ...copper,
           })
       }
-      if (!simple && !electric)
-        for (const i of sides)
-          volume(0.616, 0.663, 0.452, 0.073, { ...at(i * 0.236, 0.473), ...copper })
+      if (!electric || !simple) {
+        volume(arc, electric ? 0.87 : 1, electric ? 0.731 : 0.533, electric ? 0.357 : 0.948, {
+          ...at(electric ? 0.121 : -0.236, electric ? -0.307 : 0, 2),
+          round: true,
+          ...porcelain,
+          profile: taper(0.921, 0.769),
+        })
+      }
+      if (!simple)
+        for (const i of sides) {
+          const x = electric ? 0.467 : i * 0.236
+          const z = electric ? 0.216 * i : 0.455
+          volume(
+            electric ? 0.432 : 0.616,
+            electric ? 0.478 : 0.663,
+            electric ? 0.047 : 0.452,
+            electric ? 0.412 : 0.073,
+            { ...at(x, z), ...copper },
+          )
+        }
       break
     }
     case '600519.SH': {
-      deck(0.263, s.solid)
-      volume(0.263, 0.392, 0.975, 0.941, { ...slate, profile: taper(0.653) })
-      disk(0.392, 0.745, 0.622, { skin: ribbon })
-      disk(0.745, 0.858, 0.695, { ...porcelain, profile: taper(0.427) })
-      disk(0.858, 0.939, 0.296, porcelain)
-      disk(0.939, 1, 0.341, vermilion)
+      // A pair of broad, pitched roofs with narrow hip ridges. The side
+      // walls are stepped back, leaving a shadow line below each eave.
+      const white = { skin: s.courtyard, color: { r: 0.948, g: 0.925, b: 0.823 } }
+      volume(0, 0.356, 0.793, 0.674, white)
+      volume(0.356, 0.518, 0.988, 0.947, { ...slate, profile: taper(0.58, 0.29) })
+      volume(0.481, 0.769, 0.577, 0.464, white)
+      volume(0.769, 0.923, 0.856, 0.716, { ...slate, profile: taper(0.528, 0.213) })
+      volume(0.923, 0.955, 0.504, 0.167, slate)
+      volume(0.917, 1, 0.196, 0.196, { ...at(0, 0, 2), ...vermilion })
       if (!simple) {
-        trim(0.26, 0.964, 0.942, copper)
-        volume(0.389, 0.462, 0.863, 0.837, { ...slate, profile: taper(0.695) })
-        trim(0.392, 0.863, 0.841, copper)
-        trim(0.739, 0.687, 0.687, { ...copper, round: true })
-        trim(0.913, 0.303, 0.303, { ...vermilion, round: true })
-        columns(0.005, 0.262, 0.421, 0.464, vermilion)
+        trim(0.356, 0.977, 0.934, copper)
+        trim(0.769, 0.85, 0.707, copper)
+        columns(0.005, 0.356, 0.405, 0.363, vermilion)
+        columns(0.481, 0.769, 0.294, 0.259, vermilion)
+        for (const i of sides) {
+          volume(0.936, 0.981, 0.049, 0.174, {
+            x: i * 0.243,
+            ...slate,
+            profile: flare(0.529, 0.764),
+          })
+        }
+        trim(0.935, 0.207, 0.202, { ...at(0, 0, 2), ...copper })
       }
       break
     }

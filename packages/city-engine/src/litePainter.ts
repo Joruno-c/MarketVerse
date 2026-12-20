@@ -14,6 +14,7 @@ import { ground, movingGround, traffic } from './liteGround'
 import { drawRim, type RimLot } from './liteScenery'
 import { looks, viewfinder, type PhotoRequest } from './photograph'
 
+const cameras = new Map<string, Navigation['eye']>()
 function surface(solid = false) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { alpha: !solid, willReadFrequently: !solid })!
@@ -70,10 +71,42 @@ export function mount(
     skyline = surface()
   // Static perimeter roofs occlude street traffic. Share the existing
   // skyline cache and keep the pickable rows exclusively for assets.
+  // Render the neighbourhood into one temporary layer. Per-piece alpha
+  // would stack at every mullion and make the front towers opaque again.
+  let neighbourhood: ImageLayer | undefined, refining: ImageLayer | undefined
+  const paintTowers = (
+    dest: CanvasRenderingContext2D,
+    f: Aerial,
+    rows: Visible[],
+    first = true,
+    finish = true,
+    all?: Visible[],
+  ) => {
+    if (!f.p.focusSelected) {
+      facades.draw(dest, f, rows)
+      return
+    }
+    const { width, height } = dest.canvas
+    const faded = all ? (refining ??= surface()) : (neighbourhood ??= surface())
+    if (first) prepare(faded, width, height)
+    facades.draw(
+      faded.ctx,
+      f,
+      rows.filter((row) => row.t.id !== f.p.selected),
+    )
+    if (!finish) return
+    dest.save()
+    dest.globalAlpha = 0.5
+    dest.drawImage(faded.canvas, 0, 0)
+    dest.restore()
+    const target = (all ?? rows).find((row) => row.t.id === f.p.selected)
+    if (target) facades.draw(dest, f, [target])
+  }
   const rim: RimLot[] = []
   let liveLights: ReturnType<typeof ground>
   let last = 0,
     seconds = 0,
+    streetTime = 0,
     ticket = 0,
     disposed = false,
     force = true,
@@ -97,6 +130,7 @@ export function mount(
     const gap = rest.resume()
     if (gap) {
       seconds += gap.seconds
+      streetTime += gap.seconds * (p.roam === false && !p.photo ? 0.78 : 1)
       last = gap.now
     }
   }
@@ -139,6 +173,7 @@ export function mount(
   canvas.setAttribute('aria-label', cameraHint + '加减键缩放，Home 键复位。')
   frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
   command(nav.eye, p)
+  if (p.rememberView && !p.cameraAction) Object.assign(nav.eye, cameras.get(p.scene))
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
     // Photo mode removes the panel. Its replacement is a different DOM node.
@@ -163,11 +198,16 @@ export function mount(
       p.hideMarks !== next.hideMarks ||
       next.photo !== p.photo ||
       next.selected !== p.selected ||
+      next.roam !== p.roam ||
+      next.focusSelected !== p.focusSelected ||
       p.reverse !== next.reverse
     )
       clear()
     if (
       next.labels !== p.labels ||
+      next.labelNews !== p.labelNews ||
+      next.watchIds !== p.watchIds ||
+      next.roam !== p.roam ||
       next.labelLimit !== p.labelLimit ||
       next.dividend !== p.dividend
     )
@@ -190,7 +230,7 @@ export function mount(
         const f = projection(w, h, state, nav.eye, false, root.clientWidth)
         const photoRim: RimLot[] = []
         ground(g, f, photoRim)
-        traffic(g, f, seconds)
+        traffic(g, f, streetTime)
         drawRim(g, f, photoRim)
         facades.draw(g, f, visible(f))
         crane(g, f)
@@ -242,7 +282,10 @@ export function mount(
     }
     last = now
     force = false
-    if (running) seconds += delta
+    if (running) {
+      seconds += delta
+      streetTime += delta * (p.roam === false && !p.photo ? 0.78 : 1)
+    }
     const moving = frame.tick(delta, p.construction ? { structure: 0.17, crowd: 0.4 } : p.motion)
     if (frame.collapse < 1) {
       frame.advanceDeparture(delta)
@@ -257,6 +300,10 @@ export function mount(
       : frame.rows
     const state = copy(p, targets)
     if (p.benchmark) nav.eye.yaw += delta * 0.25
+    if (p.rememberView && !p.photo) {
+      if (cameras.size > 16) cameras.clear()
+      cameras.set(p.scene, { ...nav.eye })
+    }
     signature = Object.values(nav.eye).map(num).join(',')
     const interacting = nav.consumeMotion(now) || p.benchmark
     const quick = !!interacting && !!p.adaptive && !p.photo
@@ -304,7 +351,14 @@ export function mount(
           (recovery.cursor === initial || performance.now() - start < 15)
         ) {
           const end = Math.min(rows.length, recovery.cursor + 5)
-          facades.draw(skyline.ctx, full, rows.slice(recovery.cursor, end))
+          paintTowers(
+            skyline.ctx,
+            full,
+            rows.slice(recovery.cursor, end),
+            recovery.cursor === 0,
+            end === rows.length,
+            rows,
+          )
           recovery.cursor = end
           // Canvas may defer rasterisation until drawImage. Flush just this
           // batch on the software layer so the final swap stays bounded.
@@ -338,14 +392,32 @@ export function mount(
       const fk = [signature, w, h, brief, state.panel, f.radius].join('/')
       const sk = [fk, frame.appearanceVersion, retract].join('/')
       nav.view = f
-      if (quick || recovery) {
+      if (p.plain) {
+        ctx.fillStyle = p.day ? '#d3dfe8' : '#152537'
+        ctx.fillRect(0, 0, w, h)
+        ctx.strokeStyle = p.day ? '#c8d6e2' : '#1d3042'
+        ctx.beginPath()
+        for (let i = -40; i <= 40; i++) {
+          const a = f.project(i, 0, -40),
+            b = f.project(i, 0, 40)
+          const c = f.project(-40, 0, i),
+            d = f.project(40, 0, i)
+          ctx.moveTo(a.x, a.y)
+          ctx.lineTo(b.x, b.y)
+          ctx.moveTo(c.x, c.y)
+          ctx.lineTo(d.x, d.y)
+        }
+        ctx.stroke()
+        nav.rows = visible(f)
+        paintTowers(ctx, f, nav.rows)
+      } else if (quick || recovery) {
         // Camera changes invalidate every pixel. Draw the three layers in
         // place, keeping the full-sized buffers intact until the view rests.
         if (quick) floorKey = frontKey = ''
         movingGround(ctx, f, base.ctx)
-        stats = traffic(ctx, f, seconds)
+        stats = traffic(ctx, f, streetTime)
         nav.rows = visible(f)
-        facades.draw(ctx, f, nav.rows)
+        paintTowers(ctx, f, nav.rows)
         crane(ctx, f)
       } else {
         if (fk !== floorKey) {
@@ -360,19 +432,19 @@ export function mount(
         }
         ctx.drawImage(base.canvas, 0, 0)
         liveLights?.(ctx, f)
-        stats = traffic(ctx, f, seconds)
+        stats = traffic(ctx, f, streetTime)
         if (sk !== frontKey) {
           frontKey = sk
           nav.rows = visible(f)
           const layer = prepare(skyline, w, h)
           drawRim(layer, f, rim)
-          facades.draw(layer, f, nav.rows)
+          paintTowers(layer, f, nav.rows)
           crane(layer, f)
         }
         ctx.drawImage(skyline.canvas, 0, 0)
       }
       if (old.length) nav.rows = nav.rows.filter(({ t }) => frame.byId.has(t.id))
-      atmosphere(ctx, f, seconds)
+      if (!p.plain) atmosphere(ctx, f, seconds)
       progress = overlays(ctx, f, frame, seconds, now)
       if (p.overlay?.vwapHeight !== undefined && p.labels && !p.photo) {
         const tag = root.querySelector<HTMLElement>('.vwap-flag'),
@@ -414,6 +486,7 @@ export function mount(
             return { anchorX: (at.x * width) / w, anchorY: (at.y * height) / h }
           },
           controls,
+          nav.eye.zoom,
         )
       }
     }
@@ -423,6 +496,7 @@ export function mount(
     }
     const row = frame.byId.get(p.selected)
     const info = root.dataset
+    root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
     info.ready = 'true'
     info.camera = signature
     const settled = !moving && !interacting && !recovery && retract === 1
@@ -470,6 +544,8 @@ export function mount(
       actions()
       document.removeEventListener('visibilitychange', visibility)
       facades.dispose()
+      for (const layer of [neighbourhood, refining])
+        if (layer) layer.canvas.width = layer.canvas.height = 1
       base.canvas.width = skyline.canvas.width = 1
     },
   }

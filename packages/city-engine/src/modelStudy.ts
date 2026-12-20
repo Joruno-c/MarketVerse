@@ -15,7 +15,9 @@ export function paintStudy(
   day: boolean,
   marks: boolean,
 ) {
-  const ctx = canvas.getContext('2d')
+  // A study is a still, repainted only on user input. Keep its raster path
+  // stable when a visitor compares the same angle after a full turn.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
   const w = (canvas.width = 640),
     h = (canvas.height = 520)
@@ -55,7 +57,7 @@ export function paintStudy(
   })
   // The size reset already clears any previous clip and transform. Keep this
   // dedicated canvas at its default drawing state for subsequent consumers.
-  const painter = new Facades()
+  const painter = new Facades(true)
   ctx.save()
   try {
     const glow = ctx.createRadialGradient(320, 255, 24, 320, 260, 430)

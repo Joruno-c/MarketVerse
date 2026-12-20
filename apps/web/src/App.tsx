@@ -30,6 +30,8 @@ import {
   ChartNoAxesCombined,
   BellRing,
   Bot,
+  Compass,
+  Ellipsis,
 } from 'lucide-react'
 import { Renderer } from './explore/Renderer'
 import { City, StudioTools } from './explore/View'
@@ -40,17 +42,22 @@ import type { Market, Quote } from '@marketverse/shared'
 import { cities, markets, usePrefs, sign, pct, money } from './state'
 import { useFeeds } from './feeds'
 import { FeedStatus, SourceBadge } from './FeedStatus'
-import { Flag, AssetPanel, SearchBox, SelectMenu, Modal } from './Controls'
+import { Flag, AssetPanel, SearchBox, SelectMenu, Modal, type AssetSheet } from './Controls'
 import { MarketBreadth, QuoteRanking } from './MarketPulse'
 import type { Tool } from './AnalysisDesk'
 import type { ChartFocus } from './dottieMarket'
 import type { PortfolioFocus } from './empire/dottiePortfolio'
 import { useMonitor } from './useMonitor'
 import './desk.css'
+import './marketModes.css'
 
 import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
+import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
+import { catalogue, mergeStocks, street } from './world/stockBook'
+import { useAtlas } from './world/data'
+const StockTable = lazy(() => import('./world/StockTable'))
 const Atlas = lazy(() => import('./world/Atlas'))
 const Landmarks = lazy(() => import('./world/Landmarks'))
 const Lab = lazy(() => import('./growth/Lab'))
@@ -58,10 +65,14 @@ const Empire = lazy(() => import('./empire/Empire'))
 const Community = lazy(() => import('./community/Community'))
 const AnalysisDesk = lazy(() => import('./AnalysisDesk'))
 const Dottie = lazy(() => import('./Dottie'))
+const BuildingStudio = lazy(() => import('./BuildingStudio'))
 const benchmark = new URLSearchParams(location.search).get('benchmark') === '500'
 const all = '全部行业'
 type View = 'world' | 'empire' | 'tour'
 type Pop =
+  | '更多'
+  | '独立观察'
+  | '建筑历史'
   | '行情分析'
   | '行情表'
   | '行情排行'
@@ -89,7 +100,7 @@ function Footer({
     <footer>
       <div className="ticker-header">
         <Activity size={16} />
-        {cities[market][0]} · {real ? '精选行情' : '模拟行情'}
+        {cities[market][0]} · {real ? '真实行情' : '模拟行情'}
       </div>
       {picks.map((q) => {
         const s = q.symbol
@@ -209,12 +220,29 @@ function Markets() {
     labelLimit,
   } = usePrefs()
   const [portfolio] = useState(location.hash === '#portfolio')
-  const [market, setMarket] = useState<Market>('US')
+  const entryMarket = /^#stocks-(US|HK|CN)$/.exec(location.hash)?.[1] as Market | undefined
+  const [market, setMarket] = useState<Market>(entryMarket ?? 'US')
   const [selected, select] = useState(quotes[0].id)
+  const [sheet, setSheet] = useState<AssetSheet>('概览')
+  // Default quotes populate the desk without fading an entire city on arrival.
+  const [focused, spotlight] = useState(false)
+  const clearFocus = useCallback(() => {
+    spotlight(false)
+    reveal(false)
+  }, [])
+  const [roam, setRoam] = useState(false)
+  const [roamPanel, reveal] = useState(false)
+  const [performanceBar, mountBar] = useState<HTMLElement | null>(null)
   const [sector, setSector] = useState(all)
   const [filter, setFilter] = useState('全部涨跌')
   const [action, command] = useState<{ action: CameraAction }>()
-  const [pop, show] = useState<Pop>()
+  const [pop, show] = useState<Pop | undefined>(entryMarket ? '行情表' : undefined)
+  const [stockSearch, findStock] = useState('')
+  const [refreshBook, reloadBook] = useState(0)
+  const openBook = (query = '') => {
+    findStock(query)
+    show('行情表')
+  }
   const [tool, setTool] = useState<Tool>('heat')
   const chart = useRef<ChartFocus | undefined>(undefined)
   const portfolioView = useRef<PortfolioFocus | undefined>(undefined)
@@ -264,43 +292,93 @@ function Markets() {
   }, [playing])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) maximize(false)
+      if (e.key !== 'Escape' || inside || document.querySelector('dialog[open]')) return
+      if (expanded) maximize(false)
+      else if (!empire && !(e.target instanceof HTMLInputElement)) clearFocus()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
-  const [real, switchSource] = useState(portfolio)
+  }, [expanded, inside, empire, clearFocus])
+  const [real, switchSource] = useState(portfolio || !!entryMarket)
   const [cap, setCap] = useState(false)
   const feeds = useFeeds(real, market, portfolio && empire)
   const snapshot = feeds.markets[market]
   const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
-  const data = real ? feeds.data : simulated
-  const monitor = useMonitor(data, stars, real, feeds.markets)
+  const equities = real && !empire && market !== 'CRYPTO'
+  const directory = useAtlas(market, 'public', refreshBook, equities)
+  const base = useMemo(() => catalogue(market, directory.items), [market, directory.items])
+  const book = useMemo(
+    () => (equities && base.listings.size ? mergeStocks(base, snapshot?.rows) : undefined),
+    [equities, base, snapshot?.rows],
+  )
+  const local = useMemo(
+    () =>
+      book
+        ? street(book, selected, sector === all ? '' : sector, stars, filter)
+        : real
+          ? [...(snapshot?.rows ?? []), ...(snapshot?.frozen ?? [])]
+          : simulated.filter((q) => q.market === market),
+    [market, real, simulated, snapshot, book, selected, sector, stars, filter],
+  )
+  const available = useMemo(
+    () => book?.rows ?? (real ? (snapshot?.rows ?? []) : local),
+    [book, real, snapshot?.rows, local],
+  )
+  const data = useMemo(
+    () =>
+      book
+        ? [...book.rows, ...feeds.data.filter((q) => q.market !== market)]
+        : real
+          ? feeds.data
+          : simulated,
+    [book, feeds.data, market, real, simulated],
+  )
+  const streetFeeds = useMemo(
+    () =>
+      book
+        ? {
+            ...feeds.markets,
+            [market]: {
+              rows: local,
+              slots: local.map((q) => q.id),
+              connection: directory.error ? ('Offline' as const) : ('Connected' as const),
+            },
+          }
+        : feeds.markets,
+    [book, feeds.markets, market, local, directory.error],
+  )
   const marketData = useMemo(
     () =>
       real
-        ? Object.values(feeds.markets).flatMap((m) => [...m.rows, ...(m.frozen ?? [])])
+        ? Object.values(streetFeeds).flatMap((m) => [...m.rows, ...(m.frozen ?? [])])
         : simulated,
-    [real, feeds.markets, simulated],
+    [real, streetFeeds, simulated],
   )
+  const watched = useMemo(
+    () =>
+      book
+        ? [
+            ...local,
+            ...feeds.data.filter((q) => q.market !== market),
+            ...book.rows.filter((q) => stars.includes(q.id) && !local.includes(q)),
+          ]
+        : data,
+    [book, data, local, stars, feeds.data, market],
+  )
+  const monitor = useMonitor(watched, stars, real, streetFeeds)
   const heightByCap = !real && cap
   const longPrice = longTerm && !heightByCap && !empire && !benchmark
   const { models, send } = useGrowth(
     marketData,
-    feeds.markets,
+    streetFeeds,
     benchmark || view === 'tour',
     longPrice,
   )
   const [outline, trace] = useState(false)
-  const local = useMemo(
-    () =>
-      real
-        ? [...(snapshot?.rows ?? []), ...(snapshot?.frozen ?? [])]
-        : simulated.filter((q) => q.market === market),
-    [market, real, simulated, snapshot],
+  const sectorRows = useMemo(
+    () => (sector === all ? available : available.filter((q) => q.sector === sector)),
+    [available, sector],
   )
-  const available = real ? (snapshot?.rows ?? []) : local
-  const sectorRows = sector === all ? available : available.filter((q) => q.sector === sector)
   const missing =
     real && selected && selected !== 'first' && !local.some((q) => q.id === selected)
       ? quotes.find((q) => q.id === selected)
@@ -320,7 +398,12 @@ function Markets() {
         }
       })
     }
-    const aligned = marketLayout(local, heightByCap ? 'cap' : 'price', snapshot?.slots, models)
+    const aligned = marketLayout(
+      local,
+      heightByCap ? 'cap' : 'price',
+      book ? undefined : snapshot?.slots,
+      models,
+    )
     return aligned.map((t) => {
       const m = models.get(t.id)
       if (!m) return t
@@ -332,7 +415,7 @@ function Markets() {
           !heightByCap && outline && currentId === t.id ? m.layers.drawdown?.peakHeight : undefined,
       }
     })
-  }, [local, models, real, snapshot?.slots, heightByCap, outline, currentId])
+  }, [book, local, models, real, snapshot?.slots, heightByCap, outline, currentId])
   const towers = useMemo(
     () =>
       layout.filter(
@@ -345,14 +428,17 @@ function Markets() {
   const active = towers.some((t) => t.id === currentId)
     ? local.find((q) => q.id === currentId)
     : undefined
+  const panelShown = !!active && !full && (!roam || roamPanel)
+  const activeTower = active && towers.find((t) => t.id === active.id)
   const since = active && growthDate(models.get(active.id))
   const basis = heightByCap ? '按市值查看体量' : longPrice ? '长期成长' : '短期价格成长'
   const observation =
     longPrice && active ? (since ? active.symbol + ' · 自 ' + since + ' 起' : '等待可信报价') : ''
   function filterCity(industry: string, direction: string) {
+    clearFocus()
     setSector(industry)
     setFilter(direction)
-    const item = local.find(
+    const item = (book?.rows ?? local).find(
       (q) =>
         (industry === all || q.sector === industry) &&
         (direction === '全部涨跌' || (direction === '仅看上涨' ? q.change > 0 : q.change < 0)),
@@ -360,17 +446,37 @@ function Markets() {
     select(item?.id ?? '')
     command({ action: industry === all ? 'reset' : 'focus' })
   }
-  const pick = useCallback((id: string) => select(id), [])
+  const pick = useCallback((id: string) => {
+    select(id)
+    spotlight(!!id)
+    reveal(!!id)
+  }, [])
+  function mode(next: 'roam' | 'desk' | 'empire') {
+    show(undefined)
+    if (next === 'empire') {
+      if (view !== 'empire') {
+        fromAsset(undefined)
+        command(undefined)
+        viewAs('empire')
+      }
+      return
+    }
+    if (empire) command(undefined)
+    viewAs('world')
+    setRoam(next === 'roam')
+    reveal(false)
+  }
   function go(q: Quote, focus = true) {
     viewAs('world')
     show(undefined)
     setSector(all)
     setFilter('全部涨跌')
     setMarket(q.market)
-    select(q.id)
+    pick(q.id)
     command({ action: focus ? 'focus' : 'reset' })
   }
   function openMarket(m: Market, keepDesk = false) {
+    clearFocus()
     viewAs('world')
     if (!keepDesk) show(undefined)
     setSector(all)
@@ -386,41 +492,49 @@ function Markets() {
   function selectInSector(q: Quote) {
     viewAs('world')
     show(undefined)
-    select(q.id)
+    pick(q.id)
     if ((filter === '仅看上涨' && !(q.change > 0)) || (filter === '仅看下跌' && !(q.change < 0)))
       setFilter('全部涨跌')
     command({ action: 'focus' })
   }
   function toggleSource() {
     play(false)
+    if (real && location.hash.startsWith('#stocks-'))
+      window.history.replaceState(null, '', location.pathname + location.search)
     switchSource(!real)
     openMarket(market)
     // Resolve the 'first' sentinel before the feed changes its ordering.
-    select(currentId || selected)
+    select(real && !quotes.some((q) => q.id === currentId) ? 'first' : currentId || selected)
   }
   const menus = [
-    ['全球市场', Globe2, () => openMarket(market)],
+    ['全球市场', Globe2, () => mode('desk')],
     ['自选列表', Star, () => analyze('watch')],
-    ['行情表', TableProperties, () => show('行情表')],
+    ['行情表', TableProperties, () => openBook()],
     ['行情分析', ChartCandlestick, () => analyze('heat')],
-    [
-      '我的帝国',
-      Building2,
-      () => {
-        fromAsset(undefined)
-        viewAs('empire')
-      },
-    ],
+    ['我的帝国', Building2, () => mode('empire')],
   ] as const
   const title = cities[market][1]
   const cameraButtons = [
     ['缩小', Minus, () => command({ action: 'out' }), 'zoom-out'],
     ['放大', Plus, () => command({ action: 'in' }), 'zoom-in'],
     ['旋转视角', Rotate3D, () => command({ action: 'rotate' }), 'rotate'],
-    ['复位视角', Scan, () => command({ action: 'reset' }), 'reset-camera'],
+    [
+      '复位视角',
+      Scan,
+      () => {
+        clearFocus()
+        command({ action: 'reset' })
+      },
+      'reset-camera',
+    ],
     ['建筑标签', Tags, () => set({ labels: !labels }), 'labels'],
     [day ? '切换夜景' : '切换日景', day ? Moon : Sun, () => set({ day: !day }), 'day'],
-    [full ? '退出全景' : '全景模式', full ? Minimize : Maximize, () => maximize(!full), 'full'],
+    [
+      full ? '退出全景' : '全景模式 · 隐藏金融信息',
+      full ? Minimize : Maximize,
+      () => maximize(!full),
+      'full',
+    ],
   ] as const
   const latest = monitor.alerts[0]
   function askDottie() {
@@ -432,9 +546,87 @@ function Markets() {
     show('Dottie')
   }
   const subject = data.find((q) => q.id === reading.stock)
+  const studio = pop === '独立观察' || pop === '建筑历史'
+  const currentMode = empire ? 'empire' : roam ? 'roam' : 'desk'
+  const modeSwitcher = (
+    <div className="market-modes" role="group" aria-label="切换城市模式">
+      {(
+        [
+          ['desk', '专业看盘', ChartCandlestick],
+          ['roam', '城市漫游', Compass],
+          ['empire', '我的帝国', Building2],
+        ] as const
+      ).map(([id, label, Icon]) => (
+        <button
+          key={id}
+          type="button"
+          title={label}
+          data-testid={'mode-' + id}
+          aria-label={id === 'empire' ? '进入持仓城市' : label}
+          aria-pressed={currentMode === id}
+          onClick={() => mode(id)}
+        >
+          <Icon size={16} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+  const secondary = (
+    <>
+      <button
+        data-testid="atlas"
+        title="访问真实行情的全市场版图"
+        className="atlas-link"
+        onClick={() => {
+          location.hash = real ? 'atlas-' + market : 'atlas'
+        }}
+      >
+        <MapIcon size={22} />
+        全市场版图
+      </button>
+      <button
+        data-testid="landmarks"
+        title="按市值参观三地各 500 栋地标"
+        className="landmarks-open"
+        onClick={() => {
+          location.hash = 'landmarks-' + (market === 'CRYPTO' ? 'US' : market)
+        }}
+      >
+        <Landmark size={21} />
+        市值 500
+      </button>
+      {!real && (
+        <button
+          data-testid="lab"
+          className="lab-link"
+          onClick={() => {
+            location.hash = 'growth'
+          }}
+        >
+          <Blocks size={22} />
+          动态城市
+        </button>
+      )}
+      <div className="grow" />
+      <button className="dottie-link" title="Dottie · AI 解读与本机向导" onClick={askDottie}>
+        <Bot size={22} />
+        Dottie
+      </button>
+      <button onClick={() => show('建筑图例')}>
+        <Layers size={20} />
+        图例
+      </button>
+      <button onClick={() => show('操作指南')}>
+        <CircleHelp size={21} />
+        帮助
+      </button>
+    </>
+  )
   return (
     <GrowthContext.Provider value={models}>
       <main
+        data-workspace={currentMode}
         className={
           'app ' +
           (reverse ? 'reverse ' : '') +
@@ -462,7 +654,8 @@ function Markets() {
               </button>
             ))}
           </nav>
-          <SearchBox quotes={data} choose={go} />
+          {pop !== '更多' && modeSwitcher}
+          <SearchBox quotes={data} choose={go} searchAll={equities ? openBook : undefined} />
           <div className="feed-toggle">
             {!real && (
               <button
@@ -490,6 +683,13 @@ function Markets() {
               </button>
             )}
           </div>
+          <button
+            className="mobile-assistant dottie-link icon"
+            aria-label="Dottie"
+            onClick={askDottie}
+          >
+            <Bot size={19} />
+          </button>
           <button title="显示设置" className="icon settings" onClick={() => show('显示设置')}>
             <Settings2 size={20} />
           </button>
@@ -499,10 +699,25 @@ function Markets() {
             <button
               className={title === (empire ? '我的帝国' : '全球市场') ? 'current' : ''}
               key={title}
+              aria-label={title}
+              data-entry={title}
               onClick={onClick}
             >
               <Icon size={22} />
-              {title}
+              <span
+                className="rail-title"
+                data-short={
+                  title === '全球市场'
+                    ? '市场'
+                    : title === '自选列表'
+                      ? '自选'
+                      : title === '行情分析'
+                        ? '分析'
+                        : title
+                }
+              >
+                {title}
+              </span>
               {title === '自选列表' && !!monitor.unread && (
                 <b className="wl-dot" aria-hidden>
                   {monitor.unread}
@@ -510,64 +725,23 @@ function Markets() {
               )}
             </button>
           ))}
-          <button
-            data-testid="atlas"
-            title="访问真实行情的全市场版图"
-            className="atlas-link"
-            onClick={() => {
-              location.hash = real ? 'atlas-' + market : 'atlas'
-            }}
-          >
-            <MapIcon size={22} />
-            全市场版图
-          </button>
-          <button
-            data-testid="landmarks"
-            title="按市值参观三地各 500 栋地标"
-            className="landmarks-open"
-            onClick={() => {
-              location.hash = 'landmarks-' + (market === 'CRYPTO' ? 'US' : market)
-            }}
-          >
-            <Landmark size={21} />
-            市值 500
-          </button>
-          {!real && (
-            <button
-              data-testid="lab"
-              className="lab-link"
-              onClick={() => {
-                location.hash = 'growth'
-              }}
-            >
-              <Blocks size={22} />
-              动态城市
-            </button>
-          )}
-          <div className="grow" />
-          <button className="dottie-link" title="Dottie · AI 解读与本机向导" onClick={askDottie}>
-            <Bot size={22} />
-            Dottie
-          </button>
-          <button onClick={() => show('建筑图例')}>
-            <Layers size={20} />
-            图例
-          </button>
-          <button onClick={() => show('操作指南')}>
-            <CircleHelp size={21} />
-            帮助
+          {pop !== '更多' && <div className="rail-secondary">{secondary}</div>}
+          <button className="rail-more" aria-expanded={pop === '更多'} onClick={() => show('更多')}>
+            <Ellipsis size={22} />
+            更多
           </button>
         </aside>
-        <section className={'stage ' + (!full && (empire || active) ? 'panel-open' : '')}>
+        <section className={'stage ' + (!full && (empire || panelShown) ? 'panel-open' : '')}>
           {full && (
             <div className="simulation-badge">
               {real ? '真实行情' : '模拟行情'}
-              {!empire && ' · ' + basis + (observation && ' · ' + observation)}
+              {!empire && !expanded && ' · ' + basis + (observation && ' · ' + observation)}
             </div>
           )}
           {empire ? (
             <Suspense fallback={<div className="glass no-matches">加载个人城市…</div>}>
               <Empire
+                performanceBar={performanceBar}
                 onPortfolio={rememberPortfolio}
                 real={real}
                 rates={feeds.fx}
@@ -587,13 +761,21 @@ function Markets() {
                 towers={towers}
                 scene={market}
                 selected={currentId}
+                rememberView
+                focusSelected={focused && !missing && !!active && !benchmark}
+                onClearFocus={clearFocus}
+                quotes={book ? local : sectorRows}
+                samples={monitor}
+                watchIds={stars}
+                roam={roam}
+                hideMarks={expanded}
                 onSelect={pick}
                 day={day}
                 reverse={reverse}
                 high={high}
                 reduced={reduced}
-                labels={labels && !benchmark}
-                panel={!!active && !full}
+                labels={labels && !benchmark && !expanded}
+                panel={panelShown}
                 cameraAction={action}
                 benchmark={benchmark}
               />
@@ -602,12 +784,18 @@ function Markets() {
                   <div className="city-title" key={market}>
                     <div className="flex items-center gap-3">
                       <h1>{title}</h1>
-                      <MarketBreadth rows={sectorRows} real={real} open={() => show('行情排行')} />
+                      {!roam && (
+                        <MarketBreadth
+                          rows={sectorRows}
+                          real={real}
+                          open={() => show('行情排行')}
+                        />
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <SelectMenu
                         id="sector"
-                        items={[all, ...new Set(local.map((q) => q.sector))]}
+                        items={[all, ...new Set((book?.rows ?? local).map((q) => q.sector))]}
                         value={sector}
                         onChange={(v) => filterCity(v, filter)}
                       />
@@ -629,37 +817,59 @@ function Markets() {
                         </button>
                       )}
                     </div>
-                    <div className="price-scale" role="group" aria-label="市场楼高尺度">
-                      {heightByCap ? (
-                        <small>{basis}</small>
-                      ) : (
-                        <>
-                          <button
-                            data-testid="short-scale"
-                            aria-pressed={!longPrice}
-                            onClick={() => set({ longTerm: false })}
-                          >
-                            短期价格
-                          </button>
-                          <button
-                            data-testid="long-scale"
-                            aria-pressed={longPrice}
-                            onClick={() => set({ longTerm: true })}
-                          >
-                            长期成长
-                          </button>
-                          {observation && <small data-testid="market-since">{observation}</small>}
-                        </>
-                      )}
-                    </div>
+                    {!roam && (
+                      <div className="price-scale" role="group" aria-label="市场楼高尺度">
+                        {heightByCap ? (
+                          <small>{basis}</small>
+                        ) : (
+                          <>
+                            <button
+                              data-testid="short-scale"
+                              aria-pressed={!longPrice}
+                              onClick={() => set({ longTerm: false })}
+                            >
+                              短期价格
+                            </button>
+                            <button
+                              data-testid="long-scale"
+                              aria-pressed={longPrice}
+                              onClick={() => set({ longTerm: true })}
+                            >
+                              长期成长
+                            </button>
+                            {observation && <small data-testid="market-since">{observation}</small>}
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {equities && (
+                      <button
+                        className="glass stocks-open"
+                        data-testid="stocks-open"
+                        onClick={() => openBook()}
+                        title="按公司或代码查找股票，查看报价覆盖率和缺价原因"
+                      >
+                        <TableProperties size={15} />
+                        全部股票{' '}
+                        <b>
+                          {book
+                            ? book.priced + ' / ' + book.items.length
+                            : directory.error
+                              ? '重试'
+                              : '同步中'}
+                        </b>
+                      </button>
+                    )}
                     {real && (
                       <SourceBadge market={market} feeds={feeds} open={() => show('行情与外汇')} />
                     )}
                   </div>
-                  {active && (
+                  {panelShown && active && activeTower && (
                     <AssetPanel
                       key={active.id}
                       q={active}
+                      sheet={sheet}
+                      setSheet={setSheet}
                       unavailable={missing?.symbol}
                       frozen={real && !available.some((q) => q.id === active.id)}
                       tools={
@@ -678,7 +888,15 @@ function Markets() {
                           </button>
                         </div>
                       }
-                      tower={towers.find((t) => t.id === active.id)}
+                      tower={activeTower}
+                      cap={heightByCap}
+                      ask={askDottie}
+                      observe={(history) => show(history ? '建筑历史' : '独立观察')}
+                      focused={focused && !missing}
+                      release={clearFocus}
+                      insights={
+                        models.has(active.id) && <InsightCard market q={active} cap={heightByCap} />
+                      }
                       metrics={
                         models.has(active.id) && (
                           <MarketStats
@@ -696,6 +914,7 @@ function Markets() {
                           className="primary"
                           disabled={real && !data.some((q) => q.id === active.id)}
                           onClick={() => {
+                            command(undefined)
                             fromAsset(active.id)
                             viewAs('empire')
                           }}
@@ -704,22 +923,31 @@ function Markets() {
                           添加至持仓
                         </button>
                       }
-                      close={() => select('')}
-                      focus={() => command({ action: 'focus' })}
+                      close={() => pick('')}
+                      focus={() => {
+                        pick(active.id)
+                        command({ action: 'focus' })
+                      }}
                     />
                   )}
-                  <button className="glass legend" onClick={() => show('建筑图例')}>
-                    <div>
-                      {real ? (market === 'CRYPTO' ? '24h 涨跌幅' : '较昨收涨跌幅') : '当日涨跌幅'}
-                      <BadgeInfo size={13} />
-                    </div>
-                    <i />
-                    <div>
-                      <span>−3%</span>
-                      <span>0%</span>
-                      <span>+3%</span>
-                    </div>
-                  </button>
+                  {!roam && (
+                    <button className="glass legend" onClick={() => show('建筑图例')}>
+                      <div>
+                        {real
+                          ? market === 'CRYPTO'
+                            ? '24h 涨跌幅'
+                            : '较昨收涨跌幅'
+                          : '当日涨跌幅'}
+                        <BadgeInfo size={13} />
+                      </div>
+                      <i />
+                      <div>
+                        <span>−3%</span>
+                        <span>0%</span>
+                        <span>+3%</span>
+                      </div>
+                    </button>
+                  )}
                 </>
               )}
             </>
@@ -732,7 +960,8 @@ function Markets() {
                   title={title}
                   data-testid={id}
                   onClick={act}
-                  aria-pressed={id === 'labels' ? labels : undefined}
+                  disabled={id === 'labels' && expanded}
+                  aria-pressed={id === 'labels' ? labels && !expanded : undefined}
                 >
                   <Icon size={18} />
                 </button>
@@ -743,7 +972,7 @@ function Markets() {
           {!inside &&
             !empire &&
             !towers.length &&
-            (real && !local.length ? (
+            (real && !available.length && !local.length ? (
               <div className="glass missing-feed" role="status">
                 <h2>
                   {snapshot?.error ? '暂无可用报价' : '正在连接' + cities[market][0] + '行情…'}
@@ -762,10 +991,10 @@ function Markets() {
                         className="primary"
                         onClick={() => {
                           if (market === 'CRYPTO') toggleSource()
-                          else location.hash = 'atlas-' + market
+                          else openBook()
                         }}
                       >
-                        {market === 'CRYPTO' ? '离线模拟' : '查看' + cities[market][0] + '版图'}
+                        {market === 'CRYPTO' ? '离线模拟' : '查询' + cities[market][0] + '全部股票'}
                       </button>
                     </div>
                   </>
@@ -775,7 +1004,11 @@ function Markets() {
               <div className="glass no-matches">没有符合条件的建筑</div>
             ))}
         </section>
-        <Footer quotes={sectorRows} go={selectInSector} real={real} market={market} />
+        {empire ? (
+          <footer className="portfolio-strip" data-testid="portfolio-strip" ref={mountBar} />
+        ) : (
+          !roam && <Footer quotes={sectorRows} go={selectInSector} real={real} market={market} />
+        )}
         {!pop && !full && latest && !!monitor.unread && (
           <div className="wl-toast glass" role="status">
             <button onClick={() => analyze('watch')}>
@@ -791,13 +1024,14 @@ function Markets() {
         {pop && (
           <Modal
             key={pop}
+            className={studio ? 'studio-modal' : pop === '更多' ? 'more-modal' : ''}
             title={pop === '行情排行' ? '行情表' : pop}
             close={() => show(undefined)}
             toolbar={
               pop === '行情分析' && (
                 <>
                   <small className={'desk-mode' + (real ? ' real' : '')}>
-                    {real ? '精选' : '模拟'} · {available.length} 项
+                    {real ? (book ? '有报价' : '精选') : '模拟'} · {available.length} 项
                   </small>
                   <select
                     className="desk-market"
@@ -818,17 +1052,65 @@ function Markets() {
               )
             }
           >
+            {studio &&
+              (activeTower && active ? (
+                <Suspense fallback={<p>正在载入建筑…</p>}>
+                  <BuildingStudio
+                    tower={activeTower}
+                    quote={active}
+                    day={day}
+                    reverse={reverse}
+                    reduced={reduced}
+                    real={real}
+                    history={pop === '建筑历史'}
+                    close={() => show(undefined)}
+                  />
+                </Suspense>
+              ) : (
+                <p role="status">当前建筑已不在筛选结果中，请重新选择。</p>
+              ))}
+            {pop === '更多' && (
+              <>
+                {modeSwitcher}
+                <div className="more-grid">
+                  <button onClick={() => openBook()}>
+                    <TableProperties size={22} />
+                    行情表
+                  </button>
+                  {secondary}
+                </div>
+              </>
+            )}
             {pop === '行情与外汇' && <FeedStatus market={market} feeds={feeds} />}
-            {(pop === '行情表' || pop === '行情排行') && (
-              <QuoteRanking
-                ranking={pop === '行情排行'}
-                selected={currentId}
-                market={market}
-                sector={sector}
-                real={real}
-                rows={sectorRows}
-                choose={selectInSector}
-              />
+            {pop === '行情表' && equities ? (
+              <Suspense fallback={<p>正在打开股票行情…</p>}>
+                <StockTable
+                  key={market}
+                  record={directory}
+                  market={market}
+                  selected={currentId}
+                  search={stockSearch}
+                  book={book ?? mergeStocks(base)}
+                  retry={() => reloadBook((n) => n + 1)}
+                  choose={go}
+                  changeMarket={(m) => {
+                    findStock('')
+                    openMarket(m, true)
+                  }}
+                />
+              </Suspense>
+            ) : (
+              (pop === '行情表' || pop === '行情排行') && (
+                <QuoteRanking
+                  ranking={pop === '行情排行'}
+                  selected={currentId}
+                  market={market}
+                  sector={sector}
+                  real={real}
+                  rows={sectorRows}
+                  choose={selectInSector}
+                />
+              )
             )}
             {pop === '行情分析' && (
               <Suspense fallback={<p>正在打开看盘工具…</p>}>
@@ -845,7 +1127,7 @@ function Markets() {
                   choose={go}
                   open={openMarket}
                   monitor={monitor}
-                  issue={snapshot?.error}
+                  issue={book ? directory.error : snapshot?.error}
                 />
               </Suspense>
             )}
@@ -873,8 +1155,7 @@ function Markets() {
                     if (target === 'locate') return
                     if (target === 'empire') {
                       show(undefined)
-                      fromAsset(undefined)
-                      viewAs('empire')
+                      mode('empire')
                     } else if (target === 'help') show('操作指南')
                     else if (target === 'table') show('行情表')
                     else if (target === 'status') show('行情与外汇')
@@ -960,7 +1241,8 @@ function Markets() {
                 </p>
                 <p>
                   默认使用离线模拟。先选美股、港股或 A
-                  股，点击「真实行情」查看该市场的精选报价。点击行情状态核对来源、时间、授权和汇率。搜索范围仅限已加载的报价。更多股票可在「全市场版图」中查找。
+                  股，点击「真实行情」自动同步该市场的挂牌股票。打开「全部股票」可筛选行业、核对缺价原因或查询单股。城市优先展示自选和当前选中的股票，每次最多绘制
+                  48 栋。点击精选行情状态核对来源、时间、授权和汇率。
                 </p>
                 <p>
                   「行情表」可以按代码、价格、涨跌幅、成交量或市值排序，点星标加入自选。点城名旁的涨跌分布可直接打开排行。排行和分布按当前行业统计，不受「仅看上涨」或「仅看下跌」影响。

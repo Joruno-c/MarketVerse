@@ -65,6 +65,16 @@ it('标签达到上限后停止遍历，换序、遮挡、收紧上限时正确�
   expect(visible()).toEqual([first])
   position(0)
   expect(visible()).toHaveLength(0)
+  // Keep the selected quote visible if a control only blocks its extra news line.
+  const toggle = vi.fn()
+  Object.assign(third, { toggleAttribute: toggle })
+  props.selected = third.id
+  props.labelNews = '财报记录'
+  position(1)
+  expect(toggle).toHaveBeenLastCalledWith('data-show-news', true)
+  position(1, [{ left: 360, right: 420, width: 60, top: 140, bottom: 155 } as DOMRect])
+  expect(toggle).toHaveBeenLastCalledWith('data-show-news', false)
+  expect(visible()).toEqual([third])
 })
 
 it('调试面板变高或收起时通知标签重新排版，退出城市后停止监听', () => {

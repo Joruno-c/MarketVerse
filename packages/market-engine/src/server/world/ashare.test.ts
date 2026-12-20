@@ -63,6 +63,19 @@ describe('公开单股日线与来源直接公布的换手率', () => {
     expect(parse({ ...raw, data: [{ ...latest, turnover: '--' }] }).turnoverPct).toBeUndefined()
     for (const q of [us, hk]) expect(parse(raw, q).quote.volume).toBeUndefined()
   })
+  it('港股人民币柜台只查询原始五位代码，拒绝港元主柜台和错币种回包', () => {
+    const rmb: Instrument = {
+      ...hk,
+      symbol: '80700.HK',
+      currency: 'CNY',
+      id: 'HKEX:stock:80700.HK:CNY',
+    }
+    expect(parse({ ...raw, symbol: 'hk80700', currency: 'CNY' }, rmb).quote.id).toBe(rmb.id)
+    expect(() => parse({ ...raw, symbol: 'hk00700' }, rmb)).toThrow('offline')
+    expect(() => parse({ ...raw, currency: 'HKD' }, rmb)).toThrow('offline')
+    expect(() => parse(raw, { ...rmb, id: hk.id })).toThrow('unsupported')
+    expect(() => parse(raw, { ...hk, currency: 'CNY' })).toThrow('unsupported')
+  })
   it('盘中日线不伪造时分，注意美国冬夏令、香港半日市和周末', () => {
     expect(parse(raw, cn, Date.parse('2026-12-11T03:59Z')).quote.source).toContain('盘中')
     expect(parse(raw, us, Date.parse('2026-12-11T14:40Z')).quote.source).toContain('盘中')

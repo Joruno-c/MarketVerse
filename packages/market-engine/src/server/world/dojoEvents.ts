@@ -10,6 +10,7 @@ import { marketSession } from '../../session'
 import { sameCompany } from './asiaIndustry'
 import { hasMainlandNameProof, recheckShanghaiXd, requiredXdDates } from './mainlandXd'
 import { verifiedArchivedHkIndication } from './hkArchive'
+import { hkCloseProof, hkCloseSource } from './hkReconciled'
 import { hkSourceConflict, recheckHkStock } from './hkIdentity'
 import { dojoDates, dojoEventFile, dojoLoader, dojoQuotes, type DojoRow } from './dojo'
 import { compareNames, referenceVenue } from './referenceListings'
@@ -96,7 +97,11 @@ async function verifiedListing(i: WorldItem, o: WorldOptions) {
       indication.price !== separate.price)
   )
     throw unsupported()
-  const row = indication ? separate : master?.get(symbol)
+  const row = indication
+    ? separate
+    : hk && i.quote?.source === hkCloseSource
+      ? hkCloseProof(i, master, o.now)?.row
+      : master?.get(symbol)
   if (
     !row ||
     row.symbol !== symbol ||

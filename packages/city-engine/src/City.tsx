@@ -2,7 +2,7 @@ import { districtFor } from './streetLife'
 import { arrange, Labels, labelOrder, watchLabelPanel } from './labels'
 import { createFinancialFX } from './FinancialFX'
 import type { DividendFlight, MetricOverlay } from './financeLayers'
-import type { Market } from '@marketverse/shared'
+import type { Market, Quote } from '@marketverse/shared'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // Only load the camera controller, not the entire collection of Drei helpers.
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
@@ -30,6 +30,16 @@ import { photograph, type PhotoRequest } from './photograph'
 
 export type CameraAction = 'in' | 'out' | 'rotate' | 'reset' | 'focus' | 'inspect'
 export interface CityProps {
+  focusSelected?: boolean
+  onClearFocus?: () => void
+  roam?: boolean
+  watchIds?: readonly string[]
+  quotes?: readonly Quote[]
+  rememberView?: boolean
+  /** In the standalone architectural viewer, use the full available height. */
+  study?: number
+  plain?: boolean
+  onTowerHover?: (id?: string, x?: number, y?: number) => void
   towers: Tower[]
   selected: string
   onSelect: (id: string) => void
@@ -39,6 +49,8 @@ export interface CityProps {
   high: boolean
   reduced: boolean
   labels: boolean
+  /** Brief, optional line over the selected tower. Never included in photographs. */
+  labelNews?: string
   cameraAction?: { action: CameraAction }
   panel: boolean
   follow?: Grid & { height: number }
@@ -63,10 +75,12 @@ export interface CityProps {
   onMove?: (id: string, to: Grid) => void
 }
 type Controls = ComponentRef<typeof OrbitControls>
+const cameras = new Map<string, { eye: T.Vector3; to: T.Vector3; zoom: number }>()
 const home = new T.Vector3(28, 37, 40)
 const look = new T.Vector3(0, 3.9, 0)
 const squareView = new T.Vector3(18, 35, 44)
 const squareCenter = new T.Vector3(-pitch * 0.5, 4, -pitch * 0.5)
+const studioCenter = new T.Vector3(-pitch * 0.5, 2.6, -pitch * 0.5)
 const replayMotion = { structure: 0.17, crowd: 0.4 }
 function Peak({ tower }: { tower: Tower }) {
   const key = modelKey([tower])
@@ -88,9 +102,10 @@ function useRelease(group: T.Group) {
         if (obj instanceof T.Mesh) {
           obj.geometry.dispose()
           if (obj instanceof T.InstancedMesh) obj.dispose()
-          const material = obj.material
-          material.map?.dispose()
-          material.dispose()
+          for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+            material.map?.dispose()
+            material.dispose()
+          }
         }
       })
     },
@@ -147,7 +162,7 @@ function Marker({ t, valid = true }: { t: Grid; valid?: boolean }) {
         <group key={i} rotation-y={(i * Math.PI) / 2}>
           <mesh position={[0, 0, 1.6]}>
             <boxGeometry args={[3.25, 0.05, 0.06]} />
-            <meshBasicMaterial color={valid ? '#7deaff' : '#ff3344'} toneMapped={false} />
+            <meshBasicMaterial color={valid ? '#A7D7FF' : '#ff3344'} toneMapped={false} />
           </mesh>
           <mesh position={[0, 0, 1.6]}>
             <boxGeometry args={[3.3, 0.04, 0.25]} />
@@ -178,6 +193,8 @@ function Scene(props: ViewProps) {
     el,
     onSelect,
     onMove,
+    onTowerHover,
+    onClearFocus,
     cameraAction,
     personal,
     benchmark,
@@ -202,6 +219,7 @@ function Scene(props: ViewProps) {
   useEffect(() => climate.dispose, [climate])
   const running = animated && !reduced && !benchmark
   const seconds = useRef(0)
+  const streetTime = useRef(0)
   const captured = useRef<PhotoRequest | undefined>(undefined)
   const lastLabel = useRef('')
   useLayoutEffect(() => {
@@ -229,7 +247,11 @@ function Scene(props: ViewProps) {
   }, [
     labels,
     labelLimit,
+    props.labelNews,
     showGrowth,
+    props.watchIds,
+    props.roam,
+    props.focusSelected,
     props.dividend,
     props.overlay,
     towers,
@@ -246,8 +268,18 @@ function Scene(props: ViewProps) {
   const [drop, setDrop] = useState<(Grid & { valid: boolean }) | null>(null)
   const model = modelKey(towers)
   const geometry = useMemo(
-    () => createTowers(JSON.parse(model), selected, day, reverse, high, focus, focus.far),
-    [model, selected, day, reverse, high, focus],
+    () =>
+      createTowers(
+        JSON.parse(model),
+        selected,
+        day,
+        reverse,
+        high,
+        focus,
+        focus.far,
+        props.focusSelected,
+      ),
+    [model, selected, day, reverse, high, focus, props.focusSelected],
   )
   useRelease(geometry)
   const badges = JSON.stringify(
@@ -294,17 +326,19 @@ function Scene(props: ViewProps) {
   const cells = JSON.stringify(district.map(({ x, z }) => ({ x, z })))
   const square = showGrowth && towers.length === 4
   const compactStudy = square && panel && size.width <= 800 && size.height > 500
-  const aim = square ? squareCenter : look
+  const aim = square ? (props.plain ? studioCenter : squareCenter) : look
   const eyeHome = square ? squareView : home
-  const marketSpan = props.capView ? (size.height < 500 ? 34 : 26) : 24.5
+  const marketSpan = props.study || (props.capView ? (size.height < 500 ? 34 : 26) : 24.5)
   const capOffset = props.capView ? size.height * 0.065 : 0
   const baseline = Math.max(
     10,
     Math.min(
       compactStudy
         ? (size.height - 350) / 14
-        : size.height / (square ? 18.75 : building ? 22 : personal ? 19 : marketSpan),
-      (size.width - (panel && size.width > 800 ? 300 : 0)) / (square ? 12.5 : 18),
+        : size.height /
+            (square ? (props.plain ? 13.9 : 18.75) : building ? 22 : personal ? 19 : marketSpan),
+      (size.width - (panel && size.width > 800 ? 300 : 0)) /
+        (props.study ? 6.5 : square ? 12.5 : 18),
     ),
   )
   const tween = useRef<{ to: T.Vector3; eye: T.Vector3; zoom: number } | null>(null)
@@ -349,6 +383,7 @@ function Scene(props: ViewProps) {
     if (act === 'reset') {
       eye.copy(eyeHome)
       to.copy(aim)
+      if (props.study) to.y = (props.study - 3) * 0.45
       zoom = baseline
     }
     if (act === 'focus' && target) to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
@@ -379,7 +414,18 @@ function Scene(props: ViewProps) {
       tween.current = null
     } else tween.current = { to, eye, zoom }
     invalidate()
-  }, [cameraAction, cam, baseline, target, reduced, invalidate, aim, eyeHome, size.height])
+  }, [
+    cameraAction,
+    cam,
+    baseline,
+    target,
+    reduced,
+    invalidate,
+    aim,
+    eyeHome,
+    size.height,
+    props.study,
+  ])
   useLayoutEffect(() => {
     const c = controls.current
     if (!c) return
@@ -396,7 +442,20 @@ function Scene(props: ViewProps) {
       invalidate()
       return
     }
+    const remembered =
+      !previous && props.rememberView && !cameraAction ? cameras.get(scene) : undefined
+    if (remembered) {
+      c.target.copy(remembered.to)
+      cam.position.copy(remembered.eye).add(c.target)
+      cam.zoom = baseline * remembered.zoom
+      cam.updateProjectionMatrix()
+      tween.current = null
+      c.update()
+      invalidate()
+      return
+    }
     const to = aim.clone()
+    if (props.study) to.y = (props.study - 3) * 0.45
     if (cameraAction?.action === 'focus' && target)
       to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
     if (el.current) el.current.dataset.ready = 'false'
@@ -409,7 +468,21 @@ function Scene(props: ViewProps) {
       tween.current = null
     } else tween.current = { to, eye: eyeHome, zoom: baseline }
     invalidate()
-  }, [scene, baseline, cam, invalidate, el, reduced, benchmark, target, cameraAction, aim, eyeHome])
+  }, [
+    scene,
+    baseline,
+    cam,
+    invalidate,
+    el,
+    reduced,
+    benchmark,
+    target,
+    cameraAction,
+    aim,
+    eyeHome,
+    props.rememberView,
+    props.study,
+  ])
 
   const anchor = props.follow
   useLayoutEffect(() => {
@@ -480,7 +553,10 @@ function Scene(props: ViewProps) {
         ),
         cam,
       )
-      const hit = ray.intersectObjects([...geometry.children, signs.mesh], false)[0]
+      const hit = ray.intersectObjects(
+        hideMarks ? geometry.children : [...geometry.children, signs.mesh],
+        false,
+      )[0]
       return hit?.object.userData.ids[hit.instanceId!] as string | undefined
     }
     let down = pointer.current
@@ -491,6 +567,7 @@ function Scene(props: ViewProps) {
         if (down) down.moved = true
         return
       }
+      onTowerHover?.()
       pointer.current = down = {
         x: ev.clientX,
         y: ev.clientY,
@@ -523,6 +600,7 @@ function Scene(props: ViewProps) {
       }
       if (ev.buttons && !(onMove && down?.id)) return
       const id = pick(ev)
+      if (ev.pointerType === 'mouse' && !down) onTowerHover?.(id, ev.clientX, ev.clientY)
       canvas.style.cursor = id ? (onMove ? 'move' : 'pointer') : 'grab'
       if (onMove && down?.id) {
         // Pointer samples can stay on one plot for many frames. Keep the
@@ -541,6 +619,7 @@ function Scene(props: ViewProps) {
       if (ev.type === 'pointerup') {
         if (!down.moved && Math.hypot(down.x - ev.clientX, down.y - ev.clientY) < 6) {
           if (id && id === down.id) onSelect(id)
+          else if (!id && !down.id) onClearFocus?.()
         } else if (down.id && onMove) {
           const p = place()
           if (p?.valid) onMove(down.id, { x: p.x, z: p.z })
@@ -549,6 +628,8 @@ function Scene(props: ViewProps) {
       pointer.current = down = undefined
     }
     canvas.addEventListener('pointerdown', begin, true)
+    const leaveTower = () => onTowerHover?.()
+    canvas.addEventListener('pointerleave', leaveTower)
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', end)
     canvas.addEventListener('pointercancel', end)
@@ -556,12 +637,26 @@ function Scene(props: ViewProps) {
     return () => {
       c.enabled = true
       canvas.removeEventListener('pointerdown', begin, true)
+      canvas.removeEventListener('pointerleave', leaveTower)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', end)
       canvas.removeEventListener('pointercancel', end)
       canvas.removeEventListener('lostpointercapture', end)
     }
-  }, [gl, cam, geometry, onSelect, onMove, towers, radius, signs, photo])
+  }, [
+    gl,
+    cam,
+    geometry,
+    onSelect,
+    onMove,
+    towers,
+    radius,
+    signs,
+    photo,
+    hideMarks,
+    onClearFocus,
+    onTowerHover,
+  ])
   useFrame((state, delta) => {
     const c = controls.current,
       root = el.current
@@ -589,6 +684,14 @@ function Scene(props: ViewProps) {
       cam.position.add(bounded.clone().sub(c.target))
       c.target.copy(bounded)
     }
+    if (props.rememberView && !photo && !tween.current) {
+      const saved = cameras.get(scene) ?? { eye: new T.Vector3(), to: new T.Vector3(), zoom: 1 }
+      saved.to.copy(c.target)
+      saved.eye.copy(cam.position).sub(c.target)
+      saved.zoom = cam.zoom / baseline
+      if (cameras.size > 16) cameras.clear()
+      cameras.set(scene, saved)
+    }
     const view = cam
     const center = c.target
     const x = Math.round(center.x / (pitch * 3)) * 3,
@@ -596,13 +699,17 @@ function Scene(props: ViewProps) {
       far = cam.zoom < baseline * 0.69
     if (x !== focus.x || z !== focus.z || far !== focus.far) setFocus({ x, z, far })
     view.updateMatrixWorld()
-    if (running && !document.hidden) seconds.current += Math.min(delta, 0.125)
+    if (running && !document.hidden) {
+      const elapsed = Math.min(delta, 0.125)
+      seconds.current += elapsed
+      streetTime.current += elapsed * (props.roam === false && !photo ? 0.78 : 1)
+    }
     climate.update(view, seconds.current)
     const moving = frame.tick(
       Math.min(delta, 0.25),
       motion ?? (building ? replayMotion : undefined),
     )
-    roads.current?.userData.update?.(seconds.current, view, running, frame)
+    roads.current?.userData.update?.(streetTime.current, view, running, frame)
     if (frame.collapse < 1 && departures.userData.load) {
       frame.advanceDeparture(Math.min(0.085, delta))
       departing.retract(leaving, frame.collapse)
@@ -630,7 +737,15 @@ function Scene(props: ViewProps) {
     if (t !== undefined) root.dataset.progress = t.toFixed(4)
     else if (root.dataset.progress) delete root.dataset.progress
     if (moving) invalidate()
-    if (!hideMarks) signs.place(view, frame.rows, selected, frame.version)
+    if (!hideMarks)
+      signs.place(
+        view,
+        frame.rows,
+        selected,
+        frame.version,
+        props.focusSelected || props.roam,
+        cam.zoom < baseline * 0.83,
+      )
     const signature = [...view.position.toArray(), cam.zoom].map((n) => n.toFixed(4)).join(',')
     // Don't adapt the reference benchmark or a photographer's viewfinder.
     const tier = quality.update(
@@ -659,7 +774,10 @@ function Scene(props: ViewProps) {
       }
     }
     gl.render(state.scene, view)
+    root.toggleAttribute('data-moving', !!(tier || move) && !benchmark)
     root.dataset.camera = signature
+    root.dataset.calls = String(gl.info.render.calls)
+    root.dataset.triangles = String(gl.info.render.triangles)
     root.dataset.ready = 'true'
     root.dataset.settled = String(!tier && !moving && frame.collapse === 1 && !tween.current)
     if (frame.collapse < 1 && departing.rows.length)
@@ -692,26 +810,42 @@ function Scene(props: ViewProps) {
     if (lastLabel.current === labelKey) return
     lastLabel.current = labelKey
     const v = new T.Vector3()
-    arrange(root, props, props.priority, frame, size, (t, height) => {
-      v.set(t.x * pitch, height + (t.id === selected ? 1.52 : 0.68), t.z * pitch).project(cam)
-      return { anchorX: ((v.x + 1) * size.width) / 2, anchorY: ((1 - v.y) * size.height) / 2 }
-    })
+    arrange(
+      root,
+      props,
+      props.priority,
+      frame,
+      size,
+      (t, height) => {
+        v.set(t.x * pitch, height + (t.id === selected ? 1.52 : 0.68), t.z * pitch).project(cam)
+        return { anchorX: ((v.x + 1) * size.width) / 2, anchorY: ((1 - v.y) * size.height) / 2 }
+      },
+      undefined,
+      cam.zoom / baseline,
+    )
   }, 1)
   return (
     <>
       <primitive object={climate.fog} attach="fog" />
       <primitive object={climate.group} />
-      <color attach="background" args={[climate.fog.color]} />
-      <Ground
-        roadRef={roads}
-        climate={climate}
-        theme={districtFor(scene, personal)}
-        cells={cells}
-        radius={radius}
-        day={day}
-        high={high}
-        personal={!!personal}
+      <color
+        attach="background"
+        args={[props.plain ? (day ? '#d3dfe8' : '#152537') : climate.fog.color]}
       />
+      {props.plain ? (
+        <gridHelper args={[80, 80, day ? '#bccad6' : '#24364b', day ? '#c8d6e2' : '#1d3042']} />
+      ) : (
+        <Ground
+          roadRef={roads}
+          climate={climate}
+          theme={districtFor(scene, personal)}
+          cells={cells}
+          radius={radius}
+          day={day}
+          high={high}
+          personal={!!personal}
+        />
+      )}
       <primitive object={geometry} />
       <primitive object={effects.group} />
       {!photo && target && target.peak !== undefined && target.peak > target.height && (
@@ -754,13 +888,17 @@ export default function WebCity(props: CityProps & { onLost: () => void }) {
     root.addEventListener('webglcontextlost', props.onLost, true)
     return () => root.removeEventListener('webglcontextlost', props.onLost, true)
   }, [props.onLost])
-  const priority = useMemo(() => labelOrder(towers, selected), [towers, selected])
+  const priority = useMemo(
+    () => labelOrder(towers, selected, props.watchIds),
+    [towers, selected, props.watchIds],
+  )
   return (
     <div
       className="city"
       ref={el}
       data-testid="city"
       data-renderer="webgl"
+      data-other-opacity={props.focusSelected ? 0.5 : 1}
       data-volatility={props.photo ? undefined : props.overlay?.volatility}
       data-vwap={props.photo ? undefined : props.overlay?.vwapHeight}
       data-turnover={props.photo ? undefined : props.overlay?.turnover}

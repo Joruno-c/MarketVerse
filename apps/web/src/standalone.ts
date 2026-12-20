@@ -36,6 +36,7 @@ let market: Market = 'US',
   shared = false,
   paused = reduced.matches,
   selected = '',
+  focused = false,
   hiddenBuilding = ''
 let towers: Tower[] = []
 const changes = new Map<string, number>()
@@ -63,10 +64,12 @@ function switchMarket(next: Market) {
   shared = false
   rebuild()
   selected = towers[0].id
+  focused = false
   asset.replaceChildren(...towers.map((t) => new Option(t.symbol + ' · ' + t.name, t.id)))
   render()
 }
 function choose(id: string) {
+  focused = true
   if (shared) hiddenBuilding = id
   else if (towers.some((t) => t.id === id)) selected = id
   render()
@@ -80,9 +83,12 @@ function reshape() {
     levels: maskedLevels(sample.levels, hideCount.checked, hideShape.checked),
   })
   hiddenBuilding = ''
+  focused = false
   render()
 }
 function render(action?: CameraAction) {
+  if (action === 'reset') focused = false
+  if (action === 'focus') focused = true
   if (shared && action === 'focus' && !hiddenBuilding) hiddenBuilding = preview.at(-1)!.id
   const q = current()
   const delta = changes.get(selected) ?? 0
@@ -109,6 +115,13 @@ function render(action?: CameraAction) {
   const props: CityProps = {
     towers: shared ? preview : towers,
     selected: shared ? hiddenBuilding : selected,
+    focusSelected: focused,
+    onClearFocus: () => {
+      if (focused) {
+        focused = false
+        render()
+      }
+    },
     onSelect: choose,
     scene: shared ? 'community' : market,
     day,
@@ -142,6 +155,7 @@ el('zero').onclick = () => {
   render()
 }
 el('privacy').onclick = () => {
+  focused = false
   shared = !shared
   if (shared) reshape()
   else render()

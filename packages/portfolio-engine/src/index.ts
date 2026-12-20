@@ -10,7 +10,14 @@ export { applySplit, appendSplit, demoSplitQuotes, splitDay, type SplitState } f
 export { positionValue, positionChange, type PositionPoint } from './position'
 export { compareTimestamps, postSplitPrice } from './ledger'
 export { buildHistory, bookAtCost, type HistoryStep, type History } from './history'
-export { concentration, snapshotMetrics, type Concentration, type SnapshotMetrics } from './metrics'
+export {
+  concentration,
+  snapshotMetrics,
+  snapshotPath,
+  leadingDistrict,
+  type Concentration,
+  type SnapshotMetrics,
+} from './metrics'
 
 export const defaultThresholds = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 500_000]
 

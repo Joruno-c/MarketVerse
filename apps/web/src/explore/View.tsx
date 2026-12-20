@@ -1,3 +1,6 @@
+import { breadthLight } from '../breadth'
+import { useEarnings } from '../earnings/useEarnings'
+import { QuotePeek, type Hover, type PeekSamples } from './QuotePeek'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -345,8 +348,14 @@ export function City({
   name,
   priceMode = false,
   marks: personalMarks,
+  samples,
   ...props
-}: CityProps & { name: string; priceMode?: boolean; marks?: readonly { quote: Quote }[] }) {
+}: CityProps & {
+  name: string
+  priceMode?: boolean
+  marks?: readonly { quote: Quote }[]
+  samples?: PeekSamples
+}) {
   const { photo, conditions, paused, weather, patch } = useStudio()
   const { adaptive, structure, crowd, labelLimit, renderer } = usePrefs()
   const markets = useMarkets()
@@ -360,6 +369,21 @@ export function City({
   const [capture, request] = useState<PhotoRequest>()
   const [action, command] = useState(props.cameraAction)
   const active = photo
+  const light = useMemo(() => breadthLight(props.quotes), [props.quotes])
+  const peek = useRef<Hover>(null)
+  const hover = useCallback<Hover>((...args) => peek.current?.(...args), [])
+  const showPeek =
+    !active &&
+    !props.hideMarks &&
+    !props.benchmark &&
+    props.labels &&
+    !props.construction &&
+    props.quotes
+  const earnings = useEarnings(
+    showPeek && props.focusSelected && !props.personal && !props.showGrowth
+      ? props.selected
+      : undefined,
+  )
   const towers = useMemo(
     () =>
       props.personal && !props.construction
@@ -376,7 +400,11 @@ export function City({
                 }
               : t
           })
-        : props.towers,
+        : props.personal && props.construction
+          ? props.towers.map((t) =>
+              t.level !== undefined && t.luxury === undefined ? { ...t, luxury: 0.5, grade: 0 } : t,
+            )
+          : props.towers,
     [props.personal, props.construction, props.towers, cityData],
   )
   const selected = props.selected
@@ -447,19 +475,30 @@ export function City({
     <>
       <World
         {...props}
+        onTowerHover={showPeek ? hover : undefined}
+        labelNews={earnings.active ? '财报记录 · ' + earnings.active.day : undefined}
         renderer={renderer}
         towers={towers}
-        overlay={overlay}
+        overlay={props.hideMarks ? undefined : overlay}
         motion={props.construction ? undefined : motion}
         labelLimit={props.labelLimit ?? labelLimit}
         weather={weather}
         adaptive={adaptive}
         animated={!paused}
         photo={photo}
-        hideMarks={active && !marks}
+        hideMarks={active ? !marks : props.hideMarks}
         capture={capture}
         cameraAction={action}
       />
+      {showPeek && light !== 0 && (
+        <div
+          className="sky-breadth"
+          aria-hidden
+          data-tone={light > 0 ? 'bright' : 'dim'}
+          style={{ opacity: Math.abs(light) * 0.23 }}
+        />
+      )}
+      {showPeek && <QuotePeek ref={peek} rows={showPeek} samples={samples} />}
       {active && (
         <>
           <div className="view-top">

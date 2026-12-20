@@ -256,7 +256,7 @@ export function attachCNReferences(
     if (item.sector !== result.sector) classified++
     // Only directories used after a whole venue request failed may be filled.
     // A reported but unpriced security could be halted.
-    if (!item.quote && item.note?.startsWith('巨潮公司目录')) {
+    if (!item.quote && item.note?.startsWith('巨潮公司目录') && row.date === days[0]) {
       result = { ...result, quote: referenceQuote(item.id, row), note: '巨潮目录 · 交易状态待核实' }
       count++
       dates.add(row.date)

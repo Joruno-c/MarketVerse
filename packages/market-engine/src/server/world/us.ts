@@ -19,6 +19,7 @@ import {
 import { activeReviewRecords } from './usRegistry'
 import { finishUSReviews } from './usPriceReview'
 import { explainUSGaps } from './usGap'
+import { completeUSDaily, usDailyHistory, usDailySource } from './usDaily'
 import { classifyUS } from './usBusiness'
 import { issuerIndustries } from './usIssuerIndustries'
 import { finishUSReferences } from './usSecurities'
@@ -91,7 +92,8 @@ async function book(options: WorldOptions): Promise<WorldBook> {
     profiles,
     issuers,
   })
-  return reviewUSNewListings(review(explained, o.now), o.now, records.exchange)
+  const final = reviewUSNewListings(review(explained, o.now), o.now, records.exchange)
+  return completeUSDaily(final, master ?? data, { records, issuers, profiles }, options)
 }
 /** Only the exchange directory is scanned. No user holdings, selections or
  * locally supplied names participate. A scan is opt-in independently of keys. */
@@ -265,6 +267,7 @@ async function history(item: WorldItem, o: WorldOptions) {
   if (o.parquetSample) throw new ProviderError('unconfigured')
   if (o.eastmoney) return eastUSHistory(item, o)
   if (hasAlpaca(o) || o.alpacaScan) return alpacaHistory(item, o)
+  if (item.quote?.source === usDailySource) return usDailyHistory(item, o)
   if (!o.tencent && !(personalEod(o) && o.full) && supportsReferenceBars(item))
     return dojoHistory(item, o)
   return eodHistory(item, o)

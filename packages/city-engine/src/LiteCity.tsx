@@ -8,8 +8,8 @@ export default function LiteCity(props: CityProps) {
     canvas = useRef<HTMLCanvasElement>(null)
   const painter = useRef<ReturnType<typeof mount>>(undefined)
   const priority = useMemo(
-    () => labelOrder(props.towers, props.selected),
-    [props.towers, props.selected],
+    () => labelOrder(props.towers, props.selected, props.watchIds),
+    [props.towers, props.selected, props.watchIds],
   )
   useLayoutEffect(() => {
     if (!painter.current) painter.current = mount(root.current!, canvas.current!, props, priority)
@@ -29,6 +29,7 @@ export default function LiteCity(props: CityProps) {
       ref={root}
       data-testid="city"
       data-renderer="cpu"
+      data-other-opacity={props.focusSelected ? 0.5 : 1}
       data-count={props.towers.length}
       data-view="city"
       data-weather={props.weather ?? 'clear'}

@@ -1,5 +1,5 @@
 import { quoteDate } from '../world/quoteDate'
-import { Component, useCallback, useEffect, useMemo, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   Building2,
@@ -35,10 +35,12 @@ import { routeAvailable, useDividend } from './dividend'
 import './replay.css'
 
 export type Track = 'book' | 'demo' | 'market'
+const AnnualReview = lazy(() => import('./AnnualReview'))
 type Props = {
   p: Portfolio
   initial: Track
   eventId?: string
+  snapshotAt?: string
   full: boolean
   action?: { action: CameraAction }
   close: () => void
@@ -76,12 +78,19 @@ export class Replay extends Component<Props, { issue: string }> {
     )
   }
 }
-function Playback({ p, initial, eventId, full, action, save, close }: Props) {
+function Playback({ p, initial, eventId, snapshotAt, full, action, save, close }: Props) {
   const catalog = useMemo(() => new Map(portfolioAssets(p, quotes).map((q) => [q.id, q])), [p])
   const { day, reverse, high, reduced, labels } = usePrefs()
   const journal = useMemo(() => buildHistory(p, quotes), [p])
   const [mode, track] = useState(initial)
+  const [year, setYear] = useState(false)
   const [cursor, setCursor] = useState<number | undefined>(() => {
+    if (initial !== 'book' && snapshotAt) {
+      const index = p.snapshots
+        ?.filter((s) => s.mode === initial)
+        .findIndex((s) => s.at === snapshotAt)
+      return index !== undefined && index >= 0 ? index : undefined
+    }
     if (!eventId) return
     const index = journal.steps.findIndex((s) => s.tx?.id === eventId)
     return index > 0 ? index : undefined
@@ -545,6 +554,18 @@ function Playback({ p, initial, eventId, full, action, save, close }: Props) {
                   </select>
                 )}
               </div>
+              <button
+                type="button"
+                className="outline-btn report"
+                data-testid="replay-year"
+                onClick={() => {
+                  play(false)
+                  setYear(true)
+                }}
+              >
+                <History size={15} />
+                里程碑与年度对照
+              </button>
               <div className="reel-sub">
                 <b>{book ? '建造记录' : '已保存的快照'}</b>
                 <span>点选跳转</span>
@@ -601,6 +622,33 @@ function Playback({ p, initial, eventId, full, action, save, close }: Props) {
             caption={event}
           />
         </>
+      )}
+      {year && (
+        <Suspense
+          fallback={
+            <Modal title="个人帝国年度报告" close={() => setYear(false)}>
+              正在核对本机记录…
+            </Modal>
+          }
+        >
+          <AnnualReview
+            p={p}
+            mode={mode === 'book' ? (market ? 'market' : 'demo') : mode}
+            timeline
+            close={() => setYear(false)}
+            jump={(target) => {
+              const i =
+                target.mode === 'book'
+                  ? journal.steps.findIndex((s) => s.tx?.id === target.eventId)
+                  : all.filter((s) => s.mode === target.mode).findIndex((s) => s.at === target.at)
+              if (i < 0) return
+              track(target.mode)
+              seek(i)
+              setYear(false)
+              open(false)
+            }}
+          />
+        </Suspense>
       )}
       {confirm && shot && (
         <Modal

@@ -32,7 +32,7 @@ const workspaces = [
 const sourceDirs = new Set([
   ...workspaces.map((name) => name + '/src'),
   'apps/gateway/src/community',
-  ...['community', 'corporate', 'empire', 'explore', 'growth', 'insights', 'world'].map(
+  ...['community', 'corporate', 'earnings', 'empire', 'explore', 'growth', 'insights', 'world'].map(
     (path) => 'apps/web/src/' + path,
   ),
   'packages/market-engine/src/server',
@@ -128,7 +128,9 @@ const fixed = new Set([
   ...[
     'build',
     'ci-smoke',
+    'ci-performance',
     'ci-dottie',
+    'city-review',
     'dottie',
     'dottie.test',
     'exhibit',

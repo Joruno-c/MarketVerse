@@ -2,12 +2,14 @@ import {
   building,
   colorFor,
   curveFlag,
+  courtyardRatio,
   hasAwning,
   surfaces,
   tintChange,
   type Piece,
   type Color,
 } from './architecture'
+import { growthProgress } from './architectureProfile'
 import { orbitSample, reuseMiniature, type MiniView } from './liteMotion'
 import { brassFacet, brassSeal, glazedHall } from './liteGlazing'
 import { roofPlate } from './roofPlate'
@@ -23,6 +25,38 @@ import type { Aerial, Point, Visible } from './liteProjection'
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Sheet = HTMLCanvasElement
+
+// Project only occupied stages. Match the instance transforms, including
+// the shared rise of a stacked cap and its support during construction.
+function projectedShell(
+  t: Tower,
+  selected: boolean,
+  reverse: boolean,
+  detail: boolean,
+  step: number,
+) {
+  const rest = detail && t.level !== undefined && t.luxury === undefined ? { ...t, luxury: 0.5 } : t
+  const pieces = building(rest, selected, reverse, !detail)
+  if (!detail || (t.level === undefined && t.luxury === undefined)) return pieces
+  let n = 0
+  for (const p of pieces) {
+    if (p.stage) {
+      const f = Math.min(1, step - p.stage + 1)
+      if (f < 0.00001) continue
+      const ratio = f * (0.8 + 0.2 * (t.luxury ?? 0.5))
+      const scale = p.mount === 'roof' ? Math.min(1, t.height / 1.4) : 1
+      const pos = p.pos
+      pos[3] *= ratio
+      pos[5] *= ratio
+      if (scale !== 1) pos[1] = t.height + (pos[1] - t.height) * scale
+      pos[1] -= scale * (pos[4] * 0.5 + (p.lift ?? 0)) * (1 - f)
+      pos[4] *= scale * f
+    }
+    pieces[n++] = p
+  }
+  pieces.length = n
+  return pieces
+}
 
 // Interpolate along the actual edges, so the braces meet at the corners
 // even on a tapered face. One path per wall, only for settled close-ups.
@@ -135,11 +169,11 @@ const polygon = (ctx: Pen, pts: Point[]) => {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
   ctx.closePath()
 }
-function atlas(seed: number, day: boolean, bright: boolean, warm: boolean) {
+function atlas(seed: number, day: boolean, bright: boolean, warm: boolean, still: boolean) {
   const image = document.createElement('canvas')
   image.width = 112
   image.height = 384
-  const g = image.getContext('2d')!
+  const g = image.getContext('2d', still ? { willReadFrequently: true } : undefined)!
   let n = seed * 1307 + 1
   const noise = () => {
     n = (Math.imul(n, 1664525) + 1013904223) | 0
@@ -198,6 +232,7 @@ const ring = (n: number) =>
     Math.cos((i * 2 * Math.PI) / n),
     Math.sin((i * 2 * Math.PI) / n),
   ])
+const courtyard = ring(36)
 const full = ring(14),
   low = ring(8)
 const plain = [1, 1, 1, 1]
@@ -233,6 +268,7 @@ export function miniatureModel(t: Tower, design: string, size: number): Tower {
 }
 
 export class Facades {
+  constructor(private readonly still = false) {}
   private previous?: MiniView
   private sheets = new Map<number, Sheet>()
   private signs = new Map<string, Sheet>()
@@ -252,7 +288,7 @@ export class Facades {
   }
   panes(seed: number, day: boolean, bright: boolean, warm: boolean) {
     const key = (seed % 8) + 8 * Number(day) + 16 * Number(bright) + 32 * Number(warm)
-    if (!this.sheets.has(key)) this.sheets.set(key, atlas(seed % 8, day, bright, warm))
+    if (!this.sheets.has(key)) this.sheets.set(key, atlas(seed % 8, day, bright, warm, this.still))
     return this.sheets.get(key)!
   }
   private badge(ctx: Pen, t: Tower, x: number, y: number, width: number) {
@@ -278,7 +314,7 @@ export class Facades {
     const width = w * f.scale,
       height = h * f.run * f.scale
     if (height < 0.45 && width < 1.5) return
-    const shape = round ? (detail ? full : low) : unit
+    const shape = piece.ring ? (detail ? courtyard : full) : round ? (detail ? full : low) : unit
     const profile = piece.profile ?? plain
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -293,8 +329,9 @@ export class Facades {
       top = layer(y + h * 0.5, profile[2], profile[3])
     const sunny = day && f.p.weather === 'clear'
     const bright = (t.luxury ?? 0.5) > 0.57 || t.id === f.p.selected
-    const finish = bright && t.grade !== undefined && t.grade >= 3
+    const finish = bright && growthProgress(t) >= 3
     const light = day ? 154 : 83
+    const glassTone = piece.paint === 'glass' ? { r: 0.29, g: 0.62, b: 0.78 } : color
     const trim = shade(color, edge ? 261 : glass ? light : light * 1.24, day ? 29 : 13)
     const tint = colorFor(tintChange(t), f.p.reverse)
     const close = detail && f.scale >= 22
@@ -334,9 +371,37 @@ export class Facades {
       else if (brass) ctx.fillStyle = brassFacet(face, day)
       else if (stone && !day) ctx.fillStyle = shade(color, 100 + face * 108, 18)
       else if (glass)
-        ctx.fillStyle = shade(color, (day ? 64 : 31) * face, day ? 78 + 37 * face : 21 + 20 * face)
+        ctx.fillStyle = shade(
+          glassTone,
+          (day ? 64 : 31) * face,
+          day ? 78 + 37 * face : 21 + 20 * face,
+        )
       else ctx.fillStyle = shade(color, (day ? 176 : 115) * face, day ? 41 : 13)
       ctx.fill()
+      if (skin === surfaces.courtyard && delta > 3 && height > 3) {
+        ctx.save()
+        ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+        ctx.fillStyle = day ? '#a32c1e' : '#7f2c20'
+        ctx.fillRect(0, 0.067, 1, 0.11)
+        ctx.fillRect(0, 0.875, 1, 0.044)
+        for (let j = 0; j < 3; j++) {
+          ctx.fillRect(j / 3, 0.06, 0.018, 0.857)
+          ctx.fillStyle = '#182530'
+          ctx.fillRect(j / 3 + 0.058, 0.256, 0.217, 0.506)
+          ctx.fillStyle = day ? '#4d6476' : '#ffc16c'
+          const n = delta > 45 && height > 28 ? 4 : 1
+          for (let a = 0; a < n; a++)
+            for (let b = 0; b < n; b++)
+              ctx.fillRect(
+                j / 3 + 0.077 + (a * 0.184) / n,
+                0.294 + (b * 0.431) / n,
+                0.15 / n,
+                0.332 / n,
+              )
+          ctx.fillStyle = day ? '#a32c1e' : '#7f2c20'
+        }
+        ctx.restore()
+      }
       if (skin === surfaces.rack && !(i % 2) && delta >= 1 && height >= 2) {
         ctx.save()
         ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
@@ -399,7 +464,7 @@ export class Facades {
         )
         ctx.globalAlpha = 1
         ctx.fillStyle = shade(color, 174, 32)
-        ctx.globalAlpha = day ? 0.18 : 0.095
+        ctx.globalAlpha = piece.paint === 'glass' ? 0.032 : day ? 0.18 : 0.095
         ctx.fillRect(0, -4, span, height + 12)
         if (detail && span > 13 && height > 13) {
           ctx.globalAlpha = day ? 0.27 : 0.12
@@ -470,13 +535,46 @@ export class Facades {
       ctx.stroke()
       return
     }
+    // A hollow roof reveals the actual courtyard drawn below it. Restrict
+    // the back inner wall to the projected opening, even at grazing angles.
+    if (piece.ring) {
+      const rims = layer(y + h * 0.5, courtyardRatio * profile[2], courtyardRatio * profile[3])
+      const feet = layer(y - h * 0.5, courtyardRatio * profile[0], courtyardRatio * profile[1])
+      ctx.save()
+      polygon(ctx, rims)
+      ctx.clip()
+      ctx.fillStyle = glass ? (day ? '#365269' : '#0e2137') : shade(color, day ? 139 : 104)
+      for (let i = 0; i < rims.length; i++) {
+        const j = (i + 1) % rims.length
+        if (rims[i].x > rims[j].x) continue
+        polygon(ctx, [rims[i], rims[j], feet[j], feet[i]])
+        ctx.fill()
+      }
+      ctx.restore()
+      polygon(ctx, top)
+      ctx.moveTo(rims[0].x, rims[0].y)
+      for (const p of rims) ctx.lineTo(p.x, p.y)
+      ctx.closePath()
+      ctx.fillStyle = glass
+        ? day
+          ? '#9fc2d4'
+          : '#426980'
+        : edge
+          ? trim
+          : shade(color, day ? 209 : 177, day ? 35 : 12)
+      ctx.fill('evenodd')
+      ctx.strokeStyle = glass ? tint : day ? '#ebf8ffbd' : '#a6cee6ad'
+      ctx.lineWidth = Math.max(0.6, f.scale * 0.019)
+      ctx.stroke()
+      return
+    }
     polygon(ctx, top)
     ctx.fillStyle = brass
       ? '#dda453'
       : edge
         ? shade(color, day ? 63 : 35, day ? 106 : 37)
         : glass
-          ? shade(color, day ? 65 : 36, day ? 108 : 50)
+          ? shade(glassTone, day ? 65 : 36, day ? 108 : 50)
           : skin === surfaces.garden
             ? '#39725b'
             : shade(color, day ? 198 : 132, day ? 44 : 21)
@@ -698,7 +796,7 @@ export class Facades {
           fast = nearest
         }
         this.miniature(ctx, f, row)
-        if (!p.hideMarks && half > 16 && rows.length <= 64) {
+        if (!p.hideMarks && !p.focusSelected && half > 16 && rows.length <= 64) {
           const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
           this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
         }
@@ -709,10 +807,11 @@ export class Facades {
         fast = false
       }
       const seed = t.seed ?? seedOf(t.id)
-      const key = [t.height, chosen, p.reverse, detail, t.grade].join(':')
+      const step = growthProgress(t)
+      const key = [t.height, chosen, p.reverse, detail, step, t.luxury].join(':')
       let shell = this.shells.get(t)
       if (shell?.id !== key) {
-        shell = { id: key, pieces: building(t, chosen, p.reverse, !detail) }
+        shell = { id: key, pieces: projectedShell(t, chosen, p.reverse, detail, step) }
         this.shells.set(t, shell)
       }
       const parts = shell.pieces
@@ -730,7 +829,6 @@ export class Facades {
       }
       const ordered = detail
         ? parts
-            .filter((m) => !m.stage || m.stage <= (t.grade ?? 4))
             .map((part) => {
               const [x, y, z, , h] = part.pos
               // Sort detached wings as complete groups, so a rear tower's
@@ -747,7 +845,7 @@ export class Facades {
             .map((x) => x.part)
         : parts
       for (const piece of ordered) this.piece(ctx, f, t, piece, seed, detail)
-      if (!p.hideMarks && half > 11 && t.height > 1.1) {
+      if (!p.hideMarks && (!p.focusSelected || chosen) && half > 11 && t.height > 1.1) {
         const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
         this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
       }

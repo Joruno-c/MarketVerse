@@ -1,6 +1,11 @@
 import { supportsReferenceBars, issuerBusiness, hkRestrictedCounter } from '@marketverse/shared'
 import { dojoHistory } from './dojoHistory'
-import { attachBeijingReferences, beijingHistory, priorXdHistory } from './beijingReference'
+import {
+  attachBeijingReferences,
+  beijingHistory,
+  priorXdHistory,
+  recoverMainland,
+} from './beijingReference'
 import { beijingCapital } from './beijingCapital'
 import { mainlandMapBonds } from './mainlandBonds'
 import { MainlandPrevious } from './mainlandPrevious'
@@ -11,6 +16,7 @@ import type { RealRow, WorldBook, WorldItem, WorldHistory } from '@marketverse/s
 import type { WorldOptions, WorldProvider } from './types'
 import { hkAlias } from './hkex'
 import { loadHk } from './asiaHK'
+import { hkCloseSource, hkReconciledHistory } from './hkReconciled'
 import { applyHkBusinesses } from './hkReports'
 import { applyIndustries, cniReport, hkCompanies } from './asiaIndustry'
 import { beijingTushare } from './asiaTushare'
@@ -175,6 +181,7 @@ export async function asiaBook(m: Market, o: WorldOptions): Promise<WorldBook> {
   const began = Date.now()
   const now = () => o.now + Date.now() - began
   const items = new Map<string, WorldItem>()
+  const failedVenues = new Set<Venue>()
   const previous = m === 'CN' && !o.eastmoney ? new MainlandPrevious() : undefined
   const xd = m === 'CN' && !o.eastmoney ? new ShanghaiXd() : undefined
   let referenceData: Awaited<ReturnType<typeof dojoQuotes>> | undefined
@@ -216,7 +223,10 @@ export async function asiaBook(m: Market, o: WorldOptions): Promise<WorldBook> {
       } catch {
         o.signal?.throwIfAborted()
         partial = true
-        if (!fund) missing.push(venue)
+        if (!fund) {
+          missing.push(venue)
+          failedVenues.add(venue)
+        }
         notes.push(
           (venue === 'sh' ? '沪市' : '深市') + (fund ? '场内基金' : '股票') + '快照暂不可用。',
         )
@@ -325,6 +335,7 @@ export async function asiaBook(m: Market, o: WorldOptions): Promise<WorldBook> {
         o.signal?.throwIfAborted()
         partial = true
         notes.push('巨潮资讯公司列表暂不可用。')
+        if (missing.includes('bj')) failedVenues.add('bj')
       }
     }
   }
@@ -336,6 +347,28 @@ export async function asiaBook(m: Market, o: WorldOptions): Promise<WorldBook> {
   o.signal?.throwIfAborted()
   const cni = reports[0].status === 'fulfilled' ? reports[0].value : undefined
   const hk = reports[1].status === 'fulfilled' ? reports[1].value : undefined
+  if (m === 'CN' && !o.eastmoney && !o.tushareWorld && failedVenues.size) {
+    publish('正在核对缺失市场的在市名单和交易日收盘。')
+    try {
+      const fallback = await recoverMainland(items, o, failedVenues, cni)
+      if (fallback.count || fallback.added || fallback.removed) {
+        sources.add('MoneyTree')
+        notes.push(
+          'MoneyTree ' +
+            fallback.date +
+            ' 与巨潮或国证核对，补充 ' +
+            fallback.added +
+            ' 个目录条目、' +
+            fallback.count +
+            ' 项沪深未复权参考收盘。' +
+            (fallback.removed ? '另排除 ' + fallback.removed + ' 个已核实退市的历史代码。' : ''),
+        )
+      }
+    } catch {
+      o.signal?.throwIfAborted()
+      notes.push('MoneyTree 备用在市名单或收盘未能核实，保留其他来源。')
+    }
+  }
   const { cniCount, hkCount } = applyIndustries(items, cni, hk)
   if (cni)
     notes.push(
@@ -668,7 +701,13 @@ async function refresh(items: WorldItem[], o: WorldOptions) {
 }
 export async function asiaHistory(item: WorldItem, o: WorldOptions): Promise<WorldHistory> {
   if (item.market === 'HK' && hkRestrictedCounter(item)) throw new ProviderError('unsupported')
-  if (!o.eastmoney && item.exchange === 'BSE' && supportsReferenceBars(item))
+  if (item.market === 'HK' && item.quote?.source === hkCloseSource)
+    return hkReconciledHistory(item, o)
+  if (
+    !o.eastmoney &&
+    item.quote?.source === 'MoneyTree · 交易日参考价' &&
+    supportsReferenceBars(item)
+  )
     return beijingHistory(item, o)
   if (
     !o.eastmoney &&

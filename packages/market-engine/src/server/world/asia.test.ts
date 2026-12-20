@@ -43,6 +43,8 @@ describe('大陆市场证券身份和快照', () => {
           { code: '835001', category: 'A股', zwjc: '旧代码' },
           { code: '920002', category: 'A股', zwjc: '公司退' },
           { code: '920003', category: 'B股', zwjc: '错误板块' },
+          { code: '920004', category: 'A股', zwjc: '冲突甲' },
+          { code: '920004', category: 'A股', zwjc: '冲突乙' },
         ],
       }),
     )

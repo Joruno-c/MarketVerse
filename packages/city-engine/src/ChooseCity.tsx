@@ -1,6 +1,16 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { effectiveMode, overrideMode, type RenderChoice } from './renderMode'
 import type { CityProps } from './City'
+import './labels.css'
 const WebCity = lazy(() => import('./City'))
 const LiteCity = lazy(() => import('./LiteCity'))
 class SceneBoundary extends Component<
@@ -16,7 +26,44 @@ class SceneBoundary extends Component<
   }
 }
 
-export function City(props: CityProps & { renderer?: RenderChoice }) {
+export function City(input: CityProps & { renderer?: RenderChoice }) {
+  const [picked, setPicked] = useState<{ scene: string; id: string }>()
+  const { scene, selected, onSelect, onClearFocus, focusSelected, cameraAction } = input
+  const select = useCallback(
+    (id: string) => {
+      if (focusSelected === undefined) setPicked({ scene, id })
+      onSelect(id)
+    },
+    [onSelect, focusSelected, scene],
+  )
+  const clear = useCallback(() => {
+    setPicked(undefined)
+    onClearFocus?.()
+  }, [onClearFocus])
+  const previousAction = useRef<CityProps['cameraAction']>(undefined)
+  useEffect(() => {
+    const issued = previousAction.current !== cameraAction
+    previousAction.current = cameraAction
+    if (!selected || (issued && cameraAction?.action === 'reset')) setPicked(undefined)
+    else if (!issued) setPicked((p) => (p?.scene === scene && p.id === selected ? p : undefined))
+    else if (
+      focusSelected === undefined &&
+      (cameraAction?.action === 'focus' || cameraAction?.action === 'inspect')
+    )
+      setPicked({ scene, id: selected })
+  }, [scene, selected, cameraAction, focusSelected])
+  const focused = focusSelected ?? (picked?.scene === scene && picked?.id === selected)
+  const props = {
+    ...input,
+    onSelect: select,
+    onClearFocus: clear,
+    focusSelected:
+      !!focused &&
+      !input.photo &&
+      !input.benchmark &&
+      input.towers.length > 1 &&
+      input.towers.some((t) => t.id === selected),
+  }
   const [lost, fail] = useState(false)
   const choice = overrideMode(props.renderer ?? 'auto')
   const lite = (

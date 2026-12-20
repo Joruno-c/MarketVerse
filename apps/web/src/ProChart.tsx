@@ -219,7 +219,12 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
   const vendor = hkVendorFor(q)
   const enabled =
     !demo &&
-    (crypto ? q.source === 'Kraken' : q.market === 'HK' ? !!vendor : q.source.startsWith('EODHD'))
+    (q.worldQuote ||
+      (crypto
+        ? q.source === 'Kraken'
+        : q.market === 'HK'
+          ? !!vendor
+          : q.source.startsWith('EODHD')))
   const path = enabled ? historyPath(q, '1Y') : ''
   const [period, setPeriod] = useState<Period>(initialView === 'intraday' ? 'intraday' : 'day')
   const intraday = period === 'intraday'
@@ -373,8 +378,12 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
         {!intraday && raw && (
           <div className="pc-refresh">
             <span>
-              {crypto ? '缓存 1 分钟' : '页面缓存 1 小时，网关缓存 24 小时'}
-              {!crypto && !q.source.includes('公开样本') && ' · 更新可能消耗额度'}
+              {q.worldQuote
+                ? '按交易日核验 · 页面缓存 1 小时'
+                : crypto
+                  ? '缓存 1 分钟'
+                  : '页面缓存 1 小时，网关缓存 24 小时'}
+              {!crypto && !q.worldQuote && !q.source.includes('公开样本') && ' · 更新可能消耗额度'}
             </span>
             <button type="button" disabled={busy} onClick={load}>
               {busy ? '正在检查…' : '检查更新'}
@@ -443,9 +452,12 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
             '正在读取日线…'
           ) : (
             <>
-              <strong>{error || '按需读取 ' + q.symbol + ' 近一年日线'}</strong>
+              <strong>
+                {error ||
+                  '按需读取 ' + q.symbol + (q.worldQuote ? ' 已核实的连续日线' : ' 近一年日线')}
+              </strong>
               <span>
-                {crypto || q.source.includes('公开样本')
+                {crypto || q.worldQuote || q.source.includes('公开样本')
                   ? '仅查询当前资产'
                   : '可能消耗当前数据源的接口额度'}{' '}
                 · 切换周线与月线无需额外请求

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Market, Quote } from '@marketverse/shared'
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { dateOnly, type Market, type Quote } from '@marketverse/shared'
 import {
   X,
   Check,
@@ -9,9 +9,14 @@ import {
   Clock3,
   Star,
   LocateFixed,
+  Bot,
+  Layers,
 } from 'lucide-react'
 import { drawMark, type Tower } from '@marketverse/city-engine'
 import { BuildingStudy } from './world/BuildingStudy'
+import { AssetArchitecture } from './AssetArchitecture'
+import { AssetDaily } from './AssetDaily'
+import { dailySnapshot, sessionBar } from './assetSnapshot'
 import { Chart } from './Chart'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
@@ -123,13 +128,45 @@ export function AssetRow({ q, choose }: { q: Quote; choose: (q: Quote) => void }
     </button>
   )
 }
-export function SearchBox({ quotes, choose }: { quotes: Quote[]; choose: (q: Quote) => void }) {
+export function SearchBox({
+  quotes,
+  choose,
+  searchAll,
+}: {
+  quotes: Quote[]
+  choose: (q: Quote) => void
+  searchAll?: (query: string) => void
+}) {
   const [text, setText] = useState('')
   const [active, setActive] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const results = quotes
-    .filter((q) => (q.symbol + ' ' + q.name).toLowerCase().includes(text.toLowerCase().trim()))
-    .slice(0, 8)
+  const results = useMemo(() => {
+    if (!active) return []
+    const term = text.normalize('NFKC').toLowerCase().trim()
+    if (!term) return quotes.slice(0, 8)
+    const exact: Quote[] = [],
+      other: Quote[] = []
+    const hk = /^(?:hk[.:]?)?(\d{1,5})(?:\.hk)?$/.exec(term)?.[1]
+    for (const q of quotes) {
+      const code = q.symbol.toLowerCase()
+      if (
+        code === term ||
+        q.id.toLowerCase() === term ||
+        (q.market === 'HK' && hk && Number(hk) === Number(code.split('.')[0])) ||
+        code.replace(/\.(sh|sz|bj)$/, '') === term
+      )
+        exact.push(q)
+      else if (other.length < 8 && (code.includes(term) || q.name.toLowerCase().includes(term)))
+        other.push(q)
+    }
+    return [...exact, ...other].slice(0, 8)
+  }, [active, quotes, text])
+  const allStocks = () => {
+    searchAll?.(text)
+    setActive(false)
+    setText('')
+    input.current?.blur()
+  }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (
@@ -166,6 +203,7 @@ export function SearchBox({ quotes, choose }: { quotes: Quote[]; choose: (q: Quo
         onFocus={() => setActive(true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && results[0]) select(results[0])
+          else if (e.key === 'Enter' && searchAll) allStocks()
           if (e.key === 'Escape') input.current?.blur()
         }}
       />
@@ -175,7 +213,12 @@ export function SearchBox({ quotes, choose }: { quotes: Quote[]; choose: (q: Quo
           {results.map((q) => (
             <AssetRow q={q} key={q.id} choose={select} />
           ))}
-          {!results.length && <p>当前已加载的行情中未找到此资产</p>}
+          {searchAll && (
+            <button className="search-stocks" onClick={allStocks}>
+              查找全部股票（含缺价）
+            </button>
+          )}
+          {!results.length && !searchAll && <p>当前已加载的行情中未找到此资产</p>}
         </div>
       )}
     </div>
@@ -192,29 +235,51 @@ export function BrandMark({ q }: { q: Pick<Quote, 'symbol' | 'name' | 'kind' | '
   }, [q.symbol, q.name, q.kind, q.id, q.market])
   return <canvas ref={ref} className="brand-mark" height={128} width={128} aria-hidden />
 }
+const sheets = ['概览', '图表', '建筑'] as const
+export type AssetSheet = (typeof sheets)[number]
 export function AssetPanel({
   q,
   tower,
+  cap,
+  ask,
+  observe,
+  focused,
+  release,
   unavailable,
   frozen = false,
   close,
   focus,
   action,
   metrics,
+  insights,
+  sheet,
+  setSheet,
   tools,
 }: {
   q: Quote
-  tower?: Tower
+  tower: Tower
+  cap: boolean
+  ask: () => void
+  observe: (history: boolean) => void
+  focused: boolean
+  release: () => void
   unavailable?: string
   frozen?: boolean
   close: () => void
   focus: () => void
   action?: ReactNode
   metrics?: ReactNode
+  insights?: ReactNode
+  sheet: AssetSheet
+  setSheet: (label: AssetSheet) => void
   tools?: ReactNode
 }) {
   const { stars, set } = usePrefs(),
     starred = stars.includes(q.id)
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
+  const simulated = useMemo(() => (q.mode === 'demo' ? dailySnapshot(q) : undefined), [q])
+  const daily = frozen ? [] : (simulated ?? dailySnapshot(q))
+  const bar = sessionBar(q, daily)
   const panel = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
@@ -235,6 +300,7 @@ export function AssetPanel({
   const diff = q.absoluteChange ?? q.price - q.price / (1 + q.change / 100)
   const crypto = q.kind === 'crypto' && q.mode !== 'demo'
   const hkVendor = hkVendorFor(q)
+  const dateQuote = hkVendor === 'tushare' || dateOnly(q.source)
   const amount = (n: number | undefined) =>
     n !== undefined && Number.isFinite(n) ? unit(q) + compact(n) : '—'
   return (
@@ -256,6 +322,16 @@ export function AssetPanel({
       <div className="asset-panel-head">
         <div className="panel-top">
           <h2>{q.kind === 'stock' ? '个股行情' : '资产行情'}</h2>
+          {focused && (
+            <button
+              className="quick-restore"
+              title="其他建筑当前为 50% 不透明度，按 Esc 恢复"
+              onClick={release}
+            >
+              <Layers size={14} />
+              恢复全城
+            </button>
+          )}
           <button
             ref={toggle}
             type="button"
@@ -297,86 +373,169 @@ export function AssetPanel({
           </div>
         </div>
       </div>
-      {unavailable && (
-        <p className="quote-caution" data-testid="quote-fallback">
-          {unavailable} 暂无报价，当前显示 {q.symbol}。
-        </p>
-      )}
-      {frozen && (
-        <p className="quote-caution" data-testid="quote-frozen">
-          报价待更新。下方为上次数据，不计入排行和估值。
-        </p>
-      )}
-      <div className="price">
-        {unit(q)}
-        {money(q.price)} <small>{q.currency}</small>
+      <div className="asset-tabs" role="tablist" aria-label="详情页面">
+        {sheets.map((label, i) => (
+          <button
+            key={label}
+            type="button"
+            id={'asset-tab-' + i}
+            role="tab"
+            aria-selected={sheet === label}
+            aria-controls="asset-content"
+            tabIndex={sheet === label ? 0 : -1}
+            onClick={() => {
+              setSheet(label)
+              if (!expanded && matchMedia('(max-width: 800px)').matches) setExpanded(true)
+              panel.current?.scrollTo({ top: 0 })
+            }}
+            onKeyDown={(e) => {
+              const next =
+                e.key === 'ArrowRight'
+                  ? (i + 1) % 3
+                  : e.key === 'ArrowLeft'
+                    ? (i + 2) % 3
+                    : e.key === 'Home'
+                      ? 0
+                      : e.key === 'End'
+                        ? 2
+                        : undefined
+              if (next === undefined) return
+              e.preventDefault()
+              e.stopPropagation()
+              panel.current?.querySelector<HTMLButtonElement>('#asset-tab-' + next)?.focus()
+              setSheet(sheets[next])
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <div className={'change ' + sign(q.change)}>
-        {Number.isFinite(diff) ? (
-          <>
-            {diff > 0 ? '+' : ''}
-            {Math.abs(diff) < 0.01 ? diff.toPrecision(3) : diff.toFixed(2)}{' '}
-            <span>{pct(q.change)}</span>
-            <small>
-              {frozen ? '上次报价' : crypto ? '24 小时' : q.mode === 'demo' ? '今日' : '较昨收'}
-            </small>
-          </>
+      <div
+        role="tabpanel"
+        tabIndex={0}
+        id="asset-content"
+        aria-labelledby={'asset-tab-' + sheets.indexOf(sheet)}
+      >
+        {unavailable && (
+          <p className="quote-caution" data-testid="quote-fallback">
+            {unavailable} 暂无报价，当前显示 {q.symbol}。
+          </p>
+        )}
+        {frozen && (
+          <p className="quote-caution" data-testid="quote-frozen">
+            报价待更新。下方为上次数据，不计入排行和估值。
+          </p>
+        )}
+        {sheet === '建筑' ? (
+          <AssetArchitecture tower={tower} observe={observe} cap={cap} frozen={frozen} />
         ) : (
-          '涨跌幅暂无数据'
+          <>
+            <div className="asset-quote">
+              <div className="price">
+                {unit(q)}
+                {money(q.price)} <small>{q.currency}</small>
+              </div>
+              <div className={'change ' + sign(q.change)}>
+                {Number.isFinite(diff) ? (
+                  <>
+                    {diff > 0 ? '+' : ''}
+                    {Math.abs(diff) < 0.01 ? diff.toPrecision(3) : diff.toFixed(2)}{' '}
+                    <span>{pct(q.change)}</span>
+                    <small>
+                      {frozen
+                        ? '上次报价'
+                        : crypto
+                          ? '24 小时'
+                          : q.mode === 'demo'
+                            ? '今日'
+                            : '较昨收'}
+                    </small>
+                  </>
+                ) : (
+                  '涨跌幅暂无数据'
+                )}
+              </div>
+            </div>
+            <div className="source">
+              <Clock3 size={13} />
+              <div>
+                {q.source}
+                {(!dateQuote || frozen || hkVendor === 'tushare') && ' · '}
+                {frozen
+                  ? '旧报价'
+                  : q.mode === 'demo'
+                    ? '模拟数据'
+                    : q.mode === 'live'
+                      ? '实时行情'
+                      : hkVendor === 'tushare'
+                        ? '收盘行情'
+                        : dateQuote
+                          ? ''
+                          : '延迟行情'}
+                <br />
+                <time dateTime={dateQuote ? q.timestamp.slice(0, 10) : q.timestamp}>
+                  {q.timestamp.slice(0, 10)}{' '}
+                  {dateQuote ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
+                </time>
+              </div>
+            </div>
+            {!frozen && tools}
+            {!frozen && <Chart q={q} onHistory={refresh} />}
+            {sheet === '图表' && !frozen && <AssetDaily q={q} samples={daily} />}
+            {sheet === '概览' && (
+              <dl className="stats">
+                {[
+                  ...(!crypto
+                    ? [
+                        ['今日最高', bar ? unit(q) + money(bar.high) : '—'],
+                        ['今日最低', bar ? unit(q) + money(bar.low) : '—'],
+                      ]
+                    : []),
+                  ['市值', amount(q.marketCap)],
+                  [
+                    crypto
+                      ? '24h 成交量'
+                      : q.mode === 'demo'
+                        ? '模拟成交量'
+                        : hkVendor === 'eodhd'
+                          ? '日累计量（来源单位）'
+                          : '日累计成交量',
+                    Number.isFinite(q.volume) ? compact(q.volume) : '—',
+                  ],
+                  ...(crypto
+                    ? [['24h 成交额（估）', amount(q.turnover24h)]]
+                    : q.mode === 'demo'
+                      ? [['模拟日均成交额', amount(q.turnover)]]
+                      : []),
+                  q.mode === 'demo'
+                    ? ['相对成交量', q.rvol.toFixed(2) + '×']
+                    : ['报价币种', q.currency],
+                  ['所属市场', cities[q.market][0]],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {!frozen && (
+              <button
+                className="ask-asset"
+                aria-label={'请 Dottie 解读 ' + q.symbol + ' 行情'}
+                onClick={ask}
+              >
+                <Bot size={16} />问 Dottie
+              </button>
+            )}
+            {sheet === '图表' ? insights : metrics}
+          </>
+        )}
+        {/* A folded sheet must not retain an open model that keeps the camera hidden. */}
+        {sheet === '概览' && tower.kind === 'stock' && (
+          <BuildingStudy key={expanded ? 'full' : 'peek'} tower={tower} />
         )}
       </div>
-      <div className="source">
-        <Clock3 size={13} />
-        <div>
-          {q.source} ·{' '}
-          {frozen
-            ? '旧报价'
-            : q.mode === 'demo'
-              ? '模拟数据'
-              : q.mode === 'live'
-                ? '实时行情'
-                : hkVendor === 'tushare'
-                  ? '收盘行情'
-                  : '延迟行情'}
-          <br />
-          <time dateTime={hkVendor === 'tushare' ? q.timestamp.slice(0, 10) : q.timestamp}>
-            {q.timestamp.slice(0, 10)}{' '}
-            {hkVendor === 'tushare' ? '交易日' : q.timestamp.slice(11, 19) + ' UTC'}
-          </time>
-        </div>
-      </div>
-      {!frozen && tools}
-      {!frozen && <Chart q={q} />}
-      <dl className="stats">
-        {[
-          ['市值', amount(q.marketCap)],
-          [
-            crypto
-              ? '24h 成交量'
-              : q.mode === 'demo'
-                ? '模拟成交量'
-                : hkVendor === 'eodhd'
-                  ? '日累计量（来源单位）'
-                  : '日累计成交量',
-            Number.isFinite(q.volume) ? compact(q.volume) : '—',
-          ],
-          ...(crypto
-            ? [['24h 成交额（估）', amount(q.turnover24h)]]
-            : q.mode === 'demo'
-              ? [['模拟日均成交额', amount(q.turnover)]]
-              : []),
-          q.mode === 'demo' ? ['相对成交量', q.rvol.toFixed(2) + '×'] : ['报价币种', q.currency],
-          ['所属市场', cities[q.market][0]],
-        ].map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {metrics}
-      {/* A folded sheet must not retain an open model that keeps the camera hidden. */}
-      {tower?.kind === 'stock' && <BuildingStudy key={expanded ? 'full' : 'peek'} tower={tower} />}
       <div className="actions">
         <button
           onClick={() => {
@@ -384,6 +543,7 @@ export function AssetPanel({
             focus()
           }}
           className={action ? 'outline-btn' : 'primary'}
+          aria-pressed={focused}
           title="定位建筑"
         >
           <LocateFixed size={17} />
@@ -391,10 +551,17 @@ export function AssetPanel({
         </button>
         {action}
       </div>
+      {focused && (
+        <button className="release-tower" onClick={release}>
+          <Layers size={14} />
+          其他建筑半透明 · 恢复全城
+        </button>
+      )}
     </aside>
   )
 }
 export function Modal({
+  className = '',
   title,
   close,
   children,
@@ -405,6 +572,7 @@ export function Modal({
   close: () => void
   children: ReactNode
   wide?: boolean
+  className?: string
   toolbar?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -417,7 +585,7 @@ export function Modal({
     <dialog
       ref={dialog}
       aria-label={title}
-      className={'glass modal ' + (wide ? 'wide' : '')}
+      className={'glass modal ' + className + ' ' + (wide ? 'wide' : '')}
       onCancel={close}
       onClick={(e) => {
         if (e.target === dialog.current) close()

@@ -8,7 +8,7 @@ import {
 import { ProviderError } from '../../provider'
 import { dojoQuotes } from './dojo'
 import { requiredXdDates, recheckShanghaiXd } from './mainlandXd'
-import { checkedMainlandName } from './mainlandShareNames'
+import { mainlandAsset, type Venue } from './mainland'
 import { sameCompany } from './asiaIndustry'
 import { chinaCloseDay } from './asiaTushare'
 import { csvRows } from './usFinanceTaxonomy'
@@ -27,6 +27,7 @@ const bad = () => new ProviderError('offline')
 const stamp = (key: string) => key.slice(0, 4) + '-' + key.slice(4, 6) + '-' + key.slice(6)
 
 type Listing = {
+  symbol: string
   name: string
   observed: string
   company?: string
@@ -36,7 +37,11 @@ type Listing = {
 }
 type Price = Pick<RealRow, 'price' | 'change' | 'absoluteChange' | 'volume' | 'turnover'>
 type Daily = { quote: Price; bar?: WorldBar }
-type Current = { profiles: Map<string, Listing>; prices: Map<string, Daily> }
+type Current = {
+  profiles: Map<string, Listing>
+  prices: Map<string, Daily>
+  retired: Map<string, string>
+}
 // A late master may prove one older session. Keep it out of both current-day
 // lookups, including the independent Shanghai XD history path.
 type Archive = {
@@ -91,11 +96,7 @@ function readRows<T>(
     if (++count > 12000) throw bad()
     inspect?.(row, row.length === cols.length)
     // Do not map pre-migration 43/83/87 codes by suffix or by similar names.
-    if (
-      !/^92\d{4}\.BJ$/.test(row[0]) &&
-      !(/^60\d{4}\.SH$/.test(row[0]) && checkedMainlandName(row[0].slice(0, 6)))
-    )
-      continue
+    if (!/^(?:92\d{4}\.BJ|(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ)$/.test(row[0])) continue
     const code = row[0].slice(0, 6)
     if (seen.has(code)) {
       data.delete(code)
@@ -134,10 +135,19 @@ function listing(row: string[], day: string) {
     observed,
   ] = row
   const name = safeLabel(rawName, 80)
-  const sh = exchange === 'SH' && venue === 'SSE' && board === '主板' && symbol === code + '.SH'
+  const sh =
+    exchange === 'SH' &&
+    venue === 'SSE' &&
+    board === (code.startsWith('68') ? '科创板' : '主板') &&
+    symbol === code + '.SH'
+  const sz =
+    exchange === 'SZ' &&
+    venue === 'SZSE' &&
+    board === (code.startsWith('30') ? '创业板' : '主板') &&
+    symbol === code + '.SZ'
   const bj = exchange === 'BJ' && venue === 'BSE' && board === '北交所' && symbol === code + '.BJ'
   if (
-    (!sh && !bj) ||
+    (!sh && !bj && !sz) ||
     currency !== 'CNY' ||
     !name ||
     /退$|^退市/.test(name) ||
@@ -151,6 +161,7 @@ function listing(row: string[], day: string) {
     return
   const industry = safeLabel(rawIndustry, 50)
   return {
+    symbol,
     name,
     observed,
     listed,
@@ -165,8 +176,30 @@ function listing(row: string[], day: string) {
   }
 }
 
+// A short trading name alone is ambiguous. These exact identities are
+// cross-checked against listing notices and exchange rows in WORLD_ASIA.md.
+const reviewedNames = new Map<
+  string,
+  [full: string, short: string, company: string, listed: string]
+>([
+  ['920097.BJ', ['泓毅股份', 'N泓毅', '安徽泓毅汽车技术股份有限公司', '20261218']],
+  ['689009.SH', ['九号公司', '九号公司-WD', '九号有限公司', '20201029']],
+  ['603508.SH', ['思维列控', 'XD思维列', '河南思维自动化设备股份有限公司', '20151224']],
+  ['001248.SZ', ['华润新能源', '华润新能', '华润新能源控股有限公司', '20260702']],
+  ['300295.SZ', ['*ST三六五', '*ST三六', '江苏三六五网络股份有限公司', '20120315']],
+  ['301660.SZ', ['粤芯半导体', '粤芯半导-U', '粤芯半导体技术股份有限公司', '20261013']],
+])
+
 function sameListing(row: Listing, name: string) {
   if (sameCompany(row.name, name)) return true
+  const reviewed = reviewedNames.get(row.symbol)
+  if (reviewed && row.name === reviewed[1])
+    return (
+      name === reviewed[0] &&
+      row.company === reviewed[2] &&
+      row.listed === reviewed[3] &&
+      (!row.name.startsWith('N') || row.firstDay)
+    )
   // Exchange status markers can shorten a trading name. Accept a short
   // fragment only when the complete catalog name appears in the legal name.
   const marked = /^(XD|XR|DR|N)([\p{Script=Han}]{2,})$/u.exec(row.name)
@@ -235,6 +268,8 @@ function daily(row: string[], day: string) {
 async function load(o: WorldOptions, day: string): Promise<Snapshot> {
   const names = await download(o, profilePath, 3 * 1024 * 1024)
   const prior = chinaCloseDay(Date.parse(stamp(day)))
+  const retired = new Map<string, string>(),
+    seen = new Set<string>()
   let priorOnly = true
   const profiles = readRows(
     names,
@@ -250,6 +285,30 @@ async function load(o: WorldOptions, day: string): Promise<Snapshot> {
         parseDay(stamp(r[14]), Date.parse(stamp(prior)))
       if (!complete || r[18] !== 'money_tree' || (!delisted && (r[12] !== 'L' || r[19] !== prior)))
         priorOnly = false
+      // CNInfo also lists former issuers. A missing price or absent master
+      // alone never establishes a delisting. Reject any duplicate master.
+      const symbol = r[0]
+      if (!/^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ)$/.test(symbol)) return
+      if (seen.has(symbol)) {
+        retired.delete(symbol)
+        return
+      }
+      seen.add(symbol)
+      if (
+        complete &&
+        delisted &&
+        r[18] === 'money_tree' &&
+        r[11] === 'CNY' &&
+        r[1] + '.' + r[2] === symbol &&
+        r[10] === (r[2] === 'SH' ? 'SSE' : 'SZSE') &&
+        /^\d{8}$/.test(r[13]) &&
+        parseDay(stamp(r[13]), Date.parse(stamp(r[14]))) &&
+        /^\d{8}$/.test(r[19]) &&
+        r[19] >= r[14] &&
+        parseDay(stamp(r[19]), Date.parse(stamp(day))) &&
+        safeLabel(r[3], 80) === r[3]
+      )
+        retired.set(symbol, r[3].replace(/\(退\)$/, ''))
     },
   )
   if (prior && priorOnly) return { archiveDay: prior, profiles }
@@ -258,7 +317,7 @@ async function load(o: WorldOptions, day: string): Promise<Snapshot> {
   o.signal?.throwIfAborted()
   const closes = await download(o, '/daily_kline/date/' + day + '.csv', 1024 * 1024)
   const prices = readRows(closes, priceHeader, (r) => daily(r, day))
-  return { profiles, prices }
+  return { profiles, prices, retired }
 }
 
 function snapshot(o: WorldOptions, day: string) {
@@ -303,6 +362,108 @@ async function archivePrices(o: WorldOptions, batch: Archive) {
       throw e instanceof ProviderError ? e : bad()
     })
   return batch.prices
+}
+
+/** Reuse the mainland files already requested for Beijing when the exchange
+ * equity endpoint is unavailable. A row reported by the exchange, including
+ * an unpriced suspension, is never a fallback candidate. */
+export async function recoverMainland(
+  items: Map<string, WorldItem>,
+  o: WorldOptions,
+  failed: ReadonlySet<Venue>,
+  cni?: { date: string; tags: ReadonlyMap<string, { name: string }> },
+) {
+  const day = chinaCloseDay(o.now)
+  if (!day || o.tushareWorld || o.eastmoney || !failed.size) throw new ProviderError('unsupported')
+  o.signal?.throwIfAborted()
+  const batch = await snapshot(o, day)
+  o.signal?.throwIfAborted()
+  if ('archiveDay' in batch) throw bad()
+  const date = stamp(day)
+  const age = cni && Date.parse(date) - Date.parse(cni.date + '-01')
+  let added = 0,
+    removed = 0,
+    count = 0
+  for (const [symbol, name] of batch.retired) {
+    const code = symbol.slice(0, 6),
+      venue = symbol.endsWith('.SH') ? 'sh' : 'sz'
+    const item = items.get(code)
+    if (
+      !failed.has(venue) ||
+      batch.prices.has(code) ||
+      !item ||
+      item.quote ||
+      item.note !== '巨潮公司目录 · 交易状态待核实' ||
+      item.symbol !== symbol ||
+      item.id !== mainlandAsset(venue, code, name)?.id ||
+      item.name !== name
+    )
+      continue
+    items.delete(code)
+    removed++
+  }
+  for (const [code, profile] of batch.profiles) {
+    const venue = profile.symbol.endsWith('.BJ')
+      ? 'bj'
+      : profile.symbol.endsWith('.SH')
+        ? 'sh'
+        : 'sz'
+    if (!failed.has(venue) || profile.observed !== day) continue
+    const known = items.get(code)
+    // A second directory always has to confirm the name. Do not create an
+    // asset from a lone daily bar, a historical filing or a stale index.
+    const name = known
+      ? known.name
+      : age !== undefined && age >= 0 && age <= 366 * 86400000
+        ? cni?.tags.get(code)?.name
+        : undefined
+    if (!name || !sameListing(profile, name)) continue
+    const expected = mainlandAsset(venue, code, name)
+    if (!expected || expected.symbol !== profile.symbol) continue
+    if (
+      known &&
+      (known.id !== expected.id ||
+        known.symbol !== expected.symbol ||
+        known.exchange !== expected.exchange ||
+        known.ref !== expected.ref ||
+        known.market !== 'CN' ||
+        known.currency !== 'CNY' ||
+        known.kind !== 'stock' ||
+        known.category !== '股票' ||
+        known.isin ||
+        known.quote ||
+        known.note !== '巨潮公司目录 · 交易状态待核实')
+    )
+      continue
+    const item = known ?? expected
+    if (!known) {
+      items.set(code, { ...expected, note: '国证分类与 MoneyTree 当日在市目录 · 无可核验的收盘价' })
+      added++
+    }
+    // The Beijing pipeline independently binds share counts and issuers.
+    if (venue === 'bj') continue
+    const price = batch.prices.get(code)?.quote
+    if (!price?.volume || !price.turnover) {
+      if (known)
+        items.set(code, { ...known, note: '巨潮公司目录 · MoneyTree 同日在市，未核实成交。' })
+      continue
+    }
+    items.set(code, {
+      ...item,
+      note:
+        (known ? '巨潮' : '国证') +
+        '与 MoneyTree 核对在市身份，沪深快照不可用，仅列交易日未复权收盘。',
+      quote: {
+        ...price,
+        id: item.id,
+        mode: 'delayed',
+        source: 'MoneyTree · 交易日参考价',
+        timestamp: date + 'T00:00:00.000Z',
+      },
+    })
+    count++
+  }
+  return { date, count, added, removed }
 }
 
 export async function attachBeijingReferences(
@@ -445,7 +606,7 @@ export async function beijingHistory(item: WorldItem, o: WorldOptions): Promise<
     o.eastmoney ||
     o.tushareWorld ||
     !supportsReferenceBars(item) ||
-    item.exchange !== 'BSE' ||
+    q?.source !== 'MoneyTree · 交易日参考价' ||
     !q ||
     q.id !== item.id ||
     q.mode !== 'delayed' ||
@@ -461,6 +622,7 @@ export async function beijingHistory(item: WorldItem, o: WorldOptions): Promise<
     latest = current.prices.get(code)
   if (
     !listing ||
+    listing.symbol !== item.symbol ||
     !sameListing(listing, item.name) ||
     !latest?.bar ||
     latest.quote.price !== q.price ||
@@ -468,7 +630,15 @@ export async function beijingHistory(item: WorldItem, o: WorldOptions): Promise<
     latest.bar.volume !== q.volume
   )
     throw unavailable()
-  return rawSequence(current, o, end, code, listing, latest.bar, 'MoneyTree · 北交所未复权日线')
+  return rawSequence(
+    current,
+    o,
+    end,
+    code,
+    listing,
+    latest.bar,
+    item.exchange === 'BSE' ? 'MoneyTree · 北交所未复权日线' : 'MoneyTree · 沪深未复权日线',
+  )
 }
 
 async function rawSequence(

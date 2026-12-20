@@ -173,6 +173,7 @@ test('小屏可见四楼标签，独立调节零成交量与缺量，返回全�
   await page.getByTitle('收起调试面板').click()
   await id('lab-exit').click()
   await expect(id('growth-return')).toHaveText('+3.25%')
+  await page.getByRole('button', { name: '更多', exact: true }).click()
   await id('lab').click()
   await page.getByTitle('展开调试面板').click()
   await expect(id('demo-price')).toHaveValue('105')

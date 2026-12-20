@@ -9,9 +9,10 @@ export const zoom = (n: number) => clamp(n, 0.14, 3.75)
 export function startView(p: CityProps) {
   const eye = home()
   if (p.showGrowth && p.towers.length === 4)
-    Object.assign(eye, { yaw: 0.39, x: -pitch * 0.5, z: -pitch * 0.5, y: 4 })
+    Object.assign(eye, { yaw: 0.39, x: -pitch * 0.5, z: -pitch * 0.5, y: p.plain ? 2.6 : 4 })
   else eye.y = p.construction ? 3.45 : 3.86
   if (!p.personal && p.towers.length > 140 && !p.benchmark && !p.showGrowth) eye.zoom = 0.64
+  if (p.study) eye.y = (p.study - 3) * 0.45
   return eye
 }
 export function command(eye: Eye, next: CityProps, last?: CityProps) {
@@ -73,6 +74,7 @@ export class Navigation {
     }
     const down = (e: PointerEvent) => {
       const p = state()
+      p.onTowerHover?.()
       if (!this.view || e.button > 2) return
       canvas.setPointerCapture(e.pointerId)
       const xy = toLocal(e)
@@ -119,8 +121,9 @@ export class Navigation {
       if (!f) return
       if (!touches.has(e.pointerId)) {
         const xy = toLocal(e)
-        canvas.style.cursor =
-          !p.photo && hit(this.rows, xy.x, xy.y) ? (p.onMove ? 'move' : 'pointer') : 'grab'
+        const id = !p.photo ? hit(this.rows, xy.x, xy.y)?.id : undefined
+        if (e.pointerType === 'mouse') p.onTowerHover?.(id, e.clientX, e.clientY)
+        canvas.style.cursor = id ? (p.onMove ? 'move' : 'pointer') : 'grab'
         return
       }
       const old = gesture()
@@ -163,6 +166,20 @@ export class Navigation {
     const end = (e: PointerEvent) => {
       if (!touches.delete(e.pointerId)) return
       const p = state()
+      if (
+        !p.photo &&
+        start?.p === e.pointerId &&
+        !start.moved &&
+        !start.id &&
+        e.type === 'pointerup' &&
+        e.button === 0 &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey
+      ) {
+        const xy = toLocal(e)
+        if (!hit(this.rows, xy.x, xy.y)) p.onClearFocus?.()
+      }
       if (!p.photo && start && start.p === e.pointerId && e.type === 'pointerup' && start.id) {
         if (!start.moved) p.onSelect(start.id)
         else if (this.drop?.valid) p.onMove?.(start.id, { x: this.drop.x, z: this.drop.z })
@@ -187,6 +204,7 @@ export class Navigation {
           break
         case 'Home':
           this.eye = startView(state())
+          state().onClearFocus?.()
           break
         default:
           return
@@ -198,6 +216,8 @@ export class Navigation {
     canvas.addEventListener('contextmenu', forbid)
     canvas.addEventListener('keydown', key)
     canvas.addEventListener('pointerdown', down)
+    const leaveTower = () => state().onTowerHover?.()
+    canvas.addEventListener('pointerleave', leaveTower)
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', end)
     canvas.addEventListener('pointercancel', end)
@@ -208,6 +228,7 @@ export class Navigation {
       canvas.removeEventListener('contextmenu', forbid)
       canvas.removeEventListener('keydown', key)
       canvas.removeEventListener('pointerdown', down)
+      canvas.removeEventListener('pointerleave', leaveTower)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', end)
       canvas.removeEventListener('pointercancel', end)

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       macos_intel:
-        description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 2.6 或 5.1 GB）
+        description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 660 MB）
         type: boolean
         default: false
 
@@ -88,7 +88,7 @@ jobs:
         run: node tools/ci-dottie.mjs --install-and-ask
 
       - name: 安装 Playwright 无头 Chromium
-        if: runner.os == 'macOS'
+        if: runner.os != 'Windows'
         run: pnpm exec playwright install --only-shell chromium
       - name: Windows 未预装适用浏览器时安装 Chromium
         if: runner.os == 'Windows'
@@ -98,15 +98,17 @@ jobs:
               !(Test-Path -LiteralPath 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')) {
             pnpm exec playwright install --only-shell chromium
           }
+      - name: 实测本机桌面包启动、选楼与 500 栋旋转性能
+        run: node tools/ci-performance.mjs
       - name: 浏览器离线单页验证
         if: runner.os == 'Windows'
         run: pnpm exec playwright test tests/preview.spec.ts
       - name: Mac 软件渲染离线单页验证
         if: runner.os == 'macOS'
         run: pnpm exec playwright test tests/preview.spec.ts --timeout=180000
-      - name: 浏览器轻量启动、多标签页和本机社区验证
+      - name: 浏览器股票目录、轻量启动、多标签页和本机社区验证
         if: runner.os != 'Linux'
-        run: pnpm exec playwright test tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
+        run: pnpm exec playwright test tests/stock-board.spec.ts tests/light-entry.spec.ts tests/concurrency.spec.ts tests/community.spec.ts
 
   # Each shard keeps one browser worker on its own standard Linux runner.
   # Split by Playwright's test file groups so port 5176 stays isolated.

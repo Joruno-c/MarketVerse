@@ -1,25 +1,12 @@
+import { directions } from './breadth'
 import { useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown, ChevronRight, Search, Star } from 'lucide-react'
-import type { Market, Quote } from '@marketverse/shared'
+import { dateOnly, type Market, type Quote } from '@marketverse/shared'
 import { BrandMark } from './Controls'
 import { cities, compact, money, pct, sign, unit, usePrefs } from './state'
 import { filterQuotes, sortQuotes, type QuoteSort } from './quoteTable'
 import { hkVendorFor } from './hkQuotes'
 import './quoteTable.css'
-
-// The caller supplies only current quotes, never the old rows kept for drawing.
-function directions(rows: Quote[]) {
-  let up = 0,
-    flat = 0,
-    down = 0
-  for (const { change } of rows) {
-    if (!Number.isFinite(change)) continue
-    if (change > 0) up++
-    else if (change < 0) down++
-    else flat++
-  }
-  return { up, flat, down, known: up + flat + down }
-}
 
 type Scope = { rows: Quote[]; real: boolean }
 
@@ -35,7 +22,7 @@ export function MarketBreadth({ rows, real, open }: Scope & { open: () => void }
       title="按当前行业查看涨跌排行，仅统计有涨跌幅的报价"
     >
       <small>
-        {real ? '精选' : '模拟'} {known}/{rows.length}
+        {real ? '有价' : '模拟'} {known}/{rows.length}
       </small>
       {known ? (
         <div className="breadth-stats">
@@ -79,7 +66,7 @@ function QuoteLine({
   starred: boolean
   choose: (q: Quote) => void
 }) {
-  const daily = hkVendorFor(q) === 'tushare'
+  const daily = dateOnly(q.source) || hkVendorFor(q) === 'tushare'
   const stamp = q.timestamp.slice(0, 10)
   function toggleStar() {
     const { stars, set } = usePrefs.getState()
@@ -171,6 +158,9 @@ export function QuoteRanking({
     sort.key,
     sort.ascending,
   )
+  const [offset, setOffset] = useState(0)
+  const page = Math.max(0, Math.min(offset, Math.ceil(visible.length / 50) - 1))
+  const mixed = rows.some((q) => q.worldQuote)
   const sample = rows[0]
   const daily = sample && hkVendorFor(sample) === 'tushare'
   const kind = !real
@@ -183,6 +173,7 @@ export function QuoteRanking({
           ? '实时行情'
           : '延迟行情'
   const top = () => {
+    setOffset(0)
     if (list.current) list.current.scrollTop = 0
   }
   function switchView(next: View) {
@@ -203,8 +194,8 @@ export function QuoteRanking({
           {cities[market][0]} · {sector}
         </strong>
         <span>
-          {kind}
-          {sample && real && ' · ' + sample.source}
+          {mixed ? '全市场有价股票 · 按各自报价时间统计' : kind}
+          {!mixed && sample && real && ' · ' + sample.source}
         </span>
       </div>
       <div className="qt-tools">
@@ -275,11 +266,11 @@ export function QuoteRanking({
                   </th>
                 )
               })}
-              <th scope="col">{daily ? '交易日' : '报价时间 UTC'}</th>
+              <th scope="col">{mixed ? '交易日 / UTC' : daily ? '交易日' : '报价时间 UTC'}</th>
             </tr>
           </thead>
           <tbody>
-            {visible.map((q) => (
+            {visible.slice(page * 50, (page + 1) * 50).map((q) => (
               <QuoteLine
                 key={q.id}
                 q={q}
@@ -302,6 +293,31 @@ export function QuoteRanking({
           </p>
         )}
       </div>
+      {visible.length > 50 && (
+        <div className="flex items-center justify-end gap-3">
+          <button
+            disabled={!page}
+            onClick={() => {
+              top()
+              setOffset(page - 1)
+            }}
+          >
+            上一页
+          </button>
+          <span>
+            {page + 1} / {Math.ceil(visible.length / 50)}
+          </span>
+          <button
+            disabled={(page + 1) * 50 >= visible.length}
+            onClick={() => {
+              top()
+              setOffset(page + 1)
+            }}
+          >
+            下一页
+          </button>
+        </div>
+      )}
       <div className="qt-note">
         {market === 'CRYPTO' && real
           ? '成交量按各币种过去 24 小时的数量显示。'

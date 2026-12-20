@@ -199,10 +199,11 @@ async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): 
 const base = (m: Market, source: WorldSource, action: string) =>
   '/api/world/' + m + '/' + action + '?mode=' + source
 
-export function useAtlas(m: Market, source: WorldSource, refresh: number) {
+export function useAtlas(m: Market, source: WorldSource, refresh: number, enabled = true) {
   const key = keyFor(m, source)
   const record = useAtlasCache((s) => s.markets[key]) ?? empty
   useEffect(() => {
+    if (!enabled) return
     let stopped = false,
       restart = source === 'kraken'
     let controller: AbortController | undefined, timer: ReturnType<typeof setTimeout> | undefined
@@ -292,12 +293,13 @@ export function useAtlas(m: Market, source: WorldSource, refresh: number) {
       document.removeEventListener('visibilitychange', resume)
       if (source === 'kraken') useAtlasCache.getState().fail(key, '正在重新连接交易所')
     }
-  }, [m, source, key, refresh])
+  }, [m, source, key, refresh, enabled])
   useEffect(() => {
+    if (!enabled) return
     if (record.items.length || (source === 'file' && record.error))
       setPublicPrices(m, record.items, source)
-  }, [record.items, m, source, record.error])
-  return record
+  }, [record.items, m, source, record.error, enabled])
+  return enabled ? record : empty
 }
 export async function updateBlock(
   m: Market,

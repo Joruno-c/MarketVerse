@@ -15,7 +15,7 @@
 
 MarketVerse 可以让这些数字有个看得见的形状。
 
-![MarketVerse 美股之城夜景，选中英伟达大楼查看模拟报价和分时走势](docs/screenshots/analysis-home.png)
+![选中英伟达后，周围楼体淡至 50%，右侧同步显示模拟报价和分时走势](docs/screenshots/city-focus.png)
 
 在美股、港股和 A 股的街区里，一家公司有一栋楼。你可以从整座城的涨跌看起，也可以点亮一块楼牌，查它的价格、成交量和走势。切到「我的帝国」，记下第一笔持仓，你的城市就有了第一块地基。几年后的某一天，沿着时间轴往回走，你还能找到当初那栋不起眼的小楼。
 
@@ -25,18 +25,26 @@ MarketVerse 可以让这些数字有个看得见的形状。
 
 > 楼高用来呈现变化。市场城看价格相对基准的涨跌，个人城市看持仓估值。回撤会让楼变矮，“倒塌”是一个关于风险的问题，程序不会预测公司破产或替你交易。本文界面示例使用模拟数据。
 
+## 一只股票，一条来路
+
+先在自己的电脑上启动桌面版，再选[美股](http://127.0.0.1:5173/#stocks-US)、[港股](http://127.0.0.1:5173/#stocks-HK)或 [A 股](http://127.0.0.1:5173/#stocks-CN)。从首页进入时，点 **真实行情 → 全部股票**。试着查找一家你熟悉、却没出现在天际线里的公司。
+
+- 在表里按公司、代码、行业或 ISIN 搜索，点有报价的代码，镜头会移到它的大楼。每个街区同时展示最多 48 栋，名单和搜索仍覆盖整个已载入市场。
+- 看价格旁边的来源和交易日。推送、延迟快照与交易日参考价有不同的时效。点「查报价」可请求指定柜台，点「缺价」查看无成交、身份待核或报价异常等原因。
+- [查看三地实测范围与缺口](docs/WORLD.md)。公开目录可能滞后，股价空白不代表跌到零。停牌或资料不一致时，MarketVerse 不会借用模拟值或另一币种的报价。
+
 ## 从一座城看懂一只股票
 
-[**v2.1.3 桌面版**](#下载体验)把「行情分析」和本机助手 [Dottie](docs/DOTTIE.md) 放在了同一座城里。下载后先用模拟行情走一遍这六个面板，不用注册或配置密钥。切到真实行情时，请先看报价来源和更新时间。
+[**v2.2.0 桌面版**](#下载体验)把「行情分析」和本机助手 [Dottie](docs/DOTTIE.md) 放在了同一座城里。下载后先用模拟行情走一遍这六个面板，不用注册或配置密钥。切到真实行情时，请先看报价来源和更新时间。
 
-| 先找变化最大的街区 | 再走近一家公司 |
-| :--- | :--- |
-| [![市场热力图，面积按市值分配，颜色表达涨跌](docs/screenshots/analysis-heat.png)](docs/COMPARE.md) | [![专业日 K、均线和成交量，支持十字线读数](docs/screenshots/analysis-kline.png)](docs/CHARTS.md) |
-| **[市场热力图](docs/COMPARE.md)**　切换市值和等权，看看一个板块的颜色是由少数大公司决定，还是许多股票一起涨跌。 | **[专业 K 线](docs/CHARTS.md)**　切换日、周、月，缩放或逐根读数。可叠加 MA、BOLL，查看成交量、MACD 和 RSI。 |
-| [![行业主动买卖额的模拟净流向排行](docs/screenshots/analysis-flow.png)](docs/FLOWS.md) | [![分时走势和逐点均价](docs/screenshots/analysis-minute.png)](docs/CHARTS.md) |
+| 先找变化最大的街区                                                                                                        | 再走近一家公司                                                                                                     |
+| :------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------- |
+| [![市场热力图，面积按市值分配，颜色表达涨跌](docs/screenshots/analysis-heat.png)](docs/COMPARE.md)                        | [![专业日 K、均线和成交量，支持十字线读数](docs/screenshots/analysis-kline.png)](docs/CHARTS.md)                   |
+| **[市场热力图](docs/COMPARE.md)**　切换市值和等权，看看一个板块的颜色是由少数大公司决定，还是许多股票一起涨跌。           | **[专业 K 线](docs/CHARTS.md)**　切换日、周、月，缩放或逐根读数。可叠加 MA、BOLL，查看成交量、MACD 和 RSI。        |
+| [![行业主动买卖额的模拟净流向排行](docs/screenshots/analysis-flow.png)](docs/FLOWS.md)                                    | [![分时走势和逐点均价](docs/screenshots/analysis-minute.png)](docs/CHARTS.md)                                      |
 | **[行业资金流向](docs/FLOWS.md)**　按净额或净占比排次序，点进行业看成分股。真实模式需在本机导入有权使用的主动买卖额 CSV。 | **[分时走势](docs/CHARTS.md)**　追踪本次收到的同日价格。只有一个样本时显示读数，缺少盘中成交时不会用日线拼出分时。 |
-| [![三只股票对齐到同一价格起点后的走势](docs/screenshots/analysis-compare.png)](docs/COMPARE.md) | [![自选股监控，可按原币价格和涨跌幅设置提醒](docs/screenshots/analysis-watch.png)](docs/WATCH.md) |
-| **[多股对比](docs/COMPARE.md)**　选同一市场的 2 至 5 只证券，从第一个共同时间点的 0% 出发，比较同一段时间的表现。 | **[自选股监控](docs/WATCH.md)**　点亮星标，设置上穿、下穿或涨跌幅提醒。只在本页收到新报价时检查，关闭程序后停止。 |
+| [![三只股票对齐到同一价格起点后的走势](docs/screenshots/analysis-compare.png)](docs/COMPARE.md)                           | [![自选股监控，可按原币价格和涨跌幅设置提醒](docs/screenshots/analysis-watch.png)](docs/WATCH.md)                  |
+| **[多股对比](docs/COMPARE.md)**　选同一市场的 2 至 5 只证券，从第一个共同时间点的 0% 出发，比较同一段时间的表现。         | **[自选股监控](docs/WATCH.md)**　点亮星标，设置上穿、下穿或涨跌幅提醒。只在本页收到新报价时检查，关闭程序后停止。  |
 
 ### 和 Dottie 一起看盘
 
@@ -77,7 +85,7 @@ MarketVerse 可以让这些数字有个看得见的形状。
 
 需要模型选取依据时，展开「本机用时」可查看文件校验和问答分别花了多久。Linux 还会单列本次启动推理服务的时间。明确匹配单项时，Dottie 会标注「直接核对 · 未调用模型」。
 
-本次七道原生推理题的分段用时见 [v2.1.3 发布记录](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.3)。作为参考，旧版 v2.1.2 的 Linux x64 使用 8B，在 GitHub 托管机器上[首次回答模拟日 K 问题用时 17.5 秒](https://github.com/Joruno-c/MarketVerse/actions/runs/50493800421/job/155802046023)。这是一次测量，含校验与加载，不含下载，实际用时随硬件和负载变化。
+上一版七道原生推理题的分段用时见 [v2.1.3 发布记录](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.3)。作为参考，旧版 v2.1.2 的 Linux x64 使用 8B，在 GitHub 托管机器上[首次回答模拟日 K 问题用时 17.5 秒](https://github.com/Joruno-c/MarketVerse/actions/runs/50493800421/job/155802046023)。这是一次测量，含校验与加载，不含下载，实际用时随硬件和负载变化。
 
 </details>
 
@@ -96,6 +104,14 @@ MarketVerse 可以让这些数字有个看得见的形状。
 <summary><strong>个人城市操作、持仓备份和可选的外观分享</strong></summary>
 
 ## 探索城市和管理持仓
+
+打开源码版，从「专业看盘」出发。鼠标停在一栋楼上，可以先看一眼分时走势。点楼体或楼牌，其他股票大楼会变为 **50% 不透明度**。选中楼和它的标识保持清晰。点空地、按 Esc 或点「恢复全城」，就能看回整片街区。
+
+- 想看数据，在个股面板切换「概览」和「图表」。拉远看行业，靠近看价格和标识。想静静逛一逛，切换到「城市漫游」收起行情条，原来的镜头和筛选会保留。
+- 想看造型，打开「建筑 → 独立观察」，在[轮廓测试](docs/screenshots/city-silhouettes.png)里试着认出苹果、英伟达、腾讯和贵州茅台。切换到「量价实验」，试试股价跌了 12%、成交量却达到平时 5 倍的场景。
+- 想看时间怎样改变一栋楼，打开[建筑历史](docs/BUILDINGS.md#沿着收盘价回看一栋楼)。想回顾自己的城市，在「我的帝国」打开[年度报告与里程碑](docs/HISTORY.md#年度报告与里程碑)，核对估值，按需生成本机海报。
+
+手机底栏保留市场、自选、分析、帝国和更多。Dottie、行情表、市值 500 和帮助等入口在「更多」里。[先前版本的看盘画面](docs/screenshots/analysis-home.png)可用于对照。
 
 - 方向键、WASD 或鼠标拖动平移，按住 Shift 拖动旋转，滚轮缩放。触屏支持单指旋转和双指操作。底部工具可复位、显示标签、切换日景和全景。按 Esc 退出全景。「显示设置」可切换涨跌配色、画质和减少动效。
 - 打开「我的帝国」查看示例城市，点击「新建城市」创建独立账本。用「添加持仓」录入已有资产的数量和成本，用「记录交易」登记买入、卖出、入金、出金、股息和费用。程序只记账，不向券商发单。
@@ -128,23 +144,23 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.1.3-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.2.0-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
 ## 下载体验
 
-查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.1.3 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.1.3)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
+查行情请选择对应系统的完整桌面包。下列文件均来自 [v2.2.0 正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.2.0)。GitHub 自动生成的 Source code 和 Download ZIP 需要自行构建。
 
-| 平台 | 下载 | 如何打开 |
-| --- | --- | --- |
-| Windows x64 | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
-| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-macos-arm64.zip) | 完整解压后打开 **MarketVerse.app** |
-| macOS · Intel | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-macos-x64.zip) | 完整解压后打开 **MarketVerse.app** |
-| GNU/Linux x64 | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-linux-x64.tar.gz) | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh` |
-| 离线试玩 | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-demo.html) | 仅模拟价格变化，不连接行情或读取账本。关闭后重置 |
+| 平台               | 下载                                                                                                                                                                                                                                   | 如何打开                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Windows x64        | [安装程序 EXE](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-setup-win-x64.exe) 或 [便携包 ZIP](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-win-x64.zip) | 安装后从开始菜单启动，或完整解压后双击 **启动 MarketVerse.cmd** |
+| macOS · Apple 芯片 | [ARM64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-macos-arm64.zip)                                                                                                                    | 完整解压后打开 **MarketVerse.app**                              |
+| macOS · Intel      | [x64 应用包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-macos-x64.zip)                                                                                                                        | 完整解压后打开 **MarketVerse.app**                              |
+| GNU/Linux x64      | [桌面包 tar.gz](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-linux-x64.tar.gz)                                                                                                                  | 解压后进入 MarketVerse 目录，运行 `./MarketVerse.sh`            |
+| 离线试玩           | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-demo.html)                                                                                                                        | 仅模拟价格变化，不连接行情或读取账本。关闭后重置                |
 
-请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/MarketVerse-v2.1.3-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.1.3/SHA256SUMS-v2.1.3.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/MarketVerse-v2.2.0-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.0/SHA256SUMS-v2.2.0.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
 
 <details>
 <summary><strong>安装、升级、轻量模式和本机地址打不开时的处理</strong></summary>
@@ -155,7 +171,7 @@ pnpm start
 
 ## 打开本机预览
 
-**Windows x64 便携版**　将 `MarketVerse-v2.1.3-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.1.3-portable.zip` 时，请先安装 Node.js 24。
+**Windows x64 便携版**　将 `MarketVerse-v2.2.0-win-x64.zip` 全部解压，双击 **启动 MarketVerse.cmd**，保留启动窗口。这个版本自带运行环境。使用自行构建的精简包 `MarketVerse-v2.2.0-portable.zip` 时，请先安装 Node.js 24。
 
 **源码版**　未安装 pnpm 时可先执行 `npm install -g pnpm@11.25.0`，再按[源码启动步骤](#从源码开发)构建并运行。
 
@@ -169,12 +185,12 @@ pnpm start
 
 ## 查股票行情
 
-| 想做什么 | 从哪里进入 | 可以看到什么 |
-| --- | --- | --- |
-| 找到一家公司 | 「全市场版图」选择美股、港股或 A 股，按 `/` 搜索代码或名称 | 公开目录无需个人密钥。按「仅有报价」筛选，点收录数字核对报价日期和缺价原因。部分证券只有交易日参考价或暂时缺价 |
-| 看走势和行业表现 | 在版图打开「热力图」，点选个股 | 有日线时可点「读取近期日线」或「读取日线」，对照开高低收与成交量。数据不全时可能只有收盘走势 |
-| 跟踪常看的股票 | 首页点「真实行情」，切到对应市场，点详情中的星标 | 用「自选列表」查看已加载的自选股，也可以比较涨跌幅。精选行情的覆盖取决于[数据源和个人权限](#精选行情与实时推送) |
-| 比较公司规模 | 从侧栏打开「市值 500」 | 三地各 500 家公司的[固定日期市值快照](docs/TOP500.md)，刷新行情不会改变榜单 |
+| 想做什么         | 从哪里进入                                                 | 可以看到什么                                                                                                    |
+| ---------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 找到一家公司     | 「全市场版图」选择美股、港股或 A 股，按 `/` 搜索代码或名称 | 公开目录无需个人密钥。按「仅有报价」筛选，点收录数字核对报价日期和缺价原因。部分证券只有交易日参考价或暂时缺价  |
+| 看走势和行业表现 | 在版图打开「热力图」，点选个股                             | 有日线时可点「读取近期日线」或「读取日线」，对照开高低收与成交量。数据不全时可能只有收盘走势                    |
+| 跟踪常看的股票   | 首页点「真实行情」，切到对应市场，点详情中的星标           | 用「自选列表」查看已加载的自选股，也可以比较涨跌幅。精选行情的覆盖取决于[数据源和个人权限](#精选行情与实时推送) |
+| 比较公司规模     | 从侧栏打开「市值 500」                                     | 三地各 500 家公司的[固定日期市值快照](docs/TOP500.md)，刷新行情不会改变榜单                                     |
 
 首页搜索只查当前已加载的资产。查不到某只股票时，打开[全市场版图](docs/WORLD.md)选择挂牌市场，清除之前的行业或品种筛选再搜索。例如在港股查 `0700.HK`，在 A 股查 `600519`。**收录数量与有报价的数量分开统计**，报价可能延迟，缺失时不会填入模拟价。
 
@@ -186,7 +202,7 @@ pnpm start
 
 ## 精选行情与实时推送
 
-下表只介绍首页顶栏「真实行情」的精选列表。开启真实行情后会保留正在查看的市场。点「行情与外汇」核对来源、覆盖数量和汇率日期，点「返回模拟」继续离线查看示例。
+「真实行情」同时读取所选市场的公开股票目录和精选报价。下表列出精选来源，完整股票目录见[全市场版图](docs/WORLD.md)。开启真实行情后会保留正在查看的市场。点「行情与外汇」核对来源、覆盖数量和汇率日期，点「返回模拟」继续离线查看示例。
 
 | 市场     | 不填个人密钥                                     | 配置个人授权后                                  |
 | -------- | ------------------------------------------------ | ----------------------------------------------- |
@@ -207,10 +223,10 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 
 ![美股之城的默认视角](docs/screenshots/market.png)
 
-| 城市     | 高度                                                                                   | 占地与造型                               | 颜色                                                             |
-| -------- | -------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
-| 全球市场 | 基准市值确定起点，可比价格相对基准的变化决定高度。缺市值以 6.50 起步，模拟可选当前市值 | 市值视图按市值分五档调整占地与装饰，价格视图保留原有地块   | 涨跌决定楼体颜色，相对价格控制装饰，分钟 RVOL 控制窗灯和人车密度 |
-| 我的帝国 | 数量 × 原币单价 × 美元折算率，再按本城的固定门槛映射高度                               | 行业建筑、ETF 双塔、加密科技塔、现金金库 | 当日涨跌或持仓损益，现金使用独立外观                             |
+| 城市     | 高度                                                                                   | 占地与造型                                               | 颜色                                                             |
+| -------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------- |
+| 全球市场 | 基准市值确定起点，可比价格相对基准的变化决定高度。缺市值以 6.50 起步，模拟可选当前市值 | 市值视图按市值分五档调整占地与装饰，价格视图保留原有地块 | 涨跌决定楼体颜色，相对价格控制装饰，分钟 RVOL 控制窗灯和人车密度 |
+| 我的帝国 | 数量 × 原币单价 × 美元折算率，再按本城的固定门槛映射高度                               | 行业建筑、ETF 双塔、加密科技塔、现金金库                 | 当日涨跌或持仓损益，现金使用独立外观                             |
 
 价格变化不会重排地块。楼高经过压缩，不能直接用于比较市值比例。楼体上的图形和简称帮助辨认资产，蓝灰色背景建筑仅作环境装饰。详见[行业建筑](docs/BUILDINGS.md)、[街道和工地](docs/STREETS.md)和[标识来源及许可](docs/MARKS.md)。
 
@@ -331,28 +347,28 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 
 ## 开发与验证
 
-| 命令                                      | 用途                                                                                            |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm setup:dottie` | 安装本机模型与引擎。加 `--check` 只检查文件，Mac 和 Linux x64 可单独加 `--fast` 安装轻量模型 |
-| `pnpm dev`                                | 在 127.0.0.1 的 5173 端口启动 Vite 与本机行情接口，支持热更新                                   |
-| `pnpm typecheck`、`pnpm lint`             | TypeScript 严格检查与 ESLint                                                                    |
-| `pnpm test`                               | 运行 Vitest 测试及 Node 启动器、归档与发行文件测试                                               |
-| `pnpm build`                              | 在 `dist/` 构建网页 `web/`、本机服务 `MarketVerse.mjs`、行情工具 `Feeds.mjs`、社区 `Community.mjs` 和声明 `THIRD_PARTY_NOTICES.txt` |
-| `pnpm start`、`pnpm preview`              | 启动已构建的本机服务，后者不自动打开浏览器                                                      |
-| `node tools/pack.mjs`、`pnpm package:win` | 构建完成后生成精简包，后者还生成自带运行环境的 Windows x64 包，输出到 `artifacts/`              |
-| `pnpm installer:win`                      | 在 Windows 上用上一步的完整 ZIP 创建安装程序                                                    |
-| `pnpm package:unix`                       | 构建 Linux x64 和两种 Mac 包                                                                    |
-| `pnpm package:source`                     | 按源码清单生成不含本机数据的开源 ZIP                                                            |
-| `pnpm package:demo`                       | 生成一个离线模拟城市 HTML 文件                                                                   |
-| `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，整理 Windows 安装版和便携版、两种 Mac 包、Linux 包、单页、指南与校验清单 |
-| `pnpm setup:feeds` | 在本机配置个人授权和港股来源。`pnpm verify:feeds --status` 只看配置状态，不联网 |
-| `pnpm verify:feeds`                       | [行情源自检](docs/DATA_PROVIDERS.md)会联网。默认仅查公开源，已有个人授权时可在本机追加 `--personal` |
-| `pnpm build:exhibit`、`pnpm preview:exhibit` | 构建公网展馆，或在 5188 端口预览临时副本，退出后清空展品 |
-| `pnpm community`                          | 启动独立的本机社区进程，默认使用 8790 端口                                                      |
-| `pnpm exec playwright install chromium`   | 没有受支持的浏览器时安装测试浏览器                                                              |
-| `pnpm test:e2e`                           | 在 5176 端口验证城市交互、存储、账本和导入导出                                                  |
-| `pnpm benchmark`                          | 测量 500 栋旋转、动态量价轮播与晴雨两种街景的 WebGL 和纯 CPU 帧率                               |
-| `pnpm gateway`                            | 单独运行 8787 端口的旧版模拟接口，正常使用无需此命令                                            |
+| 命令                                          | 用途                                                                                                                                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm setup:dottie`                           | 安装本机模型与引擎。加 `--check` 只检查文件，Mac 和 Linux x64 可单独加 `--fast` 安装轻量模型                                        |
+| `pnpm dev`                                    | 在 127.0.0.1 的 5173 端口启动 Vite 与本机行情接口，支持热更新                                                                       |
+| `pnpm typecheck`、`pnpm lint`                 | TypeScript 严格检查与 ESLint                                                                                                        |
+| `pnpm test`                                   | 运行 Vitest 测试及 Node 启动器、归档与发行文件测试                                                                                  |
+| `pnpm build`                                  | 在 `dist/` 构建网页 `web/`、本机服务 `MarketVerse.mjs`、行情工具 `Feeds.mjs`、社区 `Community.mjs` 和声明 `THIRD_PARTY_NOTICES.txt` |
+| `pnpm start`、`pnpm preview`                  | 启动已构建的本机服务，后者不自动打开浏览器                                                                                          |
+| `node tools/pack.mjs`、`pnpm package:win`     | 构建完成后生成精简包，后者还生成自带运行环境的 Windows x64 包，输出到 `artifacts/`                                                  |
+| `pnpm installer:win`                          | 在 Windows 上用上一步的完整 ZIP 创建安装程序                                                                                        |
+| `pnpm package:unix`                           | 构建 Linux x64 和两种 Mac 包                                                                                                        |
+| `pnpm package:source`                         | 按源码清单生成不含本机数据的开源 ZIP                                                                                                |
+| `pnpm package:demo`                           | 生成一个离线模拟城市 HTML 文件                                                                                                      |
+| `pnpm package:release`、`pnpm verify:release` | [本机制包与复核](docs/RELEASE.md)，整理 Windows 安装版和便携版、两种 Mac 包、Linux 包、单页、指南与校验清单                         |
+| `pnpm setup:feeds`                            | 在本机配置个人授权和港股来源。`pnpm verify:feeds --status` 只看配置状态，不联网                                                     |
+| `pnpm verify:feeds`                           | [行情源自检](docs/DATA_PROVIDERS.md)会联网。默认仅查公开源，已有个人授权时可在本机追加 `--personal`                                 |
+| `pnpm build:exhibit`、`pnpm preview:exhibit`  | 构建公网展馆，或在 5188 端口预览临时副本，退出后清空展品                                                                            |
+| `pnpm community`                              | 启动独立的本机社区进程，默认使用 8790 端口                                                                                          |
+| `pnpm exec playwright install chromium`       | 没有受支持的浏览器时安装测试浏览器                                                                                                  |
+| `pnpm test:e2e`                               | 在 5176 端口验证城市交互、存储、账本和导入导出                                                                                      |
+| `pnpm benchmark`                              | 测量 500 栋旋转、动态量价轮播与晴雨两种街景的 WebGL 和纯 CPU 帧率                                                                   |
+| `pnpm gateway`                                | 单独运行 8787 端口的旧版模拟接口，正常使用无需此命令                                                                                |
 
 开发服务与构建后的预览共用 5173 端口，请选用其中一个。Windows 浏览器测试优先使用 Chrome 或 Edge，其余环境使用 Playwright Chromium。集成测试与基准测试需串行运行。默认浏览器自动选择轻量模式，WebGL 专项基准显式使用 SwiftShader。Windows 下在 PowerShell 设置 `$env:MARKETVERSE_GPU='1'` 后运行 `pnpm benchmark`，可请求 Direct3D 11 硬件加速，实际渲染设备以报告为准。设置 `MARKETVERSE_CAPTURE=1` 再运行集成测试可刷新文档截图。
 
@@ -365,35 +381,35 @@ EODHD 和 Tushare 的股票快照缓存 15 分钟，过期后请在「行情与�
 
 ### 主要目录
 
-| 目录 | 能找到什么 |
-| --- | --- |
-| [apps](apps/README.md) | 网页入口、市场街区、组合管理、社区界面和本机网关 |
-| [packages](packages/README.md) | 三维渲染、行情适配、账本计算、数据类型和浏览器存储 |
-| [docs](docs/README.md) | 按任务查找启动、行情、记账、隐私与验证文档 |
-| [examples](examples/README.md) | 本机行情表头、公司股本和分红示例 |
-| [tests](tests/README.md) | 浏览器操作场景、轻量模式和性能测试 |
-| [tools](tools/README.md) | 启动器、离线试玩生成器、源码归档和桌面打包脚本 |
-| [.github/workflows](.github/workflows/ci.yml) | Windows、macOS、Linux 的自动化检查流程 |
+| 目录                                          | 能找到什么                                         |
+| --------------------------------------------- | -------------------------------------------------- |
+| [apps](apps/README.md)                        | 网页入口、市场街区、组合管理、社区界面和本机网关   |
+| [packages](packages/README.md)                | 三维渲染、行情适配、账本计算、数据类型和浏览器存储 |
+| [docs](docs/README.md)                        | 按任务查找启动、行情、记账、隐私与验证文档         |
+| [examples](examples/README.md)                | 本机行情表头、公司股本和分红示例                   |
+| [tests](tests/README.md)                      | 浏览器操作场景、轻量模式和性能测试                 |
+| [tools](tools/README.md)                      | 启动器、离线试玩生成器、源码归档和桌面打包脚本     |
+| [.github/workflows](.github/workflows/ci.yml) | Windows、macOS、Linux 的自动化检查流程             |
 
 ### 启动与开发配置
 
-| 文件 | 用途 |
-| --- | --- |
-| [启动 MarketVerse.cmd](启动%20MarketVerse.cmd) | Windows 默认入口。源码版要先构建，便携版要先完整解压 |
-| [启动轻量版.cmd](启动轻量版.cmd) | 打开同一个服务的 CPU 渲染视图 |
-| [配置与检查行情.cmd](配置与检查行情.cmd) | 离线查看配置、设置本机密钥和港股来源，可按需联网验证 |
-| [.env.example](.env.example) | 可选行情密钥、本机 CSV 路径和社区地址的空白模板 |
-| [package.json](package.json) | 版本、开发依赖和可用的 pnpm 命令 |
-| [pnpm-workspace.yaml](pnpm-workspace.yaml) | 声明应用、共享包和允许执行构建脚本的依赖 |
-| [pnpm-lock.yaml](pnpm-lock.yaml) | 固定实际安装的依赖版本，便于复现构建 |
-| [tsconfig.json](tsconfig.json) | 指定 TypeScript 严格检查的范围和规则 |
-| [eslint.config.js](eslint.config.js) | 检查 JavaScript、TypeScript 和 React Hooks 用法 |
-| [.prettierrc.json](.prettierrc.json) | 统一引号、分号和建议行宽 |
-| [vitest.config.ts](vitest.config.ts) | 在应用和共享包中查找单元测试 |
-| [playwright.config.ts](playwright.config.ts) | 选择测试浏览器、渲染方式和失败截图策略 |
-| [playwright.bench.ts](playwright.bench.ts) | 单独指定性能测试的视口和服务地址 |
-| [.gitattributes](.gitattributes) | Windows 命令脚本使用 CRLF，其他文本使用 LF，避免检出设置改变便携包 |
-| [.gitignore](.gitignore) | 阻止未跟踪的本机配置、私人数据和构建产物被常规提交收录 |
+| 文件                                           | 用途                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| [启动 MarketVerse.cmd](启动%20MarketVerse.cmd) | Windows 默认入口。源码版要先构建，便携版要先完整解压               |
+| [启动轻量版.cmd](启动轻量版.cmd)               | 打开同一个服务的 CPU 渲染视图                                      |
+| [配置与检查行情.cmd](配置与检查行情.cmd)       | 离线查看配置、设置本机密钥和港股来源，可按需联网验证               |
+| [.env.example](.env.example)                   | 可选行情密钥、本机 CSV 路径和社区地址的空白模板                    |
+| [package.json](package.json)                   | 版本、开发依赖和可用的 pnpm 命令                                   |
+| [pnpm-workspace.yaml](pnpm-workspace.yaml)     | 声明应用、共享包和允许执行构建脚本的依赖                           |
+| [pnpm-lock.yaml](pnpm-lock.yaml)               | 固定实际安装的依赖版本，便于复现构建                               |
+| [tsconfig.json](tsconfig.json)                 | 指定 TypeScript 严格检查的范围和规则                               |
+| [eslint.config.js](eslint.config.js)           | 检查 JavaScript、TypeScript 和 React Hooks 用法                    |
+| [.prettierrc.json](.prettierrc.json)           | 统一引号、分号和建议行宽                                           |
+| [vitest.config.ts](vitest.config.ts)           | 在应用和共享包中查找单元测试                                       |
+| [playwright.config.ts](playwright.config.ts)   | 选择测试浏览器、渲染方式和失败截图策略                             |
+| [playwright.bench.ts](playwright.bench.ts)     | 单独指定性能测试的视口和服务地址                                   |
+| [.gitattributes](.gitattributes)               | Windows 命令脚本使用 CRLF，其他文本使用 LF，避免检出设置改变便携包 |
+| [.gitignore](.gitignore)                       | 阻止未跟踪的本机配置、私人数据和构建产物被常规提交收录             |
 
 本页 [README.md](README.md) 提供项目介绍和启动步骤。参与开发前请看[贡献流程](CONTRIBUTING.md)和[自动化助手协作约定](AGENTS.md)。代码的使用与分发条件见 [MIT 许可证](LICENSE)。
 

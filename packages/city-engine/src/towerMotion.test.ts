@@ -223,7 +223,7 @@ it('装饰只占原地块，两个入口保持边界，历史轮廓保留原始�
       building({ ...row, luxury: 1, grade: 4 }, true, false, false).length,
     )
     const ornaments = pieces.filter((p) => p.stage)
-    expect([...new Set(ornaments.map((p) => p.stage))].sort()).toEqual([1, 2, 3, 4])
+    expect([...new Set(ornaments.map((p) => p.stage))].sort()).toEqual([1, 2, 3, 4, 5])
     expect(ornaments.filter((p) => p.attr[0] === surfaces.portal)).toHaveLength(4)
     for (const {
       pos: [x, y, z, w, h, d],
@@ -235,7 +235,10 @@ it('装饰只占原地块，两个入口保持边界，历史轮廓保留原始�
       expect(Math.abs(x) + (w * c + d * s) / 2).toBeLessThan(1.455)
       expect(Math.abs(z) + (w * s + d * c) / 2).toBeLessThan(1.455)
       if (mount === 'base') expect(y + h / 2).toBeLessThan(storefront(row).floor)
-      else expect(y - h / 2).toBeGreaterThanOrEqual(row.height - 1e-7)
+      else if (mount === 'body') {
+        expect(y - h / 2).toBeCloseTo(storefront(row).floor)
+        expect(y + h / 2).toBeLessThan(row.height)
+      } else expect(y - h / 2).toBeGreaterThanOrEqual(row.height - 1e-7)
     }
     const outline = peakLines(row)
     expect(outline.length % 6).toBe(0)

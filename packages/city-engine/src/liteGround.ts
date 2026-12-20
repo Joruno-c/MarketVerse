@@ -2,6 +2,7 @@ import { gardenAxes, gardenCanvas, gardenSite, kinds } from './gardenPaint'
 import { sceneryLot, type SceneryLot } from './scenery'
 import { drawRim, rimPlan, rimHeight, type RimLot } from './liteScenery'
 import { parcelCanvas } from './streetPaint'
+import { districtCell, pavingFor, sectorAtlas } from './districtPaint'
 import { frontage, frontageLights } from './frontage'
 import { hasAwning, storefront } from './architecture'
 import { SolarProfiles, sunX, sunZ, maxRise, type Shadow } from './sunlight'
@@ -238,6 +239,7 @@ function contact() {
 }
 function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
   const pavement = levels(parcelCanvas(day, large, theme), 96, true)
+  let sectors: HTMLCanvasElement | undefined
   let gardens: ReturnType<typeof levels> | undefined
   let squares: ReturnType<typeof levels>[] | undefined
   let doors: HTMLCanvasElement[] | undefined
@@ -245,6 +247,9 @@ function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
   const spots = new Map<number, HTMLCanvasElement>()
   return {
     pavement,
+    get sectors() {
+      return (sectors ??= sectorAtlas(day))
+    },
     // Dense close-ups may contain only occupied lots. Build each atlas
     // on its first visible tile, scoped to this theme and resolution.
     get gardens() {
@@ -679,6 +684,21 @@ function detailed(
   const shade = close && p.day ? tiles.spot(0x14263b) : null
   for (const plot of visible) {
     const { x, z, lot, tower } = plot
+    if (tower && scale > 6) {
+      const n = pavingFor(tower)
+      if (n)
+        ctx.drawImage(
+          tiles.sectors,
+          (n % 4) * districtCell,
+          (n >> 2) * districtCell,
+          districtCell,
+          districtCell,
+          x - pitch / 2,
+          z - pitch / 2,
+          pitch,
+          pitch,
+        )
+    }
     if (!f.quick && tower && scale > 6) {
       const r = (storefront(tower).wall + 0.021) * 1.36
       ctx.drawImage(tiles.pad(), x - r, z - r, r * 2, r * 2)
@@ -808,7 +828,7 @@ function survey(ctx: Context, f: GroundFrame, owner?: Context) {
   const { p, radius } = f
   let hash = 2166136261
   const sites = p.construction?.sites ?? []
-  for (const t of p.towers) hash = Math.imul(hash ^ key(t.x, t.z), 16777619)
+  for (const t of p.towers) hash = Math.imul(hash ^ key(t.x, t.z) ^ (pavingFor(t) << 24), 16777619)
   for (const t of sites) hash = Math.imul(hash ^ key(t.x, t.z), 0x4c1b51)
   const id = [p.day, p.weather, district(p), radius, p.towers.length, sites.length, hash].join('/')
   const cached = surveys.get(ctx)
@@ -984,6 +1004,25 @@ export function traffic(ctx: Context, f: GroundFrame, seconds: number) {
     stats.pedestrians++
   }
   ctx.save()
+  if (scale > 15 && !f.quick) {
+    // Keep the network pulse on the traffic clock, including pause,
+    // reduced motion and photography. The static nodes remain on the map.
+    ctx.fillStyle = p.day ? '#9c66ff' : '#c5d4ff'
+    for (const t of p.towers) {
+      if (t.kind !== 'crypto') continue
+      const x = t.x * pitch,
+        z = t.z * pitch
+      const centre = f.project(x, 0, z)
+      if (!within(f, centre.x, centre.y, scale * 2.3)) continue
+      const offset = (((seconds * 0.29 + 0.071 * t.x + 0.039 * t.z + 12) % 1) - 0.5) * 2.938
+      for (const sign of [-1, 1]) {
+        const point = f.project(x + sign * offset, 0.017, z + sign * 1.472)
+        ctx.beginPath()
+        ctx.arc(point.x, point.y, Math.max(0.81, scale * 0.041), 0, tau)
+        ctx.fill()
+      }
+    }
+  }
   if (scale > signalScale && !f.quick)
     for (const side of [-1, 1]) {
       const state = signal(seconds, side === 1)

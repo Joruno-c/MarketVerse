@@ -182,6 +182,28 @@ describe('沪深缺价说明', () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(items.map((item) => item.note)).toEqual([generic, generic])
   })
+  it('收市后区分沪市停牌沿用昨收、深市停牌无价格和无成交量，旧资料不作本期报价', () => {
+    const at = Date.parse('2026-12-20T04:00:00Z')
+    const suspended = patch(stock, { 2: 1, 3: 1 })
+    const inactive = patch(stock, { 0: '301001', 12: '3', 15: 'E1     ' })
+    const idle = patch(suspended, { 0: '603002', 15: 'E110    ' })
+    const closed = (...rows: unknown[][]) => ({ ...batch(...rows), date: 20261218, time: 162906 })
+    const [halt, noTrade] = parseMainland(closed(suspended, idle), 'sh', false, at)
+    const [szHalt] = parseMainland(closed(inactive), 'sz', false, at)
+    for (const item of [halt, szHalt, noTrade]) expect(item.quote).toBeUndefined()
+    expect(halt.note).toContain('停牌标志')
+    expect(szHalt.note).toContain('2026-12-18')
+    expect(szHalt.note).toContain('停牌标志')
+    expect(noTrade.note).toContain('成交量和成交额均为零')
+    expect(parseMainland(closed(suspended, suspended), 'sh', false, at)[0].note).not.toContain(
+      '停牌',
+    )
+    const valid = patch(idle, { 6: 100, 7: 100, 8: 1, 9: 1, 10: 1 })
+    expect(parseMainland(closed(valid), 'sh', false, at)[0].quote?.price).toBe(1)
+    expect(
+      parseMainland({ ...closed(valid), date: 20261217 }, 'sh', false, at)[0].quote,
+    ).toBeUndefined()
+  })
   it('retains the exact former quote, alias and classification when a price is present', () => {
     const traded = patch(fund, { 2: 1, 6: 1200, 7: 1200, 8: 1, 9: 1, 10: 1, 15: 'T111    ' })
     const [fresh] = parseMainland(batch(traded), 'sh', true, now)

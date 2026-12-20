@@ -1,4 +1,6 @@
-﻿import * as T from 'three'
+import { annulus } from './annulus'
+import { growthProgress } from './architectureProfile'
+import * as T from 'three'
 import { facadeMaterial } from './facade'
 import { InstancePicker } from './instancePicker'
 import { pitch, type Grid, type Tower } from './layout'
@@ -107,7 +109,11 @@ class BuildingBatch extends T.InstancedMesh {
 }
 
 function batch(parts: Piece[], material: T.Material, capacity = parts.length) {
-  const geometry = parts[0].round ? new T.CylinderGeometry(0.5, 0.5, 1, 12) : new T.BoxGeometry()
+  const geometry = parts[0].ring
+    ? annulus()
+    : parts[0].round
+      ? new T.CylinderGeometry(0.5, 0.5, 1, 12)
+      : new T.BoxGeometry()
   const mesh = new BuildingBatch(geometry, material, capacity)
   geometry.setAttribute(
     'section',
@@ -170,13 +176,15 @@ function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, revers
     const color = tintFor(change, reverse)
     const intensity = selected === id ? 1 : Math.min(1, 0.19 + Math.abs(change) * 0.23)
     const quality = row.luxury ?? 0.5
-    const grade = row.grade ?? 0
+    const grade = growthProgress(row)
     // Neutral illumination when the activity field isn't supplied.
     const busy = row.busy === undefined ? 1 : 2.5 * row.busy
     const tint = last?.change !== change
     const lighting = tint || last?.busy !== busy
     const surface = last?.quality !== quality || last.grade !== grade
-    const shape = last?.height !== row.height || (surface && row.luxury !== undefined)
+    const shape =
+      last?.height !== row.height ||
+      (surface && (row.luxury !== undefined || row.level !== undefined))
     matrixDirty ||= shape
     lightingDirty ||= lighting
     surfaceDirty ||= surface
@@ -243,7 +251,7 @@ function morph(mesh: BuildingBatch, frame: TowerMotion, selected: string, revers
         mat.array[16 * i + 2] = -w * sin * ratio
         mat.array[16 * i + 8] = d * sin * ratio
         mat.array[16 * i + 10] = d * cos * ratio
-        center -= span * (1 - f) * 0.5
+        center -= (span * 0.5 + (p.lift ?? 0) * Math.min(1, row.height / 1.4)) * (1 - f)
         span *= f
       }
       mat.array[16 * i + 5] = span
@@ -270,12 +278,34 @@ export function createTowers(
   high: boolean,
   focus: Grid,
   far: boolean,
+  focusSelected = false,
 ) {
   const group = new T.Group()
   const mat = facadeMaterial(day, high)
+  // A shared depth prepass keeps nested panes, trim and overlapping lots
+  // at a single 50% contribution. One pass per batch, never per pane.
+  const faded =
+    focusSelected && selected && towers.some((t) => t.id === selected)
+      ? facadeMaterial(day, high)
+      : undefined
+  let depth: T.ShaderMaterial | undefined
+  if (faded) {
+    faded.uniforms.opacity.value = 0.5
+    faded.transparent = true
+    faded.depthWrite = false
+    faded.depthFunc = T.EqualDepth
+    depth = new T.ShaderMaterial({
+      vertexShader: faded.vertexShader,
+      uniforms: faded.uniforms,
+      fog: faded.fog,
+      fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
+      colorWrite: false,
+    })
+  }
   const chunks = new Map<string, Tower[]>()
   for (const t of towers) {
-    const key = Math.floor(t.x / 4) + ',' + Math.floor(t.z / 4)
+    const key =
+      faded && t.id === selected ? 'focused' : Math.floor(t.x / 4) + ',' + Math.floor(t.z / 4)
     if (!chunks.has(key)) chunks.set(key, [])
     chunks.get(key)!.push(t)
   }
@@ -296,6 +326,13 @@ export function createTowers(
   function attach(parts: Piece[]) {
     if (!parts.length) return
     const mesh = batch(parts, mat)
+    if (faded && depth && parts[0].id !== selected) {
+      const geo = mesh.geometry
+      geo.clearGroups()
+      geo.addGroup(0, geo.index!.count, 0)
+      geo.addGroup(0, geo.index!.count, 1)
+      mesh.material = [depth, faded]
+    }
     mesh.indexLots()
     mesh.frustumCulled = false
     loaded.push({
@@ -315,14 +352,16 @@ export function createTowers(
           bounds.max.y = Math.max(bounds.max.y, (frame.byId.get(t.id)?.height ?? 0) + 1.3)
       if (!frustum.intersectsBox(bounds)) continue
       const rect: Piece[] = [],
-        round: Piece[] = []
+        round: Piece[] = [],
+        rings: Piece[] = []
       for (const t of rows) {
         for (const piece of building(t, selected === t.id, reverse, !detailed(t))) {
-          ;(piece.round ? round : rect).push(piece)
+          ;(piece.ring ? rings : piece.round ? round : rect).push(piece)
         }
       }
       attach(rect)
       attach(round)
+      attach(rings)
       pending.splice(i, 1)
     }
     // Spheres cover a lot of empty space on tall batches. Cull against the
@@ -333,10 +372,14 @@ export function createTowers(
       if (frame) morph(mesh, frame, selected, reverse)
       mesh.visible = frustum.intersectsBox(mesh.boundingBox!)
       if (mesh.visible)
-        mesh.renderOrder =
-          -1 /
-          (1 +
-            Math.max(0, -view[2] * center.x - view[6] * center.y - view[10] * center.z - view[14]))
+        mesh.renderOrder = Array.isArray(mesh.material)
+          ? 2
+          : -1 /
+            (1 +
+              Math.max(
+                0,
+                -view[2] * center.x - view[6] * center.y - view[10] * center.z - view[14],
+              ))
     }
   }
   return group

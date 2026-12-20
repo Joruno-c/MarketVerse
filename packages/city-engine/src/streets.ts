@@ -16,6 +16,7 @@ import { lightStreets } from './streetLighting'
 import { frontage, frontageLights, fixtureBudget, frontageLightBudget } from './frontage'
 
 import { parcelCanvas } from './streetPaint'
+import { districtSurface } from './districtSurface'
 
 function paintParcel(day: boolean, high: boolean, theme: District) {
   const canvas = parcelCanvas(day, high, theme)
@@ -330,6 +331,7 @@ export function createStreets(
   asphalt.name = asphalt.material.name = 'asphalt'
   asphalt.renderOrder = 10
   const illuminate = high ? lightStreets(asphalt.material, radius, parks, theme, day) : undefined
+  const inlays = districtSurface(asphalt, radius, day)
   const box = shaded(new THREE.BoxGeometry())
   const spot = spotMaterial(day)
   const reach = high ? 3 : 1
@@ -379,6 +381,7 @@ export function createStreets(
     }
     if (frame) {
       illuminate?.(frame)
+      inlays(frame, seconds)
       if (frame.rows !== prior) {
         prior = frame.rows
         const visible = prior.filter((t) => Math.max(Math.abs(t.x), Math.abs(t.z)) <= reach)

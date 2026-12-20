@@ -21,6 +21,7 @@ export function facadeMaterial(day: boolean, high = true) {
       office: { value: high ? interiorAtlas() : null },
       lightMode: { value: day ? 1 : 0 },
       weather: { value: 0 },
+      opacity: { value: 1 },
     },
     vertexShader: `
     #include <fog_pars_vertex>
@@ -65,7 +66,7 @@ export function facadeMaterial(day: boolean, high = true) {
     #ifdef INTERIOR
       uniform sampler2D office;
     #endif
-    uniform float lightMode, weather;
+    uniform float lightMode, weather, opacity;
     flat varying vec4 info;
     flat varying vec2 finishLevel;
     varying vec3 n, size, tint, eye;
@@ -124,6 +125,27 @@ export function facadeMaterial(day: boolean, high = true) {
     }
     vec3 special(int finish, bool curved, vec3 normal, vec3 slate, float face){
       if(finish==ENAMEL) return tint*(.38+.67*face+.12*lightMode);
+      if(finish==COURTYARD){
+        // Timber lattice, warm paper panes and a shaded stone base. Keep
+        // the three arches and red posts legible at skyline distance.
+        if(cap>.8) return slate*.44;
+        vec3 clay=vec3(.62,.116,.069)*(.6+.44*lightMode);
+        float bay=fract(v.x*3.);
+        vec2 pane=vec2((bay-.174)/.652,(v.y-.238)/.506);
+        vec3 surface=tint*face*(.46+.52*lightMode+.12*v.y);
+        if(v.y<.091 || v.y>.933) return slate*(.31+.11*lightMode);
+        if(v.y>.823 || v.y<.125 || abs(bay-.5)>.461) return clay*face;
+        if(max(abs(pane.x-.5),abs(pane.y-.5))<.5){
+          vec3 frame=vec3(.116,.139,.18)*face;
+          vec2 edge=abs(pane-.5);
+          if(max(edge.x,edge.y)>.434)return frame;
+          vec2 bars=abs(fract(pane*vec2(4.,5.))-.5);
+          float lattice=smoothstep(.34,.42,max(bars.x,bars.y));
+          vec3 lamp=mix(vec3(1.,.704,.321),vec3(.22,.334,.42),lightMode);
+          return mix(lamp*(.7+.3*v.y),frame,lattice);
+        }
+        return surface;
+      }
       if(finish==RACK || finish==COOLER){
         bool fan=finish==COOLER;
         if(fan && cap<.8)return tint*face*.73;
@@ -268,7 +290,9 @@ export function facadeMaterial(day: boolean, high = true) {
       float pane=mix(mask.x*mask.y,.44,distant);
       float light=smoothstep(.86-.225*info.w,.90-.225*info.w,r*.75+band*.2+vertical*.05);
       vec3 night=vec3(.032,.071,.142);
-      vec3 glass=mix(night,slate,.095+lightMode*.167)+tint*amount*(.105+.202*grad);
+      // Glazing stays architectural even when a whole sector changes direction.
+      vec3 blue=mix(vec3(.09,.22,.34),vec3(.21,.42,.53),lightMode);
+      vec3 glass=mix(night,slate,.087+lightMode*.107)+blue*(.21+.32*grad);
       glass+=vec3(.048,.068,.093)*(vertical+.36*band);
       if(background){
         // Masonry and quiet windows. No ticker colours or light strips.
@@ -298,7 +322,7 @@ export function facadeMaterial(day: boolean, high = true) {
       #endif
       glass+=sky*(.39+finishLevel.x*.72+room.b*.24);
       glass*=.8+.129*step(.28,r)+.076*g.y+.142*room.r;
-      vec3 lamp=mix(vec3(.63,.81,1.),tint,amount*.68);
+      vec3 lamp=mix(vec3(.57,.78,1.),vec3(.95,.98,1.),r);
       float warm=step(.746,band*.61+r*.39);
       lamp=mix(lamp,vec3(1.,.69,.347),warm);
       float energy=light*(.21+min(2.,info.w)*.22)*(.81+.2*grad)*(1.-.80*lightMode);
@@ -324,7 +348,7 @@ export function facadeMaterial(day: boolean, high = true) {
       col+=metal*((.164*fin+.40*balcony*polish)*(1.-distant)+frame*.27);
       col+=metal*(roof*.54+rib*.23*(1.-distant))*smoothstep(1.,3.9,finishLevel.y);
       col+=slate*(.178*strip+roof*.22+.14*sill*(1.-distant));
-      col+=tint*amount*(strip*(.429+.29*v.y)+roof*.73+pow(v.y,9.)*.19);
+      col+=tint*amount*(strip*(.25+.16*v.y)+roof*.62);
       // Structure on top of the office glazing. The pattern belongs to
       // the facade, never to an individual window instance or a quote.
       if(style>=${glazing.lattice}.){
@@ -355,7 +379,7 @@ export function facadeMaterial(day: boolean, high = true) {
       float mechanical=step(.999,fract((floor(p.y)+12.-mod(info.y,5.))/13.+.9995));
       float cover=mechanical*step(1.8,size.y)*smoothstep(.22,.46,min(v.y,1.-v.y)*size.y);
       float louvre=stripe(fract(g.y*5.)-.5,.167);
-      vec3 intake=slate*(.22+.18*louvre)+tint*amount*.068+metal*.34*stripe(g.y-.93,.045);
+      vec3 intake=slate*(.22+.18*louvre)+blue*.12+metal*.34*stripe(g.y-.93,.045);
       col=mix(col,intake,cover*(.78-.47*distant));
       #endif
       float shade=1.-smoothstep(.036,.124,min(v.y,1.-v.y)*size.y);
@@ -392,11 +416,11 @@ export function facadeMaterial(day: boolean, high = true) {
           float seam=step(.86,fract(v.y*9.));
           col=tint*(.37+.49*lightMode)+slate*(.14+rim*.19+well*(seam*.13-.16));
         }
-        else col=slate*.68+info.z*tint*(.07+rim*.32)+rim*vec3(.08);
+        else col=slate*.68+info.z*tint*rim*.25+rim*vec3(.08);
       } else col=wall(finish,curved,normal,slate,face);
       if(weather>0. && cap>.8)col=mix(col,slate+.15,.54);
       if(weather<0.)col*=vec3(.84,.90,.97);
-      gl_FragColor=vec4(col,1.);
+      gl_FragColor=vec4(col,opacity);
       #include <fog_fragment>
     }`,
   })

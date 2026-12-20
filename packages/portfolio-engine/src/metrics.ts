@@ -51,12 +51,21 @@ export function snapshotMetrics(
   samples: readonly Sample[],
   transactions: readonly Transaction[],
 ): SnapshotMetrics | undefined {
+  return snapshotPath(samples, transactions)?.current
+}
+
+/** Same rules for the timeline, annual return and historical trough.
+ * The deepest decline may predate the current comparable segment. */
+export function snapshotPath(samples: readonly Sample[], transactions: readonly Transaction[]) {
   if (samples.length < 2) return
   let start = 0
   let cursor = 0
   let previous: ReturnType<typeof ledgerTime> | undefined
   let peak = zero
   let worst = zero
+  let deepest = zero
+  let peakIndex = 0
+  let trough: { peak: number; index: number; pct: number } | undefined
   for (let i = 0; i < samples.length; i++) {
     const { at, size, total } = samples[i]
     const current = timeOf(at)
@@ -89,15 +98,52 @@ export function snapshotMetrics(
     if (reset) {
       start = i
       peak = value
+      peakIndex = i
       worst = zero
-    } else if (value.gt(peak)) peak = value
-    else {
+    } else if (value.gt(peak)) {
+      peak = value
+      peakIndex = i
+    } else {
       const delta = value.minus(peak).times(100).div(peak)
       if (delta.lt(worst)) worst = delta
+      if (delta.lt(deepest)) {
+        deepest = delta
+        trough = { peak: peakIndex, index: i, pct: rounded(delta) }
+      }
     }
   }
-  if (start >= samples.length - 1) return
+  if (start >= samples.length - 1) return { trough, current: undefined }
   const initial = samples[start].total
   const change = new D(samples[samples.length - 1].total).minus(initial)
-  return { start, returnPct: rounded(change.times(100).div(initial)), drawdownPct: rounded(worst) }
+  return {
+    trough,
+    current: {
+      start,
+      returnPct: rounded(change.times(100).div(initial)),
+      drawdownPct: rounded(worst),
+    },
+  }
+}
+
+/** Investment share excludes cash. Missing sector data must not identify a false leader. */
+export function leadingDistrict(s: Summary) {
+  const totals = new Map<string, Decimal>()
+  let invested = zero
+  let max = zero
+  for (const { value, quote } of s.holdings) {
+    if (value <= 0) continue
+    const key = quote.kind === 'crypto' ? '加密资产' : quote.sector.trim()
+    if (!key || /未分类|未知|待分类|暂无|未提供/.test(key)) return
+    const amount = (totals.get(key) ?? zero).plus(value)
+    totals.set(key, amount)
+    invested = invested.plus(value)
+    if (amount.gt(max)) max = amount
+  }
+  if (invested.isZero()) return
+  return {
+    names: Array.from(totals)
+      .filter(([, value]) => value.eq(max))
+      .map(([key]) => key),
+    pct: rounded(max.times(100).div(invested)),
+  }
 }

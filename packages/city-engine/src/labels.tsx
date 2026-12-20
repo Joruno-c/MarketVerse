@@ -1,9 +1,25 @@
+import { useMemo } from 'react'
+import { drawMark } from './marks'
 import type { CityProps } from './City'
 import type { Tower } from './layout'
 import type { TowerMotion } from './towerMotion'
-export function labelOrder(towers: Tower[], selected: string) {
+
+// Paint only visible close-ups. Keep no per-company canvas or remote image
+// request when a market has hundreds of offscreen listings.
+function markLabel(button: HTMLElement, t: Tower) {
+  const mark = button.querySelector<HTMLElement>('.label-mark')
+  if (!mark || mark.style.backgroundImage) return
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 40
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  drawMark(ctx, t.symbol, t.name ?? t.symbol, 0, 0, 40, t.kind, t.id, t.market)
+  mark.style.backgroundImage = 'url(' + canvas.toDataURL() + ')'
+}
+export function labelOrder(towers: Tower[], selected: string, watchIds?: readonly string[]) {
   // Prefer central blocks, even if a distant tower has a higher nominal price.
-  const score = (t: Tower) => -Math.hypot(t.x, t.z)
+  const stars = new Set(watchIds)
+  const score = (t: Tower) => (stars.has(t.id) ? 1000 : 0) - Math.hypot(t.x, t.z)
   return [...towers].sort((a, b) =>
     a.id === selected ? -1 : b.id === selected ? 1 : score(b) - score(a),
   )
@@ -52,6 +68,7 @@ export function arrange(
   size: { width: number; height: number },
   project: (t: Tower, height: number) => { anchorX: number; anchorY: number },
   controls?: ReturnType<typeof measureControls>,
+  zoom = 1,
 ) {
   const { personal, labelLimit, showGrowth, selected } = props
   const square = showGrowth && priority.length === 4
@@ -59,39 +76,77 @@ export function arrange(
   const layer = root.querySelector('.city-labels')
   if (!layer) return
   const { bounds, boxes } = controls ?? measureControls(root)
+  const level = !showGrowth && !personal && props.quotes?.length ? labelTier(zoom) : 'market'
+  if (typeof HTMLElement !== 'undefined' && layer instanceof HTMLElement) layer.dataset.zoom = level
+  const districts = new Set<string>()
   const used: { x: number; y: number; half: number }[] = []
   const limit = labelLimit ?? (size.width > 1080 ? 10 : 5)
   const previous = visibleLabels.get(layer)
   const current = new Set<HTMLElement>()
+  // Protect the full selected silhouette, including when its rooftop label
+  // itself was clipped out of view. Both cameras use the same label offset.
+  const focus = props.focusSelected ? frame.byId.get(selected) : undefined
+  const roof = focus && project(focus, focus.height)
+  const base = focus && project(focus, -1.52)
+  const guard =
+    focus && roof && base
+      ? Math.max(30, ((base.anchorY - roof.anchorY) / (focus.height + 1.52)) * focus.width)
+      : 0
   for (let i = 0; i < priority.length && used.length < limit; i++) {
     const t = priority[i]
+    if (props.roam && t.id !== selected) continue
+    if (level === 'district' && districts.has(t.sector)) continue
     const drawn = frame.byId.get(t.id) ?? t
     const height = drawn.height
     const { anchorX, anchorY } = project(t, height)
-    const half = showGrowth
-      ? compactStudy
-        ? 58
-        : t.id === selected
-          ? 68
-          : 61
-      : 30 + t.symbol.length * 4.25 + (t.id === selected ? 15 : 5)
-    const fits = (px: number, py: number) => {
-      if (!(px > half && px < size.width - half && py > 52 && py < size.height - 26)) return false
+    const half =
+      level === 'district'
+        ? Math.min(90, 24 + t.sector.length * 7)
+        : level === 'symbol'
+          ? 26 + t.symbol.length * 4.25
+          : level === 'quote'
+            ? 94 + t.symbol.length * 4.25
+            : showGrowth
+              ? compactStudy
+                ? 58
+                : t.id === selected
+                  ? 68
+                  : 61
+              : 30 + t.symbol.length * 4.25 + (t.id === selected ? 15 : 5)
+    const news = t.id === selected && !!props.labelNews
+    const fits = (px: number, py: number, extra = false) => {
+      const radius = extra ? Math.max(half, 80) : half
+      if (
+        roof &&
+        base &&
+        t.id !== selected &&
+        Math.abs(px - roof.anchorX) < guard + radius &&
+        py + 15 > roof.anchorY &&
+        py - 40 < base.anchorY + guard * 0.4
+      )
+        return false
+      if (!(
+        px > radius &&
+        px < size.width - radius &&
+        py > (extra ? 70 : 52) &&
+        py < size.height - 26
+      ))
+        return false
       const xView = px + bounds.left,
         yView = py + bounds.top
       const covered = boxes.some(
         (box) =>
           box.width > 0 &&
-          xView + half > box.left - 5 &&
-          xView - half < box.right + 5 &&
+          xView + radius > box.left - 5 &&
+          xView - radius < box.right + 5 &&
           yView + 11 > box.top &&
-          yView - (compactStudy ? 44 : showGrowth ? 52 : 38) < box.bottom,
+          yView - (extra ? 68 : compactStudy ? 44 : showGrowth ? 52 : 38) < box.bottom,
       )
       return (
         !covered &&
         !used.some(
           (p) =>
-            Math.abs(p.x - px) < p.half + half + (personal ? 4 : 6) &&
+            Math.abs(p.x - px) < p.half + radius + (personal ? 4 : 6) &&
             Math.abs(p.y - py) < (square ? 59 : 70),
         )
       )
@@ -118,7 +173,9 @@ export function arrange(
       const button = layer.children[i] as HTMLElement
       if (!button) continue
       if (!previous?.delete(button)) button.style.display = 'flex'
+      if (level === 'quote') markLabel(button, t)
       current.add(button)
+      if (level === 'district') districts.add(t.sector)
       if (showGrowth) {
         const text = button.querySelector('[data-current]')
         const value = readout(drawn)
@@ -129,7 +186,10 @@ export function arrange(
           lead.style.transform = 'rotate(' + Math.atan2(px - anchorX, anchorY - py) + 'rad)'
         }
       }
-      used.push({ x: px, y: py, half })
+      // Retain the original quote even when only the additional line is obstructed.
+      const showNews = news && fits(px, py, true)
+      if (news) button.toggleAttribute('data-show-news', showNews)
+      used.push({ x: px, y: py, half: showNews ? Math.max(half, 80) : half })
       button.style.transform =
         'translate(' + Math.round(px) + 'px,' + Math.round(py) + 'px) translate(-50%,-100%)'
     }
@@ -139,10 +199,17 @@ export function arrange(
   })
   visibleLabels.set(layer, current)
 }
+export function labelTier(zoom: number) {
+  if (zoom < 0.67) return 'district'
+  if (zoom < 0.89) return 'symbol'
+  if (zoom >= 1.42) return 'quote'
+  return 'market'
+}
 export function Labels({ props, priority }: { props: CityProps; priority: Tower[] }) {
   const { selected, towers, labels, onSelect } = props
+  const prices = useMemo(() => new Map(props.quotes?.map((q) => [q.id, q.price])), [props.quotes])
   return (
-    <div className="city-labels">
+    <div className="city-labels" data-focus={props.focusSelected || undefined}>
       {labels &&
         !props.dividend &&
         !props.photo &&
@@ -155,7 +222,14 @@ export function Labels({ props, priority }: { props: CityProps; priority: Tower[
             data-grade={t.grade}
             data-luxury={t.luxury}
             data-testid={'label-' + t.symbol}
-            onClick={() => onSelect(t.id)}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') props.onTowerHover?.(t.id, e.clientX, e.clientY)
+            }}
+            onPointerLeave={() => props.onTowerHover?.()}
+            onClick={() => {
+              props.onTowerHover?.()
+              onSelect(t.id)
+            }}
             className={'tower-label ' + (t.id === selected ? 'chosen' : '')}
           >
             {props.showGrowth ? (
@@ -195,16 +269,31 @@ export function Labels({ props, priority }: { props: CityProps; priority: Tower[
               </span>
             ) : (
               <>
+                {props.quotes && <em className="district-name">{t.sector}</em>}
+                {props.quotes && <i className="label-mark" aria-hidden />}
                 <b>{t.symbol}</b>
+                {Number.isFinite(prices.get(t.id)) && (
+                  <em className="label-price">
+                    {prices.get(t.id)?.toLocaleString('zh-CN', { maximumSignificantDigits: 7 })}
+                  </em>
+                )}
                 <span className={t.change === 0 ? '' : t.change > 0 ? 'up' : 'down'}>
                   {t.rank
                     ? '#' + t.rank
                     : t.level
-                      ? 'Lv.' + t.level
+                      ? '持仓 Lv.' + t.level
                       : t.changeMissing
                         ? '—'
                         : (t.change > 0 ? '+' : '') + t.change.toFixed(2) + '%'}
                 </span>
+                {t.id === selected && props.labelNews && (
+                  <small
+                    className="tower-news"
+                    data-light={(!props.reduced && props.animated !== false) || undefined}
+                  >
+                    {props.labelNews}
+                  </small>
+                )}
               </>
             )}
           </button>

@@ -1,10 +1,13 @@
 import type { Tower } from './layout'
 import type { CityProps } from './City'
+import { growthProgress } from './architectureProfile'
 
-export type Drawn = Tower & { version: number }
+// Only the render copy carries fractional stages. Portfolio levels stay
+// integral, including when a replay is interrupted or runs backwards.
+export type Drawn = Tower & { version: number; constructionStep: number }
 export type Motion = { structure: number; crowd: number }
 const defaultMotion: Motion = { structure: 0.6, crowd: 2 }
-type Pair = { goal: Tower; now: Drawn }
+type Pair = { goal: Tower; now: Drawn; targetStep: number }
 const remainingHeight = (progress: number) => Math.max(0.001, 1 - progress ** 2)
 
 export function departureTrack({
@@ -30,9 +33,9 @@ export function modelKey(towers: Tower[]) {
         market,
         width,
         seed,
-        // Preserve the original premium trim on legacy portfolio lots.
-        level: luxury === undefined && (level ?? 0) >= 5 ? 5 : undefined,
-        luxury: luxury === undefined ? undefined : 0.5,
+        // Replays may supply only the holding level. Use the same rest
+        // shell for all stages, even for the original eight-tier ladder.
+        luxury: luxury === undefined && level === undefined ? undefined : 0.5,
         height: 6,
         change: 0,
         activity: 1,
@@ -87,6 +90,7 @@ export class TowerMotion {
     this.rows = targets.map((goal) => {
       const previous = old.get(goal.id)
       const start = reduced ? undefined : previous
+      const targetStep = growthProgress(goal)
       const now: Drawn = {
         ...goal,
         height: start?.height ?? (same && animateNew && !reduced ? 0.16 : goal.height),
@@ -94,6 +98,7 @@ export class TowerMotion {
         grade: goal.grade === undefined ? undefined : (start?.grade ?? goal.grade),
         busy: goal.busy === undefined ? undefined : (start?.busy ?? goal.busy),
         version: 0,
+        constructionStep: start?.constructionStep ?? targetStep,
       }
       const samePlot =
         previous &&
@@ -104,6 +109,7 @@ export class TowerMotion {
       const sameAppearance =
         samePlot &&
         !unfinished(now, previous) &&
+        now.constructionStep === previous.constructionStep &&
         Object.is(now.change, previous.change) &&
         now.changeMissing === previous.changeMissing
       if (sameAppearance) now.version = previous.version
@@ -115,7 +121,8 @@ export class TowerMotion {
       )
         changed = true
       this.byId.set(now.id, now)
-      if (unfinished(now, goal)) this.pending.push({ now, goal })
+      if (unfinished(now, goal) || now.constructionStep !== targetStep)
+        this.pending.push({ now, goal, targetStep })
       return now
     })
     const next = reduced ? undefined : track
@@ -166,7 +173,9 @@ export class TowerMotion {
       people = ease(dt, motion.crowd)
     let pending = 0
     for (const pair of this.pending) {
-      const { now, goal } = pair
+      const { now, goal, targetStep } = pair
+      if (now.constructionStep !== targetStep)
+        now.constructionStep = approach(now.constructionStep, targetStep, k, 0.001)
       const h = approach(now.height, goal.height, k, 0.001)
       if (now.luxury !== undefined && goal.luxury !== undefined)
         now.luxury = approach(now.luxury, goal.luxury, k, 0.001)
@@ -177,7 +186,8 @@ export class TowerMotion {
         this.busyVersion++
       }
       this.updateAppearance(now, h)
-      if (unfinished(now, goal)) this.pending[pending++] = pair
+      if (unfinished(now, goal) || now.constructionStep !== targetStep)
+        this.pending[pending++] = pair
     }
     this.pending.length = pending
     return pending > 0

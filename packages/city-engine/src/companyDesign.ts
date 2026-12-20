@@ -18,14 +18,14 @@ export type CompanyDesign = Readonly<{ title: string; inspiration: string; bespo
 export const companyPlans = {
   NVDA: ['并行算芯塔', '把图形处理器拆成建筑，中央芯片高出台面，两翼排开散热鳍片。'],
   AAPL: ['环园研发楼', '取意 Apple Park 的圆环与内院。银白挑檐环抱一座下沉花园。'],
-  MSFT: ['四窗云园', '四座方形机房围出十字通道，像四扇分隔的窗。屋顶留出光伏板和风机。', '云计算中心'],
+  MSFT: ['四窗云园', '四座玻璃机房高低错落，十字花园把它们连成一座云园。风机与绿化平台穿插在屋顶。', '云计算中心'],
   AVGO: ['互连芯桥', '把芯片互连放大成玻璃桥，两端分设交换机房与接口塔。'],
-  GOOGL: ['湾景光棚', '从湾景园区的起伏屋面取意。相邻的采光棚收成高低不同的顶峰。'],
+  GOOGL: ['湾景光棚', '从湾景园区的起伏屋面取意。彩色玻璃连廊横跨花园，连接两座高低不同的采光棚。'],
   META: ['空中社交花园', '将社交网络画成空中街道，两条绿化连廊连接对角的办公楼。'],
   NFLX: ['流媒体片场', '把连续画帧竖起，错开的三块片墙围住放映厅。'],
   DIS: ['光影剧场', '环形银幕绕过椭圆剧场，采光穹顶覆盖舞台上方。', '文娱'],
-  AMZN: ['雨林温室', '从西雅图的玻璃温室取意。三颗鼓起的玻璃花房依偎在办公楼前。'],
-  TSLA: ['电驱超级工厂', '狭长的装配车间沿中轴排开，顶上铺光伏板，前方是低矮的试车厅。'],
+  AMZN: ['雨林温室', '从西雅图的玻璃温室取意。三座网壳花房依偎在办公楼前，一条架空物流通道穿过园区。'],
+  TSLA: ['电驱超级工厂', '光伏顶棚覆盖三座装配车间。金属桁架横跨低矮的试车厅，露出红色设备井。'],
   MCD: ['街角快餐厅', '金色挑檐向外伸展，环形餐厅围着中央天窗。', '餐饮'],
   HD: ['家装材料馆', '取意建材卖场，橙色大门后排列着高低不同的坡屋顶货仓。'],
   JPM: ['公园大道阶塔', '取意公园大道的退台塔楼，用层层收窄的玻璃楼身和外露斜撑表现。'],
@@ -65,7 +65,7 @@ export const companyPlans = {
   '0941.HK': ['蜂窝基站群', '把移动通信的蜂窝单元分成三座圆塔，顶部的发射平台高低呼应。'],
   '9999.HK': ['音轨工作室', '四列录音室像起伏的音量柱，底部连成一座播放厅。'],
   '1024.HK': ['竖屏影棚', '让竖屏式摄影棚正对街道，镜头形的圆楼探出侧墙。'],
-  '9988.HK': ['云上集市', '把电商街巷抬到空中。两座市场楼托起橙色大檐，上方是云计算机房。'],
+  '9988.HK': ['云上集市', '两排市场楼之间留出露天街巷。橙色天桥将商铺串在一起，上层是云计算机房。'],
   '3690.HK': ['骑手驿站', '把配送路线变成折返的空中平台，沿途设置圆形取餐站。'],
   '9618.HK': ['自动分拨中心', '立体货架围绕中央输送廊，三层分拨台逐级向外挑出。'],
   '9888.HK': ['检索镜塔', '从空中俯看，圆形检索厅和斜伸的长廊组成放大镜。'],
@@ -81,7 +81,7 @@ export const companyPlans = {
   '2318.HK': ['云端棱塔', '取意平安金融中心的收分轮廓，四道银色角柱向尖顶汇拢。'],
   '2628.HK': ['年轮保障馆', '围绕寿险保障主题，把层叠的圆形办公楼做成年轮。'],
   '2601.HK': ['太平洋帆楼', '前后错开的两片风帆环抱共享大厅，取意海上保险。'],
-  '1211.HK': ['刀片电池车间', '薄而长的电池单元并排插入装配台，铜制汇流条连接相邻单元。'],
+  '1211.HK': ['刀片电池车间', '电池单元并排插入装配台。弧形金属顶棚下，铜制汇流条连接各个单元。'],
   '0175.HK': ['轮毂试验馆', '把两枚轮毂横放在车间上方，露出金属辐条和轴心。', '汽车零部件'],
   '2015.HK': ['家庭汽车展馆', '椭圆展厅层层收拢，顶上用一整块天窗表现车顶轮廓。', '汽车'],
   '9868.HK': ['飞行出行馆', '四个圆形旋翼平台围绕中央座舱，取意对空中出行的探索。'],
@@ -106,7 +106,7 @@ export const companyPlans = {
   '0006.HK': ['海岸电力站', '两座冷却塔前后呼应，窄长的控制室靠在侧面。', '公用事业'],
   '0066.HK': ['双线地铁站', '两条平行轨道穿过采光站棚，调度楼沿站台一侧升起。', '轨道交通'],
 
-  '600519.SH': ['赤水酒坊', '从白瓷酒瓶和酒坊屋脊取意，深色重檐围住白色瓶肩与朱色封口。'],
+  '600519.SH': ['赤水酒坊', '沿赤水河畔的酒坊屋脊取意。层层青瓦挑出白墙，屋顶点上一枚朱红封印。'],
   '000858.SZ': ['五粮重檐阁', '圆形发酵大厅上叠起两层铜色坡檐，顶上点一颗金色宝珠。', '酿造'],
   '600887.SH': ['乳品冷藏站', '三个洁净储奶罐高低排列，背靠一座冷藏车间。', '灌装'],
   '603288.SH': ['调味酿制车间', '两座料斗汇入中央混料机，前方是成品传送带。', '食品加工'],
@@ -115,7 +115,7 @@ export const companyPlans = {
   '603501.SH': ['感光阵列塔', '把图像传感器化作四枚圆形微透镜，嵌在方形晶片上。'],
   '688256.SH': ['智能算阵楼', '四块计算单元从中央芯片基板升起，形成高低错落的并行阵列。'],
   '300750.SZ': ['电芯模组园', '在长条动力楼旁放置四个储能电芯，顶部用铜色汇流排连接。', '电池'],
-  '002594.SZ': ['刀片电驱工厂', '把薄片电芯横排在电驱厂房上，由侧面的高架测试楼连接产线。'],
+  '002594.SZ': ['刀片电驱工厂', '横排的薄片电芯接入侧面的测试楼，弧形金属屋顶盖住电驱产线。'],
   '601012.SH': ['光伏硅片楼', '三排狭长楼翼逐级降低，为每一排屋面留出独立的采光面。', '新能源'],
   '300274.SZ': ['逆变器机房', '两座电力变换塔夹住散热片，屋顶用成组风机排热。'],
   '601398.SH': ['工字金库', '取意工字布局，把高低两翼和中央金库连在一起。'],
@@ -153,9 +153,21 @@ export const companyPlans = {
 } as const satisfies Record<string, readonly [string, string, BuildingDesign?]>
 
 type Key = keyof typeof companyPlans
-export type CompanyPlan = {
-  [K in Key]: (typeof companyPlans)[K] extends readonly [string, string] ? K : never
-}[Key]
+export type CompanyPlan =
+  | {
+      [K in Key]: (typeof companyPlans)[K] extends readonly [string, string] ? K : never
+    }[Key]
+  | StudioPlan
+
+// These are entries in the larger exchange snapshot. Keep the listing and
+// display names in the snapshot rather than making a second directory.
+const studios = {
+  TSM: '晶圆生产线围绕贯通的圆形采光井展开。横向层叠的硅蓝晶圆与银白设备层相间。',
+  ASML: '从光刻设备的投影光路取意。分段镜筒收束在镀膜镜片下方，两侧设检修台和精密导轨。',
+  GOOG: '两座采光棚像高低起伏的山脊，四段彩色玻璃在花园上方架起步行廊。',
+  BABA: '把集市的两列店铺放在露天中庭两侧。错层的橙色通道通往顶部的云计算园区。',
+}
+type StudioPlan = keyof typeof studios
 
 // Use the complete listing, never a company name, an ADR alias, or a
 // punctuation-folded ticker. matchesInstrument also checks market and venue.
@@ -164,18 +176,19 @@ const themes = new Map(
     const currency =
       exchange === 'HKEX' ? 'HKD' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CNY' : 'USD'
     const id = [exchange, kind, symbol.replaceAll('$', '_'), currency].join(':')
+    const plan = Object.hasOwn(studios, symbol) ? (symbol as StudioPlan) : undefined
     return [
       id,
       {
         title,
-        inspiration: intro + stockFeatures(theme, variant),
+        inspiration: plan ? studios[plan] : intro + stockFeatures(theme, variant),
         symbol,
         kind,
         market: currency === 'USD' ? 'US' : currency === 'HKD' ? 'HK' : 'CN',
         bespoke: true,
         form: undefined,
-        plan: undefined,
-        theme: { name: theme, variant },
+        plan,
+        theme: plan ? undefined : { name: theme, variant },
       },
     ] as const
   }),

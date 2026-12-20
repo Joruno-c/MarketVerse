@@ -63,6 +63,7 @@ test('直接点击三维楼体可更新资产面板', async ({ page }) => {
   }, label)
   await page.mouse.click(point.x, point.y)
   await expect(page.getByTestId('asset-symbol')).toHaveText('AAPL')
+  await expect(page.getByTestId('city')).toHaveAttribute('data-other-opacity', '0.5')
 })
 
 async function drag(page: Page, button: 'left' | 'right') {

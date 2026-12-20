@@ -305,3 +305,38 @@
     padding: 0 5px;
   }
 }
+.stocks-open,
+.search-stocks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  color: #d6e7ff;
+  background: #10253df5;
+  border: 1px solid #91b5ff55;
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  margin-top: 9px;
+}
+.stocks-open b {
+  color: #82ebd9;
+  font-variant-numeric: tabular-nums;
+}
+.stocks-open:hover,
+.search-stocks:hover {
+  background: #214369;
+}
+.stock-table .stk-scroll .up {
+  color: var(--green);
+}
+.stock-table .stk-scroll .down {
+  color: var(--red);
+}
+@media (max-width: 720px) {
+  .stocks-open {
+    font-size: 11px;
+    padding: 6px 8px;
+    margin-top: 6px;
+  }
+}

@@ -24,6 +24,16 @@ function code(q: Instrument) {
     if (['DJI', 'IXIC', 'INX'].includes(q.symbol)) return
     return 'us' + q.symbol.replace('-', '.')
   }
+  // The gateway resolves this exact counter from its book. Never derive an
+  // RMB ticker from the primary counter, or convert one currency into another.
+  if (
+    q.market === 'HK' &&
+    q.currency === 'CNY' &&
+    q.exchange === 'HKEX' &&
+    /^8\d{4}\.HK$/.test(q.symbol) &&
+    q.id === 'HKEX:stock:' + q.symbol + ':CNY'
+  )
+    return 'hk' + q.symbol.slice(0, -3)
   if (q.market === 'HK' && q.currency === 'HKD' && /^\d{4,5}\.HK$/.test(q.symbol)) {
     const symbol = q.symbol.slice(0, -3).padStart(5, '0')
     if (!symbol.startsWith('8') && symbol !== '00000') return 'hk' + symbol

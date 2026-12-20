@@ -1,6 +1,28 @@
 # 美股和全球加密资产地图
 
-本页对应 v0.8.11 的本机网关。离线演示不需要这些网络请求。用户打开真实地图或选择额外来源后，网关从本机直接访问相应数据源。地图只在内存保存结果，停止查看后由网关结束同步。项目不附带行情文件、供应商密钥或上市公司清单，也不提供交易、再分发和公开托管。
+离线演示不需要网络请求。用户打开真实地图或选择额外来源后，网关从本机直接访问相应数据源。地图只在内存保存结果，停止查看后由网关结束同步。项目不附带行情文件、供应商密钥或上市公司清单，也不提供交易、再分发和公开托管。
+
+## v2.2 美股真实行情
+
+打开[美股版图](http://127.0.0.1:5173/#atlas-US)，搜索代码可以找到已同步的挂牌证券，包括本批缺价的股票。按来源筛选「AlphaDojo · 美股独立日线收盘」可以单独核对补入的收盘价。收盘数据按纽约交易日标识，盘中价格可能不同。使用授权行情、试用样本或本机文件时，程序保持所选来源的范围。
+
+2026 年 12 月 20 日本机以公开模式读取 [Nasdaq Trader 挂牌目录](https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs)，目录生成于 12 月 18 日 23:03 UTC。下表是这次读取的结果。股票类按目录中的股票编号统计，剔除已确认属于优先股、信托等品种的旧股票编号。全部挂牌证券另含 ETF 和其他品种，不含场外市场及测试代码。
+
+| 范围         |   目录 | 原有报价 | 增加日线核对后 | 报价覆盖率 |  缺价 |
+| ------------ | -----: | -------: | -------------: | ---------: | ----: |
+| 股票类       |  5,494 |    4,989 |          5,102 |     92.86% |   392 |
+| 全部挂牌证券 | 13,274 |   11,054 |         11,167 |     84.13% | 2,107 |
+
+股票类的 5,102 个价格均对应 12 月 18 日，其中 4,986 个来自 [AlphaDojo 交易日快照](https://huggingface.co/datasets/AlphaDojo/dojo_quote)，3 个来自 EODHD 公开延迟样本，113 个来自 [AlphaDojo 独立日线](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline)。逐只回查新增的 113 份日线，末日收盘、成交量和相邻收盘涨跌幅均与界面所用报价一致。数量随交易日、上市状态和数据源可用性变化。
+
+仍缺价的股票按每只一个主要原因统计。219 只未核实身份或证券条款，79 只主档待核实，52 只快照开盘价越界且没有通过日线核对，41 只无对应记录，1 只资料冲突。使用本次目录逐项验证单股查询代码与模拟响应，5,494 个代码均可构造请求并正确对应原编号，包括 23 个含点号的股类代码。没有逐只向单股供应商发出 5,494 次请求，代码可查询并不保证供应商有报价。
+
+### 快照开盘价异常时如何核对
+
+1. 本机只检查最近已收盘交易日、原快照开盘越界但有成交的候选股票。重新核对 [AlphaDojo 证券主档](https://huggingface.co/datasets/AlphaDojo/dojo_stock_info)、[SEC 发行人登记](https://www.sec.gov/files/company_tickers_exchange.json)和 [JANalytics 挂牌资料](https://github.com/JANalytics/us-stock-universe)。要求代码、交易所、美元币种、发行人、上市日和股类相符。重复记录、异名、证券编号冲突或挂牌风险标记均不补价。
+2. 当批 205 个候选通过上述核对后，共用一次独立日线读取。至少要有两根连续、完整的日线，最后一根须为同一交易日。不跨越拆股、分红或复权因子变化。独立收盘必须落在快照的日内区间，快照成交额与日线成交量的比值也必须与该区间相符，容差为 0.5%。
+3. 报价和图表都使用日线文件的值。涨跌按相邻收盘计算，复权口径未明。不采纳问题快照中的开盘、报价或成交量，不据此推算股本、市值、换手率和分红。日线校验失败时保留原缺价提示。
+4. 这次实测读取日线分段约 26.53 MiB，完整美股目录一次同步耗时约 27 秒。网关先显示挂牌名单和已核实的行情，后续图表复用相同批次的日线缓存。不会向上游发送持仓，也不会自动转用按次收费的接口。
 
 ## 数据覆盖
 
@@ -57,12 +79,12 @@
 2. **3 项独立申报**。核对 [FLQL](https://www.sec.gov/Archives/edgar/data/1655589/000165558926001531/c497k.htm) 的更名后招募说明、[RAFE](https://www.sec.gov/Archives/edgar/data/141036826090111/0001410368-26-090111-index.htm) 的登记类别和 [VSLU](https://www.sec.gov/Archives/edgar/data/1771146/000199937126020108/applied-ncsrs_063026.htm) 的半年度报告。RAFE 的主档重复了完整产品名。
 3. **52 项发行人资料**。另将产品页、事实表或公告中证券编号与两份主档的美国证券编号核对。下表列出代表性来源。早期文件仅用于确认沿革，均需当前登记和当日成交。
 
-| 核对范围 | 发行人或申报资料 |
-| --- | --- |
+| 核对范围                   | 发行人或申报资料                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 产品名缩写、识别码及交易所 | First Trust 的 [AIRR](https://www.ftportfolios.com/Retail/Etf/EtfSummary.aspx?Ticker=AIRR)、[DALI](https://www.ftportfolios.com/Retail/Etf/EtfSummary.aspx?Ticker=DALI)、[FGD](https://www.ftportfolios.com/retail/etf/etfsummary.aspx?ticker=fgd)、[KNG 份额](https://www.sec.gov/Archives/edgar/data/1517936/000144554626007948/0001445546-26-007948-index.htm)，以及 [CALF](https://www.paceretfs.com/media/calf.pdf)、[CNRG](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-kensho-grid-innovation-etf-cnrg)、[MGC](https://advisors.vanguard.com/investments/products/mgc/vanguard-mega-cap-etf)、[TILT](https://www.sec.gov/Archives/edgar/data/1491978/000119312526418836/0001193125-26-418836-index.htm) |
-| 基金名称与策略变更 | [DDLS](https://www.wisdomtree.com/us/products/equity/ddls)、[DDWM](https://www.wisdomtree.com/us/products/equity/ddwm)、[EES](https://www.wisdomtree.com/us/products/equity/ees)、[EZM](https://www.wisdomtree.com/us/products/equity/ezm)、[JOET](https://www.sec.gov/Archives/edgar/data/1648403/000199937126026451/joet-497k_112826.htm)、[JPMB](https://www.sec.gov/Archives/edgar/data/1485894/000119312526484467/d70257d497k.htm)、[RIGS](https://www.alpsfunds.com/exchange-traded-funds/RIGS)、[RVNU](https://etf.dws.com/en-us/RVNU-municipal-infrastructure-revenue-bond-active-etf/)、[SPUC](https://www.simplify.us/etfs/spuc-simplify-us-equity-income-etf) |
-| 指数与主题沿革 | [IYW 早期文件](https://www.sec.gov/Archives/edgar/data/1100663/000119312506116417/d497.htm)、[SOXX 旧称](https://www.sec.gov/Archives/edgar/data/1100663/000119312512505158/R184.htm)、[KEMQ](https://kraneshares.com/etf/kemq/)、[KGRN](https://kraneshares.com/etf/kgrn/)、[KSTR](https://kraneshares.com/etf/kstr/)、[SIXH](https://www.6meridianfunds.com/sixh)、[SIXL](https://www.6meridianfunds.com/sixl) |
-| 日内目标、倍数及方向 | [EDC 和 EDZ](https://www.direxion.com/product/daily-msci-emerging-markets-bull-bear-3x-etfs) 分别对应正向和反向的三倍产品。另核对 [SDOW](https://www.proshares.com/our-etfs/leveraged-and-inverse/sdow)、[SMDD](https://www.proshares.com/globalassets/proshares/fact-sheet/prosharesfactsheetsmdd.pdf)、[UMDD](https://www.proshares.com/our-etfs/leveraged-and-inverse/umdd) 与 [QQQE](https://www.direxion.com/product/nasdaq-100-equal-weighted-index-etf)，不从代码推定方向 |
+| 基金名称与策略变更         | [DDLS](https://www.wisdomtree.com/us/products/equity/ddls)、[DDWM](https://www.wisdomtree.com/us/products/equity/ddwm)、[EES](https://www.wisdomtree.com/us/products/equity/ees)、[EZM](https://www.wisdomtree.com/us/products/equity/ezm)、[JOET](https://www.sec.gov/Archives/edgar/data/1648403/000199937126026451/joet-497k_112826.htm)、[JPMB](https://www.sec.gov/Archives/edgar/data/1485894/000119312526484467/d70257d497k.htm)、[RIGS](https://www.alpsfunds.com/exchange-traded-funds/RIGS)、[RVNU](https://etf.dws.com/en-us/RVNU-municipal-infrastructure-revenue-bond-active-etf/)、[SPUC](https://www.simplify.us/etfs/spuc-simplify-us-equity-income-etf)                                                          |
+| 指数与主题沿革             | [IYW 早期文件](https://www.sec.gov/Archives/edgar/data/1100663/000119312506116417/d497.htm)、[SOXX 旧称](https://www.sec.gov/Archives/edgar/data/1100663/000119312512505158/R184.htm)、[KEMQ](https://kraneshares.com/etf/kemq/)、[KGRN](https://kraneshares.com/etf/kgrn/)、[KSTR](https://kraneshares.com/etf/kstr/)、[SIXH](https://www.6meridianfunds.com/sixh)、[SIXL](https://www.6meridianfunds.com/sixl)                                                                                                                                                                                                                                                                                                                  |
+| 日内目标、倍数及方向       | [EDC 和 EDZ](https://www.direxion.com/product/daily-msci-emerging-markets-bull-bear-3x-etfs) 分别对应正向和反向的三倍产品。另核对 [SDOW](https://www.proshares.com/our-etfs/leveraged-and-inverse/sdow)、[SMDD](https://www.proshares.com/globalassets/proshares/fact-sheet/prosharesfactsheetsmdd.pdf)、[UMDD](https://www.proshares.com/our-etfs/leveraged-and-inverse/umdd) 与 [QQQE](https://www.direxion.com/product/nasdaq-100-equal-weighted-index-etf)，不从代码推定方向                                                                                                                                                                                                                                                  |
 
 ### 封闭式基金的份额与持仓主题
 
@@ -162,7 +184,7 @@ pnpm.cmd exec vitest run packages/market-engine/src/server/world/us.test.ts pack
 
 ## 美股、港股与沪深公开版图的独立日线
 
-在公开版图选择已有有效价格的股票或 ETF，再点击日线，才会请求 [AlphaDojo 日线表](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline)。发布者在[字段说明](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline/blob/main/README.md)标注 Apache-2.0。这是第三方汇编数据，复权方式和历史完整性未得到确认。项目仅在本机按需读取，不附带行情文件，数据集许可也不提供交易所授权。
+公开版图的个股图表和符合条件的缺价核对共用 [AlphaDojo 日线表](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline)。打开真实市场后，若有符合条件的异常快照，网关可以提前读取日线。其他情况下在选择已有有效价格的股票或 ETF 并点击日线时读取。发布者在[字段说明](https://huggingface.co/datasets/AlphaDojo/dojo_stock_kline/blob/main/README.md)标注 Apache-2.0。这是第三方汇编数据，复权方式和历史完整性未得到确认。项目仅在本机按需读取，不附带行情文件，数据集许可也不提供交易所授权。
 
 **读图时请区分两个价格。** 折线使用日线表的 `1D`、`bar_time` 和 `close`，交易日编码为 UTC 零时。详情的参考价或快照保持原值。日线不接入估值、不回填缺价、不追加最新报价，也不作为复权收益依据。2026 年 12 月 11 日的 NVDA 日线末点为 127.39，另表参考价为 127.53，两者各自保留。
 
@@ -352,10 +374,10 @@ RC4 的[交易对身份和用途核对](CRYPTO_REVIEW.md)单独记录。下列�
 
 以 2026 年 12 月 14 日 02:32 UTC 的 [Nasdaq Trader 挂牌目录](https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs)、12 月 11 日的 [AlphaDojo 交易日快照](https://huggingface.co/datasets/AlphaDojo/dojo_quote)与[证券主档](https://huggingface.co/datasets/AlphaDojo/dojo_stock_info)、此前取得的 12 月 8 日 [SEC 发行人和交易所登记](https://www.sec.gov/files/company_tickers_exchange.json)作本机全表回放。新增 58 个发行人的 78 项优先证券参考价，纽约证券交易所 55 项、Nasdaq 22 项、TXSE 1 项。生产路径复用原有扫描资料，不增加网络请求。
 
-| 范围 | 目录 | 原有参考价 | 复核后有参考价 | 仍缺价 |
-| --- | ---: | ---: | ---: | ---: |
-| 美股合计 | 13,278 | 11,032 | 11,110 | 2,168 |
-| 其中优先股及存托份额 | 486 | 265 | 343 | 143 |
+| 范围                 |   目录 | 原有参考价 | 复核后有参考价 | 仍缺价 |
+| -------------------- | -----: | ---------: | -------------: | -----: |
+| 美股合计             | 13,278 |     11,032 |         11,110 |  2,168 |
+| 其中优先股及存托份额 |    486 |        265 |            343 |    143 |
 
 缺价分为股票类 480 项、ETF 614 项和其他证券 1,074 项，后者含上表 143 项。新增均来自「证券条款待核实」组。原有报价、目录顺序和编号保持不变。新增项只读，仅展示对应标的当日原始成交资料，不补股本、市值或日线，不参与持仓和估值。不同日期、无成交、开盘越界、主档缺失或冲突的记录仍保留缺价。
 

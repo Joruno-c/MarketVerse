@@ -1,16 +1,16 @@
 # 在 macOS 和 Linux 使用 MarketVerse
 
-MarketVerse 2.1.3 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟行情、Dottie 操作向导和内置社区可离线使用。查询真实行情、下载本机模型、打开外部资料或使用外部社区需要网络。行情数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
+MarketVerse 2.2.0 免费使用。每个压缩包都自带对应处理器的 Node.js 和金融城市。模拟行情、Dottie 操作向导和内置社区可离线使用。查询真实行情、下载本机模型、打开外部资料或使用外部社区需要网络。行情数据商可能另行收费。网页在本机默认浏览器中打开。主程序只监听 `127.0.0.1:5173`。
 
 ## 下载和解压
 
-在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.1.3.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
+在 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 按操作系统和处理器选择一个包，在下载目录核对来自可信渠道的 `SHA256SUMS-v2.2.0.txt`。本次桌面包未签名，摘要只能用来核对文件内容。如果不一致，请停止使用。核对后完整解压到新目录。无需另装 Node.js、包管理器或管理员权限。
 
 | 文件名                                | 运行环境                                         | 标准启动               | 轻量启动             |
 | ------------------------------------- | ------------------------------------------------ | ---------------------- | -------------------- |
-| `MarketVerse-v2.1.3-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.1.3-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
-| `MarketVerse-v2.1.3-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
+| `MarketVerse-v2.2.0-macos-arm64.zip`  | macOS 13.5 及以上，Apple 芯片                    | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.2.0-macos-x64.zip`    | macOS 13.5 及以上，Intel                         | 双击 `MarketVerse.app` | 双击 `Light.command` |
+| `MarketVerse-v2.2.0-linux-x64.tar.gz` | GNU/Linux x86-64，内核至少 4.18，glibc 至少 2.28 | `MarketVerse.sh`       | `Light.sh`           |
 
 macOS 可用 `shasum -a 256 文件名.zip` 核对，Linux 可用 `sha256sum 文件名.tar.gz` 核对。系统最低要求来自 [Node.js 24 平台说明](https://github.com/nodejs/node/blob/v24.x/BUILDING.md#platform-list)，请使用仍在维护的系统和浏览器。Linux 包需要 glibc 和 libstdc++ 6.0.25 或更高版本（`GLIBCXX_3.4.25`）。Alpine 原生 musl、Linux ARM 和 32 位设备不在本次范围内。
 
@@ -37,7 +37,11 @@ cd MarketVerse
 
 ## 查股票和开启 Dottie
 
-启动后先用模拟行情试一遍。选中一只股票，点「专业 K 线」或「分时」。从「行情分析」可以打开市场热力图、行业资金流向、多股对比和自选监控。切换到真实行情后请核对数据来源和报价时间。分时样本不足时无法连线，行业资金需要有权使用的主动买卖额 CSV。
+启动后先用模拟行情试一遍。点选一只股票，周围楼体会变为 50% 透明，按 **Esc** 恢复。点「专业 K 线」或「分时」查看个股。「行情分析」提供市场热力图、行业资金流向、多股对比和自选监控。分时样本不足时无法连线，行业资金需要有权使用的主动买卖额 CSV。
+
+查询真实数据时，选择**美股、港股或 A 股 → 真实行情 → 全部股票**。等待目录同步后，按代码或公司名搜索。先看有报价、其中日线参考和缺价的数量，再核对每行的来源和时间。日线参考只对应标注的交易日。点有报价的代码可查看建筑。查不到价格时，可在「缺价」中检查原因，或点「查报价」单独核验。
+
+「全部股票」显示同步到本机的股票目录。为保持视角移动流畅，主城一次最多绘制 48 栋，优先展示所选股票和自选。
 
 点图表右上角的机器人即可打开 Dottie。问路可直接用「操作向导」。需要解读图表时，进入 **AI 解读**，核对来源和空间后点 **一键安装**。保持 MarketVerse 运行即可关闭面板。可取消并尝试续传。完成后可离线提问，按需勾选「结合组合」才会加入当前城市的汇总数据。
 
@@ -101,3 +105,9 @@ node --test tools/unix/build.test.mjs
 ```
 
 可选目标为 `linux-x64`、`macos-arm64` 和 `macos-x64`。省略 `--target` 会处理全部三个目标。`--verify` 使用本机同一份源码、构建结果和运行时缓存离线重建归档，核对文件、目录和执行权限，并逐字节比较整个包。结构检查不会执行其他平台的二进制程序。在匹配架构的系统上运行 `node tools/ci-smoke.mjs` 可在临时用户目录中测试安装、拒绝重复安装、轻量启动和卸载。仍需另行确认目标机器上的下载隔离、双击启动和图形表现。
+
+### 在安装目录中测量性能
+
+构建与当前系统及处理器匹配的包后，在源码目录执行 `pnpm exec playwright install --only-shell chromium`。确认 5173 端口空闲，再运行 `node tools/ci-performance.mjs`。它会复核归档，在临时用户目录中安装，分别通过安装后的普通和轻量入口启动本机服务。浏览器使用模拟行情检查选楼、按 Esc 恢复和 500 栋建筑连续旋转。完成后脚本卸载本次临时安装。
+
+日志中的 `DESKTOP_TIMING` 记录归档 SHA-256、本机服务就绪时间、网页加载到城市就绪的时间、选楼耗时、帧率和帧间隔 P95。旋转时使用 1280 × 720 视口，预热 2 秒，采样至少 6 秒且至少 20 帧。WebGL 由软件渲染，轻量模式禁用 GPU，这组结果不能代表实体显卡速度。需要选楼截图时，可执行 `MARKETVERSE_REVIEW=1 node tools/ci-performance.mjs`，截图保存在 `artifacts/desktop-review/`。

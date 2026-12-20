@@ -205,20 +205,14 @@ export function phaseCode(value: unknown, venue: 'sh' | 'sz', bond = false) {
 
 // Describe one complete exchange batch. Never infer a halt from last = 0 or
 // carry a phase between sessions. A broken phase cannot suppress a quote.
-function completeSession(data: Bulk, stamp: string, now: number) {
-  const ms = Date.parse(stamp)
-  const session = marketSession('CN', ms)
+function completeBatch(data: Bulk) {
   if (
     data.begin !== 0 ||
     !data.list?.length ||
     data.total !== data.list.length ||
     data.end !== data.total ||
     !Number.isSafeInteger(data.date) ||
-    !Number.isSafeInteger(data.time) ||
-    ms > now ||
-    now - ms >= 5 * MINUTE ||
-    (session !== 'Open' && session !== 'Break') ||
-    marketSession('CN', now) !== session
+    !Number.isSafeInteger(data.time)
   )
     return
   const seen = new Set<string>()
@@ -233,7 +227,20 @@ function completeSession(data: Bulk, stamp: string, now: number) {
       return
     seen.add(row[0])
   }
-  return session
+  return true
+}
+
+function completeSession(data: Bulk, stamp: string, now: number) {
+  const ms = Date.parse(stamp)
+  const session = marketSession('CN', ms)
+  if (
+    ms <= now &&
+    now - ms < 5 * MINUTE &&
+    (session === 'Open' || session === 'Break') &&
+    marketSession('CN', now) === session &&
+    completeBatch(data)
+  )
+    return session
 }
 
 const stockTypes = new Map([
@@ -242,7 +249,14 @@ const stockTypes = new Map([
   ['00', '1'],
   ['30', '3'],
 ])
-function gapNote(item: WorldItem, row: unknown[], venue: 'sh' | 'sz', day: unknown, asOf?: string) {
+function gapNote(
+  item: WorldItem,
+  row: unknown[],
+  venue: 'sh' | 'sz',
+  day: unknown,
+  asOf?: string,
+  closed = false,
+) {
   if (
     !asOf ||
     item.quote ||
@@ -253,7 +267,8 @@ function gapNote(item: WorldItem, row: unknown[], venue: 'sh' | 'sz', day: unkno
     !valid(row[3]) ||
     row[3] <= 0 ||
     row[3] >= 1e9 ||
-    ![2, 4, 5, 6, 7, 8, 9, 10].every((k) => row[k] === 0)
+    (row[2] !== 0 && !(item.kind === 'stock' && row[2] === row[3])) ||
+    ![4, 5, 6, 7, 8, 9, 10].every((k) => row[k] === 0)
   )
     return
   // mainlandAsset checks the market + prefix. B shares and fund classes
@@ -265,6 +280,13 @@ function gapNote(item: WorldItem, row: unknown[], venue: 'sh' | 'sz', day: unkno
   }
   const phase = row[15]
   const prefix = '北京时间 ' + asOf + '，交易所快照'
+  if (closed) {
+    if (sh ? phase === 'P010    ' || phase === 'P011    ' : phase === 'E1     ')
+      return prefix + '显示停牌标志，当日无成交，昨收不作现价。'
+    if (sh ? phase === 'E110    ' || phase === 'E111    ' : phase === 'E0     ')
+      return prefix + '收市时成交量和成交额均为零。'
+    return
+  }
   if (
     sh ? phase === 'P010    ' || phase === 'P011    ' : phase === 'H0     ' || phase === 'T1     '
   )
@@ -283,11 +305,6 @@ export function parseMainland(
   const timestamp = time(data?.date, data?.time, now)
   if (!Array.isArray(data.list) || data.list.length === 0) throw new ProviderError('offline')
   const session = completeSession(data, timestamp, now)
-  // The lunch break can establish listing identity only, never a gap reason.
-  const observed =
-    session === 'Open'
-      ? new Date(Date.parse(timestamp) + 8 * 3600000).toISOString().slice(0, 19).replace('T', ' ')
-      : undefined
   const items: WorldItem[] = []
   const extra = new Map<string, WorldItem>(),
     seen = new Set<string>()
@@ -296,9 +313,17 @@ export function parseMainland(
     try {
       batch = mainlandBatchTime(data, now)
     } catch {
-      /* An unverified B-share session must not hide ordinary equities. */
+      /* Retain the directory even when this session cannot prove a price. */
     }
   }
+  // A dated close can describe a completed batch even over a weekend. Never
+  // reuse a lunch-break, pre-open or previous-session phase as today's status.
+  const closed = !!batch && Number(data.time) >= 150000 && !!completeBatch(data)
+  const localStamp = new Date(Date.parse(timestamp) + 8 * 3600000)
+    .toISOString()
+    .slice(0, 19)
+    .replace('T', ' ')
+  const observed = session === 'Open' ? localStamp : undefined
   for (const row of data.list) {
     if (!Array.isArray(row)) continue
     const [code, name, price, previous, change, percent, volume] = row
@@ -325,7 +350,9 @@ export function parseMainland(
       items.push(item)
       continue
     }
-    if (valid(price) && price > 0) {
+    if (item.kind === 'stock' && valid(price) && price > 0 && !batch) {
+      item.note = '交易所批次日期或时段未核实，仅保留股票目录。'
+    } else if (valid(price) && price > 0 && (item.kind !== 'stock' || volume !== 0)) {
       const comparable = valid(previous) && previous > 0
       const quote: RealRow = {
         id: item.id,
@@ -342,7 +369,14 @@ export function parseMainland(
         const listed = listedDay(row[14], data.date)
         if (listed) xd.observe(item, row, listed, session)
       }
-    } else item.note = gapNote(item, row, venue, data.date, observed) ?? '当前批次没有有效价格'
+    } else {
+      const closingStock = closed && item.kind === 'stock'
+      item.note =
+        gapNote(item, row, venue, data.date, closingStock ? localStamp : observed, closingStock) ??
+        (item.kind === 'stock' && volume === 0 && valid(price) && price > 0
+          ? '本批次成交量为零，来源价格不作成交价。'
+          : '当前批次没有有效价格')
+    }
     items.push(item)
   }
   return [...items, ...extra.values()]
@@ -610,7 +644,8 @@ export async function cnInfo(o: WorldOptions, include: Venue[] = ['bj']) {
   if (!record(data) || !Array.isArray(data.stockList) || data.stockList.length > 30000)
     throw new ProviderError('offline')
   const { stockList } = data
-  const items: WorldItem[] = []
+  const items = new Map<string, WorldItem>(),
+    seen = new Set<string>()
   for (const row of stockList) {
     if (
       !row ||
@@ -623,8 +658,14 @@ export async function cnInfo(o: WorldOptions, include: Venue[] = ['bj']) {
     const venue = include.find((k) => units[k].test(row.code))
     if (!venue) continue
     const item = mainlandAsset(venue, row.code, row.zwjc)
-    if (item) items.push({ ...item, note: '巨潮公司目录 · 交易状态待核实' })
+    if (!item) continue
+    if (seen.has(row.code)) {
+      items.delete(row.code)
+      continue
+    }
+    seen.add(row.code)
+    items.set(row.code, { ...item, note: '巨潮公司目录 · 交易状态待核实' })
   }
-  if (!items.length) throw new ProviderError('offline')
-  return items
+  if (!items.size) throw new ProviderError('offline')
+  return [...items.values()]
 }

@@ -51,6 +51,10 @@ async function openOffline(page: Page) {
     state.calls.push(pathname)
     expect(request.method()).toBe('GET')
     expect(request.headers()['x-marketverse']).toBe('1')
+    if (/^\/api\/world\/(US|CN|HK)\/board$/.test(pathname)) {
+      expect(search).toBe('?mode=public&since=0')
+      return route.fulfill({ status: 503, json: { error: '目录暂不可用' } })
+    }
     expect(search).toBe('')
     const snapshot = (rows: RealRow[], expected: number) =>
       route.fulfill({ json: { rows, expected } })

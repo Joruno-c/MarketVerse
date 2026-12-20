@@ -32,6 +32,7 @@ import {
   Share2,
 } from 'lucide-react'
 import { fx, quotes, quoteFor, instrumentOf } from '@marketverse/market-engine'
+import { createPortal } from 'react-dom'
 import { preview } from '../community/skyline'
 import {
   clearStagedInstrument,
@@ -69,6 +70,7 @@ import { useDividend } from './dividend'
 import { Report, breakdown } from './Report'
 import { openPositions, valuation } from './valuation'
 import { captureSnapshot, seedExample } from './recordings'
+import type { Current } from './annual'
 import { Replay, type Track } from './Replay'
 import { useMarkets } from '../growth/store'
 import { PositionView, usePositionFrame } from './PositionView'
@@ -84,8 +86,10 @@ import { SplitEditor } from './SplitEditor'
 import './empire.css'
 
 const PortfolioCalendar = lazy(() => import('./PortfolioCalendar'))
+const AnnualReview = lazy(() => import('./AnnualReview'))
 
 type Props = {
+  performanceBar?: HTMLElement | null
   data: Quote[]
   real: boolean
   rates?: FxSnapshot
@@ -174,6 +178,7 @@ function Library(props: Props) {
 }
 
 function PortfolioView({
+  performanceBar,
   p,
   list,
   choose,
@@ -192,7 +197,8 @@ function PortfolioView({
   save: (p: Portfolio) => Promise<void>
 }) {
   const { day, reverse, high, labels, reduced } = usePrefs()
-  const [replay, watch] = useState<{ track: Track; eventId?: string }>()
+  const [replay, watch] = useState<{ track: Track; eventId?: string; snapshotAt?: string }>()
+  const [year, setYear] = useState<{ current?: Current }>()
   const [saving, pending] = useState(false)
   const [notice, showSaved] = useState<'demo' | 'market'>()
   const [focus, point] = useState('')
@@ -247,6 +253,10 @@ function PortfolioView({
   const { rates, choices, rows, label } = result
   const issue = review?.issue ?? result.issue
   const summary = review ? undefined : result.summary
+  const cityQuotes = useMemo(
+    () => (shock === null ? summary?.holdings.map(({ quote }) => quote) : undefined),
+    [summary, shock],
+  )
   useLayoutEffect(() => () => onPortfolio?.(undefined), [onPortfolio])
   useLayoutEffect(() => {
     onPortfolio?.(
@@ -346,7 +356,7 @@ function PortfolioView({
   const dividend = useDividend(
     p.id + (real ? '/market' : '/demo'),
     towers,
-    !!summary && !replay && shock === null && !report && !diary,
+    !!summary && !replay && shock === null && !report && !diary && !year,
     reduced,
   )
   const select = useCallback((id: string) => {
@@ -404,10 +414,10 @@ function PortfolioView({
     point(id)
     moveCam({ action: 'focus' })
   }
-  function begin(track: Track, eventId?: string) {
+  function begin(track: Track, eventId?: string, snapshotAt?: string) {
     simulate(null)
     showSaved(undefined)
-    watch({ track, eventId })
+    watch({ track, eventId, snapshotAt })
   }
   if (replay)
     return (
@@ -416,6 +426,7 @@ function PortfolioView({
         p={p}
         initial={replay.track}
         eventId={replay.eventId}
+        snapshotAt={replay.snapshotAt}
         full={full}
         action={action}
         close={() => watch(undefined)}
@@ -424,8 +435,41 @@ function PortfolioView({
     )
   return (
     <>
+      {performanceBar &&
+        !full &&
+        createPortal(
+          <>
+            <div className="ticker-header">
+              <Building2 size={16} />
+              {p.name} · {shock !== null ? '压力测试前' : label}
+            </div>
+            {summary ? (
+              <>
+                <div className="ticker">
+                  持仓 <b>{summary.holdings.length} 项</b>
+                </div>
+                <div className="ticker">
+                  总资产 <b>{dollars(summary.total)}</b>
+                </div>
+                <div className="ticker">
+                  累计投资损益{' '}
+                  <strong className={sign(summary.profit)}>{dollars(summary.profit)}</strong>
+                </div>
+                <button className="ticker" onClick={() => display(true)}>
+                  查看组合表现 <FileChartColumn size={15} />
+                </button>
+              </>
+            ) : (
+              <span className="ticker">估值待核对</span>
+            )}
+          </>,
+          performanceBar,
+        )}
       <City
         name={p.name}
+        rememberView
+        quotes={cityQuotes}
+        onClearFocus={() => point('')}
         towers={towers}
         marks={summary?.holdings}
         dividend={dividend.flight}
@@ -436,7 +480,8 @@ function PortfolioView({
         day={day}
         high={high}
         reverse={reverse}
-        labels={labels}
+        labels={labels && !full}
+        hideMarks={full}
         reduced={reduced}
         personal
         panel={!full}
@@ -846,6 +891,26 @@ function PortfolioView({
               <FileChartColumn size={16} />
               {summary ? '组合报告与流水' : '查看交易流水'}
             </button>
+            <button
+              className="outline-btn report"
+              data-testid="open-year"
+              disabled={shock !== null}
+              title={
+                shock !== null
+                  ? '压力测试期间暂停生成年度报告'
+                  : '按保存的估值查看年度变化，生成本机海报'
+              }
+              onClick={() =>
+                setYear({
+                  current: summary
+                    ? { at: new Date().toISOString(), summary, mode: real ? 'market' : 'demo' }
+                    : undefined,
+                })
+              }
+            >
+              <History size={16} />
+              年度报告与里程碑
+            </button>
             <div className="saved">
               <Check size={14} />
               已保存在本机 · {summary ? label : '等待完整行情'}
@@ -919,6 +984,28 @@ function PortfolioView({
             real={real}
             close={() => showDiary(false)}
             locate={summary ? locate : undefined}
+          />
+        </Suspense>
+      )}
+      {year && (
+        <Suspense
+          fallback={
+            <Modal title="个人帝国年度报告" close={() => setYear(undefined)}>
+              正在核对本机记录…
+            </Modal>
+          }
+        >
+          <AnnualReview
+            key={p.id}
+            mode={real ? 'market' : 'demo'}
+            p={p}
+            current={year.current}
+            close={() => setYear(undefined)}
+            jump={(target) => {
+              setYear(undefined)
+              if (target.mode === 'book') begin('book', target.eventId)
+              else begin(target.mode, undefined, target.at)
+            }}
           />
         </Suspense>
       )}

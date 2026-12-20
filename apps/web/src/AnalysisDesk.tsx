@@ -8,7 +8,7 @@ import {
   LocateFixed,
   Star,
 } from 'lucide-react'
-import type { Market, Quote, RealPoint } from '@marketverse/shared'
+import { dateOnly, type Market, type Quote, type RealPoint } from '@marketverse/shared'
 import { BrandMark } from './Controls'
 import { money, pct, sign, usePrefs } from './state'
 import type { MonitorActions } from './useMonitor'
@@ -153,9 +153,13 @@ export default function AnalysisDesk({
                           ? '实时'
                           : q.source.startsWith('Tushare')
                             ? '日终'
-                            : '延迟'}{' '}
+                            : dateOnly(q.source)
+                              ? '交易日参考'
+                              : '延迟'}{' '}
                       · {q.timestamp.slice(0, 10)}{' '}
-                      {!q.source.startsWith('Tushare') && q.timestamp.slice(11, 19) + ' UTC'}
+                      {!dateOnly(q.source) &&
+                        !q.source.startsWith('Tushare') &&
+                        q.timestamp.slice(11, 19) + ' UTC'}
                     </small>
                   </div>
                 </>

@@ -19,6 +19,8 @@ export function demoPoints(q: Quote, range: HistoryRange): RealPoint[] {
 
 export function historyPath(q: Quote, range: HistoryRange) {
   if (q.mode === 'demo') throw new Error('模拟行情无需在线查询')
+  if (q.worldQuote && q.market !== 'CRYPTO')
+    return '/api/world/' + q.market + '/history?mode=public&ids=' + encodeURIComponent(q.id)
   return (
     '/api/history/' +
     q.market +
@@ -210,7 +212,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
       headers: { 'X-MarketVerse': '1' },
       mode: 'same-origin',
       redirect: 'error',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(path.startsWith('/api/world/') ? 90_000 : 20000),
     })
     data = await response.json()
   } catch {
@@ -248,9 +250,10 @@ async function readHistory(path: string, vendor?: HkVendor) {
     throw new Error('港股日线交易日格式异常')
   const key = historyKey(path, vendor)
   const adjustedDaily = validatedAdjusted(path, data?.adjustedDaily, points)
-  const bars = path.endsWith('/1Y')
-    ? validatedBars(data?.bars, points, path.startsWith('/api/history/CRYPTO/'))
-    : undefined
+  const bars =
+    path.endsWith('/1Y') || (path.startsWith('/api/world/') && data?.daily === true)
+      ? validatedBars(data?.bars, points, path.startsWith('/api/history/CRYPTO/'))
+      : undefined
   const previous = cache.get(key)?.adjustedDaily
   const ttl = path.startsWith('/api/history/CRYPTO/') ? 60_000 : 3600_000
   if (cache.size >= 64) cache.delete(cache.keys().next().value!)

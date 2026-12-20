@@ -6,6 +6,8 @@ export type AssetKind = 'stock' | 'etf' | 'crypto' | 'cash'
 export type DataMode = 'demo' | 'delayed' | 'live'
 
 export interface Quote {
+  /** History requests for catalogue quotes must use the gateway's full, venue-qualified ID. */
+  worldQuote?: true
   id: string
   symbol: string
   name: string

@@ -11,7 +11,7 @@ import { sameCompany } from './asiaIndustry'
 import { hasMainlandNameProof, recheckShanghaiXd } from './mainlandXd'
 import { hkSourceConflict, recheckHkStock } from './hkIdentity'
 import { recheckHkFund } from './hkFundIdentity'
-import { dojoArchive, dojoDates, dojoLoader, dojoQuotes, type DojoRow } from './dojo'
+import { dojoArchive, dojoDates, dojoLoader, dojoQuotes, type DojoRow, type Snapshot } from './dojo'
 import { compareNames, referenceVenue } from './referenceListings'
 import type { WorldOptions } from './types'
 import { sameListedName, validIsin } from './usFinance'
@@ -19,8 +19,9 @@ import { plain } from './usQuotes'
 import { conflictingUSFund, extraUSNameMatch } from './usExtraIdentity'
 import { recheckUSRegistry } from './usRegistryIdentity'
 import { newUSHistoryFloor } from './usNewListings'
+import { usGapScan } from './usGapRows'
 
-type Master = ReadonlyMap<string, DojoRow>
+type Master = Snapshot
 type Region = 'CN' | 'HK' | 'US'
 const MAX_DAYS = 30
 const DAY = 86400000
@@ -142,9 +143,50 @@ type Working = {
   // date live only in the validated line, never in an independent series.
   ohlv?: Float64Array
 }
-type Series = Map<string, { points: Float64Array; ohlv?: Float64Array }>
+type DailySeries = { points: Float64Array; ohlv?: Float64Array }
+type Series = Map<string, DailySeries>
 type ReadValue = (i: number) => unknown
 type CandleColumns = { open: ReadValue; high: ReadValue; low: ReadValue }
+
+// A failed snapshot is never a price, a volume or a chart point. Keep its
+// independently identified listing available for a same-day daily-bar check
+// only when the snapshot had a real trade and a single range anomaly.
+function extraListings(master: Master, now: number) {
+  type Listing = Pick<
+    DojoRow,
+    'name' | 'company' | 'currency' | 'exchange' | 'venue' | 'listed' | 'date'
+  >
+  const listings = new Map<string, Listing>()
+  const us = usGapScan(master)
+  if (us && us.date === dojoDates('US', now)[0]) {
+    for (const [code, s] of us.signals) {
+      if (
+        typeof s === 'object' &&
+        s.reason === 'openRange' &&
+        s.symbol === code &&
+        s.date === us.date
+      )
+        listings.set(code, s)
+    }
+  }
+  const today = dojoDates('HK', now)[0]
+  for (const [code, row] of master.hkIndications ?? []) {
+    if (
+      row.symbol === code &&
+      row.date === today &&
+      row.currency === 'HKD' &&
+      row.exchange === 'hk' &&
+      row.basis === 'outsideRange' &&
+      !row.archive &&
+      row.listed &&
+      row.listed <= today &&
+      row.volume &&
+      row.volume > 0
+    )
+      listings.set(code, row)
+  }
+  return listings
+}
 
 // Only the newest contiguous segment can be graphed. Missing trading days,
 // duplicate rows, zero-volume halts and corporate actions are hard boundaries.
@@ -200,6 +242,7 @@ function collect(
     split = column('splits'),
     dividend = column('dividends')
   const working = new Map<string, Working>()
+  const extra = extraListings(master, now)
   for (let n = first; n < end; n++) {
     const day = time(n)
     if (
@@ -212,7 +255,7 @@ function collect(
       continue
     const ticker = symbol(n)
     if (typeof ticker !== 'string') continue
-    const row = master.get(ticker)
+    const row = master.get(ticker) ?? extra.get(ticker)
     if (!row || (row.currency !== 'USD' && row.currency !== 'CNY' && row.currency !== 'HKD'))
       continue
     const sessions = row.exchange === 'hk' ? dates.HK : row.currency === 'USD' ? dates.US : dates.CN
@@ -370,6 +413,46 @@ async function readSeries(o: WorldOptions, master: Master) {
 // Each master generation has its own bounded series cache. No raw byte ranges,
 // addresses, market directories or customer portfolio data are serialized.
 const charts = new WeakMap<Master, ReturnType<typeof dojoLoader<Series>>>()
+async function dailySeries(master: Master, o: WorldOptions) {
+  let load = charts.get(master)
+  if (!load) {
+    load = dojoLoader((options) => readSeries(options, master), 15 * 60000)
+    charts.set(master, load)
+  }
+  return load(o)
+}
+
+function materializeBars(data: DailySeries) {
+  const { points, ohlv } = data
+  if (!ohlv) return
+  const bars: WorldBar[] = []
+  const start = points.length - ohlv.length / 2
+  for (let n = 0; n < ohlv.length; n += 4) {
+    const index = start + n / 2
+    bars.push({
+      time: points[index],
+      open: ohlv[n],
+      high: ohlv[n + 1],
+      low: ohlv[n + 2],
+      close: points[index + 1],
+      volume: ohlv[n + 3],
+    })
+  }
+  return bars
+}
+
+/** Complete consecutive bars only. The caller must separately check the
+ * listing, market and final trading date. Never fetch a user-supplied symbol. */
+export async function dojoDailyBars(master: Master, o: WorldOptions) {
+  const series = await dailySeries(master, o)
+  return {
+    get(symbol: string) {
+      const data = series.get(symbol)
+      if (data) return materializeBars(data)
+    },
+  }
+}
+
 export async function dojoHistory(item: WorldItem, o: WorldOptions): Promise<WorldHistory> {
   o.signal?.throwIfAborted()
   const symbol = symbolFor(item, o)
@@ -379,14 +462,9 @@ export async function dojoHistory(item: WorldItem, o: WorldOptions): Promise<Wor
     : dojoQuotes.peek(o))
   const row = master?.get(symbol)
   if (!master || !row || row.symbol !== symbol || !identity(item, row, o.now)) throw unavailable()
-  let load = charts.get(master)
-  if (!load) {
-    load = dojoLoader((options) => readSeries(options, master), 15 * 60000)
-    charts.set(master, load)
-  }
-  const data = (await load(o)).get(symbol)
+  const data = (await dailySeries(master, o)).get(symbol)
   if (!data) throw unavailable()
-  const { points: series, ohlv } = data
+  const { points: series } = data
   // Independent files can disagree. This is a local withholding threshold,
   // not an exchange rule, a price correction or a target for rescaling bars.
   const inconsistent = (value: number) =>
@@ -407,22 +485,8 @@ export async function dojoHistory(item: WorldItem, o: WorldOptions): Promise<Wor
     source: 'AlphaDojo · 独立日线（复权口径未明）',
     daily: true,
   }
-  if (ohlv) {
-    const bars: WorldBar[] = []
-    const first = points.length - ohlv.length / 4
-    for (let n = 0; n < ohlv.length; n += 4) {
-      const { time, value } = points[first + n / 4]
-      bars.push({
-        time,
-        open: ohlv[n],
-        high: ohlv[n + 1],
-        low: ohlv[n + 2],
-        close: value,
-        volume: ohlv[n + 3],
-      })
-    }
-    history.bars = bars
-  }
+  const bars = materializeBars(data)
+  if (bars) history.bars = bars
   if (item.market === 'US') {
     const start = newUSHistoryFloor(item)
     if (start !== undefined) {

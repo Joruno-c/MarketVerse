@@ -2,18 +2,18 @@
 
 ## 第一次安装
 
-MarketVerse 2.1.3 可免费使用。Windows x64 只需从 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市和 Dottie 操作向导可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
+MarketVerse 2.2.0 可免费使用。Windows x64 只需从 [GitHub Releases](https://github.com/Joruno-c/MarketVerse/releases) 下载下列一项。两种包均自带 Node.js 24、字体、网页和本机服务，模拟城市和 Dottie 操作向导可离线使用，无需密钥。查真实行情需联网，供应商可能要求单独授权或收费。
 
 | 文件                                   | 适用场景                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------------- |
-| `MarketVerse-v2.1.3-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
-| `MarketVerse-v2.1.3-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
+| `MarketVerse-v2.2.0-setup-win-x64.exe` | Windows 10 或 11 x64 上为当前用户安装，使用开始菜单启动。需要 .NET Framework 4.8 |
+| `MarketVerse-v2.2.0-win-x64.zip`       | 完整解压后直接启动，适合不想安装的电脑                                           |
 
-两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.1.3.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
+两个包均未提供 MarketVerse 开发者签名。请从可信来源取得 `SHA256SUMS-v2.2.0.txt`，在下载目录中用 PowerShell 核对相应摘要。内容不一致请停止使用。相符的校验值只说明文件内容一致。遇到未知发布者警告，请保留系统防护并先核实来源。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.3-setup-win-x64.exe
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.3-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.2.0-setup-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.2.0-win-x64.zip
 ```
 
 ### 安装版
@@ -31,11 +31,15 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\MarketVerse-v2.1.3-win-x64.zip
 
 ## 先看行情，再按需安装 Dottie 的本机模型
 
-首次启动可在模拟行情里点选一只股票。打开「专业 K 线」或「分时」查看个股，再到「行情分析」看市场热力图、行业资金流向、多股对比和自选监控。查看真实价格前，请在「行情与外汇」核对来源、更新时点和授权范围。详见[第一次查股票](START.md#第一次查股票)。
+默认打开模拟行情。点选一只股票，周围楼体会变为 50% 透明，按 **Esc** 恢复。可打开「专业 K 线」或「分时」查看个股，再到「行情分析」看市场热力图、行业资金流向、多股对比和自选监控。
+
+查询真实数据时，选择**美股、港股或 A 股 → 真实行情 → 全部股票**。等待目录同步后，按代码或公司名搜索。表头会分别列出有报价、其中日线参考和缺价的数量。点有报价的代码可查看建筑。想核验单只股票，点该行「查报价」。请留意来源与时间，日线参考只对应标注的交易日。查不到价格时，可在「缺价」中检查原因。详见[第一次查股票](START.md#第一次查股票)。
+
+「全部股票」显示同步到本机的股票目录。为保持视角移动流畅，主城一次最多绘制 48 栋，优先展示所选股票和自选。
 
 点图表右上角的机器人即可向 Dottie 问路。需要让她解读量价和指标时，进入 **Dottie → AI 解读**，核对下载来源后点 **一键安装**。首次约下载 5.1 GB，请在用户目录所在磁盘预留至少 6 GB，保持启动窗口运行。Windows 版使用 Vulkan 引擎，需要兼容的驱动。模型另行下载，无需购买 API 额度。
 
-也可以双击「安装 Dottie.cmd」，按提示输入 `y`。便携版在解压后的 `MarketVerse` 目录找这个文件，安装版可将 `%LOCALAPPDATA%\Programs\MarketVerse\2.1.3` 粘贴到资源管理器地址栏。完成后回到「AI 解读」点「重新检查」。同一 Windows 用户的两个版本共用 `%USERPROFILE%\.marketverse\dottie` 中的模型文件。卸载程序会保留这些文件。检查、续传和移除方法见 [Dottie 指南](DOTTIE.md#开启本机-ai)。
+也可以双击「安装 Dottie.cmd」，按提示输入 `y`。便携版在解压后的 `MarketVerse` 目录找这个文件，安装版可将 `%LOCALAPPDATA%\Programs\MarketVerse\2.2.0` 粘贴到资源管理器地址栏。完成后回到「AI 解读」点「重新检查」。同一 Windows 用户的两个版本共用 `%USERPROFILE%\.marketverse\dottie` 中的模型文件。卸载程序会保留这些文件。检查、续传和移除方法见 [Dottie 指南](DOTTIE.md#开启本机-ai)。
 
 Windows 版继续使用 Qwen3 8B。需要模型选取依据时，程序启动 llama.cpp b13410 的 `llama-completion.exe`，通过标准输入传递问题和候选名称。进程结束后释放内存，不额外开放推理端口。展开「本机用时」可查看文件校验和问答耗时，问答耗时包含本次加载模型的时间。标有「直接核对」的回答没有调用模型。
 
@@ -71,3 +75,9 @@ node tools/windows/build.mjs
 | 已安装的 `MarketVerse.exe --uninstall --quiet` | 静默卸载当前版本。启动文件在主进程退出后由维护副本收尾                      |
 
 静默安装和卸载会实际改变当前用户的安装状态。开发验证请用 `node tools/windows/test.mjs`。它在工作区 `.cache/win-install-*` 下编译隔离版本，用普通文件模拟注册表和快捷方式，禁止启动浏览器和服务。测试核对文件哈希、运行时、中文路径、篡改、越界路径、目录重定向、重复安装、修改文件保留与卸载清理。正式系统集成分支也会编译，但本专项没有写入真实注册表、操作真实快捷方式或在另一台 Windows 电脑实装。
+
+### 在完整便携包上测量性能
+
+执行 `pnpm.cmd build` 和 `pnpm.cmd package:win` 后，确认 5173 端口空闲，再运行 `node tools/ci-performance.mjs`。测试使用 Chrome 或 Edge。若两者都没有，先运行 `pnpm.cmd exec playwright install --only-shell chromium`。脚本在临时目录逐字节核对并解压完整 ZIP，使用包内的 Node.js 启动服务。它不安装 EXE，不读个人行情配置。选楼、按 Esc 恢复与旋转测试都使用模拟行情。
+
+日志中的 `DESKTOP_TIMING` 记录归档 SHA-256、本机服务就绪时间、网页加载到城市就绪的时间、选楼耗时和 500 栋连续旋转的帧率及帧间隔 P95。视口为 1280 × 720，预热 2 秒，采样至少 6 秒且至少 20 帧。默认分别测试软件 WebGL 和禁用 GPU 的轻量模式。在 PowerShell 设置 `$env:MARKETVERSE_GPU='1'` 可请求 Direct3D 11 加速，实际设备见日志的 `adapter` 字段。若需选楼截图，运行前设置 `$env:MARKETVERSE_REVIEW='1'`，截图保存在 `artifacts/desktop-review/`。
