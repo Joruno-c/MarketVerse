@@ -7,7 +7,12 @@ import {
   type DottieRequest,
 } from '@marketverse/shared'
 import { selectedModel } from '../../../tools/dottie.mjs'
-import { classificationInstruction, LocalRuntime, type LocalModel } from './dottieRuntime'
+import {
+  classificationInstruction,
+  fixedFocus,
+  LocalRuntime,
+  type LocalModel,
+} from './dottieRuntime'
 import { installationSession } from './dottieInstall'
 
 const question = z
@@ -40,6 +45,7 @@ export function chartPrompt(input: DottieRequest, reading: Reading, retry: boole
       ? '上问：' + input.previous + '\n'
       : ''
   return {
+    [fixedFocus]: !!reading.focusLabel,
     messages: [
       {
         role: 'system',

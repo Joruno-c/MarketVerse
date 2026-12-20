@@ -207,8 +207,13 @@ it('Windows 与 Mac 只将问题和候选标签写入一次性标准输入，单
 
 it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约束、校验方式或旧平台参数', () => {
   const input = {
-    question: '看看分时首尾涨幅',
-    market: ['模拟行情', '分时 · 3 个点', '分时均价 · 样本算术均价 123.45。'],
+    question: '看看分时均价',
+    market: [
+      '模拟行情',
+      '分时 · 3 个点',
+      '分时均价 · 样本算术均价 123.45。',
+      '分时首尾比较 · USD，涨跌幅 +10.00%。',
+    ],
   }
   const prompt = chartPrompt(input, chartReading(input)!, false)
   const file = 'model.gguf'
@@ -253,7 +258,7 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   }
 })
 
-it('轻量 Mac 首次分类只给一条系统指令，保留全部候选、上文和问句，重试走原路径', () => {
+it('轻量 Mac 只对已明确重点的问题合并首轮指令，开放排序和重试保留原文', () => {
   const request = {
     question: '各个采样值平均起来是多少？',
     previous: '上次询问的内容',
@@ -265,15 +270,22 @@ it('轻量 Mac 首次分类只给一条系统指令，保留全部候选、上�
       '分时相邻比较 · USD，涨跌幅 -8.33%。',
     ],
   }
-  const reading = chartReading(request)!
-  const full = chartPrompt(request, reading, false)
-  const retry = chartPrompt(request, reading, true)
-  expect(reading.options).toHaveLength(3)
-  expect(full.messages[1].content).toContain(request.previous)
+  const openReading = chartReading(request)!
+  expect(openReading.focusLabel).toBeUndefined()
+  expect(openReading.options).toHaveLength(3)
+  const open = chartPrompt(request, openReading, false)
+  expect(open.messages[1].content).toContain(request.previous)
+  const question = { ...request, question: '比较末点和前一观测点，再说说分时均价。' }
+  const reading = chartReading(question)!
+  expect(reading.focusLabel).toBeTruthy()
+  const full = chartPrompt(question, reading, false)
+  const retry = chartPrompt(question, reading, true)
+  expect(JSON.stringify(full)).not.toContain('fixedFocus')
   for (const arch of ['arm64', 'x64'] as const) {
     const native = (input: typeof full) =>
       nativeCompletionJob('file', input, 'darwin', arch, 7 * 1024 ** 3, 'Qwen3 0.6B · Q8_0')
     const original = (input: typeof full) => completionJob('file', input, true, arch === 'arm64')
+    expect(native(open)).toEqual(original(open))
     const job = native(full)
     expect(job.stdin).toBe(full.messages[1].content.replaceAll('\n', '  ') + '\n')
     expect(job.stdin.length).toBeLessThan(original(full).stdin.length)

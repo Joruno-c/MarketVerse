@@ -15,7 +15,10 @@ export const engineVersion =
   process.platform === 'darwin' && process.arch === 'x64' ? 'b13000' : 'b13410'
 export const classificationInstruction = '把问句分到以下类别，返回最匹配的类别编号 id。'
 
+// Internal metadata only. Symbols never enter JSON sent to the local server.
+export const fixedFocus = Symbol('fixedFocus')
 export type LocalPrompt = {
+  [fixedFocus]?: boolean
   messages: { role: string; content: string }[]
   temperature: number
   top_p: number
@@ -169,10 +172,12 @@ export function completionJob(
   compactArm = false,
   lightMac?: NodeJS.Architecture,
 ) {
-  // Only combine the known first-pass instruction. Retries and unfamiliar
+  // Preserve open-ended ranking. Only shorten a known instruction when the
+  // reading has already fixed the primary topic. Retries and unfamiliar
   // message layouts retain the full prompt and the original engine options.
   const singleInstruction =
     (lightMac === 'arm64' || lightMac === 'x64') &&
+    input[fixedFocus] === true &&
     input.messages.length === 2 &&
     input.messages[0].role === 'system' &&
     input.messages[0].content === classificationInstruction &&
