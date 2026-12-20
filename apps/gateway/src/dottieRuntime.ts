@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { constants, createReadStream } from 'node:fs'
-import { access, lstat, realpath } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, lstat, open, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { Agent, request as localRequest } from 'node:http'
 import { once } from 'node:events'
@@ -186,7 +186,7 @@ export function completionJob(
     smallMac ? '64' : '128',
     ...(smallMac ? ['--device', 'none', '--gpu-layers', '0', '--cache-type-k', 'q8_0'] : []),
     // No GPU memory budget needs to be estimated for a CPU-only model.
-    // Keep the same kernels, weight layout and micro-batch for answer parity.
+    // Keep the same micro-batch and cache precision for answer parity.
     ...(compactArm ? ['--fit', 'off'] : []),
     '--offline',
     '--no-warmup',
@@ -231,7 +231,11 @@ export function nativeCompletionJob(
 ) {
   const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
   const compactArm = smallMac && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
-  return completionJob(model, input, smallMac, compactArm)
+  const job = completionJob(model, input, smallMac, compactArm)
+  // A CLI process answers one small question before exiting. Avoid an
+  // additional in-memory copy of its 0.6B weights for a single turn.
+  if (platform === 'darwin' && label === 'Qwen3 0.6B · Q8_0') job.args.push('--no-repack')
+  return job
 }
 export function completionText(raw: string) {
   const text = raw
@@ -243,11 +247,48 @@ export function completionText(raw: string) {
   return text
 }
 
+// Pipeline a single read ahead of hashing. Two fixed buffers avoid allocating
+// a new block for every read. Never start the engine before checking the digest.
+export async function modelDigest(path: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  try {
+    const hash = createHash('sha256')
+    const blocks = [Buffer.allocUnsafe(1024 * 1024), Buffer.allocUnsafe(1024 * 1024)]
+    let index = 0
+    let reading = file.read(blocks[index])
+    for (;;) {
+      const { bytesRead, buffer } = await reading
+      signal.throwIfAborted()
+      if (!bytesRead) break
+      index = 1 - index
+      reading = file.read(blocks[index])
+      hash.update(buffer.subarray(0, bytesRead))
+    }
+    return hash.digest('hex')
+  } finally {
+    await file.close()
+  }
+}
+
+// The CI comparison substitutes the previous startup policy. Neither
+// configuration can be selected by an HTTP client or a settings file.
+export const modelStartup = {
+  digest: modelDigest,
+  completion: nativeCompletionJob,
+  serverArgs:
+    selectedModel.label === 'Qwen3 0.6B · Q8_0' ? ['--fit', 'off', '--threads-http', '2'] : [],
+  probeDelay: (attempt: number) =>
+    attempt < 48 ? 15 : attempt < 70 ? 40 : attempt < 88 ? 100 : 250,
+}
+
 export class LocalRuntime implements LocalModel {
   private verified = ''
   private completion?: ChildProcess
   private instance?: Instance
   private idle?: NodeJS.Timeout
+
+  constructor(private readonly startup = modelStartup) {}
 
   async installed() {
     return !!(await installation())
@@ -257,10 +298,7 @@ export class LocalRuntime implements LocalModel {
     const fingerprint = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
     if (this.verified === fingerprint) return
     const started = performance.now()
-    const hash = createHash('sha256')
-    for await (const part of createReadStream(model, { signal, highWaterMark: 4 * 1024 * 1024 }))
-      hash.update(part)
-    if (hash.digest('hex') !== modelHash) throw Error('weights')
+    if ((await this.startup.digest(model, signal)) !== modelHash) throw Error('weights')
     timing.verifyMs += performance.now() - started
     this.verified = fingerprint
   }
@@ -296,6 +334,7 @@ export class LocalRuntime implements LocalModel {
         '128',
         '--parallel',
         '1',
+        ...this.startup.serverArgs,
         '--reasoning',
         'off',
         '--offline',
@@ -322,7 +361,7 @@ export class LocalRuntime implements LocalModel {
     process.once('exit', this.close)
     proc.unref()
     // Probe quickly while a small model starts, then back off for slower disks.
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 400; i++) {
       signal.throwIfAborted()
       if (this.instance !== instance || !alive(proc)) break
       const data = await request(
@@ -334,7 +373,7 @@ export class LocalRuntime implements LocalModel {
         timing.loadMs += performance.now() - started
         return instance
       }
-      await delay(i < 12 ? 25 : i < 24 ? 100 : 250, undefined, { signal })
+      await delay(this.startup.probeDelay(i), undefined, { signal })
     }
     throw Error('start')
   }
@@ -345,7 +384,7 @@ export class LocalRuntime implements LocalModel {
     const { engine, model } = files
     await this.verify(model, signal, timing)
     signal.throwIfAborted()
-    const { args, stdin, env } = nativeCompletionJob(model, input)
+    const { args, stdin, env } = this.startup.completion(model, input)
     const proc = spawn(engine, args, {
       cwd: dirname(engine),
       stdio: ['pipe', 'pipe', 'ignore'],

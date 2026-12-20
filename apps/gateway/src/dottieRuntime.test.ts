@@ -1,4 +1,5 @@
 import { selectedModel } from '../../../tools/dottie.mjs'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   constants,
@@ -20,6 +21,8 @@ import {
   completionText,
   engineVersion,
   LocalRuntime,
+  modelDigest,
+  modelStartup,
   nativeCompletionJob,
   runnerEnv,
 } from './dottieRuntime'
@@ -219,7 +222,8 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   expect(fast.args.join(' ')).not.toMatch(/首尾涨幅|123\.45/)
   expect(fast.env).toEqual({ GGML_METAL_DEVICES: '0' })
   expect(fast.args).toEqual(expect.arrayContaining(['--offline', '--no-warmup']))
-  const unchanged = [...fast.args]
+  expect(fast.args).toContain('--no-repack')
+  const unchanged = fast.args.filter((arg) => arg !== '--no-repack')
   unchanged.splice(unchanged.indexOf('--fit'), 2)
   expect(unchanged).toEqual(compact.args)
   const arg = (args: string[], flag: string) => args[args.indexOf(flag) + 1]
@@ -231,9 +235,43 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
     expect(arg(fast.args, flag)).toBe(arg(compact.args, flag))
   vi.stubEnv('GGML_METAL_DEVICES', '10')
   expect(runnerEnv()).not.toHaveProperty('GGML_METAL_DEVICES')
-  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual(normal)
+  const mac = (job: typeof normal) => ({ ...job, args: [...job.args, '--no-repack'] })
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 8 * gb + 1, tiny)).toEqual(
+    mac(normal),
+  )
   expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
-  expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 7 * gb, tiny)).toEqual(compact)
+  expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 7 * gb, tiny)).toEqual(mac(compact))
   for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const)
     expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, label)).toEqual(compact)
+})
+
+it('双缓冲完整校验覆盖整块与非整块尾部，取消后不会继续读取', async () => {
+  const path = join(root, 'sample.bin')
+  const mb = 1024 * 1024
+  for (const bytes of [0, 1, mb - 1, mb, mb + 1, 4 * mb + 9]) {
+    const data = Buffer.alloc(bytes)
+    for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
+    writeFileSync(path, data)
+    const expected = createHash('sha256').update(data).digest('hex')
+    expect(await modelDigest(path, new AbortController().signal)).toBe(expected)
+  }
+  const controller = new AbortController()
+  const reading = modelDigest(path, controller.signal)
+  controller.abort()
+  await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(modelDigest(path, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+})
+
+it('引擎启动前拒绝尺寸正确但摘要不符的权重，不缓存失败的校验', async () => {
+  fixture()
+  const input = {
+    question: '比较收盘价',
+    market: ['模拟行情', '日 K · 3 根', '图表末点较上期收盘 +4.71% · 184.62'],
+  }
+  const prompt = chartPrompt(input, chartReading(input)!, false)
+  const digest = vi.fn(modelDigest)
+  const engine = new LocalRuntime({ ...modelStartup, digest })
+  for (let i = 0; i < 2; i++)
+    await expect(engine.complete(prompt, new AbortController().signal)).rejects.toThrow('weights')
+  expect(digest).toHaveBeenCalledTimes(2)
 })
