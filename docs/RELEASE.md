@@ -1,6 +1,6 @@
 # MarketVerse 发布预检
 
-这份清单用于在本机制备和核对 `2.2.0` 的八个交付文件。普通用户请先看[下载与启动](START.md)。MarketVerse 免费使用，本次构建没有开发者签名或 Apple 公证。第三方行情可能需要付费授权。发布前应逐项记录实际结果、提交号、运行器版本与验证日期。没有运行记录的项目应标为待验证。是否上传、签名、开放社区或宣布发布，由项目所有者单独决定。
+这份清单用于在本机制备和核对 `2.2.1` 的八个交付文件。普通用户请先看[下载与启动](START.md)。MarketVerse 免费使用，本次构建没有开发者签名或 Apple 公证。第三方行情可能需要付费授权。发布前应逐项记录实际结果、提交号、运行器版本与验证日期。没有运行记录的项目应标为待验证。是否上传、签名、开放社区或宣布发布，由项目所有者单独决定。
 
 当前平台的本机试验和未验证项见[验证记录](VERIFICATION.md)。在仓库根目录运行 `pnpm package:source`，得到只含源码和文档的归档。解压后以包含 `package.json` 的 `MarketVerse` 目录为仓库根目录。安装文件、校验清单和整份 ZIP 应与源码分开管理。项目默认不连接公网社区。
 
@@ -35,6 +35,10 @@
 macOS 无头 Chromium 的软件渲染有时使离线单页整例超过 90 秒。Mac 的 `tests/preview.spec.ts` 总时限为 180 秒。Intel Mac 的调价、复位和旋转可等待最多 45 秒确认画面更新。操作后仍须核对显示的百分比、实际楼高增幅及复位高度，保留断网和错误检查。其他用例沿用原时限。Linux 浏览器用例由 Playwright 按文件分为四组，在独立的标准运行器上完成。
 
 工作流按 [GitHub 安全建议](https://docs.github.com/en/actions/reference/security/secure-use) 固定完整提交。更新时逐项核对维护仓库的发布记录和对应提交。当前选用 [actions/checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)、[actions/setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0) 和 [pnpm/action-setup v6.1.1](https://github.com/pnpm/action-setup/releases/tag/v6.1.1)。运行器镜像、系统浏览器、系统编译器和签名时间仍会变化。固定依赖不能保证两次构建逐字节相同。
+
+## Apple 芯片的首次回答与对照
+
+手动选择 Intel Mac 的完整原生验收同时覆盖 Apple 芯片。在不超过 8 GiB 的 Apple 芯片主机上，先用实际安装包发起首次回答，再核对七道题。随后记录同机新旧策略的各四次交替启动时间，每次重做权重摘要、验证模型选择和引用。分别阅读 `DOTTIE_NATIVE_PASS` 与 `DOTTIE_MAC_MEDIAN`。后者可能命中文件系统缓存，不可当作首次实测。
 
 ## 本机复核
 
@@ -71,25 +75,25 @@ node tools/ci-performance.mjs
 
 保留上一步的 `dist/`、`artifacts/node/` 和单页文件。`pnpm package:unix` 不加目标参数，生成以下三个 Unix 包。[`pnpm package:release`](../tools/release.mjs) 先比对归档，再调用[启动检查](../tools/ci-smoke.mjs)。精简包用当前 Node.js，完整包用解压出的 `runtime/node.exe` 分别以普通和轻量参数启动。三个进程都必须返回本版的健康信息与首页。接着从核验过的完整 ZIP 编译正式 Windows 安装程序，仅执行本次新生成的 EXE 的 `--verify --quiet`。这一步不会安装程序、打开浏览器、创建标签或上传文件。
 
-交付目录为 `artifacts/MarketVerse-v2.2.0/`。脚本遇到已有的同名目录或编译记录会保留原件并停止。需要重新制包时，在新的干净工作副本完成全套操作。交付范围限于下表八个文件。
+交付目录为 `artifacts/MarketVerse-v2.2.1/`。脚本遇到已有的同名目录或编译记录会保留原件并停止。需要重新制包时，在新的干净工作副本完成全套操作。交付范围限于下表八个文件。
 
 | 文件                                   | 复核内容                                                                                                                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `MarketVerse-v2.2.0-setup-win-x64.exe` | 对照本次编译原件、源码和编译记录，核对内嵌完整 ZIP                                                                             |
-| `MarketVerse-v2.2.0-win-x64.zip`       | 从清单、文档、网页及本机服务重新生成，核对 Node.js 和许可证，整个归档逐字节比对                                                |
-| `MarketVerse-v2.2.0-linux-x64.tar.gz`  | 重建 Linux 归档，核对精确内容、运行时、脚本、菜单图标和执行权限                                                                |
-| `MarketVerse-v2.2.0-macos-arm64.zip`   | 重建 Apple 芯片归档，核对应用目录、运行时、安装卸载脚本、图标和执行权限                                                        |
-| `MarketVerse-v2.2.0-macos-x64.zip`     | 使用独立的 Intel 运行时重建归档并执行同样的核对                                                                                |
-| `MarketVerse-v2.2.0-demo.html`         | 从当前源码重建后逐字节比对。另用 [Playwright](../tests/preview.spec.ts) 断网打开，核对无额外请求、四个市场、模拟价格与分享预览 |
-| `MarketVerse-v2.2.0-START.txt`         | 核对版本、选包、安装与卸载、模拟与联网边界、私人备份、验证范围及未签名提醒                                                     |
-| `SHA256SUMS-v2.2.0.txt`                | 前七项文件的 SHA-256。每行用两个空格分隔摘要和文件名，清单不包含自身                                                           |
+| `MarketVerse-v2.2.1-setup-win-x64.exe` | 对照本次编译原件、源码和编译记录，核对内嵌完整 ZIP                                                                             |
+| `MarketVerse-v2.2.1-win-x64.zip`       | 从清单、文档、网页及本机服务重新生成，核对 Node.js 和许可证，整个归档逐字节比对                                                |
+| `MarketVerse-v2.2.1-linux-x64.tar.gz`  | 重建 Linux 归档，核对精确内容、运行时、脚本、菜单图标和执行权限                                                                |
+| `MarketVerse-v2.2.1-macos-arm64.zip`   | 重建 Apple 芯片归档，核对应用目录、运行时、安装卸载脚本、图标和执行权限                                                        |
+| `MarketVerse-v2.2.1-macos-x64.zip`     | 使用独立的 Intel 运行时重建归档并执行同样的核对                                                                                |
+| `MarketVerse-v2.2.1-demo.html`         | 从当前源码重建后逐字节比对。另用 [Playwright](../tests/preview.spec.ts) 断网打开，核对无额外请求、四个市场、模拟价格与分享预览 |
+| `MarketVerse-v2.2.1-START.txt`         | 核对版本、选包、安装与卸载、模拟与联网边界、私人备份、验证范围及未签名提醒                                                     |
+| `SHA256SUMS-v2.2.1.txt`                | 前七项文件的 SHA-256。每行用两个空格分隔摘要和文件名，清单不包含自身                                                           |
 
 ### 离线复核与原始编译记录
 
 `pnpm verify:release` 复核以上八项，不运行待验 EXE、启动服务或下载文件。保留同一份源码、依赖、构建和四个运行时缓存，还须保留以下两个**交付目录外**的可信文件。
 
-- `artifacts/MarketVerse-v2.2.0-setup-win-x64.exe` 是经过自检的编译原件。
-- `artifacts/MarketVerse-v2.2.0-setup-win-x64.exe.build.json` 记录版本、安装器相关源码、内嵌 ZIP 和原件的 SHA-256。编译器每次写入的时间与模块标识可能不同，因此保留原件比对，无须修改编译产物。
+- `artifacts/MarketVerse-v2.2.1-setup-win-x64.exe` 是经过自检的编译原件。
+- `artifacts/MarketVerse-v2.2.1-setup-win-x64.exe.build.json` 记录版本、安装器相关源码、内嵌 ZIP 和原件的 SHA-256。编译器每次写入的时间与模块标识可能不同，因此保留原件比对，无须修改编译产物。
 
 脚本拒绝额外文件、缺件、链接、内容差异以及与本次构建不符的重写清单。原件、编译记录和同一工作副本需由制包者妥善保管。这套核验只能发现与可信本地输入之间的差异，不能替代签名。请勿把编译记录、整个 `artifacts/`、缓存或调试截图当作附件。
 
