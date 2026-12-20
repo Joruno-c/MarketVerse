@@ -106,6 +106,7 @@ test('手机行情仅统计有涨跌幅的当批报价，平盘和缺报分开�
     '/api/corporate/US/NASDAQ%3Astock%3AAAPL%3AUSD',
     '/api/markets/FX',
     '/api/markets/US',
+    '/api/world/US/board',
   ])
 })
 

@@ -22,7 +22,7 @@ export function MarketBreadth({ rows, real, open }: Scope & { open: () => void }
       title="按当前行业查看涨跌排行，仅统计有涨跌幅的报价"
     >
       <small>
-        {real ? '有价' : '模拟'} {known}/{rows.length}
+        {real ? (rows.some((q) => q.worldQuote) ? '涨跌' : '精选') : '模拟'} {known}/{rows.length}
       </small>
       {known ? (
         <div className="breadth-stats">
