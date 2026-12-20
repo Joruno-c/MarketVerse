@@ -5,7 +5,8 @@ import { dojoRows, dojoQuotes } from './dojo'
 import { dividendCalendar } from './dojoEvents'
 import { dojoHistory } from './dojoHistory'
 import { applyHkDojo } from './hkDojo'
-import { recheckHkStock } from './hkIdentity'
+import { attachMappedHkStocks, hkSourceConflict, recheckHkStock } from './hkIdentity'
+import { figiIssuerLabel, verifyHkCounters } from './hkOpenFigi'
 
 const now = Date.parse('2026-12-13T04:00:00Z')
 const day = '2026-12-11',
@@ -143,6 +144,209 @@ const missing = (o: Options) => {
   expect(result.item.referenceShares).toBeUndefined()
 }
 afterEach(() => vi.restoreAllMocks())
+
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }))
+describe('港元普通股 ISIN 与挂牌身份补核', () => {
+  const response = {
+    ticker: '123',
+    securityDescription: '123',
+    exchCode: 'HK',
+    marketSector: 'Equity',
+    securityType: 'Common Stock',
+    securityType2: 'Common Stock',
+    name: 'ZEBRINE NEW MATERIALS HOLDIN',
+    figi: 'BBG000000016',
+    compositeFIGI: 'BBG000000025',
+    shareClassFIGI: 'BBG000000034',
+  }
+  const fixture = (o: Options = {}) =>
+    join({
+      ...o,
+      listing: {
+        name: 'Former Issuer Holdings Limited',
+        website: 'https://former.example',
+        ...o.listing,
+      },
+    })
+  const verify = (
+    sample: ReturnType<typeof join>,
+    request: typeof fetch,
+    latest = day,
+    funds = new Set<string>(),
+  ) =>
+    attachMappedHkStocks(sample.items, sample.data, sample.equities, funds, latest, {
+      request,
+      now,
+      hk: 'not-a-key',
+      eod: 'not-a-key',
+    })
+  it('只提交公共挂牌 ISIN，重用核验结果且保留原始证券身份、日期与成交证据', async () => {
+    const sample = fixture()
+    const request = vi.fn<typeof fetch>(async () => Response.json([{ data: [response] }]))
+    expect(sample.item.quote).toBeUndefined()
+    expect(await verify(sample, request)).toMatchObject({ count: 1, checked: 1, incomplete: false })
+    expect(await verify(fixture(), request)).toMatchObject({ count: 1 })
+    expect(request).toHaveBeenCalledTimes(1)
+    const [url, init] = request.mock.calls[0]
+    expect(url).toBe('https://api.openfigi.com/v3/mapping')
+    expect(init).toMatchObject({
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json' },
+    })
+    expect(JSON.parse(String(init?.body))).toEqual([
+      {
+        idType: 'ID_ISIN',
+        idValue: finance.isin,
+        micCode: 'XHKG',
+        currency: 'HKD',
+        marketSecDes: 'Equity',
+      },
+    ])
+    expect(JSON.stringify(init)).not.toContain('not-a-key')
+    const matched = sample.items.get(code)!,
+      row = sample.data.get(symbol)!
+    expect(matched).toMatchObject({
+      id: sample.item.id,
+      isin: finance.isin,
+      alias: quote.name,
+      quote: {
+        source: 'AlphaDojo · 交易日参考价',
+        timestamp: day + 'T00:00:00.000Z',
+        price: 10,
+        volume: 100,
+        turnover: 950,
+      },
+      referenceShares: { count: 100000, date: day },
+    })
+    expect(recheckHkStock(matched, row, day)).toBe(true)
+    expect(recheckHkStock(structuredClone(matched), row, day)).toBe(false)
+    expect(recheckHkStock(matched, { ...row }, day)).toBe(false)
+    expect(recheckHkStock(matched, row, '2026-12-14')).toBe(false)
+    expect(hkSourceConflict(matched, { now, request, hkEodBulk: true })).toBe(true)
+    expect(hkSourceConflict(matched, { now, request })).toBe(false)
+    matched.quote!.price = 11
+    expect(recheckHkStock(matched, row, day)).toBe(false)
+  })
+  it('不接受缩短的前缀、异币、其他证券或场所、错序、重复映射及有错误标记的响应', async () => {
+    for (const mutation of [
+      { name: 'ZEBRINE NEW MATERIALS' },
+      { ticker: '124' },
+      { securityDescription: '0123' },
+      { isin: other.isin },
+      { currency: 'CNY' },
+      { exchCode: 'US' },
+      { micCode: 'XSHG' },
+      { marketSector: 'Index' },
+      { securityType: 'ETF' },
+      { securityType2: 'Depositary Receipt' },
+      { suspended: true },
+      { halted: true },
+      { delisted: true },
+      { active: false },
+      { shareClassFIGI: response.figi },
+      { figi: 'BBG000000015' },
+      { compositeFIGI: undefined },
+    ]) {
+      const sample = fixture()
+      expect(
+        (
+          await verify(sample, async () =>
+            Response.json([{ data: [{ ...response, ...mutation }] }]),
+          )
+        ).count,
+      ).toBe(0)
+      expect(sample.items.get(code)?.quote).toBeUndefined()
+    }
+    for (const payload of [
+      [],
+      [{}],
+      [{ warning: 'error', data: [response] }],
+      [{ data: [response, response] }],
+      [{ data: [response] }, null],
+    ])
+      expect((await verify(fixture(), async () => Response.json(payload))).count).toBe(0)
+    expect(figiIssuerLabel('Example Holdings Limited', true)).toBe('EXAMPLE HOLDINGS LTD-H')
+    expect(figiIssuerLabel('Example Holdings Trust', false)).toBeUndefined()
+  })
+  it('不查询无成交、独立目录或主档重复、其他币种、冲突标识、旧交易日、基金或已有行情', async () => {
+    const request = vi.fn<typeof fetch>()
+    for (const options of [
+      { trade: { volume: 0, amount: 0, avg_price: 0, open: 10, low: 10, high: 10 } },
+      { others: [{ ...other, isin: finance.isin }] },
+      {
+        profiles: [
+          { ...otherProfile, long_name: 'Zebrine New Materials Holdings Overseas Limited' },
+        ],
+      },
+      { profiles: [{ ...otherProfile, zh_short_name: profile.zh_short_name }] },
+      { master: { currency: 'CNY' } },
+      { master: { isin: other.isin } },
+      { trade: { last_price: 11.2 } },
+      { listing: { isin: 'KYG6471S1082' } },
+      { listing: { name: 'Former Issuer Warrants' } },
+      { item: { note: '停牌' } },
+      { item: { ref: '00124' } },
+      { trade: { amount: 1 } },
+    ])
+      expect((await verify(fixture(options), request)).count).toBe(0)
+    expect((await verify(fixture(), request, '2026-12-14')).count).toBe(0)
+    expect((await verify(fixture(), request, day, new Set([code]))).count).toBe(0)
+    expect((await verify(join(), request)).count).toBe(0)
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('同一 FIGI 出现在两个 ISIN 上时均不采用，不能凭响应位置错配股票', async () => {
+    const counters = [
+      { isin: finance.isin, ticker: '123', issuer: response.name },
+      { isin: other.isin, ticker: '987', issuer: 'OTHER ISSUER LTD' },
+    ]
+    const results = [
+      { data: [response] },
+      {
+        data: [
+          { ...response, name: 'OTHER ISSUER LTD', ticker: '987', securityDescription: '987' },
+        ],
+      },
+    ]
+    for (const payload of [results, [...results].reverse()]) {
+      const request = vi.fn<typeof fetch>(async () => Response.json(payload))
+      expect((await verifyHkCounters(counters, day, { now, request })).verified.size).toBe(0)
+    }
+  })
+  it('服务不可用时短期退避，不清除其他行情，不把网络响应显示给用户', async () => {
+    const request = vi.fn<typeof fetch>(async () => new Response('server-only', { status: 500 }))
+    const sample = fixture()
+    for (let i = 0; i < 2; i++)
+      expect(await verify(sample, request)).toMatchObject({ count: 0, incomplete: true })
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(sample.items.get(code)).toBe(sample.item)
+  })
+  it('单次最多十项、整表最多五批，遇取消、非默认来源不发请求', async () => {
+    const counters = Array.from({ length: 55 }, (_, i) => ({
+      isin: finance.isin,
+      ticker: String(i + 100),
+      issuer: response.name,
+    }))
+    const request = vi.fn<typeof fetch>(async (_, init) => {
+      const jobs = JSON.parse(String(init?.body))
+      expect(jobs.length).toBeLessThanOrEqual(10)
+      return Response.json(jobs.map(() => ({ warning: 'not found' })))
+    })
+    const result = await verifyHkCounters(counters, day, { request, now })
+    expect(result.checked).toBe(50)
+    expect(result.incomplete).toBe(true)
+    expect(request).toHaveBeenCalledTimes(5)
+    for (const option of [
+      { signal: AbortSignal.abort() },
+      { eastmoney: true },
+      { hkEodBulk: true },
+      { hkex: true },
+      { tushareHKWorld: true },
+    ])
+      await expect(verifyHkCounters(counters, day, { request, now, ...option })).rejects.toThrow()
+    expect(request).toHaveBeenCalledTimes(5)
+  })
+})
 
 describe('supplemental cross-source HK stock evidence', () => {
   it('只在同日完整港股批次核对后把本地时钟作为日期标签，拒绝混杂时间和不完整批次', () => {

@@ -8,6 +8,7 @@ import { eodBulk } from './usQuotes'
 import { dojoDates, dojoQuotes } from './dojo'
 import { applyHkDojo } from './hkDojo'
 import { addHkDualCounters } from './hkCounters'
+import { attachMappedHkStocks } from './hkIdentity'
 import { reconcileHkCloses } from './hkReconciled'
 import type { WorldOptions } from './types'
 
@@ -116,6 +117,15 @@ export async function loadHk(
         )
         if (result.priced) {
           sources.add('AlphaDojo')
+          if (funds && latest) publish('已载入港股行情，正在核对未匹配的股票名称和挂牌身份。')
+          const mapping =
+            funds && latest
+              ? attachMappedHkStocks(items, data, equities, fundCodes, latest, o).catch(() => ({
+                  count: 0,
+                  checked: 0,
+                  incomplete: true,
+                }))
+              : undefined
           const dual = latest && funds ? addHkDualCounters(items, data, latest, reserved) : 0
           if (dual) {
             result.priced += dual
@@ -143,6 +153,20 @@ export async function loadHk(
               notes.push('港股独立日线暂不可用，越界的快照价格不计入行情。')
             }
           }
+          const checked = await mapping
+          o.signal?.throwIfAborted()
+          if (checked?.count) {
+            sources.add('OpenFIGI')
+            result.priced += checked.count
+            if (!result.dates.includes(latest)) result.dates.push(latest)
+            notes.push(
+              'OpenFIGI 按公开目录 ISIN 核对港元普通股柜台和发行人名称，补充 ' +
+                checked.count +
+                ' 项同日 AlphaDojo 参考价。',
+            )
+          }
+          if (checked?.incomplete)
+            notes.push('OpenFIGI 未完成全部身份核验。未核实的股票留在目录中，不补报价。')
           if (result.renamed)
             notes.push(
               '经发行人更名公告、两份目录唯一域名及新旧名称核对，补充 ' +

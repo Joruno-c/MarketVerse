@@ -5,7 +5,8 @@ import {
   type RealRow,
   type WorldItem,
 } from '@marketverse/shared'
-import type { DojoRow } from './dojo'
+import type { DojoRow, Snapshot } from './dojo'
+import { figiIssuerLabel, verifyHkCounters, type Counter } from './hkOpenFigi'
 import { referenceQuote, attachReferenceShares } from './referenceQuote'
 import { exactHkRename, exactHkRenameSites, needsHkRename } from './hkRenames'
 import { isSupplementalHkFund } from './hkFundIdentity'
@@ -71,6 +72,10 @@ type Directory = Issuer & { isin: string }
 type Master = Issuer & { signature: string; prior: DojoRow['priorShares']; explicitStatus: boolean }
 const issuers = new WeakMap<WorldItem, Directory>()
 const masters = new WeakMap<DojoRow, Master>()
+// A mapping-service match does not use the company's website. Bind the
+// independent security identifiers even when two issuers share a domain.
+const publicListings = new WeakMap<WorldItem, string>()
+const publicTrades = new WeakMap<DojoRow, string>()
 
 // Count by document, including delisted, wrong-currency and rejected rows.
 // Only compact, checked facts for each live object survive the join.
@@ -110,10 +115,30 @@ export class HkIssuerIndex {
       'l:' + entry.local,
       'i:' + normalize(isin),
       'h:' + (entry.site ?? fingerprint(bare)),
+      'f:' + figiIssuerLabel(label, false),
+      'f:' + figiIssuerLabel(label, true),
       ...entry.words,
     ])
       this.counts.set(field, (this.counts.get(field) ?? 0) + 1)
     if (key) this.rows.set(key, entry)
+  }
+  independent(key: string, name: string, isin?: string, local?: string) {
+    const row = this.rows.get(key)
+    if (
+      !row ||
+      row.name !== normalize(name) ||
+      !row.name ||
+      this.counts.get('c:' + key) !== 1 ||
+      this.counts.get('n:' + row.name) !== 1 ||
+      (isin && this.counts.get('i:' + isin) !== 1)
+    )
+      return false
+    if (!local) return true
+    if (row.local !== normalize(local) || this.counts.get('l:' + row.local) !== 1) return false
+    const labels = [figiIssuerLabel(row.name, false), figiIssuerLabel(row.name, true)].filter(
+      Boolean,
+    )
+    return labels.length > 0 && labels.every((label) => this.counts.get('f:' + label) === 1)
   }
   unique(key: string, isin?: string) {
     const value = this.rows.get(key)
@@ -135,6 +160,14 @@ export class HkIssuerIndex {
   }
   bind(items: ReadonlyMap<string, WorldItem>) {
     for (const [code, item] of items) {
+      if (
+        item.kind === 'stock' &&
+        item.currency === 'HKD' &&
+        item.isin &&
+        validIsin(item.isin) &&
+        this.independent(code, item.name, item.isin)
+      )
+        publicListings.set(item, listingKey(item))
       const proof = this.unique(code, item.isin)
       if (
         proof &&
@@ -153,6 +186,10 @@ export class HkIssuerIndex {
 // copying a symbol and a display alias from the public directory.
 function signature(r: DojoRow) {
   return JSON.stringify([
+    r.exchange,
+    r.venue,
+    r.currency,
+    r.kind,
     r.symbol,
     r.name,
     r.company,
@@ -214,7 +251,15 @@ export function hkMasterIndex(profiles: unknown[]) {
       row.name.length > 90
     )
       return
-    const entry = index.unique('0' + row.symbol.slice(0, -3), row.isin)
+    const code = '0' + row.symbol.slice(0, -3)
+    if (
+      explicit.has(row.symbol) &&
+      row.company &&
+      /[\u3400-\u9fff]{2}/.test(row.name) &&
+      index.independent(code, row.company, row.isin, row.name)
+    )
+      publicTrades.set(row, signature(row))
+    const entry = index.unique(code, row.isin)
     if (
       !entry ||
       !/[\u3400-\u9fff]{2}/.test(entry.local) ||
@@ -257,12 +302,170 @@ const reviewed = new Map<string, readonly [string, string, string]>([
   ['CNE1000081K9', ['2026-11-10', 'XINDE SEMI', 'Jiangsu Xinde Semiconductor Technology Co., Ltd']],
 ])
 
+// The vendor replaced three early IPO placeholders with their exchange
+// abbreviations / full company name. Require the complete observed tuple,
+// including the issuer host, and keep the original listing checks below.
+// Corresponding allotment announcements are linked in WORLD_ASIA.md.
+const updated = new Map<string, readonly [string, string, string]>([
+  ['CNE100008398', ['KUXIN', 'Hefei Kuxin Microelectronics Co., Ltd.', 'https://www.artosyn.cn']],
+  [
+    'CNE1000080R6',
+    [
+      'MICROINTELLIGEN',
+      'Changzhou Microintelligence Co., Ltd',
+      'https://www.microintelligence.com.cn',
+    ],
+  ],
+  [
+    'CNE100007X70',
+    ['YUEN KEE FOOD', 'Yuen Kee Food Group Co., Ltd.', 'https://www.yuanjiyunjiao.com.cn'],
+  ],
+])
 export function renamedHkQuote(q: RealRow) {
   return checks.get(q)?.method === 'rename'
 }
 
 export function disclosedHkQuote(q: RealRow) {
   return checks.get(q)?.method === 'disclosure'
+}
+
+const figiNote =
+  '目录与行情中的英文名称不同。已按目录 ISIN、OpenFIGI 的香港普通股柜台和发行人名称核对，报价来自 AlphaDojo。'
+const mapped = new WeakMap<RealRow, { row: DojoRow; check: string }>()
+
+function listingKey(item: WorldItem) {
+  return JSON.stringify([
+    item.id,
+    item.symbol,
+    item.ref,
+    item.isin,
+    item.name,
+    item.market,
+    item.exchange,
+    item.category,
+    item.kind,
+    item.currency,
+  ])
+}
+function mappedKey(item: WorldItem) {
+  return JSON.stringify([
+    listingKey(item),
+    item.alias,
+    item.hkIndication,
+    item.quote,
+    item.referenceShares,
+  ])
+}
+
+function counterFor(
+  code: string,
+  item: WorldItem,
+  original: WorldItem,
+  row: DojoRow,
+  latest: string,
+): Counter | undefined {
+  if (
+    item.quote ||
+    item.referenceShares ||
+    item.hkIndication ||
+    item.note ||
+    item.alias ||
+    item.market !== 'HK' ||
+    item.exchange !== 'HKEX' ||
+    item.currency !== 'HKD' ||
+    item.kind !== 'stock' ||
+    item.category !== '股票' ||
+    !/^0\d{4}$/.test(code) ||
+    code === '00000' ||
+    item.ref !== code ||
+    item.symbol !== code.slice(1) + '.HK' ||
+    item.id !== 'HKEX:stock:' + item.symbol + ':HKD' ||
+    !item.isin ||
+    item.isin.startsWith('US') ||
+    hkRestrictedCounter(item) ||
+    special.test(normalize(item.name)) ||
+    requiresHkDisclosure(item) ||
+    publicListings.get(original) !== listingKey(item) ||
+    publicListings.get(original) !== listingKey(original) ||
+    row.exchange !== 'hk' ||
+    row.venue !== 'HKSE' ||
+    row.currency !== 'HKD' ||
+    row.kind !== 'stock' ||
+    row.symbol !== item.symbol ||
+    row.date !== latest ||
+    !row.company ||
+    (row.isin && row.isin !== item.isin) ||
+    publicTrades.get(row) !== signature(row) ||
+    special.test(normalize(row.name)) ||
+    !row.volume ||
+    !row.amount ||
+    !row.totalShares ||
+    !row.marketCap ||
+    !(row.price > 0 && row.price < 1e9) ||
+    !(Math.abs((row.price * row.totalShares) / row.marketCap - 1) < 0.002)
+  )
+    return
+  const issuer = figiIssuerLabel(row.company, item.isin.startsWith('CN'))
+  if (issuer) return { isin: item.isin, ticker: String(Number(code)), issuer }
+}
+
+/** Only resolve otherwise unpriced directory equities after BOTH public
+ * directories have loaded. A failed name mapping can never create a price. */
+export async function attachMappedHkStocks(
+  items: Map<string, WorldItem>,
+  data: Snapshot,
+  equities: ReadonlyMap<string, WorldItem>,
+  funds: ReadonlySet<string>,
+  latest: string,
+  o: WorldOptions,
+) {
+  const requests = []
+  for (const [code, original] of equities) {
+    const item = items.get(code)
+    if (
+      !item ||
+      item.quote ||
+      item.hkIndication ||
+      funds.has(code) ||
+      data.hkIndications?.has(item.symbol)
+    )
+      continue
+    const row = data.get(item.symbol)
+    if (!row) continue
+    const counter = counterFor(code, item, original, row, latest)
+    if (counter) requests.push({ code, original, item, row, counter })
+  }
+  if (!requests.length) return { count: 0, checked: 0, incomplete: false }
+  requests.sort((a, b) => Number(a.code) - Number(b.code))
+  const { verified, checked, incomplete } = await verifyHkCounters(
+    requests.map((r) => r.counter),
+    latest,
+    o,
+  )
+  let count = 0
+  for (const { code, original, item, row, counter } of requests) {
+    if (
+      !verified.has(counter.isin) ||
+      items.get(code) !== item ||
+      equities.get(code) !== original ||
+      funds.has(code) ||
+      data.hkIndications?.has(item.symbol) ||
+      data.get(item.symbol) !== row ||
+      !counterFor(code, item, original, row, latest)
+    )
+      continue
+    const quote = referenceQuote(item.id, row)
+    const result = {
+      ...attachReferenceShares(item, { ...row, priorShares: undefined }),
+      alias: row.name,
+      quote,
+      note: figiNote,
+    }
+    mapped.set(quote, { row, check: mappedKey(result) })
+    items.set(code, result)
+    count++
+  }
+  return { count, checked, incomplete }
 }
 
 export function requiresHkDisclosure(item: WorldItem) {
@@ -331,6 +534,15 @@ function identify(
   const fixed = reviewed.get(listing.isin)
   if (fixed) {
     const business = hkIssuerBusiness(item)
+    const current = updated.get(listing.isin)
+    const labelMatches =
+      (master.short === normalize(fixed[1]) && row.company === fixed[2]) ||
+      (current &&
+        latest >= '2026-12-18' &&
+        master.short === current[0] &&
+        row.company === current[1] &&
+        master.site &&
+        master.site === fingerprint(current[2]))
     if (
       business &&
       master.explicitStatus &&
@@ -339,8 +551,7 @@ function identify(
       listing.uniqueShort &&
       master.uniqueShort &&
       master.uniqueName &&
-      master.short === normalize(fixed[1]) &&
-      row.company === fixed[2] &&
+      labelMatches &&
       row.listed === fixed[0] &&
       row.name === business.alias &&
       master.local === normalize(business.alias)
@@ -424,6 +635,8 @@ export function exactHkArchiveIssuer(item: WorldItem, company: string, site?: st
 export function hkSourceConflict(item: WorldItem, o: WorldOptions) {
   if (hkRestrictedCounter(item)) return true
   const extra =
+    item.note === figiNote ||
+    !!(item.quote && mapped.has(item.quote)) ||
     item.hkIndication?.archive === true ||
     item.note === note.website ||
     item.note === note.rename ||
@@ -439,6 +652,16 @@ export function hkSourceConflict(item: WorldItem, o: WorldOptions) {
 // inherit the conventional alias shortcut if their proof has expired.
 export function recheckHkStock(item: WorldItem, row: DojoRow, latest: string) {
   const q = item.quote
+  const proof = q && mapped.get(q)
+  if (proof || item.note === figiNote)
+    return !!(
+      proof &&
+      proof.row === row &&
+      row.date === latest &&
+      item.note === figiNote &&
+      publicTrades.get(row) === signature(row) &&
+      proof.check === mappedKey(item)
+    )
   const check = q && checks.get(q)
   if (!check || !q)
     return requiresHkDisclosure(item) ||

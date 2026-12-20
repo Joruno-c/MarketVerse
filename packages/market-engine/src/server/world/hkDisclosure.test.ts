@@ -79,6 +79,7 @@ const header =
   'symbol,name,summary,currency,sector,h5,industry,exchange,mic,h9,h10,h11,h12,h13,website,h15,isin,h17,h18,h19,h20,delisted'
 type Patch = Record<string, unknown>
 type Options = {
+  at?: number
   listing?: string[]
   item?: Partial<WorldItem>
   profile?: Patch
@@ -161,7 +162,7 @@ function join(o: Options = {}) {
   const ticks = [tick]
   if (o.duplicate) ticks.push(tick)
   if (o.prior) ticks.push({ ...tick, quote_time: new Date('2026-12-10T16:00:00Z'), ...o.prior })
-  const data = dojoRows([profile, ...(o.others ?? [])], ticks, now)
+  const data = dojoRows([profile, ...(o.others ?? [])], ticks, o.at ?? now)
   const supplement = {
     reserved,
     equities,
@@ -180,6 +181,40 @@ function missing(o: Options) {
 
 afterEach(() => vi.restoreAllMocks())
 describe('additional issuer-verified H share prices', () => {
+  it('按挂牌公告复核三只新股更完整的主档名称，要求同一批交易、上市日与发行人网站', () => {
+    for (const [index, short_name, long_name, website] of [
+      [0, 'KUXIN', 'Hefei Kuxin Microelectronics Co., Ltd.', 'https://www.artosyn.cn'],
+      [
+        3,
+        'MICROINTELLIGEN',
+        'Changzhou Microintelligence Co., Ltd',
+        'https://www.microintelligence.com.cn',
+      ],
+      [4, 'YUEN KEE FOOD', 'Yuen Kee Food Group Co., Ltd.', 'https://www.yuanjiyunjiao.com.cn'],
+    ] as const) {
+      const profile = { short_name, long_name, website }
+      const listing = reviewed[index]
+      const options = {
+        listing,
+        profile,
+        latest: '2026-12-18',
+        at: Date.parse('2026-12-20T00:00:00Z'),
+        tick: { quote_time: new Date('2026-12-18T16:00:00Z') },
+      }
+      const sample = join(options)
+      expect(sample.stats.disclosed).toBe(1)
+      expect(recheckHkStock(sample.item, sample.row, options.latest)).toBe(true)
+      missing({ listing, profile })
+      for (const patch of [
+        { website: null },
+        { website: 'https://another.example' },
+        { short_name: 'OTHER' },
+        { long_name: long_name + ' Group' },
+        { first_traded_date: '2025-06-06' },
+      ])
+        missing({ ...options, profile: { ...profile, ...patch } })
+    }
+  })
   it('requires exact directory, master and transaction evidence before attaching any issuer category', () => {
     for (const listing of reviewed) {
       const { item, items, stats, row } = join({ listing })
