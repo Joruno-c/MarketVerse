@@ -23,6 +23,7 @@ export type RecordPoint = {
   thresholds: number[]
   layout?: CitySnapshot['layout']
   live?: boolean
+  saved?: { city: string; mode: Source }
 }
 export type Destination = { mode: 'book'; eventId: string } | { mode: Source; at: string }
 export type Moment = { label: string; detail: string; at: string; target: Destination }
@@ -35,6 +36,7 @@ export function records(p: Portfolio, mode: Source, now?: Current) {
   const points: RecordPoint[] = (p.snapshots ?? [])
     .filter((s) => s.mode === mode)
     .map((s) => ({
+      saved: { city: p.id, mode: s.mode },
       at: s.at,
       size: s.size,
       total: s.total,

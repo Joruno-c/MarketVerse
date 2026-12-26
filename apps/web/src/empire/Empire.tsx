@@ -197,8 +197,13 @@ function PortfolioView({
   save: (p: Portfolio) => Promise<void>
 }) {
   const { day, reverse, high, labels, reduced } = usePrefs()
-  const [replay, watch] = useState<{ track: Track; eventId?: string; snapshotAt?: string }>()
-  const [year, setYear] = useState<{ current?: Current }>()
+  const [replay, watch] = useState<{
+    track: Track
+    eventId?: string
+    snapshotAt?: string
+    building?: string
+  }>()
+  const [year, setYear] = useState<{ current?: Current; building?: string }>()
   const [saving, pending] = useState(false)
   const [notice, showSaved] = useState<'demo' | 'market'>()
   const [focus, point] = useState('')
@@ -414,10 +419,10 @@ function PortfolioView({
     point(id)
     moveCam({ action: 'focus' })
   }
-  function begin(track: Track, eventId?: string, snapshotAt?: string) {
+  function begin(track: Track, eventId?: string, snapshotAt?: string, building?: string) {
     simulate(null)
     showSaved(undefined)
-    watch({ track, eventId, snapshotAt })
+    watch({ track, eventId, snapshotAt, building })
   }
   if (replay)
     return (
@@ -427,6 +432,7 @@ function PortfolioView({
         initial={replay.track}
         eventId={replay.eventId}
         snapshotAt={replay.snapshotAt}
+        building={replay.building}
         full={full}
         action={action}
         close={() => watch(undefined)}
@@ -788,6 +794,7 @@ function PortfolioView({
                           stress={shock !== null}
                           projected={projected?.holdings[i]}
                           onSplit={() => split(q.id)}
+                          onCompare={() => setYear({ building: q.id })}
                           onDividend={(notice) =>
                             edit({ mode: 'record', dividendSource: q.id, notice })
                           }
@@ -1000,11 +1007,13 @@ function PortfolioView({
             mode={real ? 'market' : 'demo'}
             p={p}
             current={year.current}
+            building={year.building ?? focus}
+            direct={!!year.building}
             close={() => setYear(undefined)}
-            jump={(target) => {
+            jump={(target, building) => {
               setYear(undefined)
               if (target.mode === 'book') begin('book', target.eventId)
-              else begin(target.mode, undefined, target.at)
+              else begin(target.mode, undefined, target.at, building)
             }}
           />
         </Suspense>

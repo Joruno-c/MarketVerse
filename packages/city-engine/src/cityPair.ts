@@ -5,7 +5,12 @@ import { pitch, type Tower } from './layout'
 
 // Two observations share an orthographic camera fitted to their combined bounds.
 // For the private report only. Never feed this canvas into public exports.
-export function paintCityPair(canvas: HTMLCanvasElement, towers: Tower[], other: Tower[]) {
+export function paintCityPair(
+  canvas: HTMLCanvasElement,
+  towers: Tower[],
+  other: Tower[],
+  outlineStart = false,
+) {
   const c = canvas.getContext('2d')
   if (!c) return
   const w = (canvas.width = 680),
@@ -89,7 +94,52 @@ export function paintCityPair(canvas: HTMLCanvasElement, towers: Tower[], other:
   const painter = new Facades()
   try {
     painter.draw(c, frame, visible(frame))
+    if (outlineStart && other.length === 1 && towers.length === 1) {
+      const past = { ...frame, p: { ...frame.p, towers: other } }
+      drawOutline(c, painter, past)
+    }
   } finally {
     painter.dispose()
   }
+}
+
+// A single static mask reuses the historical facade geometry and projected
+// pixels. Capture the outer silhouette only, never individual windows.
+function drawOutline(
+  c: CanvasRenderingContext2D,
+  painter: Facades,
+  frame: ReturnType<typeof projection>,
+) {
+  const mask = document.createElement('canvas')
+  const w = (mask.width = frame.w),
+    h = (mask.height = frame.h)
+  const ctx = mask.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return
+  painter.draw(ctx, frame, visible(frame))
+  const pixels = ctx.getImageData(0, 0, w, h).data
+  const edge = new Path2D()
+  const right: number[] = []
+  for (let y = 0; y < h; y++) {
+    const row = y * w * 4 + 3
+    let x = 0,
+      z = w - 1
+    while (x < w && pixels[row + x * 4] < 64) x++
+    if (x === w) continue
+    while (z > x && pixels[row + z * 4] < 64) z--
+    if (!right.length) edge.moveTo(x, y)
+    else edge.lineTo(x, y)
+    right.push(z, y)
+  }
+  for (let i = right.length - 2; i >= 0; i -= 2) edge.lineTo(right[i], right[i + 1])
+  edge.closePath()
+  c.save()
+  c.setLineDash([13, 8])
+  c.lineJoin = 'round'
+  c.strokeStyle = '#102239'
+  c.lineWidth = 7
+  c.stroke(edge)
+  c.strokeStyle = '#ffd78b'
+  c.lineWidth = 4
+  c.stroke(edge)
+  c.restore()
 }

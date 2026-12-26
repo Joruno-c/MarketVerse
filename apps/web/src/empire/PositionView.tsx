@@ -85,6 +85,7 @@ export function PositionView({
   trace,
   projected,
   onSplit,
+  onCompare,
   onDividend,
   stress,
 }: {
@@ -93,6 +94,7 @@ export function PositionView({
   trace?: Trace
   projected?: Holding
   onSplit: () => void
+  onCompare?: () => void
   onDividend: (notice?: Offer) => void
   stress: boolean
 }) {
@@ -149,13 +151,23 @@ export function PositionView({
                 <b className={sign(change[k])}>{dollars(change[k])}</b>
               </div>
             ))}
-            <small>依次替换数量、报价、汇率，含持仓增减。</small>
+            <small>当页依次替换数量、报价、汇率，含持仓增减。</small>
           </div>
         ) : (
-          <small>出现变化后，将分别显示三项对市值的影响。</small>
+          <small>当页出现变化后，依次替换数量、报价、汇率。</small>
         )}
         {stress && projected && <div>压力测试楼高按 {dollars(projected.value)} 预览</div>}
       </div>
+      {!stress && onCompare && (
+        <button
+          type="button"
+          data-testid="compare-position"
+          className="split-entry"
+          onClick={onCompare}
+        >
+          对照这栋楼的两张快照
+        </button>
+      )}
       {view ? (
         <>
           <div>

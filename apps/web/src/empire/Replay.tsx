@@ -41,6 +41,7 @@ type Props = {
   initial: Track
   eventId?: string
   snapshotAt?: string
+  building?: string
   full: boolean
   action?: { action: CameraAction }
   close: () => void
@@ -78,7 +79,7 @@ export class Replay extends Component<Props, { issue: string }> {
     )
   }
 }
-function Playback({ p, initial, eventId, snapshotAt, full, action, save, close }: Props) {
+function Playback({ p, initial, eventId, snapshotAt, building, full, action, save, close }: Props) {
   const catalog = useMemo(() => new Map(portfolioAssets(p, quotes).map((q) => [q.id, q])), [p])
   const { day, reverse, high, reduced, labels } = usePrefs()
   const journal = useMemo(() => buildHistory(p, quotes), [p])
@@ -101,7 +102,7 @@ function Playback({ p, initial, eventId, snapshotAt, full, action, save, close }
     if (inside) play(false)
   }, [inside])
   const [speed, rate] = useState(1)
-  const [inspect, select] = useState('')
+  const [inspect, select] = useState(building ?? '')
   const [following, follow] = useState(false)
   const [drawer, open] = useState(false)
   const [confirm, ask] = useState(false)
@@ -635,8 +636,9 @@ function Playback({ p, initial, eventId, snapshotAt, full, action, save, close }
             p={p}
             mode={mode === 'book' ? (market ? 'market' : 'demo') : mode}
             timeline
+            building={focus}
             close={() => setYear(false)}
-            jump={(target) => {
+            jump={(target, asset) => {
               const i =
                 target.mode === 'book'
                   ? journal.steps.findIndex((s) => s.tx?.id === target.eventId)
@@ -644,6 +646,7 @@ function Playback({ p, initial, eventId, snapshotAt, full, action, save, close }
               if (i < 0) return
               track(target.mode)
               seek(i)
+              if (asset && target.mode !== 'book') select(asset)
               setYear(false)
               open(false)
             }}

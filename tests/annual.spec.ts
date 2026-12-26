@@ -56,6 +56,15 @@ test('本机年度报告可核对两次估值，海报默认匿名，下载与�
   expect(await id('year-preview').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThan(
     2,
   )
+  // The current estimate is never silently compared with a saved mark.
+  const expand = page.getByRole('button', { name: '这栋楼的市值为什么变了' })
+  await expand.press('Enter')
+  await expect(id('snapshot-attribution')).toContainText('已保存')
+  await expect(id('snapshot-total')).toHaveCount(0)
+  await page.getByRole('button', { name: '最近两张快照' }).click()
+  await expect(id('snapshot-total')).toBeVisible()
+  expect(await overflow()).toBeLessThan(2)
+  await expand.click()
   await id('year-preview').scrollIntoViewIfNeeded()
   await dialog.screenshot({ path: info.outputPath('annual-phone.png') })
   expect(requests).toEqual([])

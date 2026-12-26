@@ -302,3 +302,134 @@
     color: var(--year-muted);
   }
 }
+
+.snap-card {
+  margin: 14px 0;
+  padding: 0 14px;
+  border: 1px solid #375571;
+  border-radius: 12px;
+  background: #0e1e30;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.snap-toggle,
+.snap-tools,
+.snap-findings summary,
+.snap-evidence button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.snap-card svg {
+  flex-shrink: 0;
+}
+.snap-toggle {
+  font-weight: 600;
+  min-height: 44px;
+  color: #d6eaff;
+}
+.snap-toggle[aria-expanded='true'] svg,
+.snap-findings details[open] summary svg {
+  transform: rotate(180deg);
+}
+.snap-tools {
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+.snap-tools select {
+  flex: 1 1 180px;
+}
+.snap-tools button {
+  min-height: 36px;
+  color: var(--year-active);
+  font-size: 13px;
+}
+.snap-result,
+.snap-points {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.snap-result {
+  margin: 12px 0 16px;
+}
+.snap-result figure {
+  margin: 0;
+}
+.snap-result canvas {
+  display: block;
+  border-radius: 8px;
+  width: 100%;
+  height: auto;
+}
+.snap-result figcaption,
+.snap-card p,
+.snap-card small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--year-muted);
+  margin: 4px 0;
+}
+.snap-card p.year-caution {
+  margin-bottom: 14px;
+}
+.snap-findings strong {
+  font-size: 17px;
+}
+.snap-findings details {
+  border-top: 1px solid var(--year-line);
+}
+.snap-findings summary {
+  cursor: pointer;
+  padding: 9px 0;
+  list-style: none;
+}
+.snap-findings summary::-webkit-details-marker {
+  display: none;
+}
+.snap-findings summary b {
+  margin-left: auto;
+  color: #c8e8ff;
+}
+.snap-evidence button {
+  font-size: 12px;
+  min-height: 36px;
+  color: var(--year-active);
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: #19334f;
+  line-height: 1.55;
+}
+.snap-points {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--year-line);
+}
+.snap-points b,
+.snap-points span {
+  display: block;
+}
+.snap-points span {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.snap-points > div {
+  padding-top: 6px;
+}
+@media (max-width: 620px) {
+  .snap-card {
+    padding: 0 10px;
+  }
+  .snap-result,
+  .snap-points {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .snap-result figure {
+    grid-row: 2;
+  }
+}

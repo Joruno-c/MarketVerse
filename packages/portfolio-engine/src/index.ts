@@ -8,6 +8,8 @@ export * from './types'
 export { portfolioAssets, auditLedger } from './assets'
 export { applySplit, appendSplit, demoSplitQuotes, splitDay, type SplitState } from './split'
 export { positionValue, positionChange, type PositionPoint } from './position'
+export { snapshotBasis } from './snapshotBasis'
+export { snapshotAttribution } from './snapshotAttribution'
 export { compareTimestamps, postSplitPrice } from './ledger'
 export { buildHistory, bookAtCost, type HistoryStep, type History } from './history'
 export {

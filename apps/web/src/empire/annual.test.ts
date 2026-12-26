@@ -194,3 +194,19 @@ it('最大行业街区仅按非现金持仓的美元分计算，保留并列，�
     leadingDistrict({ ...s, holdings: [holding('未分类', 20), holding('乙', 30)] }),
   ).toBeUndefined()
 })
+
+it('年度存档点带本城和模式，临时终点不附存档身份，也不把汇率复制到年度摘要', () => {
+  const { city } = scenario()
+  const now = {
+    mode: 'demo' as const,
+    at: time('2025-02-01'),
+    summary: summarize(city, [apple], fx),
+  }
+  const demo = records(city, 'demo', now),
+    real = records(city, 'market')
+  expect(demo[0].saved).toEqual({ city: city.id, mode: 'demo' })
+  expect(real[0].saved).toEqual({ city: city.id, mode: 'market' })
+  expect(demo[0]).not.toHaveProperty('rates')
+  expect(demo.at(-1)?.saved).toBeUndefined()
+  expect(demo.at(-1)?.live).toBe(true)
+})

@@ -24,15 +24,18 @@ import {
   type Privacy,
 } from './annual'
 import { paintYear, posterData } from './yearPoster'
+import { SnapshotAttribution } from './SnapshotAttribution'
 import './annual.css'
 
 type Props = {
   p: Portfolio
   mode: Source
   current?: Current
+  building?: string
+  direct?: boolean
   timeline?: boolean
   close: () => void
-  jump: (target: Destination) => void
+  jump: (target: Destination, building?: string) => void
 }
 
 const modes = { demo: '模拟估值', market: '行情估值' }
@@ -54,7 +57,7 @@ class ReportBoundary extends Component<{ children: ReactNode }, { failed: boolea
 export default function AnnualReview(props: Props) {
   return (
     <Modal title="个人帝国年度报告" wide close={props.close}>
-      <ReportBoundary>
+      <ReportBoundary key={props.p.id + '-' + props.p.snapshots?.map((s) => s.at).join(',')}>
         <Review {...props} />
       </ReportBoundary>
     </Modal>
@@ -129,14 +132,19 @@ function Pair({
   )
 }
 
-function Review({ p, current, mode, timeline, jump }: Props) {
+function Review({ p, current, mode, timeline, jump, building, direct }: Props) {
   const section = useRef<HTMLElement>(null)
   const [source, setSource] = useState(mode)
   const [moments, showMoments] = useState(!!timeline)
   const [poster, showPoster] = useState(false)
-  const [selection, setSelection] = useState<{ start: number; end: number }>()
+  const [selection, setSelection] = useState<{ start: number; end: number } | undefined>(() => {
+    if (!direct) return
+    const n = p.snapshots?.filter((s) => s.mode === mode).length ?? 0
+    if (n >= 2) return { start: n - 2, end: n - 1 }
+  })
   const [now] = useState(() => new Date().toISOString())
   const points = useMemo(() => records(p, source, current), [p, source, current])
+  const saved = points.length - (points.at(-1)?.live ? 1 : 0)
   const history = useMemo(() => buildHistory(p, quotes), [p])
   const events = useMemo(
     () => milestones(p, source, points, history.steps),
@@ -157,7 +165,9 @@ function Review({ p, current, mode, timeline, jump }: Props) {
   const more = current?.mode === other || p.snapshots?.some((s) => s.mode === other)
   useLayoutEffect(() => {
     section.current?.closest('dialog')?.scrollTo(0, 0)
-  }, [poster, moments])
+    if (direct && !poster && !moments)
+      section.current?.querySelector('.snap-card')?.scrollIntoView({ block: 'nearest' })
+  }, [poster, moments, direct])
 
   if (poster && report) return <Poster view={report} back={() => showPoster(false)} />
 
@@ -277,6 +287,18 @@ function Review({ p, current, mode, timeline, jump }: Props) {
             </button>
           </div>
           <Pair p={p} first={report.first} last={report.last} jump={jump} mode={source} />
+          <SnapshotAttribution
+            key={source}
+            p={p}
+            first={report.first}
+            last={report.last}
+            jump={jump}
+            building={building}
+            direct={direct}
+            latest={
+              saved < 2 ? undefined : () => setSelection({ start: saved - 2, end: saved - 1 })
+            }
+          />
           <div className="year-facts">
             <div>
               <span>{report.whole ? '年度' : '区间'}收益率</span>
