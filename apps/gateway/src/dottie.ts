@@ -10,8 +10,10 @@ import { selectedModel } from '../../../tools/dottie.mjs'
 import {
   classificationInstruction,
   fixedFocus,
+  lightIntelMac,
   LocalRuntime,
   type LocalModel,
+  type StartupTiming,
 } from './dottieRuntime'
 import { installationSession } from './dottieInstall'
 
@@ -193,9 +195,18 @@ export function createDottie(
       const abort = () => controller.abort()
       res.once('close', abort)
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(420000)])
+      // Only an explicit local request may observe the Intel CLI boundaries.
+      // The public response schema stays identical. No transcript or process
+      // parameters are retained between requests or written to logs.
+      const timingHeader = 'x-marketverse-dottie-timing'
+      const startup: StartupTiming = { verifyMs: 0, loadMs: 0 }
+      if (req.headers[timingHeader] === '1' && lightIntelMac()) startup.cliAttempts = []
+      const reportAttempts = () => {
+        if (startup.cliAttempts?.length && !res.destroyed && !res.headersSent)
+          res.setHeader(timingHeader, JSON.stringify(startup.cliAttempts))
+      }
       try {
         const started = performance.now()
-        const startup = { verifyMs: 0, loadMs: 0 }
         for (const retry of [false, true]) {
           signal.throwIfAborted()
           const raw = await runtime.complete(chartPrompt(input, reading, retry), signal, startup)
@@ -209,6 +220,7 @@ export function createDottie(
           const inferenceMs = Math.max(1, Math.round(performance.now() - started))
           const verifyMs = Math.min(inferenceMs, Math.round(startup.verifyMs))
           const loadMs = Math.min(inferenceMs - verifyMs, Math.round(startup.loadMs))
+          reportAttempts()
           return send(200, {
             model: selectedModel.label,
             mode: 'chart',
@@ -218,8 +230,10 @@ export function createDottie(
             answer: verified,
           })
         }
+        reportAttempts()
         return reject(422, 'unverified')
       } catch {
+        reportAttempts()
         if (!res.destroyed) reject(503, signal.aborted ? 'timeout' : 'unavailable')
       } finally {
         res.off('close', abort)

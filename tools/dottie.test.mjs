@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { checkedAttempts, intelThreadPolicy, pairedTimings } from './ci-dottie.mjs'
 import {
   download,
   installDottie,
@@ -34,6 +35,64 @@ import {
 } from './dottie.mjs'
 
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
+
+test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒绝用作对照', () => {
+  const baseline = { args: ['--offline'], env: {}, stdin: 'synthetic' }
+  const limit = String(Math.max(1, Math.min(4, os.availableParallelism() - 1)))
+  const candidate = {
+    ...baseline,
+    args: [
+      ...baseline.args,
+      '--threads',
+      limit,
+      '--threads-batch',
+      limit,
+      '--poll',
+      '0',
+      '--poll-batch',
+      '0',
+      '--fit',
+      'off',
+    ],
+    env: { VECLIB_MAXIMUM_THREADS: limit },
+  }
+  assert.equal(intelThreadPolicy(baseline, candidate).threads, Number(limit))
+  assert.throws(() => intelThreadPolicy(baseline, baseline))
+  assert.throws(() => intelThreadPolicy(baseline, { ...candidate, stdin: 'altered' }))
+  assert.throws(() => intelThreadPolicy(baseline, { ...candidate, args: candidate.args.slice(1) }))
+  const a = { verifyMs: 50, spawnMs: 10, firstOutputMs: 30, finishMs: 20 }
+  const b = { ...a, verifyMs: 0 }
+  assert.deepEqual(checkedAttempts([a, b], 50, 170), [a, b])
+  assert.deepEqual(checkedAttempts([b], 0, 60), [b])
+  for (const rows of [
+    [],
+    [a, b, b],
+    [a, a],
+    [{ ...a, raw: 'synthetic' }],
+    [{ ...a, spawnMs: -1 }],
+    [{ ...a, firstOutputMs: Infinity }],
+  ]) {
+    assert.throws(() => checkedAttempts(rows, 50, 999))
+  }
+  assert.throws(() => checkedAttempts([a], 50, 70))
+})
+
+test('交错四组采用相邻的基线和候选，保留极慢样本并区分持平与改善', () => {
+  const data = { baseline: [40, 20, 60, 80], candidate: [30, 20, 90, 20] }
+  assert.deepEqual(pairedTimings(data), {
+    baseline: { minMs: 20, medianMs: 50, p95Ms: 80, maxMs: 80 },
+    candidate: { minMs: 20, medianMs: 25, p95Ms: 90, maxMs: 90 },
+    pairs: 4,
+    faster: 2,
+    equal: 1,
+    slower: 1,
+    savingsMs: [10, 0, -30, 60],
+    pairedMedianSavingsMs: 5,
+  })
+  assert.throws(() => pairedTimings({ ...data, baseline: [40, 20, 60] }))
+  assert.throws(() => pairedTimings({ ...data, candidate: [30, 20, 0, 20] }))
+})
+
 const windows = process.platform === 'win32'
 const engineEntry = windows
   ? 'llama-completion.exe'

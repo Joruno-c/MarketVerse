@@ -6,6 +6,7 @@ import * as installer from '../../../tools/dottie.mjs'
 import { chartPrompt, createDottie, evidenceSelection } from './dottie'
 import { installationSession } from './dottieInstall'
 import { LocalRuntime, runnerEnv, type LocalModel } from './dottieRuntime'
+import * as modelRuntime from './dottieRuntime'
 import { Feeds, gatewayOptions } from './feeds'
 import { createLocalApi } from './local'
 import { World } from './world'
@@ -50,7 +51,7 @@ async function listen(handle: RequestListener, close: () => void) {
   const origin = 'http://127.0.0.1:' + address.port
   const url = origin + '/api/dottie/'
   const json = { ...client, origin, 'Content-Type': 'application/json; charset=utf-8' }
-  const post = (body: BodyInit, headers = json, signal?: AbortSignal) =>
+  const post = (body: BodyInit, headers: HeadersInit = json, signal?: AbortSignal) =>
     fetch(url + 'ask', { method: 'POST', headers, body, signal })
   const install = (body: BodyInit, headers: HeadersInit = json) =>
     fetch(url + 'install', { method: 'POST', headers, body })
@@ -619,4 +620,40 @@ it('改口后不把作废话题交给模型，校验和加载的时间跨重试�
   for (const [prompt] of complete.mock.calls)
     expect(JSON.stringify(prompt)).not.toMatch(/现金|行业|算了/)
   await verify(await ask(), 200, response)
+})
+
+it('Intel 轻量版只有显式请求才返回分段计时，各轮独立收集且不改变回答格式', async () => {
+  const intel = vi.spyOn(modelRuntime, 'lightIntelMac').mockReturnValue(true)
+  const { ask, complete, post, json } = await setup()
+  const header = 'x-marketverse-dottie-timing'
+  const inspect = (value: string) => post(JSON.stringify(sample), { ...json, [header]: value })
+  const first = { verifyMs: 0, spawnMs: 1, firstOutputMs: 2, finishMs: 3 }
+  const second = { verifyMs: 0, spawnMs: 4, firstOutputMs: 5, finishMs: 6 }
+  complete.mockImplementationOnce(async (_, __, timing) => {
+    timing?.cliAttempts?.push(first)
+    return 'invalid'
+  })
+  complete.mockImplementation(async (_, __, timing) => {
+    timing?.cliAttempts?.push(second)
+    return '{"id":1}'
+  })
+  const retry = await inspect('1')
+  expect(retry.headers.get(header)).toBe(JSON.stringify([first, second]))
+  await verify(retry, 200, response)
+  const next = await inspect('1')
+  expect(next.headers.get(header)).toBe(JSON.stringify([second]))
+  await verify(next, 200, response)
+  for (const run of [
+    ask,
+    () => inspect('true'),
+    () => {
+      intel.mockReturnValue(false)
+      return inspect('1')
+    },
+  ]) {
+    const normal = await run()
+    expect(normal.headers.has(header)).toBe(false)
+    expect(complete.mock.calls.at(-1)?.[2]).not.toHaveProperty('cliAttempts')
+    await verify(normal, 200, response)
+  }
 })

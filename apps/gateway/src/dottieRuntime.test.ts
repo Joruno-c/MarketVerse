@@ -1,5 +1,8 @@
 import { selectedModel } from '../../../tools/dottie.mjs'
 import { createHash } from 'node:crypto'
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import {
   chmodSync,
   constants,
@@ -20,16 +23,18 @@ import {
   completionJob,
   completionText,
   engineVersion,
+  lightIntelMac,
   LocalRuntime,
   modelDigest,
   modelStartup,
   nativeCompletionJob,
   runnerEnv,
+  type CliAttempt,
 } from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
 const spawn = vi.hoisted(() =>
-  vi.fn(() => {
+  vi.fn<() => ChildProcess>(() => {
     throw Error('unexpected launch')
   }),
 )
@@ -246,15 +251,71 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
     lightNormal,
   )
   expect(nativeCompletionJob(file, prompt, 'win32', 'x64', 7 * gb, tiny)).toEqual(normal)
-  for (const [memory, original] of [
-    [7 * gb, compact],
-    [14 * gb, normal],
-  ] as const)
-    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny)).toEqual(original)
   for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const) {
     expect(nativeCompletionJob(file, prompt, 'darwin', 'arm64', 7 * gb, label)).toEqual(compact)
+    expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 7 * gb, label)).toEqual(compact)
     expect(nativeCompletionJob(file, prompt, 'darwin', 'x64', 14 * gb, label)).toEqual(normal)
   }
+})
+
+it('Intel Mac 轻量模型仅限制单次推理线程与忙等，不缩短提示或改变精度和批次', () => {
+  const request = {
+    question: '看看分时均价和相邻变化',
+    market: [
+      '模拟行情',
+      '分时 · 3 个点',
+      '分时均价 · 样本算术均价 110.00。',
+      '分时相邻比较 · USD，涨跌幅 -8.33%。',
+    ],
+  }
+  const prompt = chartPrompt(request, chartReading(request)!, false)
+  const tiny = 'Qwen3 0.6B · Q8_0'
+  const file = 'weights.gguf'
+  const gb = 1024 ** 3
+  vi.stubEnv('VECLIB_MAXIMUM_THREADS', '64')
+  expect(runnerEnv()).not.toHaveProperty('VECLIB_MAXIMUM_THREADS')
+  for (const [slots, limit] of [
+    [1, 1],
+    [2, 1],
+    [4, 3],
+    [8, 4],
+    [128, 4],
+    [NaN, 1],
+  ]) {
+    for (const memory of [8 * gb, 14 * gb]) {
+      const previous = completionJob(file, prompt, memory <= 8 * gb)
+      const job = nativeCompletionJob(file, prompt, 'darwin', 'x64', memory, tiny, slots)
+      expect(job).toEqual({
+        stdin: previous.stdin,
+        args: [
+          ...previous.args,
+          '--threads',
+          String(limit),
+          '--threads-batch',
+          String(limit),
+          '--poll',
+          '0',
+          '--poll-batch',
+          '0',
+          '--fit',
+          'off',
+        ],
+        env: { VECLIB_MAXIMUM_THREADS: String(limit) },
+      })
+      expect(job.args).toEqual(expect.arrayContaining(['--offline', '--no-warmup']))
+      expect(job.args).not.toContain('--no-repack')
+    }
+  }
+  expect(lightIntelMac('darwin', 'x64', tiny)).toBe(true)
+  for (const platform of ['linux', 'win32'] as const) {
+    expect(lightIntelMac(platform, 'x64', tiny)).toBe(false)
+    expect(nativeCompletionJob(file, prompt, platform, 'x64', 8 * gb, tiny, 4)).toEqual(
+      completionJob(file, prompt, false),
+    )
+  }
+  expect(lightIntelMac('darwin', 'arm64', tiny)).toBe(false)
+  expect(lightIntelMac('darwin', 'x64', 'Qwen3 4B · Q4_K_M')).toBe(false)
+  expect(lightIntelMac('darwin', 'x64', 'Qwen3 8B · Q4_K_M')).toBe(false)
 })
 
 it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，开放排序和重试保留原文', () => {
@@ -284,12 +345,16 @@ it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，�
     const native = (input: typeof full) =>
       nativeCompletionJob('file', input, 'darwin', arch, 7 * 1024 ** 3, 'Qwen3 0.6B · Q8_0')
     const original = (input: typeof full) => completionJob('file', input, true, arch === 'arm64')
-    expect(native(open)).toEqual(original(open))
     if (arch === 'x64') {
-      expect(native(full)).toEqual(original(full))
-      expect(native(retry)).toEqual(original(retry))
+      for (const input of [open, full, retry]) {
+        const { stdin, args } = native(input)
+        const prior = original(input)
+        expect(stdin).toBe(prior.stdin)
+        expect(args.slice(0, prior.args.length)).toEqual(prior.args)
+      }
       continue
     }
+    expect(native(open)).toEqual(original(open))
     const job = native(full)
     expect(job.stdin).toBe(full.messages[1].content.replaceAll('\n', '  ') + '\n')
     expect(job.stdin.length).toBeLessThan(original(full).stdin.length)
@@ -345,4 +410,54 @@ it('引擎启动前拒绝尺寸正确但摘要不符的权重，不缓存失败�
   for (let i = 0; i < 2; i++)
     await expect(engine.complete(prompt, new AbortController().signal)).rejects.toThrow('weights')
   expect(digest).toHaveBeenCalledTimes(2)
+})
+
+it('单次进程按启动、首个输出块、退出分段，重试不重复计入权重校验', async () => {
+  const request = {
+    question: '比较收盘价',
+    market: ['模拟行情', '日 K · 3 根', '图表末点较上期收盘 +4.71% · 184.62'],
+  }
+  const prompt = chartPrompt(request, chartReading(request)!, false)
+  const digest = vi.fn(async () => selectedModel.sha)
+  const engine = new LocalRuntime({ ...modelStartup, digest })
+  const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] as CliAttempt[] }
+  // Exercise the native CLI branch on all hosts without starting a process.
+  vi.stubGlobal(
+    'process',
+    Object.create(process, { platform: { value: 'darwin' }, arch: { value: 'x64' } }),
+  )
+  try {
+    fixture()
+    for (const answer of ['invalid', '{"id":1}']) {
+      spawn.mockImplementationOnce(() => {
+        const proc = Object.assign(new EventEmitter(), {
+          stdin: new PassThrough(),
+          stdout: new PassThrough(),
+          exitCode: 0,
+        })
+        queueMicrotask(() => {
+          proc.emit('spawn')
+          proc.stdout.write('> ')
+          proc.stdout.end(answer)
+          proc.emit('close', 0)
+        })
+        return proc as unknown as ChildProcess
+      })
+      const raw = await engine.complete(prompt, new AbortController().signal, timing)
+      expect(raw).toBe(answer === 'invalid' ? '' : answer)
+    }
+    expect(spawn).toHaveBeenCalledTimes(2)
+    expect(digest).toHaveBeenCalledOnce()
+    expect(timing.cliAttempts).toHaveLength(2)
+    expect(timing.cliAttempts[0].verifyMs).toBe(Math.round(timing.verifyMs))
+    expect(timing.cliAttempts[1].verifyMs).toBe(0)
+    for (const row of timing.cliAttempts) {
+      expect(Object.keys(row).sort()).toEqual(['finishMs', 'firstOutputMs', 'spawnMs', 'verifyMs'])
+      expect(Object.values(row).every((ms) => Number.isSafeInteger(ms) && ms >= 0)).toBe(true)
+    }
+  } finally {
+    engine.close()
+    vi.unstubAllGlobals()
+    spawn.mockClear()
+  }
 })

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, lstatSync } from 'node:fs'
 import { request } from 'node:http'
 import { Buffer } from 'node:buffer'
-import { totalmem } from 'node:os'
+import { availableParallelism, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import process from 'node:process'
@@ -91,6 +91,90 @@ const exclusionOnly = {
 }
 const model = 'Qwen3 0.6B · Q8_0'
 const modelBytes = 639446688
+const timingHeader = 'x-marketverse-dottie-timing'
+const order = ['baseline', 'candidate', 'candidate', 'baseline']
+const trials = [...order, ...order.map((p) => (p === 'baseline' ? 'candidate' : 'baseline'))]
+
+// Every adjacent pair contains one of each policy. The two second-position
+// runs per policy balance order effects. With n=4, nearest-rank P95 is max.
+export function pairedTimings({ baseline, candidate }) {
+  function stats(ms) {
+    assert(ms.length === 4 && ms.every((n) => Number.isSafeInteger(n) && n > 0))
+    const sorted = ms.toSorted((a, b) => a - b)
+    return {
+      minMs: sorted[0],
+      medianMs: (sorted[1] + sorted[2]) / 2,
+      p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1],
+      maxMs: sorted[3],
+    }
+  }
+  const a = stats(baseline)
+  const b = stats(candidate)
+  const savings = baseline.map((ms, i) => ms - candidate[i])
+  const [, low, high] = savings.toSorted((a, b) => a - b)
+  return {
+    baseline: a,
+    candidate: b,
+    pairs: savings.length,
+    faster: savings.filter((ms) => ms > 0).length,
+    equal: savings.filter((ms) => ms === 0).length,
+    slower: savings.filter((ms) => ms < 0).length,
+    savingsMs: savings,
+    pairedMedianSavingsMs: (low + high) / 2,
+  }
+}
+
+// Only allow bounded numeric timings into diagnostic output. A buffered CLI
+// may not emit its first chunk until exit, so never call it "model loaded".
+export function checkedAttempts(rows, verifyMs, totalMs) {
+  assert(Array.isArray(rows) && rows.length >= 1 && rows.length <= 2, '缺少或重复记录命令行进程')
+  let elapsed = 0
+  for (const [i, row] of rows.entries()) {
+    assert(
+      row && Object.keys(row).toSorted().join(',') === 'finishMs,firstOutputMs,spawnMs,verifyMs',
+      '计时字段无效',
+    )
+    assert(
+      Object.values(row).every((ms) => Number.isSafeInteger(ms) && ms >= 0),
+      '无效的进程分段用时',
+    )
+    assert(row.verifyMs === (i === 0 ? verifyMs : 0), '权重校验计时与实际尝试不符')
+    elapsed += row.verifyMs + row.spawnMs + row.firstOutputMs + row.finishMs
+  }
+  assert(elapsed <= totalMs + 2 * rows.length + 1, '进程计时超出本次推理总用时')
+  return rows
+}
+
+export function intelThreadPolicy(previous, current) {
+  assert(previous.stdin === current.stdin, 'Intel 对照组和候选组的提示不同')
+  const prefix = current.args.slice(0, previous.args.length)
+  assert(
+    previous.args.every((arg, i) => arg === prefix[i]),
+    'Intel 输入、精度或批次改变',
+  )
+  assert(
+    !previous.args.includes('--threads') && !previous.args.includes('--fit'),
+    'Intel 基线意外启用了候选设置',
+  )
+  const flags = current.args.slice(previous.args.length)
+  const slots = availableParallelism()
+  const budget = String(Math.max(1, Math.min(4, slots - 1)))
+  assert.deepEqual(flags, [
+    '--threads',
+    budget,
+    '--threads-batch',
+    budget,
+    '--poll',
+    '0',
+    '--poll-batch',
+    '0',
+    '--fit',
+    'off',
+  ])
+  assert.deepEqual(previous.env, {})
+  assert.deepEqual(current.env, { VECLIB_MAXIMUM_THREADS: budget })
+  return { slots, threads: Number(budget), poll: 0, autoFit: false }
+}
 
 async function digest(file) {
   const hash = createHash('sha256')
@@ -200,6 +284,7 @@ async function compareNative() {
   const { selectedModel } = await import('./dottie.mjs')
   assert.equal(selectedModel.label, model)
   const mac = process.platform === 'darwin'
+  const intel = mac && process.arch === 'x64'
   const smallMac = mac && totalmem() <= 8 * 1024 ** 3
   const tag = mac ? 'DOTTIE_MAC_' : 'DOTTIE_LINUX_'
   const reading = chartReading(daily)
@@ -216,14 +301,18 @@ async function compareNative() {
     candidate: modelStartup,
   }
   const times = { baseline: [], candidate: [] }
-  const order = ['baseline', 'candidate', 'candidate', 'baseline']
-  for (const profile of [
-    ...order,
-    ...order.map((p) => (p === 'baseline' ? 'candidate' : 'baseline')),
-  ]) {
+  if (intel) {
+    const describe = (profile) => policies[profile].completion('fixture.gguf', prompt)
+    log(
+      'DOTTIE_INTEL_PROFILE',
+      JSON.stringify(intelThreadPolicy(describe('baseline'), describe('candidate'))),
+    )
+  }
+  for (const [index, profile] of trials.entries()) {
     const runtime = new LocalRuntime(policies[profile])
     try {
       const timing = { verifyMs: 0, loadMs: 0 }
+      if (intel) timing.cliAttempts = []
       const signal = globalThis.AbortSignal.timeout(420000)
       const started = performance.now()
       const raw = await runtime.complete(prompt, signal, timing)
@@ -239,6 +328,15 @@ async function compareNative() {
       if (!mac) assert(loadMs > 0, '新进程未记录服务加载时间')
       times[profile].push(totalMs)
       log(tag + 'PAIR', profile, JSON.stringify({ verifyMs, loadMs, engineMs, totalMs, selection }))
+      if (intel) {
+        const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
+        assert.equal(attempts.length, 1)
+        log(
+          'DOTTIE_INTEL_PAIR_CLI',
+          profile,
+          JSON.stringify({ trial: index + 1, pair: Math.floor(index / 2) + 1, attempts }),
+        )
+      }
     } finally {
       runtime.close()
     }
@@ -247,13 +345,14 @@ async function compareNative() {
     const [, a, b] = samples.toSorted((a, b) => a - b)
     log(tag + 'MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
   }
+  if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
 }
 
 async function checkModel({ address, target, archive, home }) {
   assert.equal(address, 'http://127.0.0.1:5173/')
   log(target, 'SHA-256', await digest(archive))
   // A cold CPU can legitimately take longer than fetch's header deadline.
-  function api(endpoint, body, expected = [200]) {
+  function api(endpoint, body, expected = [200], attempts) {
     const bytes = body ? Buffer.from(JSON.stringify(body)) : undefined
     return new Promise((resolve, reject) => {
       const req = request(
@@ -263,6 +362,7 @@ async function checkModel({ address, target, archive, home }) {
           agent: false,
           headers: {
             'X-MarketVerse': '1',
+            ...(attempts && { [timingHeader]: '1' }),
             ...(bytes && {
               Origin: address.slice(0, -1),
               'Content-Type': 'application/json',
@@ -286,6 +386,16 @@ async function checkModel({ address, target, archive, home }) {
                 expected.includes(res.statusCode),
                 endpoint + ' HTTP ' + res.statusCode + ' ' + (data.code ?? ''),
               )
+              if (attempts) {
+                const header = res.headers[timingHeader]
+                assert(
+                  typeof header === 'string' && header.length < 512,
+                  'Intel 首答或连续推理缺少有效计时',
+                )
+                attempts.push(
+                  ...checkedAttempts(JSON.parse(header), data.timing.verifyMs, data.inferenceMs),
+                )
+              }
               resolve(data)
             } catch (error) {
               reject(error)
@@ -331,8 +441,9 @@ async function checkModel({ address, target, archive, home }) {
   const executable = target.startsWith('macos-') ? 'llama-completion' : 'llama-server'
   log('Dottie', executable, Math.round(totalmem() / 1024 ** 2), 'MiB')
   async function ask(input, marker) {
+    const attempts = target === 'macos-x64' && input !== cash ? [] : undefined
     const started = performance.now()
-    const reply = await api('ask', input)
+    const reply = await api('ask', input, [200], attempts)
     const elapsed = Math.round(performance.now() - started)
     const refs = verifyReply(reply, input, target)
     if (reply.mode === 'chart') {
@@ -346,6 +457,22 @@ async function checkModel({ address, target, archive, home }) {
         'generateMs=' + generateMs,
         'inferenceMs=' + reply.inferenceMs,
       )
+      if (attempts) {
+        log(
+          'DOTTIE_INTEL_API_CLI',
+          marker,
+          JSON.stringify({
+            firstRequest: input === daily,
+            elapsedMs: elapsed,
+            verifyMs,
+            loadMs,
+            generateMs,
+            inferenceMs: reply.inferenceMs,
+            attemptCount: attempts.length,
+            attempts,
+          }),
+        )
+      }
     }
     log(
       marker,

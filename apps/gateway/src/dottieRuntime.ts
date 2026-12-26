@@ -5,7 +5,7 @@ import { access, lstat, open, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { Agent, request as localRequest } from 'node:http'
 import { once } from 'node:events'
-import { homedir, totalmem } from 'node:os'
+import { availableParallelism, homedir, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -26,7 +26,13 @@ export type LocalPrompt = {
   response_format: { json_schema: { schema: object } }
 }
 
-export type StartupTiming = { verifyMs: number; loadMs: number }
+export type CliAttempt = {
+  verifyMs: number
+  spawnMs: number
+  firstOutputMs: number
+  finishMs: number
+}
+export type StartupTiming = { verifyMs: number; loadMs: number; cliAttempts?: CliAttempt[] }
 export interface LocalModel {
   installed(): Promise<boolean>
   complete(input: LocalPrompt, signal: AbortSignal, timing?: StartupTiming): Promise<string>
@@ -240,6 +246,14 @@ export function completionJob(
   return { args, stdin: text + '\n', env }
 }
 
+export function lightIntelMac(
+  platform = process.platform,
+  arch = process.arch,
+  label = selectedModel.label,
+) {
+  return platform === 'darwin' && arch === 'x64' && label === 'Qwen3 0.6B · Q8_0'
+}
+
 export function nativeCompletionJob(
   model: string,
   input: LocalPrompt,
@@ -247,10 +261,34 @@ export function nativeCompletionJob(
   arch = process.arch,
   memory = totalmem(),
   label = selectedModel.label,
+  cpuSlots?: number,
 ) {
   const smallMac = platform === 'darwin' && memory <= 8 * 1024 ** 3
   const lightArm = platform === 'darwin' && arch === 'arm64' && label === 'Qwen3 0.6B · Q8_0'
-  return completionJob(model, input, smallMac, smallMac && lightArm, lightArm)
+  const job = completionJob(model, input, smallMac, smallMac && lightArm, lightArm)
+  if (!lightIntelMac(platform, arch, label)) return job
+
+  // b13000 for Intel has CPU/Accelerate backends. These small, single-turn
+  // jobs share the machine with the renderer. Leave a slot free when possible,
+  // avoid workers spinning at barriers, and skip auto-fitting this CPU model.
+  // Keep both phases on the same thread budget, without changing prompt bytes,
+  // batch boundaries, cache precision, context, sampling or the weight layout.
+  const slots = cpuSlots ?? availableParallelism()
+  const threads = String(Number.isSafeInteger(slots) ? Math.max(1, Math.min(4, slots - 1)) : 1)
+  job.args.push(
+    '--threads',
+    threads,
+    '--threads-batch',
+    threads,
+    '--poll',
+    '0',
+    '--poll-batch',
+    '0',
+    '--fit',
+    'off',
+  )
+  job.env.VECLIB_MAXIMUM_THREADS = threads
+  return job
 }
 export function completionText(raw: string) {
   const text = raw
@@ -413,9 +451,12 @@ export class LocalRuntime implements LocalModel {
     const files = await installation()
     if (!files) throw Error('missing')
     const { engine, model } = files
+    const verifiedBefore = timing.verifyMs
     await this.verify(model, signal, timing)
     signal.throwIfAborted()
     const { args, stdin, env } = this.startup.completion(model, input)
+    const attempts = timing.cliAttempts
+    const started = attempts ? performance.now() : 0
     const proc = spawn(engine, args, {
       cwd: dirname(engine),
       stdio: ['pipe', 'pipe', 'ignore'],
@@ -423,6 +464,12 @@ export class LocalRuntime implements LocalModel {
       env: { ...runnerEnv(), ...env },
       signal,
     })
+    let spawned: number | undefined
+    let firstOutput: number | undefined
+    if (attempts)
+      proc.once('spawn', () => {
+        spawned = performance.now()
+      })
     this.completion = proc
     process.once('exit', this.close)
     try {
@@ -432,6 +479,7 @@ export class LocalRuntime implements LocalModel {
         proc.stdin.on('error', reject)
         proc.stdout.on('error', reject)
         proc.stdout.setEncoding('utf8').on('data', (part: string) => {
+          if (attempts) firstOutput ??= performance.now()
           out += part
           if (out.length > 512) reject(Error('oversize'))
         })
@@ -447,6 +495,18 @@ export class LocalRuntime implements LocalModel {
         return ''
       }
     } finally {
+      if (attempts && spawned !== undefined) {
+        // stdout can start with a CLI prompt. Its first chunk is an observable
+        // boundary, not a claim about when loading or token generation ended.
+        const ended = performance.now()
+        const first = firstOutput ?? spawned
+        attempts.push({
+          verifyMs: Math.round(timing.verifyMs - verifiedBefore),
+          spawnMs: Math.round(spawned - started),
+          firstOutputMs: Math.round(first - spawned),
+          finishMs: Math.round(ended - first),
+        })
+      }
       if (alive(proc)) proc.kill()
       if (this.completion === proc) this.completion = undefined
       process.off('exit', this.close)
