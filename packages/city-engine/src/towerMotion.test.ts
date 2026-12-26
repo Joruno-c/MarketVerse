@@ -338,3 +338,13 @@ it('五百栋同时放量时按距离裁剪，在两种画质下保留路口双�
     }
   }
 })
+
+it('最后一笔采纳后即使断流，街景以两秒时间常数完成缓动，减少动效直接收敛', () => {
+  const frame = new TowerMotion()
+  frame.retarget('US', [parcel()], false, false)
+  frame.retarget('US', [high], false, false)
+  for (let step = 0; step < 120; step++) frame.tick(1 / 60)
+  expect(frame.rows[0].busy).toBeCloseTo(1 - 1 / Math.E, 6)
+  frame.retarget('US', [parcel()], false, true)
+  expect(frame.rows[0]).toMatchObject({ height: 4, busy: 0, luxury: 0 })
+})

@@ -182,3 +182,17 @@ it('全市场版图同日随新价成长，跨日未核实拆股时只重建临�
     vi.useRealTimers()
   }
 })
+
+it('同一楼只加仓不会改变市场楼，价格与相对成交量分别影响目标', () => {
+  const point = (price: number, rvol: number, quantity = 100) =>
+    labPoint(0, adjust(starting(0), { price, rvol, quantity }), initialSim, false)
+  for (const price of [84, 116]) {
+    const a = point(price, 4.6)
+    const b = point(price, 0.25)
+    expect(a.goal).toEqual(b.goal)
+    expect(a.tower.height / a.baseHeight).toBeCloseTo((price / 100) ** 2, 8)
+    expect(a.busy).toBeCloseTo(0.96, 2)
+    expect(b.busy).toBeCloseTo(0.12, 2)
+    expect(point(price, 0.25, 200).goal).toEqual(b.goal)
+  }
+})

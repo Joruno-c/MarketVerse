@@ -1,0 +1,62 @@
+import type { Quote } from '@marketverse/shared'
+import { activityView } from '@marketverse/market-engine'
+import { matchingView } from '../insights/matching'
+import type { GrowthView } from './store'
+
+export function explainGrowth(
+  q: Quote,
+  model: GrowthView | undefined,
+  cap: boolean,
+  frozen: boolean,
+) {
+  const v = matchingView(q, model)
+  const stop = (reason: string, last?: string) => ({ ok: false as const, reason, last })
+  if (cap) return stop('当前按市值查看体量，切换到价格成长可查看基准楼高。')
+  if (
+    !v ||
+    v.id !== q.id ||
+    v.anchor.id !== q.id ||
+    v.anchor.currency !== q.currency ||
+    v.anchor.source !== q.source
+  )
+    return stop('挂牌或行情来源已变，等待同一笔报价。')
+  if (!v.hasTrustedAnchor) return stop('等待可信报价建立成长基准。')
+  const last = v.anchor.last
+  if (v.needsReview || v.pendingBasis) return stop('拆股口径待核对，暂不比较。', last.time)
+  if (frozen || v.frozen) return stop(v.frozen || '当前缺少报价，楼高暂停更新。', last.time)
+  if (
+    last.price !== q.price ||
+    Date.parse(last.time) !== Date.parse(q.timestamp) ||
+    !Number.isFinite(v.multiplier)
+  )
+    return stop('报价与楼高时点不一致。', last.time)
+  const change = q.absoluteChange
+  const prior =
+    q.market !== 'CRYPTO' && change !== undefined && Number.isFinite(change)
+      ? q.price - change
+      : undefined
+  const previous = prior !== undefined && prior > 0 && Number.isFinite(prior) ? prior : undefined
+  const daily =
+    previous !== undefined
+      ? (q.price / previous - 1) * 100
+      : Number.isFinite(q.change)
+        ? q.change
+        : undefined
+  const growth = v.growthReturn
+  const period = q.market === 'CRYPTO' ? '近 24 小时' : '今天'
+  const movement =
+    daily === undefined ? '' : period + (daily > 0 ? '上涨' : daily < 0 ? '下跌' : '持平') + '，'
+  const contrast = daily !== undefined && daily * growth < 0 ? '仍' : ''
+  const reason =
+    movement + '楼' + contrast + (growth > 0 ? '高于基准' : growth < 0 ? '低于基准' : '与基准等高')
+  return {
+    ok: true as const,
+    reason,
+    view: v,
+    previous,
+    daily,
+    growth,
+    multiplier: v.multiplier,
+    activity: activityView(v.info),
+  }
+}

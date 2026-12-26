@@ -74,6 +74,7 @@ for (const renderer of ['webgl', 'cpu']) {
       await expect(model.locator('.tower-label')).toHaveCount(0)
       await shot('shapes')
       await studio.getByRole('button', { name: '量价实验' }).click()
+      await expect(studio).toContainText('增益 1，保留原装修')
       await studio.getByText('观察放量下跌').click()
       await expect(studio.getByLabel('模拟当日涨跌幅')).toHaveValue('-12')
       await expect(studio.getByLabel('模拟相对成交量')).toHaveValue('5')

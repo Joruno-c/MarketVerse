@@ -40,6 +40,8 @@ export interface GrowthView extends Tower {
   growthReturn: number
   grade: number
   next?: number
+  since?: number
+  multiplier: number
   luxury: number
   frozen?: string
   needsReview: boolean

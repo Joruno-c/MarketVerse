@@ -4,6 +4,8 @@ import { scaled } from './layout'
 export type Gain = 1 | 2
 export const tiers = ['基础办公楼', '玻璃办公楼', '精装总部', '地标总部', '旗舰地标'] as const
 const boundaries = [0.2, 0.4, 0.6, 0.8]
+// Compute exact decimal thresholds once. 0.2 - 0.02 is slightly greater than 0.18.
+const limits = [20, 40, 60, 80].map((n) => ({ up: (n + 2) / 100, down: (n - 2) / 100 }))
 export function positive(value: unknown): value is number {
   return typeof value === 'number' && value > 0 && Number.isFinite(value)
 }
@@ -60,9 +62,9 @@ export class FinishClock {
       return { grade: this.grade }
     }
     const before = this.grade
-    for (const [i, edge] of boundaries.entries()) {
+    for (const [i, edge] of limits.entries()) {
       const enter = i >= before
-      if (enter ? score <= edge + 0.02 : score >= edge - 0.02) {
+      if (enter ? score <= edge.up : score >= edge.down) {
         this.since.delete(i)
         continue
       }

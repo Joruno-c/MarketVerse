@@ -427,7 +427,14 @@ export function AssetPanel({
           </p>
         )}
         {sheet === '建筑' ? (
-          <AssetArchitecture tower={tower} observe={observe} cap={cap} frozen={frozen} />
+          <AssetArchitecture
+            q={q}
+            chart={() => setSheet('图表')}
+            tower={tower}
+            observe={observe}
+            cap={cap}
+            frozen={frozen}
+          />
         ) : (
           <>
             <div className="asset-quote">

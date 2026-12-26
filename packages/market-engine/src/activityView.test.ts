@@ -175,3 +175,14 @@ it('港股延迟快照按一小时判断鲜度，日累计成交量保持来源�
   )
   expect(hkex.priceQuality).toBe('Fresh')
 })
+
+it('街景只随同一分钟成交变化，日量和错误连接均无实时强度', () => {
+  const minutes = windowFor(mark, 460, 5)
+  const a = observe({ ...mark, minutes })
+  expect(a).toEqual(observe({ ...mark, minutes, price: 84, change: -16 }))
+  expect(a.busy).toBeCloseTo(0.96, 2)
+  expect(observe(snapshot).busy).toBeUndefined()
+  expect(activityView(activityFor({ ...mark, minutes }, { now, connection: 'Offline' })).kind).toBe(
+    'neutral',
+  )
+})

@@ -2,8 +2,9 @@ import { lazy, Suspense } from 'react'
 import { Box, History } from 'lucide-react'
 import { architectureProfile, type Tower } from '@marketverse/city-engine'
 import { activityView } from '@marketverse/market-engine'
-import { growthDate, useMarkets } from './growth/store'
-import { pct, sign } from './state'
+import type { Quote } from '@marketverse/shared'
+import { GrowthExplanation } from './growth/GrowthExplanation'
+import { useMarkets } from './growth/store'
 import { EarningsNote } from './earnings/EarningsNote'
 import { volumeBand } from './volumeBand'
 
@@ -11,10 +12,14 @@ const Preview = lazy(() => import('./world/BuildingPreview'))
 
 export function AssetArchitecture({
   tower,
+  q,
+  chart,
   cap,
   observe,
   frozen,
 }: {
+  q: Quote
+  chart: () => void
   tower: Tower
   cap: boolean
   observe: (history: boolean) => void
@@ -62,6 +67,7 @@ export function AssetArchitecture({
           查看历史
         </button>
       </div>
+      <GrowthExplanation key={tower.id} view={view} q={q} cap={cap} frozen={frozen} chart={chart} />
       <div className="model-row">
         <h4>建筑活跃度</h4>
         {score !== undefined ? (
@@ -83,36 +89,7 @@ export function AssetArchitecture({
       <p>{model.inspiration}</p>
       <h4>建筑材料</h4>
       <p>{model.materials}</p>
-      <h4>成长记录</h4>
-      {cap ? (
-        <p>当前按市值查看体量，切换到价格成长可查看基准楼高。</p>
-      ) : usable ? (
-        <dl className="stats">
-          <div>
-            <dt>成长起点</dt>
-            <dd>{growthDate(view)}</dd>
-          </div>
-          <div>
-            <dt>起始楼高</dt>
-            <dd>{view.point.baseHeight.toFixed(2)}</dd>
-          </div>
-          <div>
-            <dt>目标楼高</dt>
-            <dd>{tower.height.toFixed(2)}</dd>
-          </div>
-          <div>
-            <dt>区间收益</dt>
-            <dd className={sign(view.growthReturn)}>{pct(view.growthReturn * 100)}</dd>
-          </div>
-          <div>
-            <dt>装修进度</dt>
-            <dd>{Math.round(view.luxury * 100)}%</dd>
-          </div>
-        </dl>
-      ) : (
-        <p>等待可信报价更新成长记录。</p>
-      )}
-      <p>{model.basis}</p>
+      <p>建筑档案 · 六阶段，{model.basis}</p>
     </article>
   )
 }

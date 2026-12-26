@@ -331,7 +331,8 @@ function Exhibit({ tower, quote: q, day, reverse, reduced, history, real }: Prop
                         <dd>{profile?.stage}</dd>
                       </dl>
                       <p>
-                        首日楼高 6.5，随收盘价在 60% 至 180% 之间变化。满 20 个样本后按近 20
+                        首日楼高 6.5，增益 1，随收盘价在 60% 至 180% 之间变化。前 19 次装修分为
+                        0.5。满 20 个样本后按近 20
                         次装修分均值定级。未计入股息和资金流，注意拆股及复权口径。
                       </p>
                     </>
@@ -426,7 +427,7 @@ function Exhibit({ tower, quote: q, day, reverse, reduced, history, real }: Prop
                       {volume >= 5 ? ' · 成交异常，已达显示上限' : ''}
                     </strong>
                     <br />
-                    价格改变高度和灯带。相对成交量改变活动强度，5
+                    增益 1，保留原装修。价格改变高度和灯带。相对成交量改变活动强度，5
                     倍时达到显示上限。不会修改市场数据或个人城市。
                   </p>
                   <button

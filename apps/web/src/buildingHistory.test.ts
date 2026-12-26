@@ -101,3 +101,10 @@ test('街区氛围与市场宽度采用相同可用样本，量能缺失与低�
     '异常活跃',
   ])
 })
+
+test('历史任意跳转取相同收盘和滚动装修，不读取未来数据', () => {
+  const daily = demoDaily(q)
+  const replay = buildingFrames(daily, source)
+  for (const i of [19, 5, 32, 18, 30, 19])
+    expect(buildingFrames(daily.slice(0, i + 1), source).at(-1)).toEqual(replay[i])
+})
