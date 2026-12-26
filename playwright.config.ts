@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test'
 // pnpm test:e2e 使用独立端口，避免与用户正在浏览的 5173 服务混用。
 // 默认使用软件渲染。Windows 上可设置 MARKETVERSE_GPU=1 请求 D3D11 加速。
 const baseURL = 'http://127.0.0.1:5176'
+const integrated = process.env.MARKETVERSE_GPU === 'integrated'
 const channel =
   process.platform !== 'win32'
     ? undefined
@@ -30,8 +31,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     launchOptions: {
       args:
-        process.platform === 'win32' && process.env.MARKETVERSE_GPU === '1'
-          ? ['--enable-gpu', '--use-angle=d3d11', '--force_high_performance_gpu']
+        process.platform === 'win32' && (process.env.MARKETVERSE_GPU === '1' || integrated)
+          ? [
+              '--enable-gpu',
+              '--use-angle=d3d11',
+              integrated ? '--force_low_power_gpu' : '--force_high_performance_gpu',
+            ]
           : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     },
   },

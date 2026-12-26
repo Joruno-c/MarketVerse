@@ -4,11 +4,10 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { frameSample } from './helpers/frameSample'
 
-const folder = join(
-  '.cache',
-  'mv-next',
-  process.env.MARKETVERSE_PERF_PHASE === 'after' ? 'after' : 'before',
-)
+const integrated = process.env.MARKETVERSE_GPU === 'integrated'
+const folder = integrated
+  ? join('.cache', 'mv23', 'integrated')
+  : join('.cache', 'mv-next', process.env.MARKETVERSE_PERF_PHASE === 'after' ? 'after' : 'before')
 const strict = process.env.MARKETVERSE_STRICT_PERF === '1'
 async function offline(page: Page) {
   const unexpected: string[] = []
@@ -25,7 +24,7 @@ async function offline(page: Page) {
   })
   return unexpected
 }
-if (strict || process.env.MARKETVERSE_BASELINE === '1') {
+if (!integrated && (strict || process.env.MARKETVERSE_BASELINE === '1')) {
   test('四楼、港股、年度样本和原始 500 楼场景不访问行情', async ({ page }) => {
     test.setTimeout(180000)
     mkdirSync(folder, { recursive: true })
@@ -73,6 +72,7 @@ if (strict || process.env.MARKETVERSE_BASELINE === '1') {
 }
 if (strict) {
   const reports: unknown[] = []
+  const samples = { normal: [] as number[], focused: [] as number[] }
   let driver = process.env.MARKETVERSE_DRIVER
   test.beforeAll(() => {
     mkdirSync(folder, { recursive: true })
@@ -91,6 +91,7 @@ if (strict) {
     for (const count of [48, 500])
       for (const renderer of ['webgl', 'cpu'])
         for (const focus of [false, true]) {
+          if (integrated && (count !== 48 || renderer !== 'webgl')) continue
           test(
             [round, count, renderer, focus ? '聚焦' : '正常'].join(' '),
             async ({ page, browser }) => {
@@ -186,6 +187,17 @@ if (strict) {
               reports.push(result)
               console.log(JSON.stringify(result))
               writeFileSync(join(folder, 'focus.json'), JSON.stringify(reports, null, 2))
+              if (integrated) {
+                // A GPU preference alone does not prove that the iGPU drew the scene.
+                expect(metrics.adapter).toMatch(/Intel.*(UHD|Iris).*D3D11/i)
+                expect(metrics.draws).toBeGreaterThan(0)
+                const series = focus ? samples.focused : samples.normal
+                series.push(metrics.p95Ms)
+                if (round === 3) {
+                  expect(series).toHaveLength(3)
+                  expect(series.sort((a, b) => a - b)[1]).toBeLessThanOrEqual(20)
+                }
+              }
             },
           )
         }
