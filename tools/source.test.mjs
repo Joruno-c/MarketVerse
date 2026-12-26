@@ -35,6 +35,14 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'tools/release.mjs',
     'tools/release.test.mjs',
     'tools/source.mjs',
+    'playwright.public.ts',
+    'tests/kraken.public.ts',
+    'tests/helpers/frameSample.ts',
+    'tools/compare-city-perf.mjs',
+    'tools/compare-city-perf.test.mjs',
+    'docs/HK_LIVE_PILOT.md',
+    'docs/LANDMARK_STUDY.md',
+    'docs/SNAPSHOT_STUDY.md',
     'tools/source.test.mjs',
     'docs/COMMUNITY.md',
     'docs/RELEASE.md',
@@ -45,6 +53,8 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     assert.ok(approved(name, pictures), name)
   for (const name of [
     '.env',
+    'tests/helpers/private.ts',
+    '.cache/mv-next/RESULTS.md',
     '.env.local',
     '.git/config',
     '.cache/record.mjs',

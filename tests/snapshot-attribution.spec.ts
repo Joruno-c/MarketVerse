@@ -255,7 +255,15 @@ test('单楼快照独立于门槛和布局，窄屏切换、海报和匿名分�
   await expect(id('snapshot-fx')).toContainText('美元本位')
   const width = await page.getByRole('dialog').evaluate((x) => x.scrollWidth - x.clientWidth)
   expect(width).toBeLessThan(2)
-  await id('snapshot-attribution').screenshot({ path: info.outputPath('snapshot-phone.png') })
+  await id('snapshot-total').evaluate((node) =>
+    node.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  )
+  await expect(id('snapshot-total')).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('snapshot-phone.png') })
+  const points = id('snapshot-attribution').locator('.snap-points')
+  await points.scrollIntoViewIfNeeded()
+  await expect(points).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('snapshot-evidence-phone.png') })
   await page.getByLabel('对照起点').selectOption('1')
   await expect(id('snapshot-total')).toHaveCount(0)
   await expect(id('snapshot-attribution')).not.toContainText('36,998.63')
