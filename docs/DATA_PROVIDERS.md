@@ -1,8 +1,8 @@
 # 数据来源与接入边界
 
-## 独立港股推送演练
+## 本机富途 OpenD 与离线演练
 
-[港股试点说明](HK_LIVE_PILOT.md)记录候选授权范围、五个港元柜台、行情身份、两日观察表和撤回流程。离线执行 `pnpm exec tsx apps/gateway/src/hkPilot.ts --fixture` 即可，过程中不发送真实请求。脚本输出的收件时间差与浏览器提交楼高目标的延迟分别记录。未取得生产授权和协议前，独立通道保持关闭。现有 Tushare 与 EODHD 账户不因此获得推送权限。
+[港股试点说明](HK_LIVE_PILOT.md)记录候选授权范围、五个港元柜台、行情身份、两日观察表和撤回流程。离线执行 `pnpm exec tsx apps/gateway/src/hkPilot.ts --fixture` 即可，过程中不发送真实请求。脚本输出的收件时间差与浏览器提交楼高目标的延迟分别记录。仅在已有免费实时权限且本人登录 OpenD 时，才可用 `pnpm setup:feeds` 的 `O` 选项启用只读最新成交，`L` 单独检查权限和新成交。不封存完整分钟。现有 Tushare 与 EODHD 账户不因此获得推送权限。
 
 ## 本机行情诊断（开发版）
 

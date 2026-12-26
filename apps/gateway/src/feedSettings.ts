@@ -20,8 +20,14 @@ export const accounts = {
 } as const
 export type Account = keyof typeof accounts
 export const accountIds = Object.keys(accounts) as Account[]
-const hkSwitch = 'MARKETVERSE_HK_EODHD'
-type Setting = Account | 'hkVendor'
+const switches = {
+  hkVendor: 'MARKETVERSE_HK_EODHD',
+  hkLive: 'MARKETVERSE_HK_LIVE',
+  hkOpenD: 'MARKETVERSE_HK_OPEND',
+} as const
+type Setting = Account | keyof typeof switches
+const fieldFor = (id: Setting) =>
+  id in switches ? switches[id as keyof typeof switches] : accounts[id as Account].field
 const maxBytes = 64 * 1024
 
 export function parseLocalEnv(text: string) {
@@ -52,9 +58,9 @@ export function validCredential(value: string) {
 }
 
 export function editSettings(original: string, id: Setting, value: string) {
-  if (id === 'hkVendor' ? !['true', 'false'].includes(value) : !validCredential(value))
+  if (id in switches ? !['true', 'false'].includes(value) : !validCredential(value))
     throw new Error('配置格式不支持。')
-  const field = id === 'hkVendor' ? hkSwitch : accounts[id].field
+  const field = fieldFor(id)
   const bom = original.startsWith('\uFEFF') ? '\uFEFF' : ''
   const body = original.slice(bom.length)
   const eol = body.includes('\r\n') ? '\r\n' : '\n'
@@ -95,19 +101,43 @@ export function localSettings(dir: string, env: NodeJS.ProcessEnv = process.env)
   const path = join(dir, '.env')
   const original = readLocal(path)
   const file = parseLocalEnv(original ?? '')
-  const fromEnv = (id: Setting) =>
-    env[id === 'hkVendor' ? hkSwitch : accounts[id].field] !== undefined
+  const fromEnv = (id: Setting) => env[fieldFor(id)] !== undefined
   const read = (id: Account) => {
     const key = accounts[id].field
     return (env[key] ?? file[key] ?? '').trim()
   }
   const keys = { us: read('us'), hk: read('hk'), eod: read('eod') }
-  const hkEod = (env[hkSwitch] ?? file[hkSwitch] ?? '').trim() === 'true'
+  const enabled = (id: keyof typeof switches) =>
+    (env[switches[id]] ?? file[switches[id]] ?? '').trim() === 'true'
+  const hkLiveKey = (env.HK_LIVE_API_KEY ?? file.HK_LIVE_API_KEY ?? '').trim()
+  function replaceSettings(entries: [Setting, string][]) {
+    let next = original ?? ''
+    for (const [id, value] of entries) {
+      if (fromEnv(id)) throw new Error('系统变量优先，未修改本机文件。')
+      next = editSettings(next, id, value)
+    }
+    const tmp = join(dir, '.env.' + randomUUID())
+    const fd = openSync(tmp, 'wx', 0o600)
+    try {
+      try {
+        writeFileSync(fd, next, 'utf8')
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+      if (readLocal(path) !== original || readLocal(tmp) !== next)
+        throw new Error('文件已变化，请重新检查。')
+      renameSync(tmp, path)
+    } finally {
+      if (lstatSync(tmp, { throwIfNoEntry: false })) unlinkSync(tmp)
+    }
+  }
   return {
     keys,
-    hkEod,
-    hkLiveEnabled: (env.MARKETVERSE_HK_LIVE ?? file.MARKETVERSE_HK_LIVE ?? '').trim() === 'true',
-    hkLiveKey: (env.HK_LIVE_API_KEY ?? file.HK_LIVE_API_KEY ?? '').trim(),
+    hkEod: enabled('hkVendor'),
+    hkOpenD: enabled('hkOpenD'),
+    hkLiveEnabled: enabled('hkLive'),
+    hkLiveKey,
     fromEnv,
     report: () =>
       accountIds.map((id) => {
@@ -122,24 +152,16 @@ export function localSettings(dir: string, env: NodeJS.ProcessEnv = process.env)
             : '本机已配置，权限待实测'
         return accounts[id].name + '  ' + source + state
       }),
-    save(id: Setting, value: string) {
-      if (fromEnv(id)) throw new Error('系统变量优先，未修改本机文件。')
-      const next = editSettings(original ?? '', id, value)
-      const tmp = join(dir, '.env.' + randomUUID())
-      const fd = openSync(tmp, 'wx', 0o600)
-      try {
-        try {
-          writeFileSync(fd, next, 'utf8')
-          fsyncSync(fd)
-        } finally {
-          closeSync(fd)
-        }
-        if (readLocal(path) !== original || readLocal(tmp) !== next)
-          throw new Error('文件已变化，请重新检查。')
-        renameSync(tmp, path)
-      } finally {
-        if (lstatSync(tmp, { throwIfNoEntry: false })) unlinkSync(tmp)
-      }
+    save(id: Account | 'hkVendor', value: string) {
+      replaceSettings([[id, value]])
+    },
+    selectHK(source: 'opend' | 'tushare' | 'eodhd') {
+      if (source === 'opend' && hkLiveKey) throw new Error('请先移除旧试点密钥。')
+      replaceSettings([
+        ['hkVendor', String(source === 'eodhd')],
+        ['hkLive', String(source === 'opend')],
+        ['hkOpenD', String(source === 'opend')],
+      ])
     },
   }
 }

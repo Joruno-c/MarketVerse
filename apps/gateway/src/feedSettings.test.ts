@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { editSettings, localSettings, validCredential, parseLocalEnv } from './feedSettings'
-import { manageFeeds, parseFlags } from './feedConsole'
+import { manageFeeds, parseFlags, runCheck } from './feedConsole'
 
 let dir: string, path: string
 const example = 'SENSITIVE-LOCAL-VALUE'
@@ -26,6 +26,7 @@ beforeEach(() => {
     'MARKETVERSE_HK_EODHD',
     'HK_LIVE_API_KEY',
     'MARKETVERSE_HK_LIVE',
+    'MARKETVERSE_HK_OPEND',
   ])
     vi.stubEnv(key, undefined)
 })
@@ -46,6 +47,41 @@ function consoleInput(answers: string[]) {
   const check = vi.fn(async () => 0 as const)
   return { io: { out: (s: string) => lines.push(s), ask }, lines, check }
 }
+
+test('OpenD 必须显式确认，关闭时可还原延迟源，不动令牌或其他配置', async () => {
+  const before =
+    '# 本机\r\nEODHD_API_TOKEN=' + example + '\r\nMARKETVERSE_HK_EODHD=true # 原来源\r\n'
+  writeFileSync(path, before)
+  const cancel = consoleInput(['o', '', '0'])
+  await manageFeeds(dir, cancel.io, true, cancel.check)
+  expect(readFileSync(path, 'utf8')).toBe(before)
+  const on = consoleInput(['O', 'Y', '0'])
+  await manageFeeds(dir, on.io, true, on.check)
+  expect(localSettings(dir)).toMatchObject({ hkEod: false, hkLiveEnabled: true, hkOpenD: true })
+  expect(await runCheck(dir, on.io.out, 'personal')).toBe(1)
+  expect(on.lines.join(' ')).toContain('--only=hk-live')
+  expect(on.check).not.toHaveBeenCalled()
+  const off = consoleInput(['O', 'E', '0'])
+  await manageFeeds(dir, off.io, true, off.check)
+  expect(localSettings(dir)).toMatchObject({ hkEod: true, hkLiveEnabled: false, hkOpenD: false })
+  expect(readFileSync(path, 'utf8')).toContain(before)
+  expect([...on.lines, ...off.lines].join(' ')).not.toContain(example)
+})
+
+test('旧密钥、系统覆盖或后置开关重复时不能部分写入', () => {
+  for (const line of [
+    'HK_LIVE_API_KEY=' + example,
+    'MARKETVERSE_HK_OPEND=false\nMARKETVERSE_HK_OPEND=true',
+  ]) {
+    writeFileSync(path, line)
+    expect(() => localSettings(dir).selectHK('opend')).toThrow()
+    expect(readFileSync(path, 'utf8')).toBe(line)
+  }
+  writeFileSync(path, '# 原配置')
+  expect(() => localSettings(dir, { MARKETVERSE_HK_OPEND: 'false' }).selectHK('opend')).toThrow()
+  expect(readFileSync(path, 'utf8')).toBe('# 原配置')
+  expect(readdirSync(dir)).toEqual(['.env'])
+})
 
 test('离线配置检查不写文件，不要求用户输入，不暴露环境变量', async () => {
   vi.stubEnv('FINNHUB_API_KEY', example)

@@ -92,6 +92,29 @@ test('港元成交更新同一栋楼，不拼接日线，回切日终恢复原�
   expect(requests.some((path) => path.includes('/history'))).toBe(false)
 })
 
+test('OpenD 区分等待、有效成交和撤回，不拼接分钟量或跨源历史', async ({ page }) => {
+  let rows: ReturnType<typeof tick>[] = []
+  const { id, requests } = await openCity(page, (route) =>
+    route.fulfill({
+      json: { ...metadata, hkProvider: 'futu', rows },
+    }),
+  )
+  await expect(id('feed-status')).toContainText('等待成交')
+  await id('feed-status').click()
+  await expect(id('quote-recovery')).toContainText('富途 OpenD')
+  rows = [tick(515)]
+  await expect(id('feed-status')).toContainText('富途 OpenD 实时 · 1/5')
+  await expect(page.getByText(/仅显示最新成交，无法核实完整分钟量/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  const price = page.locator('.detail .price')
+  await expect(price).toContainText('HK$515.00')
+  rows = []
+  await expect(id('feed-status')).toContainText('等待成交')
+  await expect(price).toHaveCount(0)
+  await expect(page.getByText('HK$515.00', { exact: false })).toHaveCount(0)
+  expect(requests.some((path) => path.includes('/history'))).toBe(false)
+})
+
 test('试点首个限流响应遵守重试窗口，断线重连，无权限停止自动重试', async ({ page }) => {
   let stage = 'throttled'
   let calls = 0

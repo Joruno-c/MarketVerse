@@ -1,6 +1,6 @@
 # 港股成交推送试点
 
-**本次只完成本机离线演练，生产通道保持关闭。** 2026 年 12 月 25 日核查时，尚未取得涵盖下列五个港元柜台的生产逐笔授权，接入协议、可用额度及留存范围也未核实。当前版本没有港股生产推送地址或供应商解析器。即使配置了密钥，程序也不会把合成数据送进真实模式。
+**可选的富途 OpenD 试点默认关闭。** 已实现本机接入，尚未用有权限的真实会话验收。只显示核实后的最新自动对盘成交。不能证明收齐成交、撤销与修订，不生成分钟量、VWAP 或跨源日线。完整交易日观察仍为 0/10。
 
 默认行情和恢复原有来源的操作见[精选股票行情](EQUITIES.md)。全市场目录、日终参考价和单股查询另见[版图亚洲市场](WORLD_ASIA.md)。
 
@@ -14,7 +14,17 @@
 
 公开参考价缺失说明该报价仍需核实。它本身不能证明有逐笔推送需求。未开展访谈，未为本项目开通或订购任何新服务。
 
-## 来源和权限核查
+## 本机使用富途 OpenD
+
+1. 先核对[行情权限](https://openapi.futunn.com/futu-api-doc/intro/authority.html)和本人私用范围。仅在已有适用的免费实时权限时继续。本人在[官方 OpenD](https://openapi.futunn.com/futu-api-doc/quick/opend-base.html) 登录并完成必要的问卷和协议。保留本机回环访问限制，不为此关闭加密或开放外部端口。程序只连接 `127.0.0.1:11111`，不支持强制加密会话。没有适用权限时保留原来源。
+2. 运行 `pnpm setup:feeds`，输入 `O`，确认范围后输入 `Y`，再重启。手动配置时将 `.env` 的 `MARKETVERSE_HK_LIVE` 和 `MARKETVERSE_HK_OPEND` 都设为 `true`，`MARKETVERSE_HK_EODHD` 设为 `false`，`HK_LIVE_API_KEY` 留空。OpenD 适配器无需登录密码、交易密码或 API 密钥。
+3. 连续交易时段用菜单 `L` 或 `pnpm verify:feeds --only=hk-live` 短检。先核实登录、交易时段、权限、免责声明、至少 5 个剩余名额和五只正股身份，订阅后回查本连接。15 秒内 5 只都确认且至少一只有新成交，短检才通过。[断开后名额释放可能延迟](https://openapi.futunn.com/futu-api-doc/quote/sub.html)，请避免并行启动多个实例。
+4. 等待名额恢复。进入“港股 → 真实行情”，点击行情状态查看来源、数量和时间。也可以单独运行 `pnpm exec tsx apps/gateway/src/hkPilot.ts --observe`，在同一连续交易段观察 60 秒。摘要中 `dayEvidence` 为假。观察失败不填入历史报价。
+5. 退出时用菜单 `O`，输入 `E` 或 `T` 选回原来源后重启。也可同时关闭两个试点开关，恢复原来的延迟来源。
+
+协议依据为[官方协议说明](https://openapi.futunn.com/futu-api-doc/ftapi/protocol.html)、[逐笔推送](https://openapi.futunn.com/futu-api-doc/quote/update-ticker.html)和 [SDK 10.14.7408](https://pypi.org/project/futu-api/10.14.7408/)。只读请求不含登录、交易、持仓、解锁或购买操作。柜台代码为 00700、09988、00005、01299、01211，拒绝别名和人民币柜台。首批缓存、超过 5 秒、时间不一致或类型不符的成交不能作为当前报价。协议回放不能证明账户权限。
+
+## 其他来源和完整逐笔权限核查
 
 | 来源及正式资料 | 可确认范围 | 上线前的缺口 |
 | --- | --- | --- |
@@ -23,7 +33,7 @@
 | [Finnhub 成交推送](https://finnhub.io/docs/api/websocket-trades) | 项目现有实测范围限美股 | 五个港元柜台的证券代码、覆盖范围与账户权限待核实 |
 | [港交所实时数据产品](https://www.hkex.com.hk/Services/Market-Data-Services/Real-Time-Data-Services/Overview/Real_time-Datafeeds?sc_lang=en) | 仅供区分数据产品和覆盖级别 | 产品目录不能充当个人订阅合同、转发许可或存储许可 |
 
-四项资料的本次核查日期均为 2026 年 12 月 25 日。未取得可确认下列完整条件的合同或供应商书面授权。任一条件不明时保持禁用，不增加付费，也不通过延迟行情猜测实时成交。
+四项资料的本次核查日期均为 2026 年 12 月 25 日。未取得可确认下列完整条件的合同或供应商书面授权。任一条件不明时保持完整分钟能力禁用，不增加付费，也不通过延迟行情猜测实时成交。
 
 | 核查项 | 供应商与账户需提供的证据 | 本机边界 |
 | --- | --- | --- |
@@ -35,7 +45,7 @@
 
 ## 试点清单和十个实盘观察单元
 
-以精选列表中的腾讯控股为首个核验对象。表内代码来自内置目录，供应商对照码均待核实。每个观察单元必须覆盖一个完整交易日。实盘日期尚未选定，下表两列均保留待验。
+以精选列表中的腾讯控股为首个核验对象。表内代码来自内置目录，富途代码映射见上文，实际订阅资格待核实。每个观察单元必须覆盖一个完整交易日。实盘日期尚未选定，下表两列均保留待验。
 
 | 回放序号 | 股票 | 唯一柜台 ID | 实盘第 1 日 | 实盘第 2 日 |
 | --- | --- | --- | --- | --- |
@@ -49,7 +59,7 @@
 
 ## 内部事件约定
 
-这些字段属于 [HkLive 的注入接口](../packages/market-engine/src/server/hkLive.ts)。真实供应商到这些字段的映射尚待核实。
+这些字段属于 [HkLive 的注入接口](../packages/market-engine/src/server/hkLive.ts)。富途只使用部分字段，完整成交覆盖仍待核实。
 
 | 内部字段 | 验证与使用 |
 | --- | --- |
@@ -78,7 +88,7 @@
 pnpm exec vitest run packages/market-engine/src/server/hkLive.test.ts packages/market-engine/src/server/minutes.test.ts packages/market-engine/src/activity.test.ts packages/market-engine/src/server/world/hkCounters.test.ts
 pnpm exec vitest run apps/gateway/src/feedSettings.test.ts apps/gateway/src/feeds.test.ts apps/gateway/src/local.test.ts apps/gateway/src/minuteArchive.test.ts apps/gateway/src/acceptance.test.ts
 pnpm exec vitest run apps/web/src/quoteState.test.ts apps/web/src/ChartData.test.ts apps/web/src/world/stockBook.test.ts packages/market-engine/src/indicators.test.ts apps/web/src/confirmedMinutes.test.ts apps/web/src/quoteMonitor.test.ts
-pnpm exec vitest run apps/gateway/src/hkPilot.test.ts
+pnpm exec vitest run apps/gateway/src/hkPilot.test.ts apps/gateway/src/hkProvider.test.ts apps/gateway/src/futu.test.ts apps/gateway/src/futuWire.test.ts
 pnpm exec tsx apps/gateway/src/hkPilot.ts --fixture
 pnpm exec playwright test tests/hk-live.spec.ts tests/feed-latency.spec.ts
 ```
@@ -93,10 +103,10 @@ pnpm exec playwright test tests/hk-live.spec.ts tests/feed-latency.spec.ts
 
 ## 获准后的现场顺序与退出
 
-1. 先取得本页所列需求、柜台、协议、额度、用户使用范围和留存证据。再由维护者实现并审查生产解析与连接。未经确认不得启动真实试点，也不得用真实超限请求测试限流。
-2. 原有 `HKEX_AUTHORIZED` 与 `MARKETVERSE_HK_EODHD` 均不授予新权限。独立开关为 `MARKETVERSE_HK_LIVE`，默认关闭。服务端凭据变量为 `HK_LIVE_API_KEY`，样例留空。两个港股来源开关同时打开时拒绝请求。不要把密钥放进命令、截图、浏览器或仓库。
-3. 明确授权后先执行 `pnpm verify:feeds --only=hk-live` 检查五个柜台的订阅确认和至少一只的新成交。当前版本没有生产协议，会按条件报告未配置、开关冲突或协议未核实。公开检查、模拟模式及常规个人检查均不会启动试点。
-4. 短检查通过后才能另行安排两个整日观察。当前 `pnpm exec tsx apps/gateway/src/hkPilot.ts --live` 会拒绝启动，必须等真实适配器和额度核准后再接入观察驱动。届时逐段记录来源和权限，收市即停止。所有柜台身份须核实，错误币种采纳、旧价覆盖、完整分钟量差异均应为零。
+1. 以下为完整逐笔观察的独立验收。先核对需求、柜台、协议、额度、用户使用范围、修订和留存证据。不得用真实超限请求测试限流。
+2. HKEX 参考数据、EODHD 和 Tushare 日线不授予逐笔权限，旧密钥单独配置也不接通新源。
+3. 按上文进行五柜台短检。公开检查、模拟模式及常规个人检查均不启动推送。选择推送时按来源逐项检查。
+4. 只有能核实完整覆盖的适配器才能运行 `pnpm exec tsx apps/gateway/src/hkPilot.ts --live`。每个交易日需在香港时间 09:29 至开盘前启动，分段观察，半日市按日历缩短。OpenD 最新成交模式会拒绝此项。确认错误币种采纳、旧价覆盖、完整分钟量差异均为零。
 5. 前台延迟以本机收到报价到楼高目标采纳的时间差计算，至少 100 个有效变化才评估 P95 是否不超过 2,000 毫秒。若超标，先单独测前台轮询等待与页面提交花费，再判断是否有必要调整本机传输。
 6. 结束时退订并关闭连接，关闭 `MARKETVERSE_HK_LIVE`，恢复原先的 `MARKETVERSE_HK_EODHD` 选择，重启本机网关并刷新页面。检查行情面板已恢复 Tushare 收盘交易日或 EODHD 延迟报价时间，图表无旧推送残留。没有权限、限流或断线时不自动切换到其他来源。
 

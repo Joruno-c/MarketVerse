@@ -1,8 +1,14 @@
 import { FeedDiagnostics } from './feedDiagnostics'
+import { createHkProvider, hkOpenDAllowed } from './hkProvider'
 import { existsSync, readFileSync } from 'node:fs'
 import { parseLocalEnv, validCredential } from './feedSettings'
 import { MinuteArchive } from './minuteArchive'
-import { ProviderError, quotes, type HistoryRange } from '@marketverse/market-engine'
+import {
+  ProviderError,
+  quotes,
+  hkTradeSegment,
+  type HistoryRange,
+} from '@marketverse/market-engine'
 import type { Market, WorldItem, RealRow } from '@marketverse/shared'
 import {
   HkLive,
@@ -36,6 +42,7 @@ export function gatewayOptions(get: (key: string) => string) {
     hk: get('TUSHARE_TOKEN'),
     hkVendor,
     hkLiveEnabled: get('MARKETVERSE_HK_LIVE') === 'true',
+    hkOpenD: get('MARKETVERSE_HK_OPEND') === 'true',
     hkLiveKey: get('HK_LIVE_API_KEY'),
     tushareWorld: get('TUSHARE_CN_WORLD') === 'true',
     tushareBJShares:
@@ -78,6 +85,7 @@ export class Feeds {
       us?: string
       hkVendor?: HKVendor
       hkLiveEnabled?: boolean
+      hkOpenD?: boolean
       hkLiveKey?: string
     } = config(),
     private readonly request = limited,
@@ -85,7 +93,7 @@ export class Feeds {
     private readonly us = keys.us ? new UsLive(keys.us) : undefined,
     private readonly cryptoHistory = new MinuteArchive('CRYPTO'),
     private readonly usHistory = new MinuteArchive('US', keys.us),
-    private readonly hkStream?: HkLive,
+    private readonly hkStream: HkLive | undefined = createHkProvider(keys)?.stream,
   ) {
     if (keys.diagnostics) {
       const kraken = new FeedDiagnostics('CRYPTO', 'Kraken', true)
@@ -126,16 +134,29 @@ export class Feeds {
         ? hkPilotListings
         : equityUniverse('HK', hkVendor === 'eodhd' ? this.keys.eod : this.keys.hk, this.keys.full)
     ).map((q) => q.id)
-    return { hkVendor, stream, slots, expected: slots.length }
+    return {
+      hkVendor,
+      stream,
+      slots,
+      expected: slots.length,
+      ...(stream && hkOpenDAllowed(this.keys) ? { hkProvider: 'futu' as const } : {}),
+    }
   }
   private async liveHongKong() {
-    if (this.keys.hkVendor === 'eodhd' || !validCredential(this.keys.hkLiveKey ?? '')) {
+    if (
+      this.keys.hkOpenD
+        ? !hkOpenDAllowed(this.keys)
+        : this.keys.hkVendor === 'eodhd' || !validCredential(this.keys.hkLiveKey ?? '')
+    ) {
       this.hkStream?.close()
       throw new ProviderError('unconfigured')
     }
-    // No approved transport is provided in the production build.
     if (!this.hkStream) throw new ProviderError('unsupported')
     const metadata = this.hkMetadata()
+    if (this.keys.hkOpenD && hkTradeSegment(Date.now()) === undefined) {
+      this.hkStream.close()
+      return { ...metadata, rows: [], ...this.observed('HK', []) }
+    }
     const rows = await this.hkStream.read()
     if (
       this.hkVendor !== 'live' ||

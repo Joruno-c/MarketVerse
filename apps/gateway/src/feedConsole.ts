@@ -42,9 +42,11 @@ function status(state: ReturnType<typeof localSettings>, out: ConsoleIO['out']) 
   out(
     '  内置港股  ' +
       (state.hkLiveEnabled
-        ? state.hkEod
+        ? state.hkEod || (state.hkOpenD && state.hkLiveKey)
           ? '开关冲突，港股推送未核实'
-          : '试点协议未核实，未开通'
+          : state.hkOpenD
+            ? '富途 OpenD · 5 个港元柜台，仅最新成交，权限未核实'
+            : '试点协议未核实，未开通'
         : state.hkEod
           ? 'EODHD 延迟快照'
           : 'Tushare 日终') +
@@ -65,7 +67,12 @@ export async function runCheck(
     ...state.keys,
     hkVendor,
     hkLiveEnabled: state.hkLiveEnabled,
+    hkOpenD: state.hkOpenD,
     hkLiveKey: state.hkLiveKey,
+  }
+  if (mode === 'personal' && keys?.hkLiveEnabled) {
+    out('港股推送需单独运行 --only=hk-live。请按来源逐项验收，未联网。')
+    return 1
   }
   if (only) out('仅验收 ' + tests[only] + '。单项结果不代表全部通过。')
   else if (keys)
@@ -76,7 +83,12 @@ export async function runCheck(
           : 'Tushare 日终行情，不含 EODHD 港股。预计使用 14 次个人 EODHD 额度。'),
     )
   else out('仅检查公开行情，不读取个人授权。')
-  if (only === 'hk-live') out('试点协议与权限未核实。当前版本不发起真实港股推送请求。')
+  if (only === 'hk-live')
+    out(
+      keys?.hkOpenD
+        ? '连续交易时段仅连接本机 OpenD。请先登录并预留 5 个免费订阅名额，权限未核实前不接收成交。'
+        : '试点协议与权限未核实。未选择 OpenD，不发起港股推送请求。',
+    )
   else if (keys) out('本次会使用已选来源的账户额度。')
   if (!only || only === 'finnhub') out('等待重连和完整分钟，约需两分钟。时间差包含休市及上游延迟。')
   const rows = await verifyFeeds(
@@ -105,12 +117,36 @@ export async function manageFeeds(
     status(state, out)
     if (!interactive) return
     out('\n1  设置 Finnhub    2  设置 EODHD    3  设置 Tushare    4  切换港股来源')
+    out('O  富途 OpenD 港股试点 · 启用或切回日终 / 延迟行情')
     individualChecks.forEach((name, i) =>
       out((name === 'hk-live' ? 'L' : String(i + 5)) + '  检查 ' + tests[name]),
     )
     out('P  检查公开行情    0  退出')
     const choice = (await ask('输入选项并回车')).toLowerCase()
     if (!choice || choice === '0') return
+    if (choice === 'o') {
+      if (state.fromEnv('hkLive') || state.fromEnv('hkVendor') || state.fromEnv('hkOpenD')) {
+        out('港股来源受系统环境变量控制，未修改 .env。')
+        continue
+      }
+      if (state.hkLiveEnabled) {
+        const next = (
+          await ask('关闭推送并切回 EODHD 延迟（E）或 Tushare 日终（T），留空取消')
+        ).toLowerCase()
+        if (next !== 'e' && next !== 't') continue
+        state.selectHK(next === 'e' ? 'eodhd' : 'tushare')
+        out('已关闭试点。请确认所选来源有个人授权并重启。')
+      } else if (state.hkLiveKey) {
+        out('检测到旧试点密钥，未改动。请先手动清空 HK_LIVE_API_KEY。')
+      } else {
+        out('仅限本人私用。OpenD 须已登录并具备港股实时权限及 5 个空闲免费名额。')
+        out('只读取最新成交，无完整分钟量和日线。启用后停止使用港股延迟来源，不自动切回。')
+        if ((await ask('输入 Y 启用本机 OpenD，留空取消')).toLowerCase() !== 'y') continue
+        state.selectHK('opend')
+        out('已保存。重启后选港股真实行情，或在连续交易时段用 L 核验。')
+      }
+      continue
+    }
     const id = /^[123]$/.test(choice) ? accountIds[Number(choice) - 1] : undefined
     if (id) {
       if (state.fromEnv(id)) {

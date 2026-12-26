@@ -1,6 +1,7 @@
 import { FeedDiagnostics } from './feedDiagnostics'
 import { setTimeout as wait } from 'node:timers/promises'
-import { ProviderError, quotes } from '@marketverse/market-engine'
+import { ProviderError, quotes, hkTradeSegment } from '@marketverse/market-engine'
+import { createHkProvider, hkOpenDAllowed } from './hkProvider'
 import {
   type FeedObserver,
   hkPilotListings,
@@ -20,6 +21,7 @@ type Keys = {
   eod: string
   hkVendor?: 'tushare' | 'eodhd'
   hkLiveEnabled?: boolean
+  hkOpenD?: boolean
   hkLiveKey?: string
 }
 export const individualChecks = [
@@ -61,6 +63,7 @@ class Incomplete extends Error {
       | 'mismatch'
       | 'hkSwitch'
       | 'hkProtocol'
+      | 'hkClosed'
       | 'hkTimeout'
       | 'hkQuiet',
   ) {
@@ -68,7 +71,8 @@ class Incomplete extends Error {
   }
 }
 const incomplete = {
-  hkSwitch: '试点开关关闭或与港股延迟源开关冲突',
+  hkSwitch: '试点开关关闭或与港股延迟源开关、旧密钥冲突',
+  hkClosed: '当前不在港股连续交易时段，未连接本机 OpenD，未验证',
   hkProtocol: '尚未核实港股推送协议，未联网',
   hkTimeout: '港股订阅确认超时，未完成五个港元柜台核验',
   hkQuiet: '已确认订阅，观察期内无合格新成交',
@@ -245,10 +249,14 @@ export async function verifyFeeds(
       'HK',
       async () => {
         if (!keys.hkLiveEnabled || keys.hkVendor === 'eodhd') throw new Incomplete('hkSwitch')
-        if (!io.hkLive) throw new Incomplete('hkProtocol')
+        if (keys.hkOpenD) {
+          if (!hkOpenDAllowed(keys)) throw new Incomplete('hkSwitch')
+          if (hkTradeSegment(Date.now()) === undefined) throw new Incomplete('hkClosed')
+        }
+        const feed = keys.hkOpenD ? createHkProvider(keys)?.stream : io.hkLive?.(keys.hkLiveKey!)
+        if (!feed) throw new Incomplete('hkProtocol')
         const start = Date.now()
         const diagnostics = new FeedDiagnostics('HK', hkLiveSource, true, start)
-        const feed = io.hkLive(keys.hkLiveKey!)
         const ids = new Set(hkPilotListings.map((q) => q.id))
         const confirmed = new Set<string>()
         feed.observer = (event) => {
@@ -283,7 +291,7 @@ export async function verifyFeeds(
           feed.observer = undefined
         }
       },
-      keys.hkLiveKey ?? '',
+      keys.hkOpenD ? undefined : (keys.hkLiveKey ?? ''),
     )
     return results
   }

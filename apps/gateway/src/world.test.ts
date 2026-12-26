@@ -62,6 +62,7 @@ type Options = NonNullable<ConstructorParameters<typeof World>[0]>
 const options: Options = {
   diagnostics: false,
   hkLiveEnabled: false,
+  hkOpenD: false,
   hkLiveKey: '',
   us: '',
   eod: '',

@@ -95,7 +95,7 @@ export function releaseFiles(directory) {
     if (
       path === '.env.example' &&
       sha256(bytes.toString().replaceAll('\r\n', '\n')) !==
-        'e784fcdb8d22a0535e1c8ea733e05e1fe5259db785669afbabccdb81215b2e1f'
+        '9af00e5f28d3cbe0f81b4cde111bd7a83ea3f1ada326dcc5b4acb912a5fc458b'
     ) {
       throw new Error('请恢复原始 .env.example，勿加入凭据、身份信息或文件路径。')
     }

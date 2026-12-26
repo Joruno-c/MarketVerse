@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { hkPilotIds } from '@marketverse/market-engine'
 import type { FxSnapshot, RealRow } from '@marketverse/shared'
 import {
   expireMarket,
@@ -214,6 +215,17 @@ test('仅白名单港元数据、实时标签和来源完全一致时启用推�
     price: 520,
   }
   const packet = { rows: [row], stream: true, hkVendor: 'live', expected: 5 }
+  const futu = { ...packet, hkProvider: 'futu', slots: [...hkPilotIds] }
+  expect(readMarket('HK', futu, at)).toMatchObject({ hkProvider: 'futu', rows: [{ price: 520 }] })
+  for (const invalid of [
+    { ...futu, hkProvider: 'unknown' },
+    { ...futu, slots: [row.id], expected: 1 },
+    { ...futu, rows: [{ ...row, minutes: {} }] },
+    { ...futu, rows: [{ ...row, recent: {} }] },
+  ])
+    expect(() => readMarket('HK', invalid as typeof futu, at)).toThrow()
+  const error = gatewayFailure({ ...futu, code: 'unconfigured' })
+  expect(failureMessage('HK', error)).toContain('富途 OpenD')
   const market = readMarket('HK', packet, at)
   expect(market).toMatchObject({
     stream: true,

@@ -39,6 +39,7 @@ export type MarketState = {
   retryAt?: number
   stream?: boolean
   hkVendor?: HkVendor
+  hkProvider?: 'futu'
   /** Last timestamps withdrawn by a full HK stream snapshot. Never store a withdrawn price. */
   withdrawn?: ReadonlyMap<string, number>
   pending?: boolean
@@ -54,13 +55,20 @@ export class FeedError extends Error {
     readonly stream?: boolean,
     readonly delay?: number,
     readonly hkVendor?: HkVendor,
+    readonly hkProvider?: 'futu',
   ) {
     super(issue)
   }
 }
 
 export function gatewayFailure(
-  body: { code?: string; stream?: boolean; retryAfterMs?: number; hkVendor?: unknown } | null,
+  body: {
+    code?: string
+    stream?: boolean
+    retryAfterMs?: number
+    hkVendor?: unknown
+    hkProvider?: unknown
+  } | null,
 ) {
   const issue = body?.code
   const delay = body?.retryAfterMs
@@ -78,11 +86,18 @@ export function gatewayFailure(
       ? Math.min(2_147_483_647, Math.ceil(delay))
       : undefined,
     hkVendorTag(body?.hkVendor),
+    body?.hkVendor === 'live' && body.hkProvider === 'futu' ? 'futu' : undefined,
   )
 }
 
 export function failureMessage(market: FeedName, error: FeedError) {
   if (market === 'HK' && error.hkVendor === 'live') {
+    if (error.hkProvider === 'futu') {
+      if (error.issue === 'unconfigured')
+        return '请在本机登录富途 OpenD，检查港股实时权限和剩余订阅名额'
+      if (error.issue === 'offline') return '本机富途 OpenD 未连接或返回的数据无法核实'
+      if (error.issue === 'unsupported') return '本机富途 OpenD 的协议或权限不适用'
+    }
     if (error.issue === 'unconfigured')
       return '港股推送授权缺失或开关冲突，请检查授权或关闭试点后重启'
     if (error.issue === 'unsupported') return '港股推送协议未核实，请关闭试点后重启服务'
@@ -140,6 +155,7 @@ interface Snapshot {
   rows: RealRow[]
   diagnostics?: unknown
   hkVendor?: unknown
+  hkProvider?: unknown
   stream?: unknown
   expected?: number
   slots?: string[]
@@ -148,14 +164,18 @@ interface Snapshot {
 
 export function readMarket(market: Market, data: Snapshot, now: number): MarketState {
   const pilot = market === 'HK' && data?.hkVendor === 'live'
+  const futu = pilot && data.hkProvider === 'futu'
   const invalid = () =>
     new FeedError('invalid', pilot ? true : undefined, undefined, pilot ? 'live' : undefined)
   if (
     !Array.isArray(data?.rows) ||
+    (data.hkProvider !== undefined && !futu) ||
+    (futu && (!Array.isArray(data.slots) || data.slots.length !== hkPilotIds.length)) ||
     (!data.rows.length && !pilot) ||
     data.rows.some(
       (row) =>
         !row ||
+        (futu && (row.minutes !== undefined || row.recent !== undefined)) ||
         typeof row.source !== 'string' ||
         !row.source.trim() ||
         typeof row.timestamp !== 'string' ||
@@ -233,6 +253,7 @@ export function readMarket(market: Market, data: Snapshot, now: number): MarketS
     localExpiry,
     stream,
     hkVendor,
+    ...(futu ? { hkProvider: 'futu' as const } : {}),
     connection: 'Connected',
     diagnostics,
   }
@@ -244,6 +265,8 @@ export function updateMarket(
   now: number,
 ): MarketState {
   const row = next.rows[0]
+  // An adapter switch invalidates even same-symbol prices and withdrawn marks.
+  if (prev?.hkProvider !== next.hkProvider) prev = undefined
   const prior = new Map([...(prev?.frozen ?? []), ...(prev?.rows ?? [])].map((q) => [q.id, q]))
   const deadlines = new Map<string, number>()
   // The gateway returns all current HK marks. An omitted counter is no

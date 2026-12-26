@@ -192,9 +192,14 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
         unsupported: hk?.stream
           ? series
             ? '港股推送未获同源历史权限'
-            : '港股推送协议尚未核实，通道未开通'
+            : hk?.hkProvider === 'futu'
+              ? 'OpenD 协议或行情权限不适用'
+              : '港股推送协议尚未核实，通道未开通'
           : '数据源暂不支持该资产或区间',
-        offline: '暂时无法连接数据源，请检查网络',
+        offline:
+          hk?.hkProvider === 'futu'
+            ? '请检查本机富途 OpenD 的登录状态和港股权限'
+            : '暂时无法连接数据源，请检查网络',
         throttled: '数据源限流，请稍后重试',
       }[failure.code]
       if (retry) res.setHeader('Retry-After', String(Math.ceil(retry / 1000)))

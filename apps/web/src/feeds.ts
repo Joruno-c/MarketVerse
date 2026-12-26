@@ -127,6 +127,11 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
               rows: [],
               stream,
               hkVendor: market === 'HK' ? (stream ? 'live' : failure.hkVendor) : undefined,
+              hkProvider:
+                market === 'HK' && stream
+                  ? (failure.hkProvider ??
+                    (failure.issue === 'gateway' ? prev?.hkProvider : undefined))
+                  : undefined,
               error: failureMessage(market, failure),
               issue: failure.issue,
               retryAt: until,

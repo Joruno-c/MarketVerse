@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Market, Quote } from '@marketverse/shared'
-import { quotes } from '@marketverse/market-engine'
+import { quotes, hkTradeSegment } from '@marketverse/market-engine'
 import { Radio, RefreshCw, ChevronRight, ArrowUpDown } from 'lucide-react'
 import { type MarketState, type useFeeds } from './feeds'
 import { cities } from './state'
@@ -56,8 +56,12 @@ export function SourceBadge({
       <Radio size={14} />
       {row && snap ? (
         <>
-          {snap.hkVendor === 'live' ? '港股推送' : row.source.split(' · ')[0]} {mode(row)} ·{' '}
-          {count(snap)}
+          {snap.hkProvider === 'futu'
+            ? '富途 OpenD'
+            : snap.hkVendor === 'live'
+              ? '港股推送'
+              : row.source.split(' · ')[0]}{' '}
+          {mode(row)} · {count(snap)}
         </>
       ) : (
         status(snap)
@@ -109,6 +113,10 @@ function QuoteTimes({ rows }: { rows: Quote[] }) {
 }
 
 function recovery(state: MarketState | undefined, now: number) {
+  if (state?.hkProvider === 'futu' && state.connection === 'Connected' && !state.rows.length)
+    return hkTradeSegment(now) === undefined
+      ? '港股当前不在连续交易时段，未订阅富途 OpenD。'
+      : '富途 OpenD 正在等待可核实的新成交，暂不估值。'
   if (state?.hkVendor === 'live' && state.connection === 'Connected' && !state.rows.length)
     return '暂无可核实的港元成交，正在等待下一笔有效报价。'
   if (!state?.error) return '等候数据源响应…'
@@ -182,7 +190,9 @@ function QuoteDetails({
       </div>
       {row && state ? (
         <>
-          <div className="quote-source">{row.source}</div>
+          <div className="quote-source">
+            {state.hkProvider === 'futu' ? '富途 OpenD · 港元柜台' : row.source}
+          </div>
           <Coverage state={state} />
           <QuoteTimes rows={state.rows} />
           {state.expires && (
@@ -209,7 +219,9 @@ function QuoteDetails({
             {market === 'CRYPTO' && '涨跌按滚动 24 小时计算，成交额为估算值。'}
             {row.source === 'Finnhub' && '此来源暂不提供日线图。'}
             {state.hkVendor === 'live' &&
-              '试点仅含核准的港元柜台，按股核对完整分钟。未接入同源日线。'}
+              (state.hkProvider === 'futu'
+                ? '仅显示最新成交，无法核实完整分钟量，不计算 VWAP，也不拼接其他来源的日线。'
+                : '试点仅含核准的港元柜台，按股核对完整分钟。未接入同源日线。')}
             {state.hkVendor === 'eodhd' && '港股成交量按来源单位列示，未换算成股或手。'}
           </p>
         </>
