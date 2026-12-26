@@ -9,6 +9,8 @@
   <a href="https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml">跨平台验证</a>
 </p>
 
+> **v2.3 候选版正在验收。** 在行情表选中一家公司，进入「建筑」就能核对楼高、装修和成交活动。回到「我的帝国」，对照两张快照，看看市值的变化有多少来自股价、汇率和加仓。查看[验证记录](docs/VERIFICATION.md)或[下载上个正式版](#下载体验)。
+
 **如果你能走进自己的投资组合，第一眼会看见什么？**
 
 屏幕上，一家公司可以缩成四个字母和一个不断跳动的数字。屏幕外，晶圆厂还在轮班，码头的吊机正把货物装上船。金融看起来是虚拟的，可数字背后的生意是真的，你为攒下这笔钱花去的时间也是真的。
@@ -150,7 +152,7 @@ pnpm start
 
 启动后在当前电脑打开[首页](http://127.0.0.1:5173/)、[轻量模式](http://127.0.0.1:5173/?renderer=cpu)或[全市场版图](http://127.0.0.1:5173/#atlas)。文档中的 `127.0.0.1` 都指向正在使用的设备。另一台电脑需要单独启动应用。每个行业街区默认 25 栋，可在 9 至 500 栋间调整。
 
-开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.2.2-demo.html` 复制到目标电脑即可。
+开发时可用 `pnpm dev` 热更新。只需离线单页时，安装依赖后执行 `pnpm package:demo`，将 `artifacts/MarketVerse-v2.3.0-demo.html` 复制到目标电脑即可。
 
 [文件索引](#仓库文件索引) · [数据覆盖](docs/WORLD.md) · [社区与隐私](docs/COMMUNITY.md) · [GitHub 跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml) · [贡献指南](CONTRIBUTING.md)
 
@@ -167,6 +169,17 @@ pnpm start
 | 离线试玩           | [单个 HTML 文件](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.2/MarketVerse-v2.2.2-demo.html)                                                                                                                        | 仅模拟价格变化，不连接行情或读取账本。关闭后重置                |
 
 请同时下载[中文启动指南](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.2/MarketVerse-v2.2.2-START.txt)和[SHA-256 清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.2.2/SHA256SUMS-v2.2.2.txt)，按[说明核对文件](docs/START.md)。桌面包未签名，macOS 未公证，系统可能拦截。请保留安全防护。完整包自带运行环境，启动后请保留服务窗口。单独发送 `127.0.0.1` 网址无法访问另一台电脑的程序。
+
+<details>
+<summary>v2.3.0 候选包发布核对清单（发布前链接不可用）</summary>
+
+以下链接供维护者在[正式发布页](https://github.com/Joruno-c/MarketVerse/releases/tag/v2.3.0)上线后核对八个文件。发布前请使用上方的 v2.2.2。
+
+- [Windows 安装程序](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-setup-win-x64.exe) · [Windows 便携包](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-win-x64.zip)
+- [macOS Apple 芯片](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-macos-arm64.zip) · [macOS Intel](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-macos-x64.zip) · [Linux x64](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-linux-x64.tar.gz)
+- [离线演示](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-demo.html) · [启动说明](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/MarketVerse-v2.3.0-START.txt) · [校验清单](https://github.com/Joruno-c/MarketVerse/releases/download/v2.3.0/SHA256SUMS-v2.3.0.txt)
+
+</details>
 
 <details>
 <summary><strong>安装、升级、轻量模式和本机地址打不开时的处理</strong></summary>
