@@ -1,10 +1,13 @@
 import { FeedDiagnostics } from './feedDiagnostics'
 import { existsSync, readFileSync } from 'node:fs'
-import { parseLocalEnv } from './feedSettings'
+import { parseLocalEnv, validCredential } from './feedSettings'
 import { MinuteArchive } from './minuteArchive'
 import { ProviderError, quotes, type HistoryRange } from '@marketverse/market-engine'
 import type { Market, WorldItem, RealRow } from '@marketverse/shared'
 import {
+  HkLive,
+  hkLiveSource,
+  hkPilotListings,
   UsLive,
   KrakenTicker,
   fetchCryptoSeries,
@@ -32,6 +35,8 @@ export function gatewayOptions(get: (key: string) => string) {
     eod: get('EODHD_API_TOKEN'),
     hk: get('TUSHARE_TOKEN'),
     hkVendor,
+    hkLiveEnabled: get('MARKETVERSE_HK_LIVE') === 'true',
+    hkLiveKey: get('HK_LIVE_API_KEY'),
     tushareWorld: get('TUSHARE_CN_WORLD') === 'true',
     tushareBJShares:
       Boolean(get('TUSHARE_TOKEN')) &&
@@ -72,17 +77,25 @@ export class Feeds {
       diagnostics?: boolean
       us?: string
       hkVendor?: HKVendor
+      hkLiveEnabled?: boolean
+      hkLiveKey?: string
     } = config(),
     private readonly request = limited,
     private readonly crypto = new KrakenTicker(),
     private readonly us = keys.us ? new UsLive(keys.us) : undefined,
     private readonly cryptoHistory = new MinuteArchive('CRYPTO'),
     private readonly usHistory = new MinuteArchive('US', keys.us),
+    private readonly hkStream?: HkLive,
   ) {
     if (keys.diagnostics) {
       const kraken = new FeedDiagnostics('CRYPTO', 'Kraken', true)
       this.observations.set('CRYPTO', kraken)
       this.crypto.observer = kraken.observe
+      if (this.hkStream && keys.hkLiveEnabled) {
+        const hk = new FeedDiagnostics('HK', hkLiveSource, true)
+        this.observations.set('HK', hk)
+        this.hkStream.observer = hk.observe
+      }
       if (this.us) {
         const finnhub = new FeedDiagnostics('US', 'Finnhub', false)
         this.observations.set('US', finnhub)
@@ -101,22 +114,57 @@ export class Feeds {
   get streamingUS() {
     return !!this.us
   }
-  get hkVendor(): HKVendor {
+  get hkVendor(): HKVendor | 'live' {
+    if (this.keys.hkLiveEnabled) return 'live'
     return this.keys.hkVendor === 'eodhd' ? 'eodhd' : 'tushare'
+  }
+  hkMetadata() {
+    const hkVendor = this.hkVendor
+    const stream = hkVendor === 'live'
+    const slots = (
+      stream
+        ? hkPilotListings
+        : equityUniverse('HK', hkVendor === 'eodhd' ? this.keys.eod : this.keys.hk, this.keys.full)
+    ).map((q) => q.id)
+    return { hkVendor, stream, slots, expected: slots.length }
+  }
+  private async liveHongKong() {
+    if (this.keys.hkVendor === 'eodhd' || !validCredential(this.keys.hkLiveKey ?? '')) {
+      this.hkStream?.close()
+      throw new ProviderError('unconfigured')
+    }
+    // No approved transport is provided in the production build.
+    if (!this.hkStream) throw new ProviderError('unsupported')
+    const metadata = this.hkMetadata()
+    const rows = await this.hkStream.read()
+    if (
+      this.hkVendor !== 'live' ||
+      rows.some(
+        (row) =>
+          !metadata.slots.includes(row.id) || row.mode !== 'live' || row.source !== hkLiveSource,
+      )
+    )
+      throw new ProviderError('offline')
+    return { ...metadata, rows, ...this.observed('HK', rows) }
   }
   // Select the same adapter and credential for quotes and history. Never try
   // a second provider on missing permissions, an empty result or throttling.
   private stockSource(market: Exclude<Market, 'CRYPTO'>) {
-    const vendor: HKVendor = market === 'HK' ? this.hkVendor : 'eodhd'
+    if (market === 'HK') {
+      if (this.hkVendor === 'live') throw new ProviderError('unsupported')
+      this.hkStream?.close()
+    }
+    const vendor: HKVendor = market === 'HK' && this.hkVendor === 'tushare' ? 'tushare' : 'eodhd'
     return {
       vendor,
       key: vendor === 'tushare' ? this.keys.hk : this.keys.eod,
-      metadata: market === 'HK' ? { hkVendor: vendor } : {},
+      metadata: market === 'HK' ? this.hkMetadata() : {},
     }
   }
   close() {
     this.crypto.close()
     this.us?.close()
+    this.hkStream?.close()
   }
   private async load(key: string, vendor: string, ttl: number, work: () => Promise<unknown>) {
     const existing = this.cache.get(key)
@@ -143,13 +191,11 @@ export class Feeds {
   snapshot(m: Market | 'FX') {
     if (m === 'FX') return this.load(m, 'fx', 1800000, () => fetchFx(this.request))
     if (m === 'CRYPTO')
-      return this.crypto
-        .read()
-        .then(async (rows) => ({
-          ...this.observed(m, rows),
-          rows: await this.cryptoHistory.attach(rows),
-          expected: 48,
-        }))
+      return this.crypto.read().then(async (rows) => ({
+        ...this.observed(m, rows),
+        rows: await this.cryptoHistory.attach(rows),
+        expected: 48,
+      }))
     if (m === 'US' && this.us) {
       const slots = quotes
         .filter(
@@ -165,6 +211,7 @@ export class Feeds {
         expected: slots.length,
       }))
     }
+    if (m === 'HK' && this.hkVendor === 'live') return this.liveHongKong()
     const { key, vendor, metadata } = this.stockSource(m)
     const slots = equityUniverse(m, key, this.keys.full).map((q) => q.id)
     const expected = slots.length

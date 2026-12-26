@@ -1,6 +1,6 @@
 import { history, quotes, type HistoryRange } from '@marketverse/market-engine'
 import type { Quote, RealPoint, AdjustedDaily, WorldBar } from '@marketverse/shared'
-import { hkVendorTag, type HkVendor } from './hkQuotes'
+import { hkVendorFor, hkVendorTag, type HkVendor } from './hkQuotes'
 
 const nominal = 'AlphaDojo · 港股名义收市参考'
 const singleSource = new Set([
@@ -14,6 +14,8 @@ const singleSource = new Set([
 // A detail quote overlays a directory entry on this device. Its history
 // route would still resolve the underlying public entry, not the overlay.
 export function worldHistoryNotice(q: Quote) {
+  if (hkVendorFor(q) === 'live')
+    return '港股推送没有配套的同源日线。可在分时图查看本次会话收到的港元成交。'
   if (!q.worldQuote || q.mode === 'demo' || q.market === 'CRYPTO') return
   if (q.source === nominal) return '名义收市参考价可能在成交区间外，不能用作成交价绘制分时或 K 线。'
   if (q.source === 'EODHD · 单股收盘') return '当前仅有一个交易日的收盘价，缺少同源分时和历史日线。'
@@ -131,6 +133,7 @@ function historyKey(path: string, vendor?: HkVendor) {
 }
 
 export function cachedHistory(path: string, vendor?: HkVendor) {
+  if (vendor === 'live') return
   const entry = cache.get(historyKey(path, vendor))
   return entry && entry.expires > Date.now() ? entry.points : undefined
 }
@@ -294,7 +297,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
 
 /** Memory only. Concurrent requests share a promise, including Strict Mode's double mount. */
 export function loadHistory(path: string, vendor?: HkVendor): Promise<RealPoint[]> {
-  if (!path) return Promise.reject(new Error('当前报价没有配套的同源日线'))
+  if (!path || vendor === 'live') return Promise.reject(new Error('当前报价没有配套的同源日线'))
   const points = cachedHistory(path, vendor)
   if (points) return Promise.resolve(points)
   const key = historyKey(path, vendor)

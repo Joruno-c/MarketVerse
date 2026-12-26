@@ -324,3 +324,22 @@ describe('按完整分钟计算相对成交活动', () => {
     ).toBe('Invalid')
   })
 })
+it('获准港元推送的量按原始股数与来源隔离，不标为股票快照', () => {
+  const q: Quote = {
+    ...quotes.find((v) => v.symbol === '0700.HK')!,
+    mode: 'live',
+    source: 'HK · 授权成交',
+    timestamp: '2026-12-14T02:10:00Z',
+  }
+  const now = Date.parse(q.timestamp)
+  expect(minuteSeries(q)).toMatchObject({
+    source: q.source,
+    market: 'HK',
+    coverage: q.source + ':1m',
+    unit: 'shares',
+    basis: 'raw',
+  })
+  expect(activityFor(q, { now }).coverage).toBe('港股港元柜台成交推送')
+  expect(activityFor({ ...q, currency: 'CNY' }, { now }).coverage).not.toContain('推送')
+  expect(activityFor({ ...q, mode: 'delayed' }, { now }).coverage).not.toContain('推送')
+})

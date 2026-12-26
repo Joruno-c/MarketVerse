@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { quotes } from '@marketverse/market-engine'
-import type { FeedObserver } from '@marketverse/market-engine/server'
+import { ProviderError, quotes } from '@marketverse/market-engine'
+import { type FeedObserver, hkPilotListings, hkLiveSource } from '@marketverse/market-engine/server'
 import type { RealRow } from '@marketverse/shared'
 import { verifyFeeds } from './acceptance'
 
@@ -236,4 +236,85 @@ test.each([null, 49])('成品分钟不能自证正确，独立记录为 %s 时�
   const result = await verifyFeeds(keys, io, undefined, 'finnhub')
   expect(result[0].ok).toBe(false)
   expect(result[0].evidence).toContain(actual === null ? '完整成交分钟' : '不一致')
+})
+test('港股推送默认不启动；显式验收区分权限、协议、超时、限流和无成交', async () => {
+  const creds = { ...keys, hkLiveEnabled: true, hkLiveKey: secret }
+  const { io } = fixture()
+  const hkLive = vi.fn(() => stream('US', false))
+  const injected = { ...io, hkLive }
+  await verifyFeeds(creds, injected)
+  expect(hkLive).not.toHaveBeenCalled()
+  const run = async (links: typeof io = io, options: typeof creds = creds) =>
+    (await verifyFeeds(options, links, undefined, 'hk-live'))[0]
+  expect((await run()).evidence).toContain('协议')
+  expect((await run(injected, { ...creds, hkLiveKey: '' })).evidence).toContain('未配置')
+  expect((await run(injected, { ...creds, hkLiveEnabled: false })).evidence).toContain('开关')
+  expect(hkLive).not.toHaveBeenCalled()
+  expect((await run(injected)).evidence).toContain('超时')
+  hkLive.mockImplementationOnce(() => {
+    throw new ProviderError('throttled', 10000)
+  })
+  expect((await run(injected)).evidence).toContain('10 秒')
+  hkLive.mockImplementationOnce(() => {
+    throw new Error(secret)
+  })
+  const hidden = await run(injected)
+  expect(hidden.ok).toBe(false)
+  expect(JSON.stringify(hidden)).not.toContain(secret)
+})
+test.each(['denied', 'quiet', 'trade'])('港股单项检查真实分支与合成传输 %s', async (mode) => {
+  vi.setSystemTime(Date.parse('2026-12-14T01:33:00Z'))
+  const { io } = fixture()
+  const hkLive = () => {
+    const stream = {
+      close: vi.fn(),
+      observer: undefined as FeedObserver | undefined,
+      subscribed: false,
+      async read(): Promise<RealRow[]> {
+        const now = Date.now()
+        if (!this.subscribed)
+          for (const { id } of hkPilotListings) {
+            this.observer?.({ id, kind: 'request', receivedAtMs: now })
+            this.observer?.({
+              id,
+              kind: mode === 'denied' ? 'denied' : 'confirm',
+              receivedAtMs: now,
+            })
+          }
+        this.subscribed = true
+        if (mode !== 'trade') return []
+        const id = hkPilotListings[0].id
+        this.observer?.({
+          id,
+          kind: 'trade',
+          price: 123,
+          time: now,
+          receivedAtMs: now,
+          volume: 4,
+          fingerprint: 'test-only',
+          latest: true,
+        })
+        return [
+          {
+            id,
+            source: hkLiveSource,
+            mode: 'live',
+            timestamp: new Date(now).toISOString(),
+            price: 123,
+          },
+        ]
+      },
+    }
+    return stream
+  }
+  const [result] = await verifyFeeds(
+    { ...keys, hkLiveEnabled: true, hkLiveKey: secret },
+    { ...io, hkLive },
+    undefined,
+    'hk-live',
+  )
+  expect(result.ok).toBe(mode === 'trade')
+  expect(result.evidence).toContain(
+    mode === 'trade' ? '5 / 5' : mode === 'quiet' ? '无合格新成交' : '授权无效',
+  )
 })

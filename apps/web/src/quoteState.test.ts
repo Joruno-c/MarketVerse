@@ -203,3 +203,109 @@ test('仅接受与直播报价一一匹配的本次收件信息，损坏时不�
   }
   expect(read([update, update]).diagnostics).toBeUndefined()
 })
+test('仅白名单港元数据、实时标签和来源完全一致时启用推送，缺价不切回延迟报价', () => {
+  const timestamp = '2026-12-14T02:15:00Z'
+  const at = Date.parse(timestamp)
+  const row: RealRow = {
+    id: 'HKEX:stock:0700.HK:HKD',
+    source: 'HK · 授权成交',
+    mode: 'live',
+    timestamp,
+    price: 520,
+  }
+  const packet = { rows: [row], stream: true, hkVendor: 'live', expected: 5 }
+  const market = readMarket('HK', packet, at)
+  expect(market).toMatchObject({
+    stream: true,
+    hkVendor: 'live',
+    rows: [{ price: 520, currency: 'HKD' }],
+  })
+  expect(market.expires).toBeUndefined()
+  for (const inconsistent of [
+    { hkVendor: undefined },
+    { hkVendor: 'eodhd' },
+    { stream: false },
+    { stream: undefined },
+    { rows: [{ ...row, mode: 'delayed' as const }] },
+    { rows: [{ ...row, source: 'Finnhub' }] },
+    { rows: [{ ...row, currency: 'CNY' }] },
+    { rows: [{ ...row, market: 'US' }] },
+    { rows: [{ ...row, id: 'HKEX:stock:0941.HK:HKD' }] },
+    { rows: [{ ...row, timestamp: '2026-12-14T04:14:00Z' }] },
+    { rows: [row, { ...row, id: 'HKEX:stock:9988.HK:HKD', kind: 'etf' }] },
+    { slots: ['HKEX:stock:0941.HK:HKD', row.id], expected: 2 },
+  ])
+    expect(() => readMarket('HK', { ...packet, ...inconsistent }, at)).toThrow('invalid')
+  expect(() => readMarket('US', { ...packet, rows: [{ ...row, id: apple.id }] }, at)).toThrow(
+    'invalid',
+  )
+  const fail = gatewayFailure({ code: 'unconfigured', hkVendor: 'live', stream: true })
+  expect(failureMessage('HK', fail)).toContain('港股推送')
+  expect(failureMessage('HK', fail)).not.toContain('TUSHARE')
+  const off = updateMarket(
+    market,
+    { rows: [], stream: true, hkVendor: 'live', connection: 'Reconnecting' },
+    at,
+  )
+  expect(off.rows).toEqual([])
+  expect(off.frozen).toHaveLength(1)
+  const delayed = readMarket(
+    'HK',
+    { rows: [{ ...row, mode: 'delayed', source: 'Tushare · 港股日终' }] },
+    at,
+  )
+  const switched = updateMarket(off, delayed, at)
+  expect(switched.frozen).toBeUndefined()
+  expect(switched.diagnostics).toBeUndefined()
+  expect(switched.rows[0].minutes).toBeUndefined()
+})
+test('明确的港股空快照清空现价和冻结楼高，省略单一柜台也拒绝同刻或更旧的报价反弹', () => {
+  const timestamp = '2026-12-14T02:15:00Z'
+  const at = Date.parse(timestamp)
+  const row: RealRow = {
+    id: 'HKEX:stock:0700.HK:HKD',
+    source: 'HK · 授权成交',
+    mode: 'live',
+    timestamp,
+    price: 520,
+  }
+  const other = { ...row, id: 'HKEX:stock:9988.HK:HKD', price: 109 }
+  const metadata = { stream: true, hkVendor: 'live', expected: 2, slots: [row.id, other.id] }
+  const snapshot = (...rows: RealRow[]) => readMarket('HK', { ...metadata, rows }, at + 2000)
+  const initial = snapshot(row, other)
+  const missing = updateMarket(initial, snapshot(other), at)
+  expect(missing.rows.map((q) => q.id)).toEqual([other.id])
+  expect(missing.frozen).toBeUndefined()
+  expect(missing.withdrawn?.get(row.id)).toBe(at)
+  const offline = updateMarket(
+    missing,
+    { rows: [], hkVendor: 'live', stream: true, connection: 'Reconnecting' },
+    at,
+  )
+  expect(offline.frozen?.map((q) => q.id)).toEqual([other.id])
+  const empty = updateMarket(offline, snapshot(), at)
+  expect(empty).toMatchObject({ ...metadata, connection: 'Connected', rows: [] })
+  expect(empty.frozen).toBeUndefined()
+  expect(empty.withdrawn?.size).toBe(2)
+  const stale = updateMarket(
+    empty,
+    snapshot(row, { ...other, timestamp: '2026-12-14T02:14:59Z' }),
+    at,
+  )
+  expect(stale.rows).toEqual([])
+  expect(stale.frozen).toBeUndefined()
+  const fresh = updateMarket(
+    stale,
+    snapshot({ ...row, timestamp: '2026-12-14T02:15:01Z', price: 525 }),
+    at + 1000,
+  )
+  expect(fresh.rows.map((q) => q.price)).toEqual([525])
+  expect(fresh.withdrawn?.has(row.id)).toBe(false)
+  expect(fresh.withdrawn?.get(other.id)).toBe(at)
+  expect(() =>
+    readMarket('HK', { ...metadata, rows: [row] }, Date.parse('2026-12-14T05:02:00Z')),
+  ).toThrow('invalid')
+  expect(() => readMarket('HK', { ...metadata, rows: [], stream: false }, at)).toThrow('invalid')
+  expect(() => readMarket('US', { rows: [], stream: true }, at)).toThrow('invalid')
+  expect(() => readMarket('HK', { rows: [], stream: false }, at)).toThrow('invalid')
+})

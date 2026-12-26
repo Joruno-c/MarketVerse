@@ -11,6 +11,7 @@ const tests: Record<IndividualCheck, string> = {
   tushare: 'Tushare 港股 · 日终和历史日线',
   'eodhd-us': 'EODHD 美股 · 延迟快照和日线',
   'eodhd-cn': 'EODHD A 股 · 延迟快照和日线',
+  'hk-live': '港股试点 · 仅检查授权、订阅与新成交',
   'eodhd-hk': 'EODHD 港股 · 备选延迟快照和日线',
 }
 
@@ -40,7 +41,13 @@ function status(state: ReturnType<typeof localSettings>, out: ConsoleIO['out']) 
   )
   out(
     '  内置港股  ' +
-      (state.hkEod ? 'EODHD 延迟快照' : 'Tushare 日终') +
+      (state.hkLiveEnabled
+        ? state.hkEod
+          ? '开关冲突，港股推送未核实'
+          : '试点协议未核实，未开通'
+        : state.hkEod
+          ? 'EODHD 延迟快照'
+          : 'Tushare 日终') +
       (state.fromEnv('hkVendor') ? ' · 系统环境变量优先' : ''),
   )
   out('模拟城市可离线运行。加密资产、外汇和美股公开样本无需个人密钥。')
@@ -54,7 +61,12 @@ export async function runCheck(
   const only = mode === 'personal' || mode === 'public' ? undefined : mode
   const state = mode === 'public' ? undefined : localSettings(dir)
   const hkVendor = state?.hkEod ? ('eodhd' as const) : ('tushare' as const)
-  const keys = state && { ...state.keys, hkVendor }
+  const keys = state && {
+    ...state.keys,
+    hkVendor,
+    hkLiveEnabled: state.hkLiveEnabled,
+    hkLiveKey: state.hkLiveKey,
+  }
   if (only) out('仅验收 ' + tests[only] + '。单项结果不代表全部通过。')
   else if (keys)
     out(
@@ -64,7 +76,8 @@ export async function runCheck(
           : 'Tushare 日终行情，不含 EODHD 港股。预计使用 14 次个人 EODHD 额度。'),
     )
   else out('仅检查公开行情，不读取个人授权。')
-  if (keys) out('本次会使用已选来源的账户额度。')
+  if (only === 'hk-live') out('试点协议与权限未核实。当前版本不发起真实港股推送请求。')
+  else if (keys) out('本次会使用已选来源的账户额度。')
   if (!only || only === 'finnhub') out('等待重连和完整分钟，约需两分钟。时间差包含休市及上游延迟。')
   const rows = await verifyFeeds(
     keys,
@@ -92,7 +105,9 @@ export async function manageFeeds(
     status(state, out)
     if (!interactive) return
     out('\n1  设置 Finnhub    2  设置 EODHD    3  设置 Tushare    4  切换港股来源')
-    individualChecks.forEach((name, i) => out(String(i + 5) + '  检查 ' + tests[name]))
+    individualChecks.forEach((name, i) =>
+      out((name === 'hk-live' ? 'L' : String(i + 5)) + '  检查 ' + tests[name]),
+    )
     out('P  检查公开行情    0  退出')
     const choice = (await ask('输入选项并回车')).toLowerCase()
     if (!choice || choice === '0') return
@@ -120,6 +135,10 @@ export async function manageFeeds(
       continue
     }
     if (choice === '4') {
+      if (state.hkLiveEnabled) {
+        out('请先关闭 MARKETVERSE_HK_LIVE 并重启，再切换延迟来源。')
+        continue
+      }
       if (state.fromEnv('hkVendor')) {
         out('系统环境变量优先，请更新 MARKETVERSE_HK_EODHD。')
         continue
@@ -137,11 +156,13 @@ export async function manageFeeds(
       continue
     }
     const mode =
-      choice === 'p'
-        ? 'public'
-        : /^[5-9]$/.test(choice)
-          ? individualChecks[Number(choice) - 5]
-          : undefined
+      choice === 'l'
+        ? 'hk-live'
+        : choice === 'p'
+          ? 'public'
+          : /^[5-9]$/.test(choice)
+            ? individualChecks[Number(choice) - 5]
+            : undefined
     if (!mode) {
       out('请输入菜单中的单个选项。')
       continue

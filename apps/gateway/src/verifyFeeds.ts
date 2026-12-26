@@ -50,7 +50,7 @@ const flags = parseFlags(process.argv.slice(2))
 try {
   if (!flags) {
     console.error(
-      '用法为 pnpm verify:feeds [--status | --setup | --personal | --only=finnhub|tushare|eodhd-us|eodhd-cn|eodhd-hk]。请勿把密钥放在命令行。',
+      '用法为 pnpm verify:feeds [--status | --setup | --personal | --only=finnhub|tushare|eodhd-us|eodhd-cn|eodhd-hk|hk-live]。请勿把密钥放在命令行。',
     )
     process.exitCode = 2
   } else if (flags.mode === 'setup' || flags.mode === 'status') {

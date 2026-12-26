@@ -1,4 +1,4 @@
-import { KrakenTicker } from '@marketverse/market-engine/server'
+import { HkLive, hkPilotListings, KrakenTicker } from '@marketverse/market-engine/server'
 import { quotes } from '@marketverse/market-engine'
 import { describe, expect, it, vi } from 'vitest'
 import { config, gatewayOptions, Feeds } from './feeds'
@@ -119,5 +119,106 @@ it('默认关闭会话统计；同一成交重复取快照时保持原序号，�
       expect(first).not.toHaveProperty('diagnostics')
     }
     feeds.close()
+  }
+})
+it('港股试点开关独立，默认、旧开关、凭证和未核准协议不能自行开通', async () => {
+  const request = vi.fn<typeof fetch>()
+  const options = (settings: Record<string, string>) => gatewayOptions((k) => settings[k] ?? '')
+  const key = { HK_LIVE_API_KEY: 'SENSITIVE-LOCAL-VALUE' }
+  const on = { MARKETVERSE_HK_LIVE: 'true' }
+  const old = { MARKETVERSE_HK_EODHD: 'true' }
+  for (const vars of [{}, key, old, { ...key, HKEX_AUTHORIZED: 'true' }]) {
+    const feed = new Feeds(options(vars), request)
+    expect(feed.hkVendor).toBe('MARKETVERSE_HK_EODHD' in vars ? 'eodhd' : 'tushare')
+    feed.close()
+  }
+  for (const [vars, code] of [
+    [on, 'unconfigured'],
+    [{ ...on, ...key }, 'unsupported'],
+    [{ ...on, ...key, ...old }, 'unconfigured'],
+  ] as const) {
+    const feed = new Feeds(options(vars), request)
+    expect(feed.hkVendor).toBe('live')
+    await expect(async () => feed.snapshot('HK')).rejects.toMatchObject({ code })
+    expect(() => feed.history('HK', '0700.HK', '1Y')).toThrow('unsupported')
+    feed.close()
+  }
+  expect(request).not.toHaveBeenCalled()
+})
+it('获准试点复用连接，快照与失败响应的名单一致，切源后关闭旧连接', async () => {
+  const request = vi.fn<typeof fetch>()
+  const close = vi.fn()
+  const connect = vi.fn(() => ({ subscribe: vi.fn(), unsubscribe: vi.fn(), close }))
+  const opts = gatewayOptions((k) =>
+    k === 'MARKETVERSE_HK_LIVE' ? 'true' : k === 'HK_LIVE_API_KEY' ? 'SENSITIVE-LOCAL-VALUE' : '',
+  )
+  const feed = new Feeds(
+    opts,
+    request,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    new HkLive(connect),
+  )
+  for (let i = 0; i < 2; i++)
+    expect(await feed.snapshot('HK')).toMatchObject({
+      hkVendor: 'live',
+      stream: true,
+      expected: 5,
+      slots: hkPilotListings.map((q) => q.id),
+      rows: [],
+    })
+  expect(connect).toHaveBeenCalledOnce()
+  opts.hkLiveEnabled = false
+  expect(() => feed.snapshot('HK')).toThrow('unconfigured')
+  expect(close).toHaveBeenCalledOnce()
+  expect(request).not.toHaveBeenCalled()
+  feed.close()
+})
+it('撤销港元柜台唯一成交后网关返回有效的空快照，收件诊断也不再暴露已撤的价格', async () => {
+  const request = vi.fn<typeof fetch>()
+  const instant = Date.parse('2026-12-14T02:10:00Z')
+  const identity = { symbol: '0700.HK', currency: 'HKD', market: 'HK', kind: 'stock' }
+  let post!: (frame: unknown) => void
+  const stream = new HkLive(
+    (send) => {
+      post = send
+      return {
+        subscribe() {
+          send({ ...identity, type: 'subscribed', complete: true })
+        },
+        close: vi.fn(),
+        unsubscribe: vi.fn(),
+      }
+    },
+    () => instant,
+  )
+  const opts = {
+    ...gatewayOptions((k) =>
+      k === 'MARKETVERSE_HK_LIVE' ? 'true' : k === 'HK_LIVE_API_KEY' ? 'SENSITIVE-LOCAL-VALUE' : '',
+    ),
+    diagnostics: true,
+  }
+  const feed = new Feeds(opts, request, undefined, undefined, undefined, undefined, stream)
+  try {
+    const event = { ...identity, time: instant, tradeId: 'gateway' }
+    await feed.snapshot('HK')
+    post({ ...event, type: 'trade', price: 520, size: 30, unit: 'shares' })
+    expect(await feed.snapshot('HK')).toMatchObject({
+      rows: [{ price: 520 }],
+      diagnostics: { updates: [{ price: 520 }] },
+    })
+    post({ ...event, type: 'cancel' })
+    expect(await feed.snapshot('HK')).toMatchObject({
+      hkVendor: 'live',
+      stream: true,
+      expected: 5,
+      rows: [],
+      diagnostics: { updates: [] },
+    })
+    expect(request).not.toHaveBeenCalled()
+  } finally {
+    feed.close()
   }
 })

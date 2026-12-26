@@ -1,3 +1,4 @@
+import { hkLiveQuote } from './hkLiveIdentity'
 import type {
   ActivityInfo,
   IndicatorInfo,
@@ -215,7 +216,8 @@ function recent(q: Quote, info: ActivityInfo, o: IndicatorOptions, seed: number,
       !sameSeries(current, minuteSeries(q)) ||
       !(
         (q.source === 'Kraken' && q.market === 'CRYPTO') ||
-        (q.source === 'Finnhub' && q.market === 'US')
+        (q.source === 'Finnhub' && q.market === 'US') ||
+        hkLiveQuote(q)
       ))
   )
     return []
@@ -374,7 +376,9 @@ export function indicatorsFor(q: Quote, o: IndicatorOptions = {}): IndicatorInfo
             ? '模拟收盘价加权（近似）'
             : crypto
               ? 'Kraken 分钟 VWAP 加权'
-              : 'Finnhub 授权逐笔聚合'),
+              : hkLiveQuote(q)
+                ? '港股港元柜台授权逐笔聚合'
+                : 'Finnhub 授权逐笔聚合'),
         demo,
       )
   }

@@ -1,8 +1,17 @@
-import { indicatorMinutes, minuteSeries, sameSeries } from '@marketverse/market-engine'
+import {
+  hkPilotIds,
+  hkLiveSource,
+  hkLiveQuote,
+  marketSession,
+  indicatorMinutes,
+  minuteSeries,
+  sameSeries,
+} from '@marketverse/market-engine'
 import type { MinuteBar, Quote, RecentMinutes } from '@marketverse/shared'
 
 const minute = 60_000
 const day = 1440 * minute
+const hongKong = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong' })
 const newYork = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York' })
 
 function position(bars: MinuteBar[], time: number) {
@@ -17,10 +26,12 @@ function position(bars: MinuteBar[], time: number) {
 }
 
 function merge(previous: RecentMinutes | undefined, q: Quote): RecentMinutes | undefined {
+  const hk = hkLiveQuote(q)
+  const venueDay = hk ? hongKong : newYork
   const crypto = q.market === 'CRYPTO' && q.source === 'Kraken'
   if (
     q.mode !== 'live' ||
-    (!crypto && !(q.market === 'US' && q.source === 'Finnhub')) ||
+    (!crypto && !hk && !(q.market === 'US' && q.source === 'Finnhub')) ||
     (q.splitFactor !== undefined && !(Number.isFinite(q.splitFactor) && q.splitFactor > 0))
   )
     return
@@ -29,9 +40,9 @@ function merge(previous: RecentMinutes | undefined, q: Quote): RecentMinutes | u
   const series = minuteSeries(q)
   const current = q.recent
   if (current && !sameSeries(current, series)) return
-  const date = crypto ? Math.floor(end / day) : newYork.format(end)
+  const date = crypto ? Math.floor(end / day) : venueDay.format(end)
   const sameDay = (start: number) =>
-    (crypto ? Math.floor(start / day) : newYork.format(start)) === date
+    (crypto ? Math.floor(start / day) : venueDay.format(start)) === date
   const retained =
     previous &&
     sameSeries(previous, series) &&
@@ -74,6 +85,7 @@ function merge(previous: RecentMinutes | undefined, q: Quote): RecentMinutes | u
         start < end - 25 * 3600_000 ||
         start + minute > end ||
         start === q.invalidMinute ||
+        (hk && marketSession('HK', start) !== 'Open') ||
         !sameDay(start)
       )
         continue
@@ -105,6 +117,11 @@ export function keepMinutes(
   rows: Quote[],
 ): Map<string, RecentMinutes> {
   let next = prev
+  for (const id of hkPilotIds) {
+    if (prev.get(id)?.source !== hkLiveSource || rows.some((q) => q.id === id)) continue
+    if (next === prev) next = new Map(prev)
+    next.delete(id)
+  }
   for (const q of rows) {
     const before = next.get(q.id)
     if (!before && !q.recent) continue

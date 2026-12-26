@@ -176,18 +176,24 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
           retryAfterMs: retry,
         })
       }
-      const stream = (snap ?? series)?.[1] === 'US' && feeds.streamingUS
-      const hkVendor = (snap ?? series)?.[1] === 'HK' ? feeds.hkVendor : undefined
+      const hk = (snap ?? series)?.[1] === 'HK' ? feeds.hkMetadata() : undefined
+      const hkVendor = hk?.hkVendor
+      const stream = hk?.stream ?? ((snap ?? series)?.[1] === 'US' && feeds.streamingUS)
       const message = {
-        unconfigured:
-          '需要有效的数据授权。请在本机 .env 中填写 ' +
-          (stream
-            ? 'FINNHUB_API_KEY'
-            : hkVendor === 'tushare'
-              ? 'TUSHARE_TOKEN'
-              : 'EODHD_API_TOKEN') +
-          ' 并重启。',
-        unsupported: '数据源暂不支持该资产或区间',
+        unconfigured: hk?.stream
+          ? '港股推送未获授权或开关冲突。请核对本机设置，关闭试点后重启可恢复原来源。'
+          : '需要有效的数据授权。请在本机 .env 中填写 ' +
+            (stream
+              ? 'FINNHUB_API_KEY'
+              : hkVendor === 'tushare'
+                ? 'TUSHARE_TOKEN'
+                : 'EODHD_API_TOKEN') +
+            ' 并重启。',
+        unsupported: hk?.stream
+          ? series
+            ? '港股推送未获同源历史权限'
+            : '港股推送协议尚未核实，通道未开通'
+          : '数据源暂不支持该资产或区间',
         offline: '暂时无法连接数据源，请检查网络',
         throttled: '数据源限流，请稍后重试',
       }[failure.code]
@@ -197,7 +203,7 @@ export function createLocalApi(feeds = new Feeds(), world = new World()) {
         code: failure.code,
         retryAfterMs: retry,
         stream,
-        hkVendor,
+        ...hk,
       })
     }
   }

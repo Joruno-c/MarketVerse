@@ -24,6 +24,7 @@ function status(state?: MarketState, paused = false) {
   if (paused) return state?.rows.length ? '更新已暂停' : '未订阅'
   if (state?.rows.length) return mode(state.rows[0])
   if (state?.pending) return '正在连接'
+  if (state?.hkVendor === 'live' && state.connection === 'Connected') return '等待成交'
   if (state?.issue === 'unconfigured') return '授权待检查'
   if (state?.connection === 'Reconnecting') return '等待重连'
   return state?.error ? '行情不可用' : '正在连接'
@@ -55,7 +56,8 @@ export function SourceBadge({
       <Radio size={14} />
       {row && snap ? (
         <>
-          {row.source.split(' · ')[0]} {mode(row)} · {count(snap)}
+          {snap.hkVendor === 'live' ? '港股推送' : row.source.split(' · ')[0]} {mode(row)} ·{' '}
+          {count(snap)}
         </>
       ) : (
         status(snap)
@@ -107,6 +109,8 @@ function QuoteTimes({ rows }: { rows: Quote[] }) {
 }
 
 function recovery(state: MarketState | undefined, now: number) {
+  if (state?.hkVendor === 'live' && state.connection === 'Connected' && !state.rows.length)
+    return '暂无可核实的港元成交，正在等待下一笔有效报价。'
   if (!state?.error) return '等候数据源响应…'
   const reason = state.issue === 'expired' ? '已停止使用上次快照估值。' : state.error + '。'
   if (state.pending) return reason + '正在刷新…'
@@ -121,6 +125,7 @@ function recovery(state: MarketState | undefined, now: number) {
       )
     return reason + (state.retryAt ? '现在可手动刷新股票。' : '')
   }
+  if (state.hkVendor === 'live' && state.issue === 'unsupported') return reason + '未自动重连。'
   if (state.stream) return reason + (wait > 0 ? remaining(wait) + '后自动重连。' : '正在重连…')
   return reason + (wait > 0 ? remaining(wait) + '后可手动刷新。' : '请刷新股票行情。')
 }
@@ -203,6 +208,8 @@ function QuoteDetails({
                 : '快照缓存 15 分钟，提前刷新可能读到同一份。到期后暂停估值，请手动刷新。'}
             {market === 'CRYPTO' && '涨跌按滚动 24 小时计算，成交额为估算值。'}
             {row.source === 'Finnhub' && '此来源暂不提供日线图。'}
+            {state.hkVendor === 'live' &&
+              '试点仅含核准的港元柜台，按股核对完整分钟。未接入同源日线。'}
             {state.hkVendor === 'eodhd' && '港股成交量按来源单位列示，未换算成股或手。'}
           </p>
         </>

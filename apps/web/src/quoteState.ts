@@ -1,4 +1,12 @@
-import { materialize, quotes } from '@marketverse/market-engine'
+import {
+  materialize,
+  quotes,
+  hkLiveSource,
+  hkPilotIds,
+  hkTradeSegment,
+  minuteSeries,
+  sameSeries,
+} from '@marketverse/market-engine'
 import type {
   ConnectionStatus,
   FeedName,
@@ -31,6 +39,8 @@ export type MarketState = {
   retryAt?: number
   stream?: boolean
   hkVendor?: HkVendor
+  /** Last timestamps withdrawn by a full HK stream snapshot. Never store a withdrawn price. */
+  withdrawn?: ReadonlyMap<string, number>
   pending?: boolean
 }
 
@@ -72,6 +82,12 @@ export function gatewayFailure(
 }
 
 export function failureMessage(market: FeedName, error: FeedError) {
+  if (market === 'HK' && error.hkVendor === 'live') {
+    if (error.issue === 'unconfigured')
+      return '港股推送授权缺失或开关冲突，请检查授权或关闭试点后重启'
+    if (error.issue === 'unsupported') return '港股推送协议未核实，请关闭试点后重启服务'
+    if (error.issue === 'invalid') return '尚无可核实的港元成交'
+  }
   switch (error.issue) {
     case 'unconfigured': {
       const key =
@@ -124,15 +140,19 @@ interface Snapshot {
   rows: RealRow[]
   diagnostics?: unknown
   hkVendor?: unknown
+  stream?: unknown
   expected?: number
   slots?: string[]
   expires?: number
 }
 
 export function readMarket(market: Market, data: Snapshot, now: number): MarketState {
+  const pilot = market === 'HK' && data?.hkVendor === 'live'
+  const invalid = () =>
+    new FeedError('invalid', pilot ? true : undefined, undefined, pilot ? 'live' : undefined)
   if (
     !Array.isArray(data?.rows) ||
-    !data.rows.length ||
+    (!data.rows.length && !pilot) ||
     data.rows.some(
       (row) =>
         !row ||
@@ -143,16 +163,44 @@ export function readMarket(market: Market, data: Snapshot, now: number): MarketS
         row.mode !== data.rows[0].mode,
     )
   )
-    throw new FeedError('invalid')
+    throw invalid()
   const rows = materialize(market, data.rows)
   const { expected = data.slots?.length, slots } = data
-  const stream = rows[0]?.mode === 'live'
+  const stream = pilot || rows[0]?.mode === 'live'
   const hkVendor = market === 'HK' ? hkVendorTag(data.hkVendor) : undefined
   if (
     rows.length !== data.rows.length ||
-    (market === 'HK' && (!hkVendor || hkVendorFor(rows[0]) !== hkVendor)) ||
+    (market === 'HK' &&
+      (!hkVendor ||
+        rows.some((q) => hkVendorFor(q) !== hkVendor) ||
+        (data.stream !== undefined && data.stream !== stream))) ||
+    (!pilot && rows[0]?.source === hkLiveSource) ||
+    (pilot &&
+      (data.stream !== true ||
+        (expected !== undefined && expected > hkPilotIds.length) ||
+        (Array.isArray(slots) && slots.some((id) => !hkPilotIds.includes(id))) ||
+        data.rows.some(
+          (r) =>
+            ('currency' in r && r.currency !== 'HKD') ||
+            ('market' in r && r.market !== 'HK') ||
+            ('kind' in r && r.kind !== 'stock'),
+        ) ||
+        rows.some((q) => {
+          const time = Date.parse(q.timestamp)
+          const key = minuteSeries(q)
+          const segment = hkTradeSegment(time)
+          return (
+            time > now ||
+            segment === undefined ||
+            segment !== hkTradeSegment(now) ||
+            !/T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(q.timestamp) ||
+            (q.marketStatus !== undefined && q.marketStatus !== 'Open') ||
+            (q.minutes && !sameSeries(q.minutes, key)) ||
+            (q.recent && !sameSeries(q.recent, key))
+          )
+        }))) ||
     (market === 'CRYPTO' && !stream) ||
-    (stream && market !== 'US' && market !== 'CRYPTO') ||
+    (stream && market !== 'US' && market !== 'CRYPTO' && !pilot) ||
     (expected !== undefined &&
       (!Number.isSafeInteger(expected) ||
         expected < rows.length ||
@@ -164,7 +212,7 @@ export function readMarket(market: Market, data: Snapshot, now: number): MarketS
         slots.some((id) => ids.get(id) !== market) ||
         rows.some((q) => !slots.includes(q.id))))
   )
-    throw new FeedError('invalid')
+    throw invalid()
 
   // Older gateways do not send expires. A supplied absolute expiry must never be
   // extended by refreshing the same cached snapshot.
@@ -198,7 +246,14 @@ export function updateMarket(
   const row = next.rows[0]
   const prior = new Map([...(prev?.frozen ?? []), ...(prev?.rows ?? [])].map((q) => [q.id, q]))
   const deadlines = new Map<string, number>()
+  // The gateway returns all current HK marks. An omitted counter is no
+  // longer valid, even when it was the last mark in the entire snapshot.
+  const pilot = next.stream && next.hkVendor === 'live'
+  const authoritative = pilot && (next.connection === 'Connected' || next.issue === 'invalid')
+  const withdrawn = pilot ? new Map(prev?.withdrawn) : undefined
   const rows = next.rows.filter((q) => {
+    const cutoff = withdrawn?.get(q.id)
+    if (cutoff !== undefined && Date.parse(q.timestamp) <= cutoff) return false
     const old = prior.get(q.id)
     const related = old?.source === q.source && old.mode === q.mode
     // Two trades can share a timestamp. Never use their arrival order as a price key.
@@ -216,22 +271,29 @@ export function updateMarket(
     return true
   })
   const active = new Set(rows.map((q) => q.id))
-  const frozen = prev
-    ? [...prev.rows, ...(prev.frozen ?? [])].filter(
-        (q) =>
-          !active.has(q.id) &&
-          (!next.hkVendor || hkVendorFor(q) === next.hkVendor) &&
-          (next.stream === undefined || (q.mode === 'live') === next.stream) &&
-          (!row || q.source === row.source) &&
-          (!next.slots || next.slots.includes(q.id)),
-      )
-    : []
+  if (authoritative && withdrawn) {
+    for (const q of prior.values())
+      if (!active.has(q.id) && hkVendorFor(q) === 'live')
+        withdrawn.set(q.id, Math.max(withdrawn.get(q.id) ?? 0, Date.parse(q.timestamp)))
+    for (const id of active) withdrawn.delete(id)
+  }
+  const frozen =
+    prev && !authoritative
+      ? [...prev.rows, ...(prev.frozen ?? [])].filter(
+          (q) =>
+            !active.has(q.id) &&
+            (!next.hkVendor || hkVendorFor(q) === next.hkVendor) &&
+            (next.stream === undefined || (q.mode === 'live') === next.stream) &&
+            (!row || q.source === row.source) &&
+            (!next.slots || next.slots.includes(q.id)),
+        )
+      : []
   const expires = deadlines.size ? Math.min(...deadlines.values()) : undefined
   for (const q of frozen) {
     const deadline = prev?.deadlines?.get(q.id) ?? prev?.expires
     if (deadline !== undefined) deadlines.set(q.id, deadline)
   }
-  const stale = row && !rows.length
+  const stale = row && !rows.length && !authoritative
   return {
     ...next,
     ...(stale
@@ -243,8 +305,9 @@ export function updateMarket(
       : {}),
     deadlines: deadlines.size ? deadlines : undefined,
     expires,
-    slots: row ? next.slots : frozen.length ? prev?.slots : undefined,
-    expected: row ? next.expected : frozen.length ? prev?.expected : undefined,
+    withdrawn: withdrawn?.size ? withdrawn : undefined,
+    slots: row || authoritative ? next.slots : frozen.length ? prev?.slots : undefined,
+    expected: row || authoritative ? next.expected : frozen.length ? prev?.expected : undefined,
     rows: row?.mode === 'delayed' ? rows.map(withAdjustedDaily) : rows,
     observedMinute: Math.floor(now / 60_000),
     frozen: frozen.length ? frozen : undefined,

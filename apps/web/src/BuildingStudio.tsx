@@ -71,7 +71,7 @@ function Exhibit({ tower, quote: q, day, reverse, reduced, history, real }: Prop
     (q.market === 'CRYPTO'
       ? q.source === 'Kraken'
       : q.market === 'HK'
-        ? !!vendor
+        ? !!vendor && vendor !== 'live'
         : q.source.startsWith('EODHD'))
   const path = enabled ? historyPath(q, '1Y') : ''
   const [raw, setRaw] = useState(() => (path ? cachedHistory(path, vendor) : undefined))

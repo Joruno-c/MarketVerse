@@ -136,3 +136,24 @@ it('不把即时价格、累计量、重复、未结束或缺价的分钟计作�
   )
   expect(keepMinutes(updated, [oversized])).toBe(updated)
 })
+it('港股只保留本地连续交易时段的同源分钟，回到延迟来源时清空', () => {
+  const hk = live('0700.HK', 'HK · 授权成交')
+  const t = Date.parse('2026-12-14T05:10:20Z')
+  hk.timestamp = new Date(t).toISOString()
+  const valid = Date.parse('2026-12-14T05:09:00Z')
+  hk.recent = {
+    ...minuteSeries(hk),
+    bars: [
+      { start: Date.parse('2026-12-14T04:40:00Z'), close: 80 },
+      { start: valid, close: 105, volume: 30 },
+    ],
+  }
+  const first = keepMinutes(new Map(), [hk])
+  expect(first.get(hk.id)?.bars).toEqual([{ start: valid, close: 105, volume: 30 }])
+  expect(keepMinutes(first, []).has(hk.id)).toBe(false)
+  expect(first.has(hk.id)).toBe(true)
+  expect(keepMinutes(first, [{ ...hk, mode: 'delayed', source: 'EODHD · 延迟' }]).has(hk.id)).toBe(
+    false,
+  )
+  expect(keepMinutes(first, [{ ...hk, currency: 'CNY' }]).has(hk.id)).toBe(false)
+})

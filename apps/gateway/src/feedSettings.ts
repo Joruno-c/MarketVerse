@@ -106,6 +106,8 @@ export function localSettings(dir: string, env: NodeJS.ProcessEnv = process.env)
   return {
     keys,
     hkEod,
+    hkLiveEnabled: (env.MARKETVERSE_HK_LIVE ?? file.MARKETVERSE_HK_LIVE ?? '').trim() === 'true',
+    hkLiveKey: (env.HK_LIVE_API_KEY ?? file.HK_LIVE_API_KEY ?? '').trim(),
     fromEnv,
     report: () =>
       accountIds.map((id) => {

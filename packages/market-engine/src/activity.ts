@@ -8,6 +8,7 @@ import type {
   MinuteWindow,
   Quote,
 } from '@marketverse/shared'
+import { hkLiveQuote } from './hkLiveIdentity'
 import { dateOnly } from '@marketverse/shared'
 import { comparableStarts, mainlandCalendarStatus, marketSession, MINUTE } from './session'
 import { dailyActivity, dailyPeriod } from './activityView'
@@ -262,7 +263,9 @@ export function activityFor(q: Quote, options: ActivityOptions = {}): ActivityIn
       ? q.exchange + ' 模拟'
       : q.source === 'Finnhub'
         ? 'Finnhub 美股成交推送'
-        : q.exchange + ' 股票快照'
+        : hkLiveQuote(q)
+          ? '港股港元柜台成交推送'
+          : q.exchange + ' 股票快照'
   const observation = demo
     ? demoVolume(q, options, clock)
     : liveVolume(q, clock, options.afterSplit)

@@ -3,6 +3,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { ProviderError, quotes } from '@marketverse/market-engine'
 import {
   type FeedObserver,
+  hkPilotListings,
+  hkLiveSource,
   equityUniverse,
   fetchEquities,
   fetchEquitySeries,
@@ -12,8 +14,22 @@ import {
 } from '@marketverse/market-engine/server'
 import type { RealRow } from '@marketverse/shared'
 
-type Keys = { us: string; hk: string; eod: string; hkVendor?: 'tushare' | 'eodhd' }
-export const individualChecks = ['finnhub', 'tushare', 'eodhd-us', 'eodhd-cn', 'eodhd-hk'] as const
+type Keys = {
+  us: string
+  hk: string
+  eod: string
+  hkVendor?: 'tushare' | 'eodhd'
+  hkLiveEnabled?: boolean
+  hkLiveKey?: string
+}
+export const individualChecks = [
+  'finnhub',
+  'tushare',
+  'eodhd-us',
+  'eodhd-cn',
+  'eodhd-hk',
+  'hk-live',
+] as const
 export type IndividualCheck = (typeof individualChecks)[number]
 type Stream = { observer?: FeedObserver; read(): Promise<RealRow[]>; close(): void }
 type Result = { name: string; at: string; ok: boolean; evidence: string }
@@ -37,11 +53,25 @@ function age(row: RealRow) {
   return seconds < 0 ? '源时间领先本机 ' + -seconds + ' 秒，检查时钟' : '距报价 ' + seconds + ' 秒'
 }
 class Incomplete extends Error {
-  constructor(readonly reason: 'snapshot' | 'minute' | 'reconnect' | 'mismatch') {
+  constructor(
+    readonly reason:
+      | 'snapshot'
+      | 'minute'
+      | 'reconnect'
+      | 'mismatch'
+      | 'hkSwitch'
+      | 'hkProtocol'
+      | 'hkTimeout'
+      | 'hkQuiet',
+  ) {
     super()
   }
 }
 const incomplete = {
+  hkSwitch: '试点开关关闭或与港股延迟源开关冲突',
+  hkProtocol: '尚未核实港股推送协议，未联网',
+  hkTimeout: '港股订阅确认超时，未完成五个港元柜台核验',
+  hkQuiet: '已确认订阅，观察期内无合格新成交',
   snapshot: '固定样本不全或无日累计量，未验证日线',
   reconnect: '未从指定来源取得目标样本',
   mismatch: '独立核对与完整分钟量不一致，本轮不通过',
@@ -52,7 +82,7 @@ const incomplete = {
 // Never interpolate upstream errors, response bodies, URLs, identifiers or credential values.
 export async function verifyFeeds(
   keys?: Keys,
-  io = providers,
+  io: typeof providers & { hkLive?: (key: string) => Stream } = providers,
   emit: (result: Result) => void = () => {},
   only?: IndividualCheck,
 ) {
@@ -208,6 +238,54 @@ export async function verifyFeeds(
       live.close()
       live.observer = undefined
     }
+  }
+  if (keys && only === 'hk-live') {
+    await check(
+      '港股试点 · 港元柜台',
+      'HK',
+      async () => {
+        if (!keys.hkLiveEnabled || keys.hkVendor === 'eodhd') throw new Incomplete('hkSwitch')
+        if (!io.hkLive) throw new Incomplete('hkProtocol')
+        const start = Date.now()
+        const diagnostics = new FeedDiagnostics('HK', hkLiveSource, true, start)
+        const feed = io.hkLive(keys.hkLiveKey!)
+        const ids = new Set(hkPilotListings.map((q) => q.id))
+        const confirmed = new Set<string>()
+        feed.observer = (event) => {
+          if (!ids.has(event.id)) return
+          if (event.kind === 'confirm') confirmed.add(event.id)
+          if (event.kind === 'disconnect' || event.kind === 'denied' || event.kind === 'request')
+            confirmed.delete(event.id)
+          diagnostics.observe(event)
+        }
+        try {
+          for (let i = 0; i <= 15; i++) {
+            if (i) await io.pause(1000)
+            const rows = await feed.read()
+            if (diagnostics.summary().noPermission) throw new ProviderError('unconfigured')
+            const { updates } = diagnostics.payload(rows)
+            const prints = updates.filter(
+              (event) =>
+                confirmed.has(event.id) &&
+                Date.parse(event.timestamp) >= start &&
+                Date.now() - Date.parse(event.timestamp) <= 15000,
+            )
+            if (confirmed.size === 5 && prints.length)
+              return (
+                '已确认 5 / 5 个港元柜台，新成交 ' +
+                prints.length +
+                ' / 5。短检查不代表完成整日试点。'
+              )
+          }
+          throw new Incomplete(confirmed.size === 5 ? 'hkQuiet' : 'hkTimeout')
+        } finally {
+          feed.close()
+          feed.observer = undefined
+        }
+      },
+      keys.hkLiveKey ?? '',
+    )
+    return results
   }
   const jobs: Promise<void>[] = []
   if (!only) {

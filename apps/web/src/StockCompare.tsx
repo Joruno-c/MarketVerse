@@ -365,11 +365,13 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
       .slice(0, 3)
       .map(symbolOf),
   )
-  const [session, setSession] = useState(real)
+  const [useSession, setSession] = useState(real)
   const [range, setRange] = useState<HistoryRange>('1M')
   const available = rows.filter((q) => !picked.some((item) => item.id === q.id))
   const chosen = picked.flatMap((item) => rows.filter((q) => q.id === item.id))
   const streamingUS = market === 'US' && rows[0]?.mode === 'live'
+  const streamingHK = chosen.some((q) => hkVendorFor(q) === 'live')
+  const session = useSession || streamingUS || streamingHK
   if (!rows.length)
     return (
       <div className="study-empty" role="status">
@@ -397,7 +399,7 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
             </option>
           ))}
         </select>
-        {real && !streamingUS && (
+        {real && !streamingUS && !streamingHK && (
           <div className="study-switch" role="group" aria-label="对比数据">
             <button aria-pressed={session} onClick={() => setSession(true)}>
               本次会话
@@ -407,6 +409,7 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
             </button>
           </div>
         )}
+        {streamingHK && <span>港股推送仅支持本次会话</span>}
         {streamingUS && <span>Finnhub 仅支持本次会话</span>}
         {!session && (
           <div className="study-switch scx-ranges" role="group" aria-label="对比区间">

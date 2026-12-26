@@ -61,6 +61,8 @@ const readHK = vi.mocked(readExchangeFiles)
 type Options = NonNullable<ConstructorParameters<typeof World>[0]>
 const options: Options = {
   diagnostics: false,
+  hkLiveEnabled: false,
+  hkLiveKey: '',
   us: '',
   eod: '',
   hk: '',

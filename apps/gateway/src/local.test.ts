@@ -204,3 +204,28 @@ it('港股 EODHD 用尽当日额度会同时暂停同一供应商的美股和 A 
   }
   expect(request).toHaveBeenCalledOnce()
 })
+it('真实回环路由在港股试点缺权限、冲突、未支持协议或历史时保留来源与推送状态', async () => {
+  const mock = vi.fn<typeof fetch>()
+  const key = { HK_LIVE_API_KEY: 'SENSITIVE-LOCAL-VALUE' }
+  for (const [settings, code] of [
+    [{}, 'unconfigured'],
+    [key, 'unsupported'],
+    [{ ...key, MARKETVERSE_HK_EODHD: 'true' }, 'unconfigured'],
+  ] as const) {
+    const base = await setup(mock, { ...settings, MARKETVERSE_HK_LIVE: 'true' })
+    for (const route of ['markets/HK', 'history/HK/0700.HK/1Y']) {
+      const response = await fetch(base + route, { headers })
+      expect(response.status).toBe(503)
+      const value = await response.json()
+      expect(value).toMatchObject({
+        hkVendor: 'live',
+        stream: true,
+        expected: 5,
+        code: route.startsWith('history') ? 'unsupported' : code,
+      })
+      expect(value.slots).toContain('HKEX:stock:0700.HK:HKD')
+      expect(JSON.stringify(value)).not.toContain(key.HK_LIVE_API_KEY)
+    }
+  }
+  expect(mock).not.toHaveBeenCalled()
+})

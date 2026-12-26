@@ -187,3 +187,20 @@ it('港股来源切换隔离并发和已缓存的未复权日线，不接受标�
   )
   await expect(loadHistory(other, 'eodhd')).rejects.toThrow('EODHD_API_TOKEN')
 })
+it('港股推送只可查看本地分时，禁止加载或拼接延迟日线、目录历史', async () => {
+  const q: Quote = {
+    ...quotes.find((v) => v.symbol === '0700.HK')!,
+    mode: 'live',
+    source: 'HK · 授权成交',
+  }
+  const request = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', request)
+  for (const item of [q, { ...q, worldQuote: true as const }]) {
+    expect(historyPath(item, '1Y')).toBe('')
+    expect(visiblePoints(points, item, '1Y')).toEqual([])
+  }
+  const path = '/api/history/HK/0700.HK/1Y'
+  expect(cachedHistory(path, 'live')).toBeUndefined()
+  await expect(loadHistory(path, 'live')).rejects.toThrow('同源日线')
+  expect(request).not.toHaveBeenCalled()
+})

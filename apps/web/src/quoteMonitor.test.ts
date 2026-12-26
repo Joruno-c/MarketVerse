@@ -156,3 +156,22 @@ test('模拟规则独立，最多保留最近 30 条事件', () => {
   expect(prev.alerts[0].timestamp).toBe(q(250, 69).timestamp)
   expect(prev.observations.size).toBe(0)
 })
+test('港股推送撤价后移除分时观察和阈值基准，下一笔不与作废价比较', () => {
+  const hk = quotes.find((item) => item.symbol === '0700.HK')!
+  const mark: Quote = {
+    ...hk,
+    mode: 'live',
+    source: 'HK · 授权成交',
+    price: 500,
+    timestamp: '2026-12-14T02:04:00Z',
+  }
+  const trigger = { [ruleKey(hk.id, true)]: { high: 510 } }
+  const before = observe(emptyMonitor(), [mark], trigger)
+  const empty = observe(before, [], trigger)
+  expect(before.observations.get(hk.id)?.map((p) => p.value)).toEqual([500])
+  expect(empty.last.has(hk.id)).toBe(false)
+  expect(empty.observations.has(hk.id)).toBe(false)
+  const next = observe(empty, [{ ...mark, price: 515, timestamp: '2026-12-14T02:05:00Z' }], trigger)
+  expect(next.observations.get(hk.id)?.map((p) => p.value)).toEqual([515])
+  expect(next.alerts).toHaveLength(0)
+})

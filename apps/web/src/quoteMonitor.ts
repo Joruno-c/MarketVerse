@@ -1,3 +1,4 @@
+import { hkPilotIds, hkLiveSource } from '@marketverse/market-engine'
 import type { Market, Quote, RealPoint } from '@marketverse/shared'
 
 export type Limits = { high?: number; low?: number; move?: number }
@@ -185,6 +186,13 @@ export function observe(
     }
     points.push({ time, value: price })
     next.observations.set(q.id, points)
+  }
+  // If a pilot mark disappears, do not bring its chart point or alert
+  // reference back when the counter next trades.
+  for (const id of hkPilotIds) {
+    if (next.active.has(id) || next.last.get(id)?.source !== hkLiveSource) continue
+    next.last.delete(id)
+    next.observations.delete(id)
   }
   next.alerts = added.length ? [...added, ...prev.alerts].slice(0, 30) : prev.alerts
   return next

@@ -20,6 +20,8 @@ function unchanged(old: MarketState | undefined, next: MarketState, now: number)
     !old?.pending &&
     ((!old?.diagnostics && !next.diagnostics) ||
       JSON.stringify(old?.diagnostics) === JSON.stringify(next.diagnostics)) &&
+    old?.stream === next.stream &&
+    old?.hkVendor === next.hkVendor &&
     old?.expected === next.expected &&
     old?.expires === next.expires &&
     old?.localExpiry === next.localExpiry &&
@@ -75,7 +77,9 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
   const streaming =
     market === 'CRYPTO'
       ? selected || !!state?.stream
-      : state?.stream && state.issue !== 'unconfigured'
+      : state?.stream &&
+        state.issue !== 'unconfigured' &&
+        !(market === 'HK' && state.issue === 'unsupported')
   const active = enabled && !paused && (selected || !!streaming)
   useEffect(() => {
     if (!enabled) {
@@ -100,8 +104,18 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
       } catch (error) {
         if (ctrl.signal.aborted) return
         const failure = error instanceof FeedError ? error : new FeedError('gateway')
-        const stream = market === 'CRYPTO' || (market === 'US' && (failure.stream ?? live))
-        live = stream && (market === 'CRYPTO' || failure.issue !== 'unconfigured')
+        const stream =
+          market === 'CRYPTO' ||
+          (market === 'US' && (failure.stream ?? live)) ||
+          (market === 'HK' &&
+            (failure.hkVendor === 'live' ||
+              failure.stream === true ||
+              ((failure.hkVendor === undefined || failure.issue === 'gateway') && live)))
+        live =
+          stream &&
+          (market === 'CRYPTO' ||
+            (failure.issue !== 'unconfigured' &&
+              !(market === 'HK' && failure.issue === 'unsupported')))
         delay = live ? Math.max(delay, 3000, failure.delay ?? 0) : (failure.delay ?? 0)
         const now = Date.now()
         const until = delay ? now + delay : undefined
@@ -112,7 +126,7 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
             {
               rows: [],
               stream,
-              hkVendor: market === 'HK' ? failure.hkVendor : undefined,
+              hkVendor: market === 'HK' ? (stream ? 'live' : failure.hkVendor) : undefined,
               error: failureMessage(market, failure),
               issue: failure.issue,
               retryAt: until,

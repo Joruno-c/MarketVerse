@@ -19,7 +19,14 @@ const example = 'SENSITIVE-LOCAL-VALUE'
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'marketverse-配置 '))
   path = join(dir, '.env')
-  for (const key of ['FINNHUB_API_KEY', 'EODHD_API_TOKEN', 'TUSHARE_TOKEN', 'MARKETVERSE_HK_EODHD'])
+  for (const key of [
+    'FINNHUB_API_KEY',
+    'EODHD_API_TOKEN',
+    'TUSHARE_TOKEN',
+    'MARKETVERSE_HK_EODHD',
+    'HK_LIVE_API_KEY',
+    'MARKETVERSE_HK_LIVE',
+  ])
     vi.stubEnv(key, undefined)
 })
 afterEach(() => {
@@ -183,4 +190,18 @@ test('参数白名单区分单项、全部、公开与离线模式，拒绝附�
     [example],
   ])
     expect(parseFlags(flags)).toBeUndefined()
+})
+test('港股试点单项需显式选择，不回显密钥，不自动切换延迟来源', async () => {
+  expect(parseFlags(['--only=hk-live'])).toEqual({ mode: 'single', only: 'hk-live' })
+  expect(parseFlags(['--only=hk-live', '--personal'])).toBeUndefined()
+  writeFileSync(path, 'MARKETVERSE_HK_LIVE=true\nHK_LIVE_API_KEY=' + example)
+  const state = localSettings(dir)
+  expect(state.hkLiveEnabled).toBe(true)
+  expect(state.hkLiveKey).toBe(example)
+  const { io, lines, check } = consoleInput(['4', 'l', 'y', '0'])
+  await manageFeeds(dir, io, true, check)
+  expect(check).toHaveBeenCalledExactlyOnceWith(dir, io.out, 'hk-live')
+  expect(lines.join(' ')).not.toContain(example)
+  expect(lines.join(' ')).toContain('未核实')
+  expect(readFileSync(path, 'utf8')).toBe('MARKETVERSE_HK_LIVE=true\nHK_LIVE_API_KEY=' + example)
 })

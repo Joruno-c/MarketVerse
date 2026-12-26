@@ -238,3 +238,27 @@ describe('EODHD 日线独立口径', () => {
     expect(indicatorsFor({ ...q, source: 'Tushare' }, { now: close }).volatility).toBeUndefined()
   })
 })
+it('港元连续成交足量才提供港股 VWAP，不冒用美股口径或日线', () => {
+  const at = Date.parse('2026-12-14T02:00:05Z')
+  const q: Quote = {
+    ...quotes.find((v) => v.symbol === '0700.HK')!,
+    mode: 'live',
+    source: 'HK · 授权成交',
+    price: 105,
+    timestamp: new Date(at).toISOString(),
+  }
+  const series = minuteSeries(q)
+  q.recent = { ...series, bars: bars(6).map((b) => ({ ...b, start: b.start + at - now })) }
+  q.minutes = { ...series, current: { start: at - 5000 - minute, volume: 6 }, history: [] }
+  const out = indicatorsFor(q, { now: at })
+  expect(out.vwap?.method).toContain('港股')
+  expect(out.vwap?.method).not.toContain('Finnhub')
+  expect(out.vwap?.approximate).toBe(false)
+  for (const invalid of [
+    { currency: 'CNY' as const },
+    { source: 'Finnhub' },
+    { recent: undefined },
+    { id: 'HKEX:stock:0700.HK:CNY' },
+  ])
+    expect(indicatorsFor({ ...q, ...invalid }, { now: at }).vwap).toBeUndefined()
+})
