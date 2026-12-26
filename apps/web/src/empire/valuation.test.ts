@@ -114,3 +114,15 @@ it('拆股后拒绝同日日线，允许精确的同日后续行情和晚一交�
       .summary?.total,
   ).toBe(100)
 })
+it('真实单楼市值排除错币种、错柜台和模拟价格，恢复后按该挂牌汇率计算', () => {
+  const p = newCity('港股', '0')
+  p.transactions.push(transaction('set', '80', hongKong, '2', '0.12'))
+  const value = (q: Quote) => valuation(p, openPositions(p), [q], true, rates).summary
+  for (const q of [
+    { ...hongKong, currency: 'USD' as const },
+    { ...hongKong, exchange: 'NYSE' },
+    { ...hongKong, mode: 'demo' as const },
+  ])
+    expect(value(q)).toBeUndefined()
+  expect(value(hongKong)?.total).toBe(22.5)
+})

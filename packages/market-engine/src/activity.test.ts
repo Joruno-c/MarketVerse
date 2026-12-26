@@ -3,6 +3,7 @@ import type { Market, MinuteWindow, Quote } from '@marketverse/shared'
 import { activityFor, activityScale, minuteSeries, relativeMinuteVolume } from './activity'
 import {
   comparableStarts,
+  tradingHours,
   mainlandCalendar,
   mainlandCalendarStatus,
   marketSession,
@@ -30,16 +31,44 @@ function sample(n = 20, volume = 180): MinuteWindow {
 }
 describe('交易所本地时钟', () => {
   it('年度日历带公告和版本，按北京时间提前 30 天提醒，跨年时转为过期', () => {
-    expect(mainlandCalendar).toMatchObject({ through: '2026-12-31', version: 'CN-2026.1' })
+    expect(mainlandCalendar).toMatchObject({ through: '2027-12-31', version: 'CN-2027.1' })
     expect(Object.values(mainlandCalendar.notices).map((s) => new URL(s).hostname)).toEqual([
       'www.sse.com.cn',
       'www.szse.cn',
       'www.bse.cn',
     ])
-    expect(mainlandCalendarStatus(Date.parse('2026-12-01T15:59:59Z'))).toBe('current')
-    expect(mainlandCalendarStatus(Date.parse('2026-12-01T16:00:00Z'))).toBe('expiring')
-    expect(mainlandCalendarStatus(Date.parse('2026-12-31T15:59:59Z'))).toBe('expiring')
-    expect(mainlandCalendarStatus(Date.parse('2026-12-31T16:00:00Z'))).toBe('expired')
+    const end = Date.parse(mainlandCalendar.through + 'T16:00:00Z')
+    for (const [ms, status] of [
+      [-30 * 86400000 - 1, 'current'],
+      [-30 * 86400000, 'expiring'],
+      [-1, 'expiring'],
+      [0, 'expired'],
+    ] as const)
+      expect(mainlandCalendarStatus(end + ms)).toBe(status)
+  })
+  it('三地年度休市和跨年同分钟按当地开市日处理', () => {
+    for (const date of '01-01 01-31 02-05 02-08 02-09 02-10 02-11 02-12 02-14 04-05 05-03 05-04 05-05 05-08 06-09 09-15 09-26 10-01 10-04 10-05 10-06 10-07 10-09'.split(
+      ' ',
+    ))
+      expect(tradingHours('CN', Date.parse('2027-' + date))).toBe('Closed')
+    for (const date of ['01-04', '02-15', '04-06', '05-06', '06-10', '09-16', '10-08']) {
+      const at = Date.parse('2027-' + date)
+      expect(tradingHours('CN', at)).toEqual({
+        start: at,
+        open: at + 90 * MINUTE,
+        close: at + 420 * MINUTE,
+      })
+      expect([210, 300, 417, 420].map((i) => marketSession('CN', at + i * MINUTE))).toEqual([
+        'Break',
+        'Open',
+        'Auction',
+        'Closed',
+      ])
+    }
+    expect(comparableStarts('CN', Date.parse('2027-01-04T02:00:00Z'))[0]).toBe(
+      Date.parse('2026-12-31T02:00:00Z'),
+    )
+    expect(tradingHours('CN', Date.parse('2028-01-04'))).toBe('Unknown')
   })
   it.each([
     ['US', '2026-12-11T14:29:00Z', 'Closed'],
@@ -63,7 +92,7 @@ describe('交易所本地时钟', () => {
     ['CN', '2026-12-31T06:56:00Z', 'Open'],
     ['CN', '2027-01-01T02:01:00Z', 'Closed'],
     ['CN', '2027-01-03T02:01:00Z', 'Closed'],
-    ['CN', '2027-01-05T02:01:00Z', 'Unknown'],
+    ['CN', '2028-01-05T02:01:00Z', 'Unknown'],
     ['CRYPTO', '2026-12-12T04:30:00Z', 'Open'],
     ['HK', '2099-10-05T01:30:00Z', 'Unknown'],
   ] as const)('%s %s 处于 %s', (m, time, status) => {
@@ -78,7 +107,7 @@ describe('交易所本地时钟', () => {
     )
   })
   it('A 股跨年缺少交易日历时，只核实有时点的新价，不推断开市或补造可比分钟', () => {
-    const now = Date.parse('2027-01-05T10:01:00+08:00')
+    const now = Date.parse('2028-01-05T10:01:00+08:00')
     const q: Quote = {
       ...quotes.find((item) => item.market === 'CN')!,
       mode: 'live',
@@ -109,8 +138,8 @@ describe('交易所本地时钟', () => {
     ])
       expect(activityFor({ ...q, ...patch }, { now }).priceQuality).toBe('Stale')
     expect(activityFor(q, { now, connection: 'Offline' }).priceQuality).toBe('Stale')
-    const midnight = Date.parse('2027-01-05T00:00:00Z')
-    for (const timestamp of ['2027-01-05', '2027-01-05T00:00:00', '2027-01-05T00:00:01Z']) {
+    const midnight = Date.parse('2028-01-05T00:00:00Z')
+    for (const timestamp of ['2028-01-05', '2028-01-05T00:00:00', '2028-01-05T00:00:01Z']) {
       expect(activityFor({ ...q, timestamp }, { now: midnight }).priceQuality).not.toBe('Fresh')
     }
     const snapshot = { ...q, mode: 'delayed' as const }

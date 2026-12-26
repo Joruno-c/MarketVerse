@@ -59,9 +59,9 @@ Finnhub 按代码、时间、价格、数量和成交条件去重。推送缺少
 
 ### A 股年度覆盖
 
-内置全年日历 `CN-2026.1` 覆盖至北京时间 2026 年 12 月 31 日。休市日已对照 2025 年 12 月 22 日公布的[上交所通知](https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml)、[深交所通知](https://www.szse.cn/disclosure/notice/general/t20251222_618087.html)和[北交所公告](https://www.bse.cn/important_news/200027428.html)。到期前 30 天和到期后，精选真实行情与全市场版图都会显示提醒。点击「行情与外汇」或版图的同步状态可查日期、版本和三个公告链接。
+保留全年日历 `CN-2026.1` 覆盖至北京时间 2026 年 12 月 31 日。休市日已对照 2025 年 12 月 22 日公布的[上交所通知](https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml)、[深交所通知](https://www.szse.cn/disclosure/notice/general/t20251222_618087.html)和[北交所公告](https://www.bse.cn/important_news/200027428.html)。到期前 30 天和到期后，精选真实行情与全市场版图都会显示提醒。点击「行情与外汇」或版图的同步状态可查日期、版本和三个公告链接。
 
-截至 2026 年 12 月 16 日，尚未核实 2027 全年交易所休市安排。2027 年 1 月 1 日是[法定假日](https://app.www.gov.cn/govdata/gov/202411/12/521605/article.html)，随后两天是周末，依照[上交所交易规则第 2.4.1 条](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml)、[深交所第 2.3.1 条](https://docs.static.szse.cn/www/lawrules/rule/stock/trade/W020260424690713155663.pdf)和[北交所第 2.3.1 条](https://www.bse.cn/jygl_list/200028217.html)标记为休市。1 月 4 日起不推断复市日期。后续维护者需在 `mainlandYears` 一起补充全年公告、版本和非周末休市日，复核年初、节假日、调休周末和前后可比分钟。
+2026 年 12 月 23 日公布的[上交所](https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml)、[深交所](https://www.szse.cn/disclosure/notice/general/t20261223_624535.html)及[北交所](https://www.bse.cn/important_news/200030305.html)全年休市安排一致。`CN-2027.1` 覆盖至北京时间 2027 年 12 月 31 日，记录 18 个工作日休市，调休周末照常休市。2028 年 1 月 1 日零时起标记未知，不生成分钟或可比历史。维护时同时更新 `mainlandYears` 的版本、三份公告及非周末休市日。
 
 年度日历到期后，如果缺少本地时段判断且上游未标明市场状态，只对带明确时点的 A 股报价核验时效。实时价限 3 分钟内，延迟价限 1 小时内。只有日期的参考价、来源明确标为状态未知、断线、超时或未来时点的报价不能通过这条路径。跨日原始价格仍需核对拆股。时段继续显示「状态未知」，成交活动和依赖交易日的历史窗口不会据此恢复。即使上游明确标注开市，也不能凭单条行情补齐历史可比分钟。
 

@@ -145,3 +145,53 @@ it('retains sorted OHLC closes within the requested range and interprets rate li
     code: 'unsupported',
   })
 })
+it('按币对区分 ticker 确认、首帧、成交触发更新与 OHLC 分钟，心跳和缓存不计入', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(time)
+  const socket = { send: vi.fn(), close: vi.fn() } as unknown as WebSocket
+  const ws = new KrakenTicker(() => socket)
+  const events: import('./feedEvent').FeedEvent[] = []
+  ws.observer = (e) => events.push(e)
+  try {
+    const read = ws.read()
+    socket.onopen!({} as Event)
+    const emit = (msg: unknown) => socket.onmessage!({ data: JSON.stringify(msg) } as MessageEvent)
+    emit({
+      method: 'subscribe',
+      result: { symbol: frame.symbol, channel: 'ticker' },
+      success: true,
+    })
+    emit({ channel: 'ticker', type: 'snapshot', data: [frame] })
+    emit({ channel: 'ticker', type: 'update', data: [{ ...frame, last: 100 }] })
+    emit({
+      channel: 'ohlc',
+      type: 'update',
+      data: [{ symbol: frame.symbol, interval: 1, interval_begin: frame.timestamp, volume: 3 }],
+    })
+    emit({ channel: 'heartbeat' })
+    emit({
+      channel: 'ticker',
+      type: 'update',
+      data: [
+        { ...frame, last: 99 },
+        { ...frame, last: 100 },
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(3600)
+    await read
+    expect((await ws.read())[0].price).toBe(99)
+    expect(events.filter((e) => e.kind === 'request')).toHaveLength(48)
+    expect(events.filter((e) => e.id === btc.id).map((e) => e.kind)).toEqual([
+      'request',
+      'confirm',
+      'snapshot',
+      'ticker',
+      'ohlc',
+      'ticker',
+      'duplicate',
+    ])
+  } finally {
+    ws.close()
+    vi.useRealTimers()
+  }
+})

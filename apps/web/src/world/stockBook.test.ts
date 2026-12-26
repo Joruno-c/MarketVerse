@@ -411,3 +411,14 @@ it('有秒数的延迟快照不冲掉同日已经核实的收盘或同刻异价'
     true,
   )
 })
+it('同名异地挂牌和同代码异币种不得覆盖本柜台，接受新逐笔后不拼接旧日线', () => {
+  const base = catalogue('US', [priced()])
+  for (const q of [live({ exchange: 'NASDAQ' }), live({ currency: 'HKD' }), live({ mode: 'demo' })])
+    expect(mergeStocks(base, [q]).rows[0].source).toBe(daily)
+  const latest = live({ volume: NaN })
+  const newer = mergeStocks(base, [latest, live({ timestamp: '2026-12-17T16:30:00Z', price: 1 })])
+    .rows[0]
+  expect(newer.price).toBe(latest.price)
+  expect(newer.volume).toBeNaN()
+  expect(newer.change).toBeNaN()
+})

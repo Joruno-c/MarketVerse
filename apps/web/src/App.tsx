@@ -51,6 +51,7 @@ import { useMonitor } from './useMonitor'
 import './desk.css'
 import './marketModes.css'
 
+import { LatencyPanel } from './growth/LatencyPanel'
 import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
@@ -636,6 +637,15 @@ function Markets() {
           (reduced ? 'reduced' : '')
         }
       >
+        {real && snapshot?.diagnostics && (
+          <LatencyPanel
+            key={market + snapshot.diagnostics.session}
+            data={snapshot.diagnostics}
+            models={models}
+            towers={towers}
+            paused={empire || !!pop}
+          />
+        )}
         <header>
           <div className="brand">
             <img src="/mark.svg" width="36" alt="" />

@@ -1,5 +1,7 @@
+import { KrakenTicker } from '@marketverse/market-engine/server'
+import { quotes } from '@marketverse/market-engine'
 import { describe, expect, it, vi } from 'vitest'
-import { config, gatewayOptions } from './feeds'
+import { config, gatewayOptions, Feeds } from './feeds'
 
 // Exercise server-only configuration with a synthetic lookup. Never open .env
 // or read user settings to decide whether tests are allowed to contact a vendor.
@@ -79,4 +81,43 @@ describe('行情批量授权开关', () => {
       })
     }
   })
+})
+it('默认关闭会话统计；同一成交重复取快照时保持原序号，公开接口不暴露内部指纹', async () => {
+  const q = quotes.find((q) => q.market === 'CRYPTO')!
+  for (const enabled of [false, true]) {
+    const opts = gatewayOptions((k) =>
+      k === 'MARKETVERSE_FEED_DIAGNOSTICS' && enabled ? 'true' : '',
+    )
+    const crypto = new KrakenTicker(() => {
+      throw Error('禁止联网')
+    })
+    const t = Date.now()
+    vi.spyOn(crypto, 'read').mockResolvedValue([
+      { id: q.id, price: 25, source: 'Kraken', mode: 'live', timestamp: new Date(t).toISOString() },
+    ])
+    const feeds = new Feeds(opts, undefined, crypto)
+    crypto.observer?.({ kind: 'request', id: q.id, receivedAtMs: t })
+    crypto.observer?.({
+      kind: 'ticker',
+      id: q.id,
+      receivedAtMs: t,
+      time: t,
+      price: 25,
+      latest: true,
+    })
+    const first = await feeds.snapshot('CRYPTO')
+    if (enabled) {
+      expect(first).toMatchObject({
+        diagnostics: {
+          summary: { active: 1, tickers: 1, trades: 0 },
+          updates: [{ id: q.id, price: 25, seq: 1 }],
+        },
+      })
+      expect(await feeds.snapshot('CRYPTO')).toEqual(first)
+    } else {
+      expect(crypto.observer).toBeUndefined()
+      expect(first).not.toHaveProperty('diagnostics')
+    }
+    feeds.close()
+  }
 })

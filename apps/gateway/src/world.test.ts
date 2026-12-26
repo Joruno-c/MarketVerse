@@ -60,6 +60,7 @@ const readQuotes = vi.mocked(readLocalFile)
 const readHK = vi.mocked(readExchangeFiles)
 type Options = NonNullable<ConstructorParameters<typeof World>[0]>
 const options: Options = {
+  diagnostics: false,
   us: '',
   eod: '',
   hk: '',

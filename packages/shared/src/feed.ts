@@ -126,3 +126,37 @@ export interface FxSnapshot {
   rates: FxRates
 }
 export type FeedName = Market | 'FX'
+/** Present only on a local diagnostic snapshot. Never stored on a Quote. */
+export interface FeedUpdate {
+  id: string
+  source: string
+  price: number
+  timestamp: string
+  receivedAtMs: number
+  seq: number
+  generation: number
+}
+export interface FeedSummary {
+  requested: number
+  confirmed: number
+  active: number
+  confirmationRate: number | null
+  tradeCoverage: number | null
+  snapshotOnly: number
+  noPermission: number
+  noTrades: number
+  unknown: number
+  duplicates: number
+  rejected: number
+  disconnects: number
+  ohlc: number
+  snapshots: number
+  trades: number
+  tickers: number
+}
+export interface FeedDiagnosticsPayload {
+  session: string
+  startedAtMs: number
+  summary: FeedSummary
+  updates: FeedUpdate[]
+}

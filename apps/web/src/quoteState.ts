@@ -7,6 +7,7 @@ import type {
   Quote,
   RealRow,
 } from '@marketverse/shared'
+import { readDiagnostics, type Diagnostics } from './growth/latency'
 import { withAdjustedDaily } from './ChartData'
 import { hkVendorFor, hkVendorTag, type HkVendor } from './hkQuotes'
 
@@ -14,6 +15,9 @@ type Issue =
   'expired' | 'unconfigured' | 'unsupported' | 'throttled' | 'offline' | 'invalid' | 'gateway'
 export type MarketState = {
   rows: Quote[]
+  diagnostics?: Diagnostics
+  /** Original deadlines survive gaps and legacy gateway replays. */
+  deadlines?: ReadonlyMap<string, number>
   /** Rendering only. Never pass cached, missing rows to a portfolio valuation. */
   frozen?: Quote[]
   connection?: ConnectionStatus
@@ -118,6 +122,7 @@ export function readFx(data: FxSnapshot, now: number) {
 
 interface Snapshot {
   rows: RealRow[]
+  diagnostics?: unknown
   hkVendor?: unknown
   expected?: number
   slots?: string[]
@@ -171,7 +176,18 @@ export function readMarket(market: Market, data: Snapshot, now: number): MarketS
     expires = Math.min(expires, now + cacheMs)
   }
   const localExpiry = !stream && data.expires !== expires
-  return { rows, expected, slots, expires, localExpiry, stream, hkVendor, connection: 'Connected' }
+  const diagnostics = stream ? readDiagnostics(data.diagnostics, rows) : undefined
+  return {
+    rows,
+    expected,
+    slots,
+    expires,
+    localExpiry,
+    stream,
+    hkVendor,
+    connection: 'Connected',
+    diagnostics,
+  }
 }
 
 export function updateMarket(
@@ -180,7 +196,26 @@ export function updateMarket(
   now: number,
 ): MarketState {
   const row = next.rows[0]
-  const active = new Set(next.rows.map((q) => q.id))
+  const prior = new Map([...(prev?.frozen ?? []), ...(prev?.rows ?? [])].map((q) => [q.id, q]))
+  const deadlines = new Map<string, number>()
+  const rows = next.rows.filter((q) => {
+    const old = prior.get(q.id)
+    const related = old?.source === q.source && old.mode === q.mode
+    // Two trades can share a timestamp. Never use their arrival order as a price key.
+    if (related && Date.parse(q.timestamp) < Date.parse(old.timestamp)) return false
+    if (next.expires !== undefined) {
+      const replay = related && q.timestamp === old.timestamp && q.price === old.price
+      const previous = prev?.deadlines?.get(q.id) ?? prev?.expires
+      const deadline =
+        replay && next.localExpiry && previous !== undefined
+          ? Math.min(previous, next.expires)
+          : next.expires
+      if (deadline <= now) return false
+      deadlines.set(q.id, deadline)
+    }
+    return true
+  })
+  const active = new Set(rows.map((q) => q.id))
   const frozen = prev
     ? [...prev.rows, ...(prev.frozen ?? [])].filter(
         (q) =>
@@ -191,11 +226,26 @@ export function updateMarket(
           (!next.slots || next.slots.includes(q.id)),
       )
     : []
+  const expires = deadlines.size ? Math.min(...deadlines.values()) : undefined
+  for (const q of frozen) {
+    const deadline = prev?.deadlines?.get(q.id) ?? prev?.expires
+    if (deadline !== undefined) deadlines.set(q.id, deadline)
+  }
+  const stale = row && !rows.length
   return {
     ...next,
+    ...(stale
+      ? {
+          issue: 'expired' as const,
+          error: '收到过期或乱序报价，等待新数据',
+          connection: 'Offline' as const,
+        }
+      : {}),
+    deadlines: deadlines.size ? deadlines : undefined,
+    expires,
     slots: row ? next.slots : frozen.length ? prev?.slots : undefined,
     expected: row ? next.expected : frozen.length ? prev?.expected : undefined,
-    rows: row?.mode === 'delayed' ? next.rows.map(withAdjustedDaily) : next.rows,
+    rows: row?.mode === 'delayed' ? rows.map(withAdjustedDaily) : rows,
     observedMinute: Math.floor(now / 60_000),
     frozen: frozen.length ? frozen : undefined,
   }
@@ -203,6 +253,16 @@ export function updateMarket(
 
 export function expireMarket(state: MarketState | undefined, now: number) {
   if (!state?.expires || state.expires > now) return state
+  const remaining = state.rows.filter((q) => (state.deadlines?.get(q.id) ?? state.expires!) > now)
+  if (remaining.length) {
+    const ids = new Set(remaining.map((q) => q.id))
+    return {
+      ...state,
+      rows: remaining,
+      frozen: [...(state.frozen ?? []), ...state.rows.filter((q) => !ids.has(q.id))],
+      expires: Math.min(...remaining.map((q) => state.deadlines!.get(q.id)!)),
+    }
+  }
   return updateMarket(
     state,
     {

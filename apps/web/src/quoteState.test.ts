@@ -139,3 +139,67 @@ describe('精选行情快照', () => {
       expect(() => readFx(data, now)).toThrow('invalid')
   })
 })
+test('缓存重放不续期，乱序不覆盖，断线后旧价不能恢复估值', () => {
+  const repeat = readMarket('US', { rows: [apple, amazon], slots }, now + 500)
+  expect(updateMarket(both, repeat, now + 500).expires).toBe(both.expires)
+  const older = readMarket(
+    'US',
+    { rows: [{ ...apple, price: 333, timestamp: '2026-12-11T14:44:00Z' }] },
+    now + 300,
+  )
+  expect(updateMarket(both, older, now + 300).rows.some((q) => q.price === 333)).toBe(false)
+  const offline = updateMarket(both, { rows: [], issue: 'offline' }, now + 400)
+  expect(updateMarket(offline, older, now + 500).rows).toEqual([])
+  expect(
+    updateMarket(
+      offline,
+      readMarket('US', { rows: [{ ...apple, timestamp: '2026-12-11T14:46:00Z' }] }, now),
+      now + 510,
+    ).rows,
+  ).toHaveLength(1)
+})
+test('过期缓存即使在断线后重放，也不能自行产生新的有效期', () => {
+  const expired = expireMarket(both, now + 1000)
+  const stale = readMarket('US', { rows: [apple, amazon], slots }, now + 2000)
+  expect(updateMarket(expired, stale, now + 2000).rows).toEqual([])
+})
+test('仅接受与直播报价一一匹配的本次收件信息，损坏时不影响可用报价', () => {
+  const update = {
+    id: live.id,
+    price: live.price,
+    source: live.source,
+    timestamp: live.timestamp,
+    seq: 2,
+    generation: 1,
+    receivedAtMs: now,
+  }
+  const read = (updates: unknown[]) =>
+    readMarket(
+      'US',
+      {
+        rows: [live],
+        diagnostics: {
+          session: '9c18792e-3fd7-41b1-a1f9-12cb00ef002f',
+          startedAtMs: now - 5000,
+          updates,
+        },
+      },
+      now,
+    )
+  expect(read([update]).diagnostics?.updates).toEqual([update])
+  for (const change of [
+    { price: 0 },
+    { source: 'Kraken' },
+    { id: amazon.id },
+    { timestamp: 'bad' },
+    { seq: 0 },
+    { seq: 1.5 },
+    { generation: -1 },
+    { receivedAtMs: Infinity },
+  ]) {
+    const result = read([{ ...update, ...change }])
+    expect(result.rows[0].price).toBe(live.price)
+    expect(result.diagnostics).toBeUndefined()
+  }
+  expect(read([update, update]).diagnostics).toBeUndefined()
+})

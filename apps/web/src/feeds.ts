@@ -18,6 +18,8 @@ function unchanged(old: MarketState | undefined, next: MarketState, now: number)
   return (
     !old?.error &&
     !old?.pending &&
+    ((!old?.diagnostics && !next.diagnostics) ||
+      JSON.stringify(old?.diagnostics) === JSON.stringify(next.diagnostics)) &&
     old?.expected === next.expected &&
     old?.expires === next.expires &&
     old?.localExpiry === next.localExpiry &&

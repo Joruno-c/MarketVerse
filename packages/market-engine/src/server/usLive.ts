@@ -1,3 +1,4 @@
+import type { FeedObserver } from './feedEvent'
 import { canCheckSnapshot, type RealRow, type WorldItem } from '@marketverse/shared'
 import { z } from 'zod'
 import { quotes } from '../demo'
@@ -36,7 +37,7 @@ type Observation = {
 // local clock reaches the original timestamp. Never shift a print across bars.
 const leadLimit = 5000
 const maxEarly = 16384
-type Print = z.infer<typeof trade> & { volume: unknown; fingerprint: string }
+type Print = z.infer<typeof trade> & { receivedAtMs: number; volume: unknown; fingerprint: string }
 type Mark = { time: number; price: number; previous?: number; change?: number }
 type Stream = {
   socket: WebSocket
@@ -102,6 +103,10 @@ async function snapshot(
 }
 
 export class UsLive {
+  observer?: FeedObserver
+  private note(kind: 'ready' | 'request' | 'denied' | 'disconnect' | 'gap', at: number) {
+    if (this.observer) for (const { id } of listings) this.observer({ kind, id, receivedAtMs: at })
+  }
   private stream?: Stream
   private idle?: ReturnType<typeof setTimeout>
   private readonly bases = new Map<string, Mark>()
@@ -127,6 +132,7 @@ export class UsLive {
     clearTimeout(this.idle)
     const stream = this.stream
     this.stream = undefined
+    if (stream) this.note('disconnect', Date.now())
     this.bases.clear()
     this.trades.clear()
     for (const watch of this.observations.values()) clearTimeout(watch.expiry)
@@ -192,7 +198,8 @@ export class UsLive {
     watch.latest = { time: t, price: p, prints }
   }
 
-  private resumeMinutes(now: number) {
+  private resumeMinutes(now: number, initial = false) {
+    this.note(initial ? 'ready' : 'gap', now)
     this.early = []
     this.due = Infinity
     // If the provider is already in the next minute at subscribe time, that
@@ -200,15 +207,26 @@ export class UsLive {
     this.minutes.connect(now + leadLimit)
   }
 
-  private record({ s, p, t, volume, fingerprint }: Print, now: number) {
+  private record({ s, p, t, volume, fingerprint, receivedAtMs }: Print, now: number) {
     // Late prints can revise volume and VWAP without rolling back the price.
     this.minutes.trade(ids.get(s)!, t, volume, fingerprint, now, p)
     const previous = this.trades.get(s)
-    if (previous && t < previous.time) return
+    const newer = !previous || t >= previous.time
     const prints = previous?.time === t ? previous.prints : new Set<string>()
+    const latest = newer && !prints.has(fingerprint) && prints.size < 4096
+    this.observer?.({
+      kind: 'trade',
+      id: ids.get(s)!,
+      receivedAtMs,
+      time: t,
+      price: p,
+      volume,
+      fingerprint,
+      latest: latest && t >= (this.bases.get(s)?.time ?? 0),
+    })
     // The feed can replay an earlier price from the same millisecond. Keep
     // only the most recent timestamp's fingerprints, even outside a session.
-    if (prints.has(fingerprint) || prints.size >= 4096) return
+    if (!latest) return
     prints.add(fingerprint)
     this.trades.set(s, { time: t, price: p, prints })
   }
@@ -234,6 +252,7 @@ export class UsLive {
       (this.reason === 'unconfigured'
         ? 300_000
         : Math.min(60_000, 3000 * 2 ** Math.min(this.failures++, 5)))
+    if (this.reason === 'unconfigured') this.note('denied', Date.now())
     this.retryAt = Date.now() + wait
     this.close()
   }
@@ -255,6 +274,11 @@ export class UsLive {
     if (this.stream !== stream) return
     for (const [i, mark] of marks.entries()) {
       if (mark) this.bases.set(listings[i].symbol, mark)
+      this.observer?.({
+        kind: mark ? 'snapshot' : 'reject',
+        id: listings[i].id,
+        receivedAtMs: Date.now(),
+      })
     }
     if (!this.bases.size && !this.trades.size) throw new ProviderError('offline')
   }
@@ -268,6 +292,7 @@ export class UsLive {
       opened: 0,
     }
     this.stream = stream
+    this.note('request', Date.now())
     const opened = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new ProviderError('offline')), 10000)
       timer.unref()
@@ -291,7 +316,7 @@ export class UsLive {
           }
           stream.opened = Date.now()
           this.heartbeat = stream.opened
-          this.resumeMinutes(stream.opened)
+          this.resumeMinutes(stream.opened, true)
           resolve()
         } catch {
           reject(new ProviderError('offline'))
@@ -306,6 +331,7 @@ export class UsLive {
         this.pause(new ProviderError(event.code === 1008 ? 'unconfigured' : 'offline'))
     }
     socket.onmessage = ({ data }) => {
+      const receivedAtMs = Date.now()
       if (this.stream !== stream) return
       if (typeof data !== 'string' || data.length > 262144) {
         this.resumeMinutes(Date.now())
@@ -325,7 +351,7 @@ export class UsLive {
           message?.type === 'ping' ||
           (message?.type === 'trade' && Array.isArray(message.data))
         ) {
-          const now = Date.now()
+          const now = receivedAtMs
           this.expire(now)
           if (this.stream !== stream) return
           if (now < this.heartbeat || now - this.heartbeat > 75_000) this.resumeMinutes(now)
@@ -341,14 +367,21 @@ export class UsLive {
           // Extras must not enter the default trade queue or minute collector.
           if (!ids.has(value?.s)) continue
           const parsed = trade.safeParse(value)
-          if (!parsed.success) continue
+          if (
+            !parsed.success ||
+            !valid(parsed.data.t) ||
+            parsed.data.t > this.heartbeat + leadLimit
+          ) {
+            this.observer?.({ kind: 'reject', id: ids.get(value.s)!, receivedAtMs })
+            continue
+          }
           const { p, t } = parsed.data
-          if (!valid(t) || t > this.heartbeat + leadLimit) continue
           const conditions = JSON.stringify(value.c ?? [])
           const volume =
             conditions.length <= 256 && typeof value.v === 'number' ? value.v : undefined
           const print = {
             ...parsed.data,
+            receivedAtMs,
             volume,
             fingerprint: [t, p, volume, conditions.slice(0, 256)].join('/'),
           }
@@ -492,6 +525,8 @@ export class UsLive {
         const change = (mark.price / base.previous - 1) * 100
         if (Number.isFinite(change) && change > -100) row.change = change
       }
+      if (base?.previous && ny.format(base.time) === ny.format(mark.time))
+        row.absoluteChange = mark.price - base.previous
       rows.push(this.minutes.attach(row, now))
     }
     if (needsBase && Date.now() >= this.refreshAt) {

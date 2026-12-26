@@ -16,6 +16,16 @@ const mainlandYears = {
     holidays:
       '0101 0102 0216 0217 0218 0219 0220 0223 0406 0501 0504 0505 0619 0925 1001 1002 1005 1006 1007',
   },
+  '2027': {
+    version: 'CN-2027.1',
+    notices: {
+      上交所: 'https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml',
+      深交所: 'https://www.szse.cn/disclosure/notice/general/t20261223_624535.html',
+      北交所: 'https://www.bse.cn/important_news/200030305.html',
+    },
+    holidays:
+      '0101 0205 0208 0209 0210 0211 0212 0405 0503 0504 0505 0609 0915 1001 1004 1005 1006 1007',
+  },
 }
 const [latestYear, latestCalendar] = Object.entries(mainlandYears).at(-1)!
 const mainlandEnd = Date.UTC(Number(latestYear) + 1, 0, 1) - 8 * 60 * MINUTE
@@ -66,9 +76,6 @@ function localOffset(market: Market, at: number) {
 function dayKind(market: Market, date: string) {
   if (market === 'CRYPTO') return 'full'
   const closed = closures[market][date.slice(0, 4)]
-  // Statutory New Year's Day followed by a weekend. This does not establish
-  // the next opening date. See the three exchange rules in docs/ACTIVITY.md.
-  if (market === 'CN' && !closed && date >= '2027-01-01' && date <= '2027-01-03') return 'closed'
   if (!closed) return 'unknown'
   const day = new Date(date).getUTCDay()
   if (day === 0 || day === 6 || closed.split(' ').includes(date.slice(5).replace('-', '')))

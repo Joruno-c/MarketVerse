@@ -65,6 +65,27 @@ describe('手动观察目录中的美股逐笔成交', () => {
       .map((m) => m.type)
   beforeEach(() => vi.setSystemTime(time))
 
+  it('附加观察严格执行 15 秒新鲜边界和 16 秒租期，不进入默认六只的诊断', async () => {
+    const { live, sockets, start } = setup()
+    const events: import('./feedEvent').FeedEvent[] = []
+    live.observer = (event) => events.push(event)
+    await start()
+    await Promise.all([live.observe(amd), live.observe(item('QCOM')), live.observe(item('CSCO'))])
+    const socket = sockets[0]
+    socket.trades(tick, { ...tick, s: 'CSCO' })
+    await vi.advanceTimersByTimeAsync(15000)
+    expect((await live.observe(amd))?.price).toBe(111)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await live.observe(amd)).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(998)
+    expect(actions(socket, 'CSCO')).toEqual(['subscribe'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(actions(socket, 'CSCO')).toEqual(['subscribe', 'unsubscribe'])
+    expect(events.filter((e) => e.kind === 'trade')).toHaveLength(0)
+    expect(events.filter((e) => e.kind === 'request')).toHaveLength(6)
+    live.close()
+  })
+
   it('一个连接处理六只精选与手动代码，多次轮询不重复订阅或请求行情快照', async () => {
     const { live, sockets, connect, request } = setup()
     const pending = [live.observe(amd), live.observe(amd), live.observe(item('NVDA'))]
@@ -419,6 +440,7 @@ it('共享一次初始化和一个连接，休市保留原始价格和时间，�
     price: 105,
     timestamp: friday,
     change: 5,
+    absoluteChange: 5,
     source: 'Finnhub',
     mode: 'live',
   })
@@ -490,8 +512,12 @@ it('纽约交易日期切换时不沿用旧昨收；UTC 跨日不触发错误切
   vi.setSystemTime(monday)
   request.mockImplementation(async () => Response.json({ c: 124, pc: 105, t: monday / 1000 - 10 }))
   socket.trades({ s: 'NVDA', p: 126, t: monday })
-  expect((await live.read())[0]).not.toHaveProperty('change')
-  expect((await live.read())[0].change).toBeCloseTo(20)
+  const pending = (await live.read())[0]
+  expect(pending).not.toHaveProperty('change')
+  expect(pending).not.toHaveProperty('absoluteChange')
+  const refreshed = (await live.read())[0]
+  expect(refreshed.change).toBeCloseTo(20)
+  expect(refreshed.absoluteChange).toBe(21)
   expect(request).toHaveBeenCalledTimes(12)
   live.close()
 })
@@ -568,4 +594,26 @@ it('握手超时能退出，收到上游连接数限制时等待一分钟', asyn
     data: JSON.stringify({ type: 'error', msg: 'Connection limit exceeded' }),
   })
   await expect(live.read()).rejects.toMatchObject({ code: 'throttled', retryAfterMs: 60000 })
+})
+it('诊断录入早到成交的原收件时间，不把订阅、快照、缓存、跟踪和重放当成新价', async () => {
+  const t = Date.parse('2026-12-14T15:20:20Z')
+  vi.setSystemTime(t)
+  const { live, start, sockets } = setup(async () => Response.json({ t: t / 1000 - 1, c: 99 }))
+  const events: import('./feedEvent').FeedEvent[] = []
+  live.observer = (e) => events.push(e)
+  await start()
+  const msg = { s: 'NVDA', p: 120, t: t + 2000, v: 30 }
+  sockets[0].trades(msg, msg, { ...msg, s: 'AMD' })
+  expect((await live.read())[0].price).toBe(99)
+  vi.setSystemTime(t + 2300)
+  expect((await live.read())[0].price).toBe(120)
+  await live.read()
+  expect(events.filter((e) => e.kind === 'request')).toHaveLength(6)
+  expect(events.filter((e) => e.kind === 'snapshot')).toHaveLength(6)
+  expect(events.filter((e) => e.kind === 'trade')).toMatchObject([
+    { time: t + 2000, receivedAtMs: t, latest: true },
+    { latest: false },
+  ])
+  live.close()
+  expect(events.filter((e) => e.kind === 'disconnect')).toHaveLength(6)
 })

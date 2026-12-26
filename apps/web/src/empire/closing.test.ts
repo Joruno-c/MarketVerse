@@ -130,12 +130,12 @@ it('A 股跨年缺少交易日历，时点报价仍可成长，持仓不跨日�
     const request = confirm ? { id: row.id, action: { ratio: 1 } } : undefined
     return book.update([row], {}, 0, request).views.get(row.id)!
   }
-  const first = step('2026-12-31T02:01:00Z', 100)
-  const unverified = step('2027-01-05T02:00:00Z', 100)
+  const first = step('2027-12-31T02:01:00Z', 100)
+  const unverified = step('2028-01-05T02:00:00Z', 100)
   expect(unverified.needsReview).toBe(true)
   expect(unverified.anchor).toBe(first.anchor)
-  step('2027-01-05T02:00:00Z', 100, true)
-  const next = step('2027-01-05T02:01:00Z', 105)
+  step('2028-01-05T02:00:00Z', 100, true)
+  const next = step('2028-01-05T02:01:00Z', 105)
   expect(next.info).toMatchObject({ priceQuality: 'Fresh', marketStatus: 'Unknown' })
   expect(next.anchor.last.price).toBe(105)
   expect(next.height).toBeCloseTo(first.height * 1.05 ** 2)

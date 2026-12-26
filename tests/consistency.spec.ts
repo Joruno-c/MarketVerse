@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { mainlandCalendar } from '../packages/market-engine/src/session'
 import type { RealRow } from '../packages/shared/src'
 
 test('美股收盘后到达的有效新价同步反映在楼高与个人持仓中', async ({ page }) => {
@@ -52,17 +53,18 @@ test('A 股日历临期及过期提示在没有报价时仍可查看', async ({ 
   await page.route('**/api/**', (route) =>
     route.fulfill({ status: 503, json: { error: '无报价' } }),
   )
-  await page.clock.setFixedTime(new Date('2026-12-16T02:01:00Z'))
+  const deadline = Date.parse(mainlandCalendar.through + 'T16:00:00Z')
+  await page.clock.setFixedTime(new Date(deadline - 30 * 86400000))
   await page.goto('/?renderer=cpu')
   await id('market-CN').click()
   await id('live').click()
   await expect(id('market-CN')).toHaveAttribute('aria-pressed', 'true')
   await expect(id('feed-status')).toContainText('日历将到期')
   await id('feed-status').click()
-  await expect(id('calendar-coverage')).toContainText('2026-12-31')
+  await expect(id('calendar-coverage')).toContainText(mainlandCalendar.through)
   await expect(id('calendar-coverage').getByRole('link')).toHaveCount(3)
   await page.keyboard.press('Escape')
-  await page.clock.setFixedTime(new Date('2027-01-05T02:01:00Z'))
+  await page.clock.setFixedTime(new Date(deadline))
   await page.goto('/?renderer=cpu#atlas-CN')
   await expect(id('atlas-info')).toContainText('日历待更新')
   await id('atlas-info').click()

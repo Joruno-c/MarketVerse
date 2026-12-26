@@ -261,3 +261,41 @@ test('美股切换行情保留选股，只更新已订阅报价，不调用延�
   await expect(page.locator('.detail .source')).toContainText('模拟数据')
   await expect(selected).toHaveText('AAPL')
 })
+
+test('限流不会重复轮询，重试只接收恢复后的新价', async ({ page }) => {
+  await openOffline(page)
+  let calls = 0
+  let throttled = 0
+  let recovered = 0
+  await page.route('**/api/markets/US', (route) => {
+    calls++
+    if (calls === 2) {
+      throttled = Date.now()
+      return route.fulfill({
+        status: 429,
+        json: { stream: true, code: 'throttled', retryAfterMs: 4500 },
+      })
+    }
+    if (calls === 3) recovered = Date.now()
+    return route.fulfill({
+      json: {
+        expected: 6,
+        rows: [
+          {
+            id: 'NASDAQ:stock:NVDA:USD',
+            price: calls === 1 ? 189 : 191,
+            source: 'Finnhub',
+            mode: 'live',
+            timestamp: new Date().toISOString(),
+            change: 1,
+          },
+        ],
+      },
+    })
+  })
+  await page.getByTestId('live').click()
+  await expect(page.locator('.detail .price')).toContainText('189.00')
+  await expect.poll(() => throttled).toBeGreaterThan(0)
+  await expect(page.locator('.detail .price')).toContainText('191.00')
+  expect(recovered - throttled).toBeGreaterThanOrEqual(4500)
+})

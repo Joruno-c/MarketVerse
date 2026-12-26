@@ -1,8 +1,9 @@
+import { FeedDiagnostics } from './feedDiagnostics'
 import { existsSync, readFileSync } from 'node:fs'
 import { parseLocalEnv } from './feedSettings'
 import { MinuteArchive } from './minuteArchive'
 import { ProviderError, quotes, type HistoryRange } from '@marketverse/market-engine'
-import type { Market, WorldItem } from '@marketverse/shared'
+import type { Market, WorldItem, RealRow } from '@marketverse/shared'
 import {
   UsLive,
   KrakenTicker,
@@ -26,6 +27,7 @@ export function config() {
 export function gatewayOptions(get: (key: string) => string) {
   const hkVendor: HKVendor = get('MARKETVERSE_HK_EODHD') === 'true' ? 'eodhd' : 'tushare'
   return {
+    diagnostics: get('MARKETVERSE_FEED_DIAGNOSTICS') === 'true',
     us: get('FINNHUB_API_KEY'),
     eod: get('EODHD_API_TOKEN'),
     hk: get('TUSHARE_TOKEN'),
@@ -64,8 +66,10 @@ const limited: typeof fetch = (url, options) =>
 export class Feeds {
   private readonly cache = new Map<string, Entry>()
   private readonly paused = new Map<string, number>()
+  private readonly observations = new Map<Market, FeedDiagnostics>()
   constructor(
     private readonly keys: Pick<ReturnType<typeof config>, 'eod' | 'hk' | 'full'> & {
+      diagnostics?: boolean
       us?: string
       hkVendor?: HKVendor
     } = config(),
@@ -74,7 +78,22 @@ export class Feeds {
     private readonly us = keys.us ? new UsLive(keys.us) : undefined,
     private readonly cryptoHistory = new MinuteArchive('CRYPTO'),
     private readonly usHistory = new MinuteArchive('US', keys.us),
-  ) {}
+  ) {
+    if (keys.diagnostics) {
+      const kraken = new FeedDiagnostics('CRYPTO', 'Kraken', true)
+      this.observations.set('CRYPTO', kraken)
+      this.crypto.observer = kraken.observe
+      if (this.us) {
+        const finnhub = new FeedDiagnostics('US', 'Finnhub', false)
+        this.observations.set('US', finnhub)
+        this.us.observer = finnhub.observe
+      }
+    }
+  }
+  private observed(m: Market, rows: RealRow[]) {
+    const d = this.observations.get(m)
+    return d ? { diagnostics: d.payload(rows) } : {}
+  }
   observeStock(item: WorldItem) {
     if (!this.us) throw new ProviderError('unconfigured')
     return this.us.observe(item)
@@ -126,7 +145,11 @@ export class Feeds {
     if (m === 'CRYPTO')
       return this.crypto
         .read()
-        .then(async (rows) => ({ rows: await this.cryptoHistory.attach(rows), expected: 48 }))
+        .then(async (rows) => ({
+          ...this.observed(m, rows),
+          rows: await this.cryptoHistory.attach(rows),
+          expected: 48,
+        }))
     if (m === 'US' && this.us) {
       const slots = quotes
         .filter(
@@ -136,6 +159,7 @@ export class Feeds {
         )
         .map((q) => q.id)
       return this.us.read().then(async (rows) => ({
+        ...this.observed(m, rows),
         rows: await this.usHistory.attach(rows),
         slots,
         expected: slots.length,

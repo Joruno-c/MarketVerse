@@ -24,3 +24,4 @@ export { dividendCalendar } from './world/dojoEvents'
 
 export { shenzhenBondBook } from './world/shenzhenBonds'
 export { shanghaiBondBook } from './world/mainlandBonds'
+export type { FeedEvent, FeedObserver } from './feedEvent'

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { quotes } from '@marketverse/market-engine'
+import type { FeedObserver } from '@marketverse/market-engine/server'
 import type { RealRow } from '@marketverse/shared'
 import { verifyFeeds } from './acceptance'
 
@@ -14,7 +15,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function stream(market: 'US' | 'CRYPTO', hasMinute = true) {
+function stream(market: 'US' | 'CRYPTO', hasMinute = true, actual: number | null = 50) {
   const source = market === 'US' ? 'Finnhub' : 'Kraken'
   const q = quotes.find(
     (q) => q.market === market && q.symbol === (market === 'US' ? 'AAPL' : 'BTC'),
@@ -28,7 +29,24 @@ function stream(market: 'US' | 'CRYPTO', hasMinute = true) {
   }
   return {
     close: vi.fn(),
+    observer: undefined as FeedObserver | undefined,
+    opened: undefined as FeedObserver | undefined,
+    emitted: false,
     async read(): Promise<RealRow[]> {
+      if (this.observer && this.observer !== this.opened) {
+        this.opened = this.observer
+        this.emitted = false
+        this.observer({ kind: 'request', id: q.id, receivedAtMs: Date.now() })
+      }
+      if (this.observer && actual !== null && !this.emitted && Date.now() >= clock + 60000) {
+        this.emitted = true
+        const event = { id: q.id, receivedAtMs: Date.now(), time: clock + 60000, volume: actual }
+        this.observer(
+          market === 'US'
+            ? { ...event, kind: 'trade', latest: true, price: 100, fingerprint: 'a' }
+            : { ...event, kind: 'ohlc' },
+        )
+      }
       if (!hasMinute || Date.now() < clock + 122000) return [row]
       return [
         {
@@ -211,4 +229,11 @@ test('选择 EODHD 时同源限流阻止后续市场、未选来源不能补考'
   expect(calls).toBe(1)
   expect(result.filter((row) => row.evidence.includes('暂停同源'))).toHaveLength(3)
   expect(result.filter((row) => row.ok)).toHaveLength(3)
+})
+test.each([null, 49])('成品分钟不能自证正确，独立记录为 %s 时不通过', async (actual) => {
+  const { io } = fixture()
+  io.finnhub.mockReturnValue(stream('US', true, actual))
+  const result = await verifyFeeds(keys, io, undefined, 'finnhub')
+  expect(result[0].ok).toBe(false)
+  expect(result[0].evidence).toContain(actual === null ? '完整成交分钟' : '不一致')
 })

@@ -1,3 +1,4 @@
+import type { FeedObserver } from './feedEvent'
 import { z } from 'zod'
 import type { RealRow, RealPoint, Quote, WorldBar } from '@marketverse/shared'
 import { quotes, type HistoryRange } from '../demo'
@@ -42,11 +43,17 @@ export function parseTick(raw: unknown, now = Date.now()): RealRow | undefined {
 
 // One upstream for the whole public catalogue. A closed browser cannot leave a background subscription.
 export class KrakenTicker {
+  observer?: FeedObserver
+  private note(kind: 'request' | 'disconnect' | 'gap', at: number) {
+    if (this.observer)
+      for (const { id } of pairs.values()) this.observer({ kind, id, receivedAtMs: at })
+  }
   private socket?: WebSocket
   private ping = 0
   private lastRead = 0
   private failures = 0
   private nextTry = 0
+  private readonly latestUpdates = new Map<string, Set<string>>()
   private readonly rows = new Map<string, RealRow>()
   private readonly minutes = new MinuteCollector('CRYPTO')
   private guard?: ReturnType<typeof setInterval>
@@ -58,8 +65,10 @@ export class KrakenTicker {
   close() {
     const socket = this.socket
     this.socket = undefined
+    if (socket) this.note('disconnect', Date.now())
     clearInterval(this.guard)
     this.rows.clear()
+    this.latestUpdates.clear()
     this.minutes.interrupt()
     socket?.close()
   }
@@ -79,7 +88,9 @@ export class KrakenTicker {
       this.guard.unref()
       socket.onopen = () => {
         if (this.socket === socket) {
-          this.minutes.connect(Date.now())
+          const at = Date.now()
+          this.minutes.connect(at)
+          this.note('request', at)
           socket.send(
             JSON.stringify({
               method: 'subscribe',
@@ -103,14 +114,28 @@ export class KrakenTicker {
         if (this.socket === socket) this.reconnect()
       }
       socket.onmessage = ({ data }) => {
+        const receivedAtMs = Date.now()
         if (this.socket !== socket || typeof data !== 'string' || data.length > 65536) return
         try {
           const msg = JSON.parse(data)
+          if (msg?.method === 'subscribe' && msg.result?.channel === 'ticker') {
+            const q = pairs.get(msg.result.symbol)
+            if (q)
+              this.observer?.({
+                kind: msg.success === true ? 'confirm' : 'reject',
+                id: q.id,
+                receivedAtMs,
+              })
+            return
+          }
           if (msg.channel === 'heartbeat' || msg.channel === 'ticker' || msg.channel === 'ohlc') {
-            const now = Date.now()
+            const now = receivedAtMs
             // On resume a pending frame can arrive before the interval guard.
             // Never publish an interval spanning an unobserved gap.
-            if (now < this.ping || now - this.ping > 15_000) this.minutes.connect(now)
+            if (now < this.ping || now - this.ping > 15_000) {
+              this.minutes.connect(now)
+              this.note('gap', now)
+            }
             this.ping = now
           }
           if (
@@ -125,6 +150,14 @@ export class KrakenTicker {
                 candle.interval === 1 &&
                 minuteTime.safeParse(candle.interval_begin).success
               ) {
+                if (msg.type === 'update')
+                  this.observer?.({
+                    kind: 'ohlc',
+                    id: q.id,
+                    time: Date.parse(candle.interval_begin),
+                    receivedAtMs,
+                    volume: candle.volume,
+                  })
                 this.minutes.candle(
                   q.id,
                   Date.parse(candle.interval_begin),
@@ -144,10 +177,53 @@ export class KrakenTicker {
               const price = priceFields.safeParse(item)
               if (price.success) row = parseTick(price.data)
             }
-            if (row && (this.rows.get(row.id)?.timestamp ?? '') <= row.timestamp) {
-              this.rows.set(row.id, row)
-              this.failures = 0
+            if (!row) {
+              const q = pairs.get(item?.symbol)
+              if (q) this.observer?.({ kind: 'reject', id: q.id, receivedAtMs })
+              continue
             }
+            const previous = this.rows.get(row.id)
+            if (previous && previous.timestamp > row.timestamp) {
+              this.observer?.({ kind: 'reject', id: row.id, receivedAtMs })
+              continue
+            }
+            if (previous?.timestamp !== row.timestamp) this.latestUpdates.delete(row.id)
+            if (msg.type === 'update') {
+              // Keep a small per-millisecond replay window. Interleaved A/B/A
+              // must not restore the old price or increase the sequence.
+              const seen = this.latestUpdates.get(row.id) ?? new Set<string>()
+              const fingerprint = [
+                row.price,
+                row.volume,
+                row.change,
+                row.absoluteChange,
+                row.vwap24h,
+              ].join('/')
+              const duplicate = seen.has(fingerprint)
+              if (duplicate || seen.size >= 256) {
+                this.observer?.({
+                  kind: duplicate ? 'duplicate' : 'reject',
+                  id: row.id,
+                  receivedAtMs,
+                })
+                continue
+              }
+              seen.add(fingerprint)
+              this.latestUpdates.set(row.id, seen)
+            } else if (this.latestUpdates.has(row.id)) continue
+            this.rows.set(row.id, row)
+            this.failures = 0
+            if (msg.type === 'update') {
+              this.observer?.({
+                kind: 'ticker',
+                id: row.id,
+                time: Date.parse(row.timestamp),
+                receivedAtMs,
+                price: row.price,
+                latest: true,
+              })
+            } else if (msg.type === 'snapshot')
+              this.observer?.({ kind: 'snapshot', id: row.id, receivedAtMs })
           }
         } catch {
           /* Drop malformed frames without logging payloads. */

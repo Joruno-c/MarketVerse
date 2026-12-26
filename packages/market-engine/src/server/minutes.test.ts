@@ -61,6 +61,28 @@ describe('完整分钟订阅', () => {
     feed.trade(id, start + 61000, 1000, 'b', now + 61000)
     expect(feed.sealed(row, now + 61000)).toBeUndefined()
   })
+  it('重订后首个完整分钟在封存前 1 ms 仍不可核对，至边界才输出并支持修订', () => {
+    const feed = new MinuteCollector('US')
+    feed.connect(start - 60000)
+    feed.trade(id, start - 59000, 100, 'old', start - 59000, 90)
+    feed.interrupt()
+    feed.connect(start - 2500)
+    feed.trade(id, start - 2000, 20, 'partial', start - 2000, 91)
+    expect(feed.attach(row, start + 2000).minutes).toBeUndefined()
+    feed.trade(id, start + 1200, 10, 'a', start + 1200, 101)
+    feed.trade(id, start + 1200, 10, 'a', start + 1201, 101)
+    feed.trade(id, start + 1200, 5, 'b', start + 1202, 102)
+    expect(feed.attach(row, start + 61999).minutes).toBeUndefined()
+    expect(feed.attach(row, start + 62000).minutes?.current).toEqual({
+      start,
+      volume: 15,
+      revision: 2,
+    })
+    feed.trade(id, start + 50, 3, 'late', start + 62001, 100)
+    const revised = feed.attach(row, start + 62001)
+    expect(revised.minutes?.current).toEqual({ start, volume: 18, revision: 3 })
+    expect(revised.recent?.bars.at(-1)?.close).toBe(102)
+  })
   it('逐笔量去重，迟到修订留在原分钟，异常量不累计', () => {
     const feed = new MinuteCollector('US')
     feed.connect(start)

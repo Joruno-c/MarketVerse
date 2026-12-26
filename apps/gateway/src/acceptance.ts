@@ -1,6 +1,8 @@
+import { FeedDiagnostics } from './feedDiagnostics'
 import { setTimeout as wait } from 'node:timers/promises'
 import { ProviderError, quotes } from '@marketverse/market-engine'
 import {
+  type FeedObserver,
   equityUniverse,
   fetchEquities,
   fetchEquitySeries,
@@ -13,7 +15,7 @@ import type { RealRow } from '@marketverse/shared'
 type Keys = { us: string; hk: string; eod: string; hkVendor?: 'tushare' | 'eodhd' }
 export const individualChecks = ['finnhub', 'tushare', 'eodhd-us', 'eodhd-cn', 'eodhd-hk'] as const
 export type IndividualCheck = (typeof individualChecks)[number]
-type Stream = { read(): Promise<RealRow[]>; close(): void }
+type Stream = { observer?: FeedObserver; read(): Promise<RealRow[]>; close(): void }
 type Result = { name: string; at: string; ok: boolean; evidence: string }
 const limited: typeof fetch = (url, options) =>
   fetch(url, { ...options, signal: AbortSignal.timeout(12000), redirect: 'error' })
@@ -35,13 +37,14 @@ function age(row: RealRow) {
   return seconds < 0 ? '源时间领先本机 ' + -seconds + ' 秒，检查时钟' : '距报价 ' + seconds + ' 秒'
 }
 class Incomplete extends Error {
-  constructor(readonly reason: 'snapshot' | 'minute' | 'reconnect') {
+  constructor(readonly reason: 'snapshot' | 'minute' | 'reconnect' | 'mismatch') {
     super()
   }
 }
 const incomplete = {
   snapshot: '固定样本不全或无日累计量，未验证日线',
   reconnect: '未从指定来源取得目标样本',
+  mismatch: '独立核对与完整分钟量不一致，本轮不通过',
   minute: '已收到快照，但重订后没有完整成交分钟。请在交易活跃时复验',
 }
 
@@ -135,13 +138,15 @@ export async function verifyFeeds(
       live.close()
       await io.pause(3200)
       const start = Date.now()
+      const diagnostics = new FeedDiagnostics(market, vendor, market === 'CRYPTO', start)
+      live.observer = diagnostics.observe
       let minute: RealRow | undefined
       let rows: RealRow[] = []
       // Discard the partial opening minute. Only a fresh, sealed bar proves a working trade feed.
       for (let i = 0; i < 66; i++) {
         if (i) await io.pause(2000)
         rows = await live.read()
-        minute = rows.find(
+        const candidates = rows.filter(
           (r) =>
             r.source === vendor &&
             r.minutes &&
@@ -150,16 +155,22 @@ export async function verifyFeeds(
             r.minutes.market === market &&
             r.minutes.current.start % 60000 === 0 &&
             r.minutes.current.start >= start &&
-            r.minutes.current.start + 60000 <= Date.now() &&
+            r.minutes.current.start + 62000 <= Date.now() &&
             r.minutes.unit === (market === 'US' ? 'shares' : 'base') &&
             r.minutes.current.volume > 0,
         )
+        for (const candidate of candidates) {
+          const status = diagnostics.minutes.compare(candidate, Date.now())
+          if (status === 'mismatch') throw new Incomplete('mismatch')
+          if (status === 'match') minute ??= candidate
+        }
         if (minute) break
       }
       const quote = rows.find((r) => r.id === sample.id && r.source === vendor)
       const asset = quotes.find((q) => q.market === market && q.id === minute?.id)
       if (!quote) throw new Incomplete('reconnect')
       if (!asset || !minute?.minutes) throw new Incomplete('minute')
+      const s = diagnostics.summary()
       return (
         '主动断开后重订成功 · ' +
         rows.length +
@@ -171,10 +182,31 @@ export async function verifyFeeds(
         asset.symbol +
         ' 完整分钟 ' +
         new Date(minute.minutes.current.start).toISOString() +
-        (market === 'US' ? '（股）' : '（基础币）')
+        (market === 'US' ? '（股）· 逐笔独立核对' : '（基础币）· OHLC 独立核对') +
+        '差异 0 · 窗口 ' +
+        new Date(start).toISOString() +
+        ' 至 ' +
+        new Date().toISOString() +
+        ' · 确认 ' +
+        (s.confirmationRate === null ? '不可计算' : s.confirmed + '/' + s.requested) +
+        ' · ' +
+        (market === 'US' ? '有效新成交' : '成交触发的 ticker 更新') +
+        '覆盖 ' +
+        s.active +
+        '/' +
+        s.requested +
+        ' · 初始快照 ' +
+        s.snapshots +
+        ' · 重复 ' +
+        s.duplicates +
+        ' · 拒绝 ' +
+        s.rejected +
+        ' · 断线 ' +
+        s.disconnects
       )
     } finally {
       live.close()
+      live.observer = undefined
     }
   }
   const jobs: Promise<void>[] = []
