@@ -129,6 +129,7 @@ export function mount(
   const wake = () => {
     const gap = rest.resume()
     if (gap) {
+      frame.resetClock()
       seconds += gap.seconds
       streetTime += gap.seconds * (p.roam === false && !p.photo ? 0.78 : 1)
       last = gap.now
@@ -164,6 +165,7 @@ export function mount(
   const visibility = () => {
     if (!document.hidden) return redraw()
     wake()
+    frame.resetClock()
     cancelAnimationFrame(ticket)
     ticket = last = 0
   }
@@ -182,6 +184,7 @@ export function mount(
       stopWatchingPanel = watchPanel()
     }
     const track = departureTrack(next)
+    if (next.animated !== p.animated || next.personal !== p.personal) frame.resetClock()
     const retarget =
       next.towers !== p.towers ||
       next.scene !== p.scene ||
@@ -286,7 +289,10 @@ export function mount(
       seconds += delta
       streetTime += delta * (p.roam === false && !p.photo ? 0.78 : 1)
     }
-    const moving = frame.tick(delta, p.construction ? { structure: 0.17, crowd: 0.4 } : p.motion)
+    const moving =
+      running && !p.personal && !p.construction && !p.departureTrack
+        ? frame.tickForeground(start, delta, p.motion)
+        : frame.tick(delta, p.construction ? { structure: 0.17, crowd: 0.4 } : p.motion)
     if (frame.collapse < 1) {
       frame.advanceDeparture(delta)
       if (frame.collapse === 1) floorKey = ''

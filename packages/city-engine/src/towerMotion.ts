@@ -61,6 +61,7 @@ export class TowerMotion {
   readonly byId = new Map<string, Drawn>()
   rows: Drawn[] = []
   private pending: Pair[] = []
+  private lastTweenMs?: number
   private scene?: string
   private track?: string
   leaving: Tower[] = []
@@ -82,6 +83,7 @@ export class TowerMotion {
   }
   retarget(scene: string, targets: Tower[], animateNew: boolean, reduced: boolean, track?: string) {
     const same = scene === this.scene
+    if (!same || reduced || track !== this.track) this.resetClock()
     this.scene = scene
     const old = same ? new Map(this.byId) : new Map<string, Drawn>()
     this.byId.clear()
@@ -132,6 +134,7 @@ export class TowerMotion {
       this.collapse = 1
     }
     this.track = next
+    if (!this.pending.length) this.resetClock()
     this.version++
     if (changed) this.busyVersion++
   }
@@ -166,6 +169,19 @@ export class TowerMotion {
       const height = start.height * remaining
       if (now && height !== now.height) this.updateAppearance(now, height)
     }
+  }
+  resetClock() {
+    this.lastTweenMs = undefined
+  }
+  // Price and finish use exponential interpolation. While a tween is visible,
+  // one long frame must cover the same distance as several shorter ones.
+  // Never charge an idle interval to the first frame of a new target.
+  tickForeground(nowMs: number, firstDelta: number, motion?: Motion) {
+    const dt =
+      this.lastTweenMs === undefined ? firstDelta : Math.max(0, nowMs - this.lastTweenMs) / 1000
+    const moving = this.tick(dt, motion)
+    this.lastTweenMs = moving ? nowMs : undefined
+    return moving
   }
   tick(dt: number, motion: Motion = defaultMotion) {
     if (!this.pending.length) return false

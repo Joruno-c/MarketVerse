@@ -53,6 +53,41 @@ it('升降与活动按各自的时间常数插值，改变帧率或中途反向�
   }
 })
 
+it('轻量前台慢帧按实际时间升档，相同报价重发不重置缓动', () => {
+  const frame = new TowerMotion()
+  const goal = parcel({ grade: 3 })
+  frame.retarget('US', [parcel({ grade: 2 })], false, false)
+  frame.retarget('US', [goal], false, false)
+  expect(frame.tickForeground(5000, 0.016)).toBe(true)
+  for (let i = 1; i <= 10; i++) {
+    frame.retarget('US', [goal], false, false)
+    expect(frame.tickForeground(5000 + 400 * i, 0.105)).toBe(true)
+  }
+  expect(frame.rows[0].grade).toBeCloseTo(3 - Math.exp(-4.016 / 0.6), 8)
+  expect(frame.tickForeground(9200, 0.105)).toBe(false)
+  expect(frame.rows[0].grade).toBe(3)
+  frame.retarget('US', [parcel({ grade: 2 })], false, false)
+  expect(frame.tickForeground(60000, 0.016)).toBe(true)
+  expect(frame.rows[0].grade).toBeCloseTo(2 + Math.exp(-0.016 / 0.6), 8)
+})
+
+it('切回前台和重开城市时不追赶隐藏时长，减少动效仍立即到位', () => {
+  const frame = new TowerMotion()
+  frame.retarget('US', [parcel()], false, false)
+  frame.retarget('US', [high], false, false)
+  frame.tickForeground(100, 0.02)
+  frame.resetClock()
+  frame.tickForeground(30000, 0.02)
+  expect(frame.rows[0].height).toBeCloseTo(12 - 8 * Math.exp(-0.04 / 0.6), 8)
+  frame.retarget('demo', [parcel()], false, false)
+  frame.retarget('demo', [high], false, false)
+  frame.tickForeground(90000, 0.02)
+  expect(frame.rows[0].height).toBeCloseTo(12 - 8 * Math.exp(-0.02 / 0.6), 8)
+  frame.retarget('demo', [high], false, true)
+  expect(frame.tickForeground(90100, 0.02)).toBe(false)
+  expect(frame.rows[0]).toMatchObject(high)
+})
+
 it('按资产 ID 追踪当前画面，重排、空仓和切换城市不会串楼', () => {
   const frame = new TowerMotion()
   const first = parcel()
