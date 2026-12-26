@@ -173,7 +173,7 @@ export function mount(
   canvas.setAttribute('aria-label', cameraHint + '加减键缩放，Home 键复位。')
   frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
   command(nav.eye, p)
-  if (p.rememberView && !p.cameraAction) Object.assign(nav.eye, cameras.get(p.scene))
+  if (p.rememberView && !p.cameraAction) Object.assign(nav.eye, cameras.get(p.viewKey ?? p.scene))
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
     // Photo mode removes the panel. Its replacement is a different DOM node.
@@ -301,8 +301,9 @@ export function mount(
     const state = copy(p, targets)
     if (p.benchmark) nav.eye.yaw += delta * 0.25
     if (p.rememberView && !p.photo) {
-      if (cameras.size > 16) cameras.clear()
-      cameras.set(p.scene, { ...nav.eye })
+      const key = p.viewKey ?? p.scene
+      if (cameras.size >= 32 && !cameras.has(key)) cameras.delete(cameras.keys().next().value!)
+      cameras.set(key, { ...nav.eye })
     }
     signature = Object.values(nav.eye).map(num).join(',')
     const interacting = nav.consumeMotion(now) || p.benchmark
@@ -501,6 +502,7 @@ export function mount(
     info.camera = signature
     const settled = !moving && !interacting && !recovery && retract === 1
     info.settled = String(settled)
+    if (settled) p.settlement?.current?.()
     if (old.length) info.departingHeight = targets[frame.rows.length].height.toFixed(5)
     else if (info.departingHeight) delete info.departingHeight
     info.drawnHeight = row?.height.toFixed(5) ?? ''
@@ -532,10 +534,15 @@ export function mount(
     if (running || interacting || moving || recovery || retract < 1 || progress !== undefined)
       schedule()
   }
+  const census = () => {
+    root.dataset.inView = String(nav.rows.length)
+  }
+  if (process.env.NODE_ENV !== 'production') root.addEventListener('city-census', census)
   redraw()
   return {
     update,
     dispose() {
+      if (process.env.NODE_ENV !== 'production') root.removeEventListener('city-census', census)
       disposed = true
       rest.cancel()
       cancelAnimationFrame(ticket)

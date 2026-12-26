@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TablePoint } from '../marketReturn'
+import { useLayoutEffect, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
   supportsPersonalQuote,
@@ -34,6 +35,8 @@ export default function StockTable({
   retry,
   search,
   changeMarket,
+  cursor,
+  landmarks,
   selected,
 }: {
   market: Market
@@ -41,16 +44,19 @@ export default function StockTable({
   record: PanelState
   choose: (q: Quote) => void
   retry: () => void
+  cursor: MutableRefObject<TablePoint | undefined>
+  landmarks: () => void
   search: string
   changeMarket: (m: Market) => void
   selected: string
 }) {
-  const [query, setQuery] = useState(search),
-    [scope, filter] = useState<Scope>('全部'),
-    [sector, group] = useState(''),
-    [order, sort] = useState<Order>('stable')
+  const [initialPoint] = useState(() => cursor.current)
+  const [query, setQuery] = useState(initialPoint?.query ?? search),
+    [scope, filter] = useState<Scope>(initialPoint?.scope ?? '全部'),
+    [sector, group] = useState(initialPoint?.sector ?? ''),
+    [order, sort] = useState<Order>(initialPoint?.order ?? 'stable')
   const stars = usePrefs((s) => s.stars)
-  const [at, go] = useState(0)
+  const [at, go] = useState(initialPoint?.at ?? 0)
   const [busy, wait] = useState(''),
     [feedback, tell] = useState('')
   const request = useRef<AbortController | undefined>(undefined)
@@ -60,7 +66,8 @@ export default function StockTable({
     [book.items],
   )
   const [expanded, expand] = useState(false)
-  const [facet, setFacet] = useState('')
+  const [facet, setFacet] = useState(initialPoint?.facet ?? '')
+  const loading = !!record.status?.loading || (!record.status && !record.error)
   const matching = useMemo(
     () =>
       matches(
@@ -83,22 +90,56 @@ export default function StockTable({
       ? facets.historical
       : facets.sources.some(([key]) => 'source:' + key === facet) ||
         facets.gaps.some(([key]) => 'gap:' + key === facet)
+  const totalReady = book.items.length > 0
   const active = available ? facet : ''
   useEffect(() => {
-    if (!active && facet) setFacet('')
-  }, [active, facet])
+    if (!loading && totalReady && !active && facet) setFacet('')
+  }, [active, facet, loading, totalReady])
   const results = useMemo(() => byFacet(matching, active), [matching, active])
   const pages = Math.max(1, Math.ceil(results.length / pageSize))
   const page = Math.min(pages - 1, at)
   const visible = results.slice(page * pageSize, (page + 1) * pageSize)
   const total = book.items.length
-  const loading = !!record.status?.loading || (!record.status && !record.error)
+
   const info = record.status
   const jump = (to = 0) => {
     go(to)
     if (scroll.current) scroll.current.scrollTop = 0
   }
   const scroll = useRef<HTMLDivElement>(null)
+  const restored = useRef(!initialPoint)
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (!el || !totalReady || loading) return
+
+    function remember() {
+      if (el)
+        cursor.current = {
+          query,
+          scope,
+          sector,
+          order,
+          at: page,
+          facet: active,
+          scrollTop: el.scrollTop,
+        }
+    }
+    const connect = () => {
+      if (!restored.current) {
+        el.scrollTop = initialPoint?.scrollTop ?? 0
+        restored.current = true
+      }
+      remember()
+      el.addEventListener('scroll', remember)
+    }
+    // Wait until same-document navigation and modal focus have both finished.
+    const frame = restored.current ? undefined : requestAnimationFrame(connect)
+    if (frame === undefined) connect()
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      el.removeEventListener('scroll', remember)
+    }
+  }, [cursor, initialPoint, query, scope, sector, order, page, active, totalReady, loading])
   const refresh = async (item: WorldItem, personal: boolean | 'intraday' = false) => {
     if (request.current) return
 
@@ -217,6 +258,17 @@ export default function StockTable({
             </button>
           ))}
         </div>
+        <button
+          className="stk-refresh"
+          onClick={() => {
+            if (cursor.current && scroll.current && restored.current)
+              cursor.current = { ...cursor.current, scrollTop: scroll.current.scrollTop }
+            landmarks()
+          }}
+          data-testid="stock-landmarks"
+        >
+          市值 500
+        </button>
         <span className="stk-state">
           {record.error ? '连接中断' : loading ? '正在同步' : '已读取'} ·{' '}
           {total.toLocaleString('zh-CN')} 个股票柜台

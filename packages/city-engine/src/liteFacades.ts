@@ -237,6 +237,87 @@ const full = ring(14),
   low = ring(8)
 const plain = [1, 1, 1, 1]
 
+// The picker uses the very same tapered vertices as the painter. Build
+// polygons only for lots under the pointer, never a second canvas or atlas.
+function makeLayer(f: Aerial, piece: Piece, detail: boolean, c: number, s: number) {
+  const {
+    pos: [x, , z, w, , d],
+    round,
+  } = piece
+  const shape = piece.ring ? (detail ? courtyard : full) : round ? (detail ? full : low) : unit
+  return function layer(y: number, u: number, v: number) {
+    return shape.map((a) => {
+      const dx = a[0] * w * 0.5 * u,
+        dz = a[1] * d * 0.5 * v
+      return f.project(x + c * dx + s * dz, y, z + c * dz - s * dx)
+    })
+  }
+}
+
+function inside(poly: Point[], x: number, y: number) {
+  let included = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j],
+      b = poly[i]
+    if (a.y > y !== b.y > y && x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y))
+      included = !included
+  }
+  return included
+}
+
+function wallHit(bottom: Point[], top: Point[], x: number, y: number, inner = false) {
+  for (let i = 0; i < top.length; i++) {
+    const j = (i + 1) % top.length
+    if (
+      inner ? top[i].x > top[j].x : bottom[i].x - bottom[j].x < 0.16 && top[i].x - top[j].x < 0.16
+    )
+      continue
+    if (inside([bottom[i], bottom[j], top[j], top[i]], x, y)) return true
+  }
+  return false
+}
+
+function badgeSize({ view: { p, scale }, t, half, base, roof }: Visible, miniatureCount?: number) {
+  if (p.hideMarks || (p.focusSelected && p.selected !== t.id) || half <= 11 || t.height <= 1.1)
+    return 0
+  if (miniatureCount !== undefined && (half <= 16 || miniatureCount > 64)) return 0
+  return Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
+}
+function badgeY({ view, half, roof }: Visible) {
+  return roof.y + Math.min(half * 0.52, view.scale * 0.66)
+}
+
+export function facadeHit(row: Visible, x: number, y: number) {
+  const { t, base, roof, half, view: f } = row
+  if (Math.abs(x - base.x) > half + 1 || y < roof.y - half - f.scale * 0.56 || y > base.y + half)
+    return false
+  const size = badgeSize(row, row.miniatureCount)
+  if (size >= 8 && Math.abs(x - roof.x) <= size * 0.5 && Math.abs(y - badgeY(row)) <= size * 0.5)
+    return true
+  const chosen = t.id === f.p.selected
+  const detail = !f.quick && f.scale > 12 && (chosen || f.p.high || half > 28)
+  const parts = row.parts ?? projectedShell(t, chosen, f.p.reverse, detail, growthProgress(t))
+  for (const piece of parts) {
+    const {
+      pos: [, cy, , w, h],
+      yaw,
+    } = piece
+    if (h * f.run * f.scale < 0.45 && w * f.scale < 1.5) continue
+    const profile = piece.profile ?? plain
+    const layer = makeLayer(f, piece, detail, Math.cos(yaw), Math.sin(yaw))
+    const bottom = layer(cy - h * 0.5, profile[0], profile[1])
+    const top = layer(cy + h * 0.5, profile[2], profile[3])
+    if (wallHit(bottom, top, x, y)) return true
+    if (!inside(top, x, y)) continue
+    if (!piece.ring) return true
+    const rims = layer(cy + h * 0.5, courtyardRatio * profile[2], courtyardRatio * profile[3])
+    if (!inside(rims, x, y)) return true
+    const feet = layer(cy - h * 0.5, courtyardRatio * profile[0], courtyardRatio * profile[1])
+    if (wallHit(feet, rims, x, y, true)) return true
+  }
+  return false
+}
+
 // Small districts can draw every fund's two shafts directly. In a moving,
 // crowded district, keeping a thumbnail for each theme, aspect and colour
 // would evict tiles before the next frame. Only those distant funds share
@@ -314,17 +395,10 @@ export class Facades {
     const width = w * f.scale,
       height = h * f.run * f.scale
     if (height < 0.45 && width < 1.5) return
-    const shape = piece.ring ? (detail ? courtyard : full) : round ? (detail ? full : low) : unit
     const profile = piece.profile ?? plain
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
-    function layer(y: number, u: number, v: number) {
-      return shape.map((a) => {
-        const dx = a[0] * w * 0.5 * u,
-          dz = a[1] * d * 0.5 * v
-        return f.project(x + c * dx + s * dz, y, z + c * dz - s * dx)
-      })
-    }
+    const layer = makeLayer(f, piece, detail, c, s)
     const bottom = layer(y - h * 0.5, profile[0], profile[1]),
       top = layer(y + h * 0.5, profile[2], profile[3])
     const sunny = day && f.p.weather === 'clear'
@@ -345,8 +419,8 @@ export class Facades {
     const stone = close && skin === surfaces.solid && color.r > 0.73 && color.b > color.r
     const lobby = skin === surfaces.lobby
     const gallery = skin === surfaces.atrium && !round && !piece.profile
-    for (let i = 0; i < shape.length; i++) {
-      const j = (i + 1) % shape.length,
+    for (let i = 0; i < top.length; i++) {
+      const j = (i + 1) % top.length,
         a = bottom[i],
         b = bottom[j],
         l = top[i],
@@ -774,7 +848,10 @@ export class Facades {
     const smooth = ctx.imageSmoothingEnabled
     let fast = false
     for (const row of rows) {
-      const { t, base, roof, half } = row
+      row.view = f
+      row.parts = undefined
+      row.miniatureCount = undefined
+      const { t, roof, half } = row
       const chosen = t.id === p.selected
       const detail = rich && (chosen || p.high || half > 28)
       if (
@@ -796,10 +873,9 @@ export class Facades {
           fast = nearest
         }
         this.miniature(ctx, f, row)
-        if (!p.hideMarks && !p.focusSelected && half > 16 && rows.length <= 64) {
-          const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
-          this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
-        }
+        row.miniatureCount = rows.length
+        const z = badgeSize(row, rows.length)
+        if (z) this.badge(ctx, t, roof.x, badgeY(row), z)
         continue
       }
       if (fast) {
@@ -815,6 +891,7 @@ export class Facades {
         this.shells.set(t, shell)
       }
       const parts = shell.pieces
+      row.parts = parts
       const a = t.x * pitch,
         b = t.z * pitch
       if (chosen && !p.photo) {
@@ -845,10 +922,8 @@ export class Facades {
             .map((x) => x.part)
         : parts
       for (const piece of ordered) this.piece(ctx, f, t, piece, seed, detail)
-      if (!p.hideMarks && (!p.focusSelected || chosen) && half > 11 && t.height > 1.1) {
-        const z = Math.min(half * 0.69, (base.y - roof.y) * 0.49, scale * 0.86)
-        this.badge(ctx, t, roof.x, roof.y + Math.min(half * 0.52, scale * 0.66), z)
-      }
+      const z = badgeSize(row)
+      if (z) this.badge(ctx, t, roof.x, badgeY(row), z)
       if (!p.photo && t.peak && t.peak > t.height + 0.1) {
         ctx.save()
         ctx.strokeStyle = '#ffe69bd6'

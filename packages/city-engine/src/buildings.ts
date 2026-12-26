@@ -341,6 +341,16 @@ export function createTowers(
     })
     group.add(mesh)
   }
+  // Poll only on demand, outside motion sampling. Each lot can span several meshes.
+  if (process.env.NODE_ENV !== 'production')
+    group.userData.inView = () => {
+      const ids = new Set<string>()
+      for (const { mesh } of loaded) {
+        if (!mesh.visible) continue
+        for (const lot of mesh.lots) if (frustum.intersectsBox(lot.box)) ids.add(lot.id)
+      }
+      return ids.size
+    }
   group.userData.load = (cam: T.Camera, frame?: TowerMotion) => {
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),

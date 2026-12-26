@@ -15,6 +15,7 @@ import {
 import { drawMark, type Tower } from '@marketverse/city-engine'
 import { BuildingStudy } from './world/BuildingStudy'
 import { AssetArchitecture } from './AssetArchitecture'
+import { quoteMovement } from './growth/explain'
 import { AssetDaily } from './AssetDaily'
 import { dailySnapshot, sessionBar } from './assetSnapshot'
 import { Chart } from './Chart'
@@ -297,7 +298,7 @@ export function AssetPanel({
     toggle.current?.focus({ preventScroll: true })
     setExpanded(next)
   }
-  const diff = q.absoluteChange ?? q.price - q.price / (1 + q.change / 100)
+  const { absolute: diff, daily: change } = quoteMovement(q)
   const crypto = q.kind === 'crypto' && q.mode !== 'demo'
   const hkVendor = hkVendorFor(q)
   const dateQuote = hkVendor === 'tushare' || dateOnly(q.source)
@@ -429,7 +430,13 @@ export function AssetPanel({
         {sheet === '建筑' ? (
           <AssetArchitecture
             q={q}
-            chart={() => setSheet('图表')}
+            chart={() => {
+              setSheet('图表')
+              panel.current?.scrollTo({ top: 0 })
+              panel.current
+                ?.querySelector<HTMLButtonElement>('#asset-tab-' + sheets.indexOf('图表'))
+                ?.focus({ preventScroll: true })
+            }}
             tower={tower}
             observe={observe}
             cap={cap}
@@ -442,20 +449,24 @@ export function AssetPanel({
                 {unit(q)}
                 {money(q.price)} <small>{q.currency}</small>
               </div>
-              <div className={'change ' + sign(q.change)}>
-                {Number.isFinite(diff) ? (
+              <div className={'change ' + sign(change ?? diff ?? 0)}>
+                {change !== undefined || diff !== undefined ? (
                   <>
-                    {diff > 0 ? '+' : ''}
-                    {Math.abs(diff) < 0.01 ? diff.toPrecision(3) : diff.toFixed(2)}{' '}
-                    <span>{pct(q.change)}</span>
+                    {diff !== undefined && (
+                      <>
+                        {diff > 0 ? '+' : ''}
+                        {Math.abs(diff) < 0.01 ? diff.toPrecision(3) : diff.toFixed(2)}{' '}
+                      </>
+                    )}
+                    {change !== undefined && <span>{pct(change)}</span>}
                     <small>
                       {frozen
                         ? '上次报价'
-                        : crypto
+                        : q.market === 'CRYPTO'
                           ? '24 小时'
                           : q.mode === 'demo'
                             ? '今日'
-                            : '较昨收'}
+                            : '较前收'}
                     </small>
                   </>
                 ) : (

@@ -1,3 +1,4 @@
+import { leaveLandmarks, switchLandmarks } from '../marketReturn'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -206,7 +207,7 @@ export default function Landmarks({ market }: { market: Venue }) {
         <button
           title="返回市场"
           onClick={() => {
-            location.hash = ''
+            leaveLandmarks()
           }}
         >
           <ArrowLeft size={19} />
@@ -220,7 +221,7 @@ export default function Landmarks({ market }: { market: Venue }) {
               key={m}
               aria-pressed={market === m}
               onClick={() => {
-                location.hash = 'landmarks-' + m
+                switchLandmarks(m)
               }}
             >
               <Flag market={m} />

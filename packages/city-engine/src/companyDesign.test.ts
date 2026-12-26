@@ -160,3 +160,56 @@ it('价格升降时腾讯三道连廊与空隙均可辨认，苹果内院低于�
     expect(buffers.size).toBe(2)
   }
 })
+
+it('四座地标三档楼高远景与近景保留各自的轮廓，换为同名基金或错误柜台不借用造型', () => {
+  for (const symbol of ['NVDA', 'AAPL', '0700.HK', '600519.SH']) {
+    const listing = sample(symbol)
+    expect(companyDesign(listing)?.bespoke).toBe(true)
+    expect(companyDesign({ ...listing, kind: 'etf' })).toBeUndefined()
+    expect(
+      companyDesign({ ...listing, id: listing.id.replace(/:[A-Z]+$/, ':EUR') }),
+    ).toBeUndefined()
+    for (const height of [1.35, 4.6, 12])
+      for (const far of [true, false]) {
+        const t = { ...listing, height }
+        const pieces = building(t, !far, false, far)
+        const floor = far ? 0 : storefront(t).floor
+        const top = (p: Piece) => (p.pos[1] + p.pos[4] / 2 - floor) / (height - floor)
+        const walls = pieces.filter((p) => p.mount === 'body')
+        expect(shape(pieces)).toEqual(shape(building(t, !far, true, far)))
+        if (symbol === 'NVDA') {
+          // Each comb steps down from the die on both sides.
+          for (const direction of [-1, 1]) {
+            const fins = walls
+              .filter((p) => p.pos[0] * direction > 0 && p.profile && p.pos[5] > t.width * 0.7)
+              .sort((a, b) => Math.abs(a.pos[0]) - Math.abs(b.pos[0]))
+            expect(fins).toHaveLength(far ? 2 : 4)
+            expect(top(fins[0])).toBeLessThan(1)
+            expect(fins.every((p, i) => !i || top(p) < top(fins[i - 1]))).toBe(true)
+          }
+          const chip = walls.filter((p) => !p.pos[0] && p.pos[3] < t.width * 0.52)
+          expect(Math.max(...chip.map(top))).toBeCloseTo(1)
+        } else if (symbol === '600519.SH') {
+          const eaves = walls.filter((p) => p.profile && p.pos[3] > t.width * 0.8)
+          expect(eaves).toHaveLength(2)
+          for (const roof of eaves) {
+            const before = walls
+              .filter((p) => top(p) < top(roof) && p.pos[4] > 0.13 * (height - floor))
+              .at(-1)!
+            expect(roof.pos[3]).toBeGreaterThan(before.pos[3])
+            expect(roof.pos[5]).toBeGreaterThan(before.pos[5])
+            expect(roof.profile![3]).toBeLessThan(0.31)
+          }
+        } else if (symbol === 'AAPL') {
+          const rim = walls.filter((p) => p.ring)
+          expect(Math.max(...rim.map(top))).toBeCloseTo(1)
+          expect(Math.max(...walls.filter((p) => !p.ring).map(top))).toBeLessThan(0.92)
+        } else {
+          const spans = walls.filter(
+            (p) => !p.pos[0] && p.pos[3] < t.width * 0.31 && p.pos[4] > 0.07 * (height - floor),
+          )
+          expect(spans).toHaveLength(3)
+        }
+      }
+  }
+})

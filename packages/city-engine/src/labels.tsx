@@ -88,6 +88,15 @@ export function arrange(
   const focus = props.focusSelected ? frame.byId.get(selected) : undefined
   const roof = focus && project(focus, focus.height)
   const base = focus && project(focus, -1.52)
+  if (root.dataset) {
+    const center =
+      roof && base
+        ? [(roof.anchorX + base.anchorX) / 2, (roof.anchorY + base.anchorY) / 2]
+            .map((n) => n.toFixed(2))
+            .join(',')
+        : ''
+    if (root.dataset.focusCenter !== center) root.dataset.focusCenter = center
+  }
   const guard =
     focus && roof && base
       ? Math.max(30, ((base.anchorY - roof.anchorY) / (focus.height + 1.52)) * focus.width)

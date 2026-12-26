@@ -1,0 +1,171 @@
+import { expect, test, type Page } from '@playwright/test'
+async function directory(page: Page) {
+  const mode = { missing: false, delisted: false }
+  await page.route('**/api/**', (route) => {
+    if (!route.request().url().includes('/board'))
+      return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
+    const asOf = '2026-12-11T00:00:00.000Z'
+    const items = Array.from({ length: 108 }, (_, i) => {
+      const symbol = i === 0 ? '0700.HK' : String(1000 + i) + '.HK'
+      const id = 'HKEX:stock:' + symbol + ':HKD'
+      return {
+        id,
+        kind: 'stock',
+        symbol,
+        exchange: 'HKEX',
+        market: 'HK',
+        currency: 'HKD',
+        name: i ? '示例公司' + i : '腾讯控股',
+        sector: '信息技术',
+        category: '股票',
+        quote:
+          i === 0 && mode.missing
+            ? undefined
+            : {
+                id,
+                mode: 'delayed',
+                source: 'AlphaDojo · 交易日参考价',
+                price: 100 + i,
+                change: 1,
+                timestamp: asOf,
+              },
+      }
+    }).slice(mode.delisted ? 1 : 0)
+    return route.fulfill({
+      json: {
+        market: 'HK',
+        source: '测试目录',
+        asOf,
+        items,
+        notes: [],
+        reset: true,
+        cursor: 1,
+        loading: false,
+        count: items.length,
+        classified: items.length,
+        priced: items.filter((i) => i.quote).length,
+        canRefresh: false,
+        canHistory: false,
+      },
+    })
+  })
+  return mode
+}
+async function visit(page: Page) {
+  const link = page.getByTestId('landmarks')
+  if (!(await link.isVisible())) await page.locator('.rail-more').click()
+  await link.click()
+  await expect(page.getByTestId('landmarks-page')).toBeVisible()
+}
+async function stable(page: Page, renderer: string) {
+  const city = page.getByTestId('city')
+  await expect(city).toHaveAttribute('data-renderer', renderer)
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(city).toHaveAttribute('data-settled', 'true')
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(city).toHaveAttribute('data-focus-center', /^-?[\d.]+,-?[\d.]+$/)
+  const center = (await city.getAttribute('data-focus-center'))!.split(',').map(Number)
+  const view = (await city.getAttribute('data-camera'))!.split(',').map(Number)
+  return { center, zoom: view[renderer === 'cpu' ? 2 : 3] }
+}
+for (const renderer of ['webgl', 'cpu'])
+  for (const width of [320, 390, 1280]) {
+    test(renderer + ' ' + width + ' · 港股五次返回保留原挂牌、图表和视角', async ({ page }) => {
+      test.setTimeout(210000)
+      await page.setViewportSize({ width, height: 844 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await directory(page)
+      await page.goto('/?renderer=' + renderer + '#stocks-HK')
+      const table = page.getByTestId('stock-table')
+      const tab = page.getByRole('tab', { name: '图表', exact: true })
+      for (let i = 0; i < 5; i++) {
+        if (i) {
+          const open = page.getByTestId('stocks-open')
+          if (await open.isVisible()) await open.click()
+          else {
+            await page.locator('.rail-more').click()
+            await page
+              .getByRole('dialog')
+              .getByRole('button', { name: '行情表', exact: true })
+              .click()
+          }
+        }
+        const query = table.getByLabel('搜索全部股票')
+        if (i) await expect(query).toHaveValue('0700.HK')
+        await query.fill('0700.HK')
+        await table.getByRole('button', { name: /^0700.HK/ }).click()
+        await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+        if (width <= 800) await page.getByRole('button', { name: '展开行情' }).click()
+        await tab.click()
+        if (width <= 800) await page.getByRole('button', { name: '收起行情' }).click()
+        const before = await stable(page, renderer)
+        await visit(page)
+        if (i === 0)
+          await page
+            .getByRole('navigation', { name: '市值市场' })
+            .getByRole('button')
+            .first()
+            .click()
+        if (i === 1) await page.goBack()
+        else await page.getByTitle('返回市场').click()
+        await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+        await expect(page.locator('#asset-tab-1')).toHaveAttribute('aria-selected', 'true')
+        const after = await stable(page, renderer)
+        const drift = Math.hypot(...after.center.map((v, j) => v - before.center[j]))
+        const zoom = Math.abs(after.zoom / before.zoom - 1)
+        console.log('return', renderer, width, i + 1, drift, zoom)
+        expect(drift).toBeLessThanOrEqual(2)
+        expect(zoom).toBeLessThanOrEqual(0.01)
+        expect(page.url()).not.toMatch(/0700|腾讯/)
+      }
+    })
+  }
+test('分页和滚动跨前进后退保留，只把不透明 ID 合并到历史状态', async ({ page }) => {
+  await directory(page)
+  await page.goto('/?renderer=cpu#stocks-HK')
+  await page.evaluate(() => history.replaceState({ host: 8 }, ''))
+  await page.getByLabel('股票下一页').click()
+  const scroller = page.locator('.stk-scroll')
+  const top = await scroller.evaluate((n) => {
+    n.scrollTop = 420
+    return n.scrollTop
+  })
+  expect(top).toBeGreaterThan(100)
+  const first = await page.locator('.stk-scroll tbody tr').first().innerText()
+  await page.getByTestId('stock-landmarks').click()
+  for (let n = 0; n < 2; n++) {
+    await expect(page.getByTestId('landmarks-page')).toBeVisible()
+    await page.goBack()
+    await expect
+      .poll(async () => page.locator('.stk-scroll tbody tr').first().innerText())
+      .toBe(first)
+    await expect
+      .poll(async () => Math.abs((await scroller.evaluate((n) => n.scrollTop)) - top))
+      .toBeLessThanOrEqual(2)
+    expect(await page.evaluate(() => history.state)).toEqual({
+      host: 8,
+      mvEntry: expect.any(String),
+    })
+    if (!n) await page.goForward()
+  }
+})
+for (const k of ['missing', 'delisted'] as const)
+  test('重新加载目录后提示 ' + k, async ({ page }) => {
+    const mode = await directory(page)
+    await page.goto('/?renderer=cpu#stocks-HK')
+    await page.getByLabel('搜索全部股票').fill('0700.HK')
+    await page
+      .getByTestId('stock-table')
+      .getByRole('button', { name: /^0700.HK/ })
+      .click()
+    await visit(page)
+    mode[k] = true
+    await page.getByTitle('返回市场').click()
+    await expect(page.getByText(k === 'missing' ? /原挂牌暂时没有/ : /找不到原挂牌/)).toBeVisible()
+  })
+test('直达地标不回退到外部页面，返回离线市场且无默认淡化', async ({ page }) => {
+  await page.goto('/?renderer=cpu#landmarks-HK')
+  await page.getByTitle('返回市场').click()
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await expect(page.getByTestId('city')).toHaveAttribute('data-other-opacity', '1')
+})

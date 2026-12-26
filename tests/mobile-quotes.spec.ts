@@ -76,3 +76,22 @@ test('手机展开行情不会自动消耗日线额度，报价过期后保留�
   await expect(page.locator('.camera')).toBeVisible()
   expect(history).toEqual([])
 })
+
+test('手机底栏五个入口不横滚，更多中的次级入口两次点击可达', async ({ page }) => {
+  await page.goto('/?renderer=cpu')
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 740 })
+    const rail = page.locator('.rail')
+    const entries = rail.locator(':scope > button:visible')
+    await expect(entries).toHaveCount(5)
+    expect(await rail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+    for (let i = 0; i < 5; i++) await expect(entries.nth(i)).toBeInViewport({ ratio: 0.99 })
+    await rail.getByRole('button', { name: '更多', exact: true }).click()
+    const menu = page.getByRole('dialog', { name: '更多', exact: true })
+    for (const id of ['atlas', 'landmarks', 'lab']) await expect(menu.getByTestId(id)).toBeVisible()
+    await expect(menu.getByRole('button', { name: '行情表', exact: true })).toBeEnabled()
+    if (width === 320) await page.keyboard.press('Escape')
+    else await menu.getByTestId('atlas').click()
+  }
+  await expect(page).toHaveURL(/#atlas$/)
+})

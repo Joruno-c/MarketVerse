@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
 import { tiers } from '@marketverse/city-engine'
-import type { Quote } from '@marketverse/shared'
+import { dateOnly, type Quote } from '@marketverse/shared'
 import { money, pct, sign, unit } from '../state'
-import { ActivityReadout } from './Metrics'
-import { growthDate, type GrowthView } from './store'
-import { explainGrowth } from './explain'
+import { ActivityReadout, modes } from './Metrics'
+import { growthDate } from './store'
+import type { explainGrowth } from './explain'
+
+function observation(source: string, timestamp: string) {
+  if (!Number.isFinite(Date.parse(timestamp))) return '时间待核'
+  if (dateOnly(source) || source === 'Tushare · 港股日终') return timestamp.slice(0, 10) + ' 交易日'
+  return new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+}
+
 function Wait({ since, up, next }: { since: number; up: boolean; next: number }) {
   const remaining = () => Math.max(0, Math.ceil((since + 5000 - performance.now()) / 1000))
   const [seconds, show] = useState(remaining)
@@ -24,25 +31,20 @@ function Wait({ since, up, next }: { since: number; up: boolean; next: number })
 }
 export function GrowthExplanation({
   q,
-  view,
-  cap,
-  frozen,
+  data,
   chart,
 }: {
   q: Quote
-  view?: GrowthView
-  cap: boolean
-  frozen: boolean
+  data: ReturnType<typeof explainGrowth>
   chart: () => void
 }) {
   const [open, toggle] = useState(false)
-  const data = explainGrowth(q, view, cap, frozen)
   if (!data.ok)
     return (
       <section className="growth-why">
         <h4>成长记录</h4>
         {data.reason}
-        {data.last && <p>最后可信报价 {data.last}</p>}
+        {data.last && <p>最后可信报价 {observation(q.source, data.last)}</p>}
       </section>
     )
   const v = data.view
@@ -60,7 +62,8 @@ export function GrowthExplanation({
       </summary>
       <h4>成长记录 · {v.longTerm ? '长期' : '短期'}价格</h4>
       <p>
-        {q.symbol} · {q.source} · {q.timestamp}
+        {q.symbol} · {q.currency} · {modes[v.info.mode]}行情 · {q.source} ·{' '}
+        {observation(q.source, q.timestamp)}
       </p>
       <dl>
         <div>
@@ -116,7 +119,9 @@ export function GrowthExplanation({
       <p>
         {v.longTerm
           ? '长期楼高平滑变化，装修分为可比价比值除以该比值加一。'
-          : '可比价比值按增益 ' + v.anchor.gain + ' 次方映射，楼高限制在基准的 60% 至 180%。'}{' '}
+          : '可比价比值按增益 ' +
+            v.anchor.gain +
+            ' 次方映射，楼高限制在基准的 60% 至 180%。装修分为 0.5 + 2.5 × ln(可比价比值)，限制在 0 至 1。'}{' '}
         成交量只改变街景活跃度。
       </p>
       <ActivityReadout info={v.info} />

@@ -18,7 +18,8 @@ test('切换证券、展开原因、返回对应图表不会触发额外请求',
     await expect(why).toContainText('起始楼高')
     await expect(why).toContainText('目标楼高')
     await expect(why).toContainText('价格装修')
-    await why.getByRole('button', { name: '查看对应图表' }).click()
+    await why.getByRole('button', { name: '查看对应图表' }).press('Enter')
+    await expect(page.getByRole('tab', { name: '图表', exact: true })).toBeFocused()
     await expect(page.getByRole('tab', { name: '图表', exact: true })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -54,4 +55,35 @@ test('日间场景与涨跌配色切换不改变楼高和正负号', async ({ pa
   await expect(why).toBeVisible()
   expect(await why.locator('dl').innerText()).toBe(text)
   await why.screenshot({ path: '.cache/mv-next/02-day.png' })
+})
+
+test('周末核对仅日期的收盘报价，建筑与图表均保留百分比且不虚构差额', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-12T16:02:00Z'))
+  const row = {
+    id: 'NASDAQ:stock:NVDA:USD',
+    mode: 'delayed',
+    source: 'EODHD · 交易日收盘',
+    timestamp: '2026-12-11T00:00:00.000Z',
+    price: 105,
+    change: -4.55,
+  }
+  await page.route('**/api/**', (route) =>
+    new URL(route.request().url()).pathname === '/api/markets/US'
+      ? route.fulfill({ json: { rows: [row], expected: 1 } })
+      : route.fulfill({ status: 503, json: { code: 'unconfigured' } }),
+  )
+  await page.goto('/?renderer=cpu')
+  await page.getByTestId('live').click()
+  const panel = page.locator('#market-asset-panel')
+  await expect(panel.locator('.source')).toContainText('2026-12-11 交易日')
+  await panel.getByRole('tab', { name: '建筑', exact: true }).click()
+  const why = page.getByTestId('growth-why')
+  await expect(why.locator('summary')).toContainText('该交易日下跌')
+  await why.locator('summary').press('Enter')
+  await expect(why).toContainText('延迟行情')
+  await expect(why).toContainText('2026-12-11 交易日')
+  await expect(why).not.toContainText(/今天|00:00:00/)
+  await expect(why).toContainText('前收不可核实')
+  await why.getByRole('button', { name: '查看对应图表' }).press('Enter')
+  await expect(panel.locator('.asset-quote .change')).toHaveText(/^-4\.55%\s*较前收$/)
 })

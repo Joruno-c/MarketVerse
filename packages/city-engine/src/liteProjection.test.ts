@@ -1,9 +1,11 @@
+import { quotes } from '../../market-engine/src/demo'
+import { storefront } from './architecture'
 import { describe, it, expect } from 'vitest'
 import type { CityProps } from './City'
 import { home, projection, visible, hit } from './liteProjection'
 import { orbitSample, reuseMiniature } from './liteMotion'
 import { command, Navigation, zoom } from './liteControls'
-import { pitch, type Tower } from './layout'
+import { pitch, marketLayout, type Tower } from './layout'
 const tower: Tower = {
   id: 'A',
   symbol: 'A',
@@ -166,4 +168,40 @@ describe('轻量城市的镜头与拾取', () => {
             expect(Math.hypot(sample.run, sample.up)).toBeCloseTo(1)
           }
   })
+})
+
+it('腾讯连廊可点，桥间留空，隐藏楼牌不会在双塔间留下命中区', () => {
+  const tencent = marketLayout(quotes.filter((q) => q.symbol === '0700.HK'))[0]
+  for (const height of [1.35, 4.6, 12])
+    for (const far of [false, true]) {
+      const t = { ...tencent, x: 0, z: 0, height, width: 2.76 }
+      const testView = (hideMarks: boolean) =>
+        projection(
+          1280,
+          720,
+          { ...p, scene: 'HK', selected: far ? '' : t.id, towers: [t], hideMarks },
+          { ...home(), yaw: 0, tilt: 0, zoom: far ? 0.35 : 1 },
+        )
+      const f = testView(true)
+      const rows = visible(f)
+      const floor = far ? 0 : storefront(t).floor
+      for (const k of [0.17, 0.28, 0.45, 0.59, 0.74]) {
+        const pos = f.project(0, floor + (height - floor) * k, 0)
+        const expected = k === 0.28 || k === 0.59 ? undefined : t.id
+        expect(hit(rows, pos.x, pos.y)?.id, JSON.stringify({ k, far, height })).toBe(expected)
+      }
+      if (height === 12 && !far) {
+        const rear = { ...tower, z: -1, height }
+        const overlap = visible(
+          projection(1280, 720, { ...f.p, towers: [t, rear] }, { ...home(), yaw: 0, tilt: 0 }),
+        )
+        const gap = f.project(0, floor + (height - floor) * 0.59, 0)
+        expect(hit(overlap, gap.x, gap.y)?.id).toBe(rear.id)
+        const { roof, half } = rows[0]
+        const y = roof.y + Math.min(half * 0.52, f.scale * 0.66)
+        expect(hit(visible(testView(false)), roof.x, y)?.id).toBe(t.id)
+        expect(hit(rows, roof.x, y)).toBeUndefined()
+        expect(hit(visible(testView(false)), roof.x, y)?.id).toBe(t.id)
+      }
+    }
 })

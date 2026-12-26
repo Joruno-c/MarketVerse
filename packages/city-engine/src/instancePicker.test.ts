@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createTowers } from './buildings'
+import { pickedTower } from './instancePicker'
 import { pitch, type Tower } from './layout'
 import { buildSigns } from './signs'
 import { modelKey, TowerMotion } from './towerMotion'
@@ -48,6 +49,14 @@ it('同批建筑只精测射线穿过的地块，街道留空，父级变换和�
     group.updateMatrixWorld()
   }
   draw(4)
+  const overlap = new T.Raycaster(new T.Vector3(-10, 1, 0), new T.Vector3(1, 0, 0)).intersectObject(
+    group,
+    true,
+  )
+  expect(pickedTower(overlap)).toBe('lot-0')
+  expect(pickedTower(overlap, 'lot-2')).toBe('lot-2')
+  expect(pickedTower(overlap, 'absent')).toBe('lot-0')
+  expect(pickedTower([], 'lot-2')).toBeUndefined()
   const meshes = group.children as T.InstancedMesh[]
   const samples = meshes.map((mesh) => vi.spyOn(mesh, 'getMatrixAt'))
   const pick = (x: number, y: number) => {
@@ -118,5 +127,29 @@ it('标识平移时复用矩阵，转向、选中或升高时刷新，角落和�
   expect(actual).toEqual(expected)
   ray.far = actual[0].distance - 0.1
   expect(ray.intersectObject(mesh)).toHaveLength(0)
+  signs.dispose()
+})
+
+it('实体楼牌隐藏时移除原射线命中，恢复与聚焦切换时只允许可见楼牌被选中', () => {
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({}) }) })
+  const camera = view()
+  const signs = buildSigns(towers.map((t) => [t.symbol, t.id, t.kind, t.id, t.market]))
+  const { mesh } = signs
+  signs.place(camera, towers, '', 1)
+  mesh.updateMatrixWorld()
+  const plane = new T.Matrix4()
+  mesh.getMatrixAt(1, plane)
+  const origin = new T.Vector3(0, 0, 3).applyMatrix4(plane)
+  const direction = new T.Vector3(0, 0, -1).transformDirection(plane)
+  const pick = () => new T.Raycaster(origin, direction).intersectObject(mesh)[0]?.instanceId
+  expect(pick()).toBe(1)
+  mesh.visible = false
+  expect(pick()).toBeUndefined()
+  mesh.visible = true
+  expect(pick()).toBe(1)
+  signs.place(camera, towers, towers[0].id, 1, true)
+  expect(pick()).toBeUndefined()
+  signs.place(camera, towers, '', 1, false)
+  expect(pick()).toBe(1)
   signs.dispose()
 })

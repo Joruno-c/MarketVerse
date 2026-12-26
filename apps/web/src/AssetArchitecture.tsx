@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Box, History } from 'lucide-react'
 import { architectureProfile, type Tower } from '@marketverse/city-engine'
-import { activityView } from '@marketverse/market-engine'
+import { explainGrowth } from './growth/explain'
 import type { Quote } from '@marketverse/shared'
 import { GrowthExplanation } from './growth/GrowthExplanation'
 import { useMarkets } from './growth/store'
@@ -27,10 +27,10 @@ export function AssetArchitecture({
 }) {
   const model = architectureProfile(tower)
   const view = useMarkets().get(tower.id)
-  const activity = activityView(view?.info)
-  const usable = view?.hasTrustedAnchor && !frozen && !view.frozen
-  const relative = usable && activity.kind === 'relative' ? activity.rvol : undefined
-  const score = usable && activity.kind === 'relative' ? Math.round(100 * activity.busy) : undefined
+  const data = explainGrowth(q, view, cap, frozen)
+  const { activity } = data
+  const relative = activity.kind === 'relative' ? activity.rvol : undefined
+  const score = activity.kind === 'relative' ? Math.round(100 * activity.busy) : undefined
   const detail =
     relative === undefined
       ? '缺少可比较的完整分钟成交量，暂不评分。'
@@ -67,7 +67,12 @@ export function AssetArchitecture({
           查看历史
         </button>
       </div>
-      <GrowthExplanation key={tower.id} view={view} q={q} cap={cap} frozen={frozen} chart={chart} />
+      <GrowthExplanation
+        key={JSON.stringify([tower.id, q.mode, q.source, view?.anchor.active])}
+        data={data}
+        q={q}
+        chart={chart}
+      />
       <div className="model-row">
         <h4>建筑活跃度</h4>
         {score !== undefined ? (

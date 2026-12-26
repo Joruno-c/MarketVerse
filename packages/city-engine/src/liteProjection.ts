@@ -1,3 +1,5 @@
+import { facadeHit } from './liteFacades'
+import type { Piece } from './architecture'
 import { pitch, type Tower } from './layout'
 import type { CityProps } from './City'
 import type { GroundFrame } from './liteGround'
@@ -87,6 +89,9 @@ export interface Visible {
   base: Point
   roof: Point
   half: number
+  view: Aerial
+  parts?: Piece[]
+  miniatureCount?: number
 }
 export function visible(f: Aerial) {
   const out: Visible[] = []
@@ -96,15 +101,19 @@ export function visible(f: Aerial) {
     if (base.x + half < 0 || base.x - half > f.w || base.y + half < 0) continue
     const roof = f.project(t.x * pitch, t.height, t.z * pitch)
     if (roof.y - half > f.h) continue
-    out.push({ t, base, roof, half })
+    out.push({ t, base, roof, half, view: f })
   }
   return out.sort((a, b) => a.base.depth - b.base.depth)
 }
 export function hit(rows: Visible[], x: number, y: number) {
+  const props = rows[0]?.view.p
+  if (props?.focusSelected) {
+    const focused = rows.find((row) => row.t.id === props.selected)
+    if (focused && facadeHit(focused, x, y)) return focused.t
+  }
   for (let i = rows.length - 1; i >= 0; i--) {
-    const { t, base, roof, half } = rows[i]
-    const trim = Math.abs(base.x - x) * 0.32
-    if (trim <= half * 0.3 && y > roof.y - half * 0.63 + trim && y < base.y + half * 0.55 - trim)
-      return t
+    const row = rows[i]
+    if (props.focusSelected && row.t.id === props.selected) continue
+    if (facadeHit(row, x, y)) return row.t
   }
 }

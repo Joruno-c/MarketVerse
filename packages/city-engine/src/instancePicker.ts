@@ -1,5 +1,13 @@
 import * as T from 'three'
 
+// A focused facade stays legible behind the half-transparent foreground.
+// Prefer it only when the exact triangle or a visible sign was actually hit.
+export function pickedTower(hits: T.Intersection[], focused?: string) {
+  const id = (hit: T.Intersection) => hit.object.userData.ids[hit.instanceId!] as string | undefined
+  if (focused && hits.some((hit) => id(hit) === focused)) return focused
+  return hits.length ? id(hits[0]) : undefined
+}
+
 // Like InstancedMesh.raycast, but the caller chooses which instances need an
 // exact triangle test. One reusable, unrendered probe shares the GPU resources.
 export class InstancePicker {

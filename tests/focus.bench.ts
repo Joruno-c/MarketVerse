@@ -127,6 +127,14 @@ if (strict) {
               await expect(city).toHaveAttribute('data-other-opacity', opacity)
               await settle()
               await expect(city).toHaveAttribute('data-camera', camera!)
+              const inView = await city.evaluate((node) => {
+                node.dispatchEvent(new Event('city-census'))
+                return node.dataset.inView ? Number(node.dataset.inView) : null
+              })
+              if (process.env.MARKETVERSE_BENCH_PREVIEW !== '1') {
+                expect(inView).toBeGreaterThan(0)
+                expect(inView).toBeLessThanOrEqual(count)
+              }
               if (round === 1)
                 await page.screenshot({
                   path: join(folder, [count, renderer, opacity].join('-') + '.png'),
@@ -162,6 +170,7 @@ if (strict) {
               const result = {
                 round,
                 count,
+                inView,
                 renderer,
                 focus,
                 camera,

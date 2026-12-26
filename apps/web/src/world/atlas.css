@@ -688,17 +688,27 @@
   .at-inspector {
     display: none;
   }
-  .at-show:not(.at-full) .at-inspector {
+  dialog.at-inspector[open] {
     display: block;
     position: fixed;
-    z-index: 6;
-    right: 10px;
-    top: 10px;
-    bottom: 10px;
+    margin: 0;
+    inset: 10px 10px 10px auto;
+    color: inherit;
+    padding: 0;
     width: min(370px, calc(100% - 20px));
-    box-shadow:
-      0 0 0 100vmax #03091880,
-      0 10px 42px #0008;
+    height: calc(100dvh - 20px);
+    max-width: none;
+    max-height: none;
+    overscroll-behavior: contain;
+    scroll-padding-top: 58px;
+    box-shadow: 0 10px 42px #0008;
+  }
+  dialog.at-inspector::backdrop {
+    background: #030918a8;
+    touch-action: none;
+  }
+  html:has(dialog.at-inspector[open]) .at-stage :is(.at-map, .at-table) {
+    overflow: hidden;
   }
   .at-collapse {
     position: sticky;

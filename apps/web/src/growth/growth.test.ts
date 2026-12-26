@@ -196,3 +196,29 @@ it('同一楼只加仓不会改变市场楼，价格与相对成交量分别影�
     expect(point(price, 0.25, 200).goal).toEqual(b.goal)
   }
 })
+
+it.each(['全部缺报', '单股缺报', '切换来源'])('%s 会中止升档等待，锚点与原档位不变', (gap) => {
+  const book = new GrowthBook(true)
+  const before = book.update([q], {}, 0).views.get(q.id)!
+  const rising = { ...q, price: q.price * 2 }
+  const proposal = book.update([rising], {}, 1).views.get(q.id)!
+  expect(proposal.since).toBe(1)
+  const other =
+    gap === '全部缺报' ? [] : [gap === '单股缺报' ? quotes[1] : { ...q, source: '其他模拟源' }]
+  book.update(other, {}, 4100)
+  const resumed = book.update([rising], {}, 7000).views.get(q.id)!
+  expect(resumed.point).toEqual(proposal.point)
+  expect(resumed.grade).toBe(before.grade)
+  expect(resumed.since).toBe(7000)
+  expect(book.update([rising], {}, 11999).views.get(q.id)!.grade).toBe(before.grade)
+  expect(book.update([rising], {}, 12000).views.get(q.id)!.grade).toBe(4)
+})
+
+it('同批其他楼离场不重置仍在观察的升档计时', () => {
+  const book = new GrowthBook(true)
+  book.update([q, quotes[1]], {}, 0)
+  const rising = { ...q, price: q.price * 2 }
+  book.update([rising, quotes[1]], {}, 1)
+  expect(book.update([rising], {}, 4800).views.get(q.id)!.since).toBe(1)
+  expect(book.update([rising], {}, 5001).views.get(q.id)!.grade).toBe(4)
+})

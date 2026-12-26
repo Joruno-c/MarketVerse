@@ -307,3 +307,73 @@ test('按来源检查覆盖与缺价，进入目录不自动发起公司资料�
   await expect(page.getByLabel('报价范围')).toHaveValue('missing')
   expect(calls.every((url) => url.includes('/board'))).toBe(true)
 })
+
+for (const width of [320, 390, 1000, 1001, 1280]) {
+  test('版图详情键盘、焦点与断点 · ' + width + ' 像素', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await setup(page)
+    await page.goto('/?renderer=cpu#atlas-file-US')
+    await page.getByTestId('view-directory').click()
+    const list = page.getByTestId('atlas-directory')
+    const trigger = list.getByRole('button').nth(16)
+    const drawer = page.locator('dialog.at-inspector[open]')
+    const top = () => list.evaluate((el) => el.scrollTop)
+    await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await trigger.focus()
+    const before = await top()
+    await trigger.press('Enter')
+    await expect(page.getByTestId('atlas-detail')).toHaveCount(1)
+    if (width > 1000) {
+      await expect(drawer).toHaveCount(0)
+      await expect(page.locator('div.at-inspector')).toBeVisible()
+      await expect(trigger).toBeFocused()
+      expect(
+        await page
+          .locator('.at-body')
+          .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+      ).toBe(2)
+      return
+    }
+    await expect(drawer).toHaveAccessibleName(/资产详情/)
+    await expect(drawer.getByTitle('收起详情')).toBeFocused()
+    expect(await drawer.evaluate((el) => el.matches(':modal'))).toBe(true)
+    const contained = () => drawer.evaluate((el) => el.contains(document.activeElement))
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', '/', 'ArrowUp', 'w']) {
+      await page.keyboard.press(key)
+      expect(await contained()).toBe(true)
+    }
+    await page.locator('#atlas-search').evaluate((el) => el.focus())
+    expect(await contained()).toBe(true)
+    expect(await top()).toBe(before)
+    expect(await drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(await top()).toBe(before)
+    if (width !== 390) return
+    await trigger.click()
+    await drawer.locator('.at-source-info').click()
+    await expect(page.locator('dialog[open]')).toHaveCount(2)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('dialog[open]')).toHaveCount(1)
+    await expect(drawer).toBeVisible()
+    await page.setViewportSize({ width: 1001, height: 720 })
+    await expect(drawer).toHaveCount(0)
+    await expect(page.locator('div.at-inspector')).toBeVisible()
+    await page.setViewportSize({ width, height: 844 })
+    await expect(drawer).toBeVisible()
+    await drawer.getByTitle('收起详情').click()
+    await expect(trigger).toBeFocused()
+    for (let i = 0; i < 20; i++) {
+      await trigger.press('Enter')
+      await expect(drawer.getByTitle('收起详情')).toBeFocused()
+      if (i % 2) await page.keyboard.press('Escape')
+      else await drawer.getByTitle('收起详情').click()
+      await expect(trigger).toBeFocused()
+    }
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+    expect(await list.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
+    await page.keyboard.press('/')
+    await expect(page.getByLabel('搜索全市场目录')).toBeFocused()
+  })
+}

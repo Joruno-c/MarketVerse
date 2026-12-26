@@ -256,6 +256,7 @@ export function evolve(
 type GrowthMode = boolean | 'atlas' | 'atlas-long'
 export class GrowthBook {
   private rows = new Map<string, Row>()
+  private waiting = new Set<FinishClock>()
   constructor(private readonly mode: GrowthMode = false) {}
   private get persistent() {
     return this.mode === false || this.mode === 'atlas-long'
@@ -279,6 +280,7 @@ export class GrowthBook {
     longTerm = this.mode === 'atlas-long',
   ) {
     const views = new Map<string, GrowthView>()
+    const waiting = new Set<FinishClock>()
     let wait = Infinity
     for (const [market, ids] of slots) {
       const rows = data.filter((q) => q.market === market)
@@ -357,8 +359,12 @@ export class GrowthBook {
           }
         const rescaled = past && past.view.longTerm !== longTerm
         const clock = past && !rescaled ? past.clock : new FinishClock(goal.luxury)
+        this.waiting.delete(clock)
         const stage = clock.observe(goal.luxury, now, !!frozen)
-        if (stage.since !== undefined) wait = Math.min(wait, stage.since + 5001 - now)
+        if (stage.since !== undefined) {
+          waiting.add(clock)
+          wait = Math.min(wait, stage.since + 5001 - now)
+        }
         // A missing Demo tick can pause the animation. Real streets must never
         // inherit a previous minute's surge or convert daily totals to RVOL.
         const previous =
@@ -414,6 +420,10 @@ export class GrowthBook {
         views.set(q.id, view)
       })
     }
+    // An entire row can disappear without a final frozen quote. Time away
+    // cannot count towards a tier change. Keep its grade and price anchors.
+    for (const clock of this.waiting) clock.observe(0, now, true)
+    this.waiting = waiting
     return { views, wait }
   }
 }
@@ -442,10 +452,6 @@ export function useGrowth(
     if (atlas && !atlasEnabled()) {
       handled.current = event
       selectAtlas?.(false)
-      return
-    }
-    if (!data.length) {
-      update(new Map())
       return
     }
     const { views, wait } = book.update(

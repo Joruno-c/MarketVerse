@@ -75,6 +75,7 @@ export function buildSigns(assets: Badge[]) {
   const center = new T.Vector3()
   let maxSide = 1
   mesh.raycast = (raycaster, hits) => {
+    if (!mesh.visible) return
     const ray = picker.localRay(raycaster)
     for (let i = 0; i < mesh.count; i++) {
       if (!mesh.userData.ids?.[i]) continue

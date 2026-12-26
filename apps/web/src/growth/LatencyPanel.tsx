@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { GrowthView } from './store'
 import { LatencyWindow, type Diagnostics } from './latency'
 
@@ -8,16 +8,22 @@ export function LatencyPanel({
   models,
   towers,
   paused,
+  settlement,
 }: {
   data: Diagnostics
   models: ReadonlyMap<string, GrowthView>
   towers: readonly { id: string; height: number }[]
   paused: boolean
+  settlement: { current: (() => void) | undefined }
 }) {
   const [meter] = useState(() => new LatencyWindow())
   const [stats, update] = useState(() => meter.report())
-  const observerRef = useRef<MutationObserver | undefined>(undefined)
-  useLayoutEffect(() => () => observerRef.current?.disconnect(), [])
+  useLayoutEffect(
+    () => () => {
+      settlement.current = undefined
+    },
+    [settlement],
+  )
   const [visual, settled] = useState<number>()
   const [foreground, since] = useState(0)
   const [clock] = useState(() => ({ offset: Date.now() - performance.now() }))
@@ -69,21 +75,14 @@ export function LatencyPanel({
       if (meter.apply(u, tower?.height ?? m.height, basis, now, reason)) changed = true
     }
     update(meter.report())
-    if (changed || paused || document.hidden) observerRef.current?.disconnect()
+    if (changed || paused || document.hidden) settlement.current = undefined
     if (!changed) return
-    const city = document.querySelector<HTMLElement>('[data-testid="city"]')
-    if (!city) return
-    // The first subsequent settled frame is a separate, conservative scene measure.
     const start = performance.now()
-    const observer = new MutationObserver(() => {
-      if (document.hidden || city.dataset.settled === 'true') {
-        observer.disconnect()
-        if (!document.hidden) settled(Math.round(performance.now() - start))
-      }
-    })
-    observer.observe(city, { attributes: true, attributeFilter: ['data-settled'] })
-    observerRef.current = observer
-  }, [meter, clock, models, towers, data, foreground, paused])
+    settlement.current = () => {
+      settlement.current = undefined
+      if (!document.hidden) settled(Math.round(performance.now() - start))
+    }
+  }, [meter, clock, models, towers, data, foreground, paused, settlement])
   const ms = (n?: number) => (n === undefined ? '待测' : n + ' 毫秒')
   return (
     <details

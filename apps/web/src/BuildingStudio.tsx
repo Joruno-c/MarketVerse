@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   City,
   architectureProfile,
-  marketLayout,
   target,
   type CameraAction,
   type Tower,
 } from '@marketverse/city-engine'
-import { quotes } from '@marketverse/market-engine'
+import { studioLandmarks } from './studioLandmarks'
 import type { Quote, RealPoint } from '@marketverse/shared'
 import {
   ArrowLeft,
@@ -44,20 +43,6 @@ type Props = {
 }
 type Mode = '独立观察' | '建筑历史' | '轮廓测试' | '量价实验'
 const modes: Mode[] = ['独立观察', '建筑历史', '轮廓测试', '量价实验']
-const symbols = ['AAPL', 'NVDA', '0700.HK', '600519.SH']
-const gallery = symbols.map((code) => quotes.find((q) => q.symbol === code)!)
-const compare = marketLayout(gallery).map((t, i) => ({
-  ...t,
-  x: (i % 2) - 1,
-  z: Math.floor(i / 2) - 1,
-  height: 5.2,
-  width: 2.7,
-  grade: 3,
-  luxury: 0.7,
-  changeMissing: true,
-  change: 0,
-  busy: 0,
-}))
 const iso = (s: number) => new Date(s * 1000).toISOString().slice(0, 10)
 const pct = (ratio: number) => (100 * ratio).toFixed(2) + '%'
 const money = (n: number) => n.toLocaleString('zh-CN', { maximumSignificantDigits: 8 })
@@ -149,7 +134,7 @@ function Exhibit({ tower, quote: q, day, reverse, reduced, history, real }: Prop
     seek(Math.max(0, Math.min(last, i)))
   }
   const scene = useMemo(() => {
-    if (test) return compare
+    if (test) return studioLandmarks
     if (replay) return selected ? [selected.tower] : []
     const base = { ...tower, x: 0, z: 0, peak: undefined }
     if (!lab) return [base]

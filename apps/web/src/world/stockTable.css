@@ -255,6 +255,7 @@
     font-size: 11px;
   }
   .stk-line {
+    flex-wrap: wrap;
     gap: 5px;
   }
   .stk-scroll {

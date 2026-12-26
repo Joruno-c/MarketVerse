@@ -18,6 +18,7 @@ import {
 } from 'react'
 import * as T from 'three'
 import { cityBackground, createTowers } from './buildings'
+import { pickedTower } from './instancePicker'
 import { departureTrack, modelKey, TowerMotion } from './towerMotion'
 import { peakLines } from './silhouette'
 import { pitch, type Tower, type Grid } from './layout'
@@ -36,6 +37,9 @@ export interface CityProps {
   watchIds?: readonly string[]
   quotes?: readonly Quote[]
   rememberView?: boolean
+  /** A single diagnostic callback, only when an observation is pending. */
+  settlement?: { current: (() => void) | undefined }
+  viewKey?: string
   /** In the standalone architectural viewer, use the full available height. */
   study?: number
   plain?: boolean
@@ -282,6 +286,15 @@ function Scene(props: ViewProps) {
     [model, selected, day, reverse, high, focus, props.focusSelected],
   )
   useRelease(geometry)
+  useEffect(() => {
+    const root = el.current
+    if (process.env.NODE_ENV === 'production' || !root) return
+    const census = () => {
+      root.dataset.inView = String(geometry.userData.inView())
+    }
+    root.addEventListener('city-census', census)
+    return () => root.removeEventListener('city-census', census)
+  }, [el, geometry])
   const badges = JSON.stringify(
     towers.map((t) => [t.symbol, t.name ?? t.symbol, t.kind, t.id, t.market]),
   )
@@ -443,7 +456,9 @@ function Scene(props: ViewProps) {
       return
     }
     const remembered =
-      !previous && props.rememberView && !cameraAction ? cameras.get(scene) : undefined
+      !previous && props.rememberView && !cameraAction
+        ? cameras.get(props.viewKey ?? scene)
+        : undefined
     if (remembered) {
       c.target.copy(remembered.to)
       cam.position.copy(remembered.eye).add(c.target)
@@ -481,6 +496,7 @@ function Scene(props: ViewProps) {
     aim,
     eyeHome,
     props.rememberView,
+    props.viewKey,
     props.study,
   ])
 
@@ -553,11 +569,11 @@ function Scene(props: ViewProps) {
         ),
         cam,
       )
-      const hit = ray.intersectObjects(
+      const hits = ray.intersectObjects(
         hideMarks ? geometry.children : [...geometry.children, signs.mesh],
         false,
-      )[0]
-      return hit?.object.userData.ids[hit.instanceId!] as string | undefined
+      )
+      return pickedTower(hits, props.focusSelected ? selected : undefined)
     }
     let down = pointer.current
     if (onMove && down?.id) c.enabled = false
@@ -647,6 +663,8 @@ function Scene(props: ViewProps) {
     gl,
     cam,
     geometry,
+    props.focusSelected,
+    selected,
     onSelect,
     onMove,
     towers,
@@ -685,12 +703,17 @@ function Scene(props: ViewProps) {
       c.target.copy(bounded)
     }
     if (props.rememberView && !photo && !tween.current) {
-      const saved = cameras.get(scene) ?? { eye: new T.Vector3(), to: new T.Vector3(), zoom: 1 }
+      const saved = cameras.get(props.viewKey ?? scene) ?? {
+        eye: new T.Vector3(),
+        to: new T.Vector3(),
+        zoom: 1,
+      }
       saved.to.copy(c.target)
       saved.eye.copy(cam.position).sub(c.target)
       saved.zoom = cam.zoom / baseline
-      if (cameras.size > 16) cameras.clear()
-      cameras.set(scene, saved)
+      const key = props.viewKey ?? scene
+      if (cameras.size >= 32 && !cameras.has(key)) cameras.delete(cameras.keys().next().value!)
+      cameras.set(key, saved)
     }
     const view = cam
     const center = c.target
@@ -779,7 +802,9 @@ function Scene(props: ViewProps) {
     root.dataset.calls = String(gl.info.render.calls)
     root.dataset.triangles = String(gl.info.render.triangles)
     root.dataset.ready = 'true'
-    root.dataset.settled = String(!tier && !moving && frame.collapse === 1 && !tween.current)
+    const settled = !tier && !moving && frame.collapse === 1 && !tween.current
+    root.dataset.settled = String(settled)
+    if (settled) props.settlement?.current?.()
     if (frame.collapse < 1 && departing.rows.length)
       root.dataset.departingHeight = departing.rows[0].height.toFixed(5)
     else if (root.dataset.departingHeight) delete root.dataset.departingHeight

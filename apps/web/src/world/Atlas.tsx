@@ -80,6 +80,7 @@ import { capCurrency, district, districtCap } from './district'
 import { HeatMap } from './HeatMap'
 import { useAtlas, updateBlock } from './data'
 import { AssetDetail, clock, asPrice, fmt } from './AssetDetail'
+import { AtlasInspector, inspectorOrigin } from './AtlasInspector'
 import './atlas.css'
 import { Lobby, Neighbourhoods } from './Neighbourhoods'
 
@@ -276,7 +277,7 @@ function Directory({
   reports?: Reports
   events?: EventBook
   chosen: string
-  select: (q: WorldItem) => void
+  select: (q: WorldItem, trigger: HTMLElement) => void
 }) {
   const supply = supplyFilter(availability) ? availability : null
   const periods = availability === 'cryptoMoves'
@@ -285,7 +286,8 @@ function Directory({
   const showEvents = rows.length > 0 && eventFilter(availability) && events
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    el.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    if (!document.querySelector('dialog.at-inspector[open]'))
+      el.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
   }, [chosen])
   return (
     <div
@@ -299,6 +301,8 @@ function Directory({
               : 'at-table'
       }
       ref={el}
+      role="region"
+      tabIndex={-1}
       data-testid="atlas-directory"
       aria-label="证券和加密资产目录"
     >
@@ -333,7 +337,12 @@ function Directory({
         )}
       </div>
       {rows.map((q) => (
-        <button key={q.id} aria-pressed={chosen === q.id} onClick={() => select(q)}>
+        <button
+          key={q.id}
+          data-at-id={q.id}
+          aria-pressed={chosen === q.id}
+          onClick={(e) => select(q, e.currentTarget)}
+        >
           <span>
             <b>{q.symbol}</b>
             {q.nasdaqStatus && (
@@ -622,8 +631,14 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
     say('')
     command({ action: 'reset' })
   }
+  const origin = useRef<ReturnType<typeof inspectorOrigin>>(undefined)
+  const lastTarget = useRef<EventTarget | null>(null)
   const pick = useCallback(
-    (q: WorldItem) => {
+    (q: WorldItem, trigger?: HTMLElement) => {
+      origin.current = inspectorOrigin(
+        q.id,
+        trigger ?? lastTarget.current ?? document.activeElement,
+      )
       select(q.id)
       consult(q.id)
       reveal(true)
@@ -632,6 +647,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
     [view],
   )
   const onTower = useCallback((id: string) => {
+    origin.current = inspectorOrigin(id, lastTarget.current ?? document.activeElement)
     select(id)
     consult(id)
     reveal(true)
@@ -1213,7 +1229,16 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                 )}
               </div>
             )}
-            <div className="at-stage">
+            <div
+              className="at-stage"
+              tabIndex={-1}
+              onPointerDownCapture={(event) => {
+                lastTarget.current = event.target
+              }}
+              onClickCapture={(event) => {
+                lastTarget.current = event.target
+              }}
+            >
               {!block.length ? (
                 <div className="at-message">
                   <Layers3 size={37} />
@@ -1444,7 +1469,8 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
               {current && view !== 'sectors' && (
                 <button
                   className="at-peek"
-                  onClick={() => {
+                  onClick={(e) => {
+                    origin.current = inspectorOrigin(id, e.currentTarget)
                     consult(id)
                     reveal(true)
                   }}
@@ -1455,7 +1481,14 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
               )}
             </div>
           </div>
-          <div className="at-inspector" ref={inspector} key={source + id}>
+          <AtlasInspector
+            desktop={inspector}
+            origin={origin}
+            identity={source + id}
+            name={current?.symbol ?? ''}
+            open={detail && !full && !!current && view !== 'sectors'}
+            close={() => reveal(false)}
+          >
             {current && view !== 'sectors' ? (
               <AssetDetail
                 observation={
@@ -1529,7 +1562,7 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
                 {asOf && <small>{asOf}</small>}
               </span>
             </button>
-          </div>
+          </AtlasInspector>
         </div>
         {cover && (
           <Coverage

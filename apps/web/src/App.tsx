@@ -57,6 +57,7 @@ import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
 import { catalogue, mergeStocks, street } from './world/stockBook'
+import { currentVisit, openLandmarks, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
 const StockTable = lazy(() => import('./world/StockTable'))
 const Atlas = lazy(() => import('./world/Atlas'))
@@ -220,28 +221,33 @@ function Markets() {
     crowd,
     labelLimit,
   } = usePrefs()
+  const [{ saved, id: visitId }] = useState(currentVisit)
+  const tablePoint = useRef<TablePoint | undefined>(saved?.table)
   const [portfolio] = useState(location.hash === '#portfolio')
   const entryMarket = /^#stocks-(US|HK|CN)$/.exec(location.hash)?.[1] as Market | undefined
-  const [market, setMarket] = useState<Market>(entryMarket ?? 'US')
-  const [selected, select] = useState(quotes[0].id)
-  const [sheet, setSheet] = useState<AssetSheet>('概览')
+  const [market, setMarket] = useState<Market>(saved?.market ?? entryMarket ?? 'US')
+  const [selected, select] = useState(saved?.selected ?? quotes[0].id)
+  const [sheet, setSheet] = useState<AssetSheet>(saved?.sheet ?? '概览')
   // Default quotes populate the desk without fading an entire city on arrival.
-  const [focused, spotlight] = useState(false)
+  const [focused, spotlight] = useState(saved?.focused ?? false)
   const clearFocus = useCallback(() => {
     spotlight(false)
     reveal(false)
   }, [])
-  const [roam, setRoam] = useState(false)
-  const [roamPanel, reveal] = useState(false)
+  const [roam, setRoam] = useState(saved?.roam ?? false)
+  const [roamPanel, reveal] = useState(saved?.panel ?? false)
   const [performanceBar, mountBar] = useState<HTMLElement | null>(null)
-  const [sector, setSector] = useState(all)
-  const [filter, setFilter] = useState('全部涨跌')
+  const [sector, setSector] = useState(saved?.sector ?? all)
+  const [filter, setFilter] = useState(saved?.filter ?? '全部涨跌')
   const [action, command] = useState<{ action: CameraAction }>()
-  const [pop, show] = useState<Pop | undefined>(entryMarket ? '行情表' : undefined)
+  const [pop, show] = useState<Pop | undefined>(
+    (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
+  )
   const [stockSearch, findStock] = useState('')
   const [refreshBook, reloadBook] = useState(0)
-  const openBook = (query = '') => {
-    findStock(query)
+  const openBook = (query?: string) => {
+    if (query !== undefined) tablePoint.current = undefined
+    findStock(query ?? '')
     show('行情表')
   }
   const [tool, setTool] = useState<Tool>('heat')
@@ -300,10 +306,11 @@ function Markets() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [expanded, inside, empire, clearFocus])
-  const [real, switchSource] = useState(portfolio || !!entryMarket)
-  const [cap, setCap] = useState(false)
+  const [real, switchSource] = useState(saved?.real ?? (portfolio || !!entryMarket))
+  const [cap, setCap] = useState(saved?.cap ?? false)
   const feeds = useFeeds(real, market, portfolio && empire)
   const snapshot = feeds.markets[market]
+  const settlement = useRef<(() => void) | undefined>(undefined)
   const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
   const equities = real && !empire && market !== 'CRYPTO'
   const directory = useAtlas(market, 'public', refreshBook, equities)
@@ -472,6 +479,7 @@ function Markets() {
     show(undefined)
     setSector(all)
     setFilter('全部涨跌')
+    if (q.market !== market) tablePoint.current = undefined
     setMarket(q.market)
     pick(q.id)
     command({ action: focus ? 'focus' : 'reset' })
@@ -482,6 +490,7 @@ function Markets() {
     if (!keepDesk) show(undefined)
     setSector(all)
     setFilter('全部涨跌')
+    tablePoint.current = undefined
     setMarket(m)
     select('first')
     command({ action: 'reset' })
@@ -500,6 +509,7 @@ function Markets() {
   }
   function toggleSource() {
     play(false)
+    tablePoint.current = undefined
     if (real && location.hash.startsWith('#stocks-'))
       window.history.replaceState(null, '', location.pathname + location.search)
     switchSource(!real)
@@ -573,6 +583,38 @@ function Markets() {
       ))}
     </div>
   )
+  function landmarks() {
+    openLandmarks(
+      market,
+      visitId,
+      empire
+        ? undefined
+        : {
+            market,
+            real,
+            cap,
+            roam,
+            panel: roamPanel,
+            sector,
+            filter,
+            selected: currentId,
+            focused,
+            sheet,
+            tableOpen: pop === '行情表',
+            table: real ? tablePoint.current : undefined,
+          },
+    )
+  }
+  const lostListing =
+    saved &&
+    saved.selected === selected &&
+    saved.market === market &&
+    selected !== '' &&
+    selected !== 'first' &&
+    equities &&
+    !!directory.status &&
+    !directory.status.loading &&
+    !book?.prices.has(selected)
   const secondary = (
     <>
       <button
@@ -591,7 +633,7 @@ function Markets() {
         title="按市值参观三地各 500 栋地标"
         className="landmarks-open"
         onClick={() => {
-          location.hash = 'landmarks-' + (market === 'CRYPTO' ? 'US' : market)
+          landmarks()
         }}
       >
         <Landmark size={21} />
@@ -639,6 +681,7 @@ function Markets() {
       >
         {real && snapshot?.diagnostics && (
           <LatencyPanel
+            settlement={settlement}
             key={market + snapshot.diagnostics.session}
             data={snapshot.diagnostics}
             models={models}
@@ -742,6 +785,12 @@ function Markets() {
           </button>
         </aside>
         <section className={'stage ' + (!full && (empire || panelShown) ? 'panel-open' : '')}>
+          {lostListing && (
+            <div role="status" className="glass no-matches">
+              {base.listings.has(selected) ? '原挂牌暂时没有可用报价' : '目录中已找不到原挂牌'}
+              <button onClick={() => openBook()}>查看股票表</button>
+            </div>
+          )}
           {full && (
             <div className="simulation-badge">
               {real ? '真实行情' : '模拟行情'}
@@ -772,6 +821,8 @@ function Markets() {
                 scene={market}
                 selected={currentId}
                 rememberView
+                settlement={snapshot?.diagnostics ? settlement : undefined}
+                viewKey={visitId + '-' + market + '-' + String(real)}
                 focusSelected={focused && !missing && !!active && !benchmark}
                 onClearFocus={clearFocus}
                 quotes={book ? local : sectorRows}
@@ -1100,6 +1151,8 @@ function Markets() {
                   market={market}
                   selected={currentId}
                   search={stockSearch}
+                  cursor={tablePoint}
+                  landmarks={landmarks}
                   book={book ?? mergeStocks(base)}
                   retry={() => reloadBook((n) => n + 1)}
                   choose={go}
