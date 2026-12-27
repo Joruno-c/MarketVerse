@@ -125,6 +125,9 @@
       phases: ['city-modules', 'city-assets', 'city-app', 'city-mounted', 'city-first-draw'].map(
         (k) => Math.round(performance.getEntriesByName(k)[0]?.startTime ?? -1),
       ),
+      layers: ['start', 'ground', 'street', 'towers', 'effects'].map((k) =>
+        Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
+      ),
       viewport: innerWidth,
       switchMs: times,
       elapsed: Math.round(performance.now() - start),

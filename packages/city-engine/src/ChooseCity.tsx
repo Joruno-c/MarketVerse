@@ -12,7 +12,14 @@ import { effectiveMode, overrideMode, type RenderChoice } from './renderMode'
 import type { CityProps } from './City'
 import './labels.css'
 const WebCity = lazy(() => import('./City'))
-const LiteCity = lazy(() => import('./LiteCity'))
+const loadCanvas = () => import('./LiteCity')
+const LazyCity = lazy(loadCanvas)
+let bootRenderer: typeof import('./LiteCity').default | undefined
+// For shells that always start in CPU mode. Resolve in parallel with the
+// stock atlas before createRoot so the initial screen needn't suspend.
+export async function prepareLiteCity() {
+  bootRenderer = (await loadCanvas()).default
+}
 class SceneBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
   { unavailable: boolean }
@@ -66,6 +73,7 @@ export function City(input: CityProps & { renderer?: RenderChoice }) {
   }
   const [lost, fail] = useState(false)
   const choice = overrideMode(props.renderer ?? 'auto')
+  const LiteCity = bootRenderer ?? LazyCity
   const lite = (
     <Suspense fallback={<div className="glass no-matches">正在打开轻量城市…</div>}>
       <LiteCity {...props} />

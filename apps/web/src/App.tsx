@@ -63,6 +63,10 @@ import { stagedInstrument } from './world/assets'
 import { publicCatalogue, mergeStocks, street } from './world/stockBook'
 import { currentVisit, openLandmarks, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
+function paintLayer(stage: string) {
+  const name = 'paint-' + stage
+  if (!performance.getEntriesByName(name).length) performance.mark(name)
+}
 const StockTable = lazy(() => import('./world/StockTable'))
 const Atlas = lazy(() => import('./world/Atlas'))
 const Landmarks = lazy(() => import('./world/Landmarks'))
@@ -878,6 +882,7 @@ function Markets() {
                 priceMode={!heightByCap}
                 capView={heightByCap && !benchmark}
                 soloPortrait={area}
+                firstLayer={phoneBuild ? paintLayer : undefined}
                 towers={towers}
                 scene={market}
                 selected={currentId}

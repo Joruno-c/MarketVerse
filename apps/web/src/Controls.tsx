@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { dateOnly, type Market, type Quote } from '@marketverse/shared'
 import {
   X,
@@ -18,7 +27,6 @@ import { AssetArchitecture } from './AssetArchitecture'
 import { quoteMovement } from './growth/explain'
 import { AssetDaily } from './AssetDaily'
 import { dailySnapshot, sessionBar } from './assetSnapshot'
-import { Chart } from './Chart'
 import { phoneBuild } from './phone/runtime'
 import { Summary } from './phone/Summary'
 import { adjacentClose } from './phone/comparison'
@@ -26,6 +34,7 @@ import { cachedHistory, historyPath, stockDaySource } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
 import './mobile-quotes.css'
+const Chart = lazy(() => import('./Chart').then(({ Chart }) => ({ default: Chart })))
 export function Flag({ market }: { market: Market }) {
   if (market === 'CRYPTO') return <i className="coin">₿</i>
   return (
@@ -537,15 +546,31 @@ export function AssetPanel({
                 </div>
               </div>
               {!frozen && tools}
-              {!frozen && <Chart q={q} onHistory={refresh} />}
+              {!frozen && (
+                <Suspense
+                  fallback={
+                    <div className="chart" role="status">
+                      正在绘制行情…
+                    </div>
+                  }
+                >
+                  <Chart q={q} onHistory={refresh} />
+                </Suspense>
+              )}
               {sheet === '图表' && !frozen && <AssetDaily q={q} samples={daily} />}
               {sheet === '概览' && (
                 <dl className="stats">
                   {[
                     ...(!crypto
                       ? [
-                          ['今日最高', bar ? unit(q) + money(bar.high) : '—'],
-                          ['今日最低', bar ? unit(q) + money(bar.low) : '—'],
+                          [
+                            dateQuote ? '交易日最高' : '今日最高',
+                            bar ? unit(q) + money(bar.high) : '—',
+                          ],
+                          [
+                            dateQuote ? '交易日最低' : '今日最低',
+                            bar ? unit(q) + money(bar.low) : '—',
+                          ],
                         ]
                       : []),
                     ['市值', amount(q.marketCap)],

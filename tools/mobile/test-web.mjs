@@ -62,6 +62,7 @@ async function open(width = 390, height = 844) {
   })
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => issues.push(e.message))
+  const loadedCode = new Set()
   const calls = [],
     streams = { opened: 0, closed: 0, symbols: [] }
   const settings = { retry: 0 }
@@ -76,7 +77,10 @@ async function open(width = 390, height = 844) {
     }
     if (url.origin !== origin || request.method() !== 'GET' || url.search || request.postData())
       return blocked()
-    if (assets.has(name)) return r.fulfill({ path: assertFile(join(webOutput, 'web'), name) })
+    if (assets.has(name)) {
+      if (name.endsWith('.js')) loadedCode.add(name)
+      return r.fulfill({ path: assertFile(join(webOutput, 'web'), name) })
+    }
     const route = name.slice('__feed/'.length)
     if (!name.startsWith('__feed/') || !routes.has(route)) return blocked()
     if (['cookie', 'authorization', 'referer'].some((k) => request.headers()[k])) return blocked()
@@ -141,6 +145,10 @@ async function open(width = 390, height = 844) {
     await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
   }
   await loaded()
+  assert(
+    ![...loadedCode].some((n) => /^assets\/(?:charts|three-core|three-webgl|react-three)-/.test(n)),
+    '手机首次绘制不应加载图表或 WebGL 引擎',
+  )
   assert.equal(streams.opened, 0)
   assert.deepEqual(calls, [])
   return {

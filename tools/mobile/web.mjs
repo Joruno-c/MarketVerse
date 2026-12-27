@@ -102,12 +102,18 @@ export async function phoneBundle(dest, ios = false) {
   const page = assertFile(target, 'index.html')
   const marks = files.find((name) => /^assets\/insignia-[\w-]+\.webp$/.test(name))
   if (!marks) throw Error('手机端公司标志图集缺失。')
+  const lite = files.find((name) => /^assets\/LiteCity-[\w-]+\.js$/.test(name))
+  const preload = lite ? '<link rel="modulepreload" crossorigin href="/' + lite + '">' : ''
   const doc = inject(readFileSync(page, 'utf8'), ios)
   writeFileSync(
     page,
     doc.replace(
       '<script src="/boot.js">',
-      '<link rel="preload" as="image" href="/' + marks + '" /><script src="/boot.js">',
+      '<link rel="preload" as="image" href="/' +
+        marks +
+        '" />' +
+        preload +
+        '<script src="/boot.js">',
     ),
   )
   copyFileSync(assertFile(root, 'apps/web/public/mark.svg'), join(target, 'mark.svg'))

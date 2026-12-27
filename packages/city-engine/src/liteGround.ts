@@ -212,11 +212,13 @@ function square(day: boolean, variant: number) {
 
 // Pre-filter the pavement before rotation. Asking Canvas to resample an
 // entire city at medium quality on every camera turn is much costlier.
-function levels(sheet: HTMLCanvasElement, minimum = 96, opaque = false) {
+function levels(sheet: HTMLCanvasElement, minimum = 96, opaque = false, cpu = false) {
   const result = [sheet]
   while (sheet.width >= minimum) {
     const small = image(sheet.width / 2, sheet.height / 2)
-    small.getContext('2d', { alpha: !opaque })!.drawImage(sheet, 0, 0, small.width, small.height)
+    small
+      .getContext('2d', { alpha: !opaque, ...(cpu ? { willReadFrequently: true } : {}) })!
+      .drawImage(sheet, 0, 0, small.width, small.height)
     result.push(small)
     sheet = small
   }
@@ -876,7 +878,9 @@ function vehicleImage(actor: Route, day: boolean, brake: boolean) {
     taxi = actor.kind === 'taxi'
   const size = bus ? 176 : 120
   const canvas = image(size, 72)
-  const c = canvas.getContext('2d')!
+  // This sprite is read repeatedly while producing progressively smaller
+  // copies. Only the chosen level needs uploading for each viewport.
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
   c.translate(size * 0.5, 36)
   const l = bus ? 94 : 44
   if (!day) {
@@ -1094,7 +1098,7 @@ export function traffic(ctx: Context, f: GroundFrame, seconds: number) {
       const id = a.kind + '/' + a.tint + '/' + q.braking + '/' + (a.variation > 0.71)
       let resolve = atlas.get(id)
       if (!resolve) {
-        resolve = levels(vehicleImage(a, p.day, q.braking), 24)
+        resolve = levels(vehicleImage(a, p.day, q.braking), 24, false, true)
         atlas.set(id, resolve)
       }
       const width = (a.kind === 'bus' ? 176 : 120) / 128

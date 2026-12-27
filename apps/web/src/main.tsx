@@ -5,11 +5,14 @@ import '@fontsource-variable/space-grotesk/index.css'
 import './style.css'
 import './live.css'
 import App from './App'
-import { prepareStockMarks } from '@marketverse/city-engine'
+import { prepareLiteCity, prepareStockMarks } from '@marketverse/city-engine'
 import { phoneBuild } from './phone/runtime'
 
 if (phoneBuild) performance.mark('city-modules')
-void prepareStockMarks().then(() => {
+const ready = phoneBuild
+  ? Promise.all([prepareStockMarks(), prepareLiteCity()])
+  : prepareStockMarks()
+void ready.then(() => {
   if (phoneBuild) performance.mark('city-assets')
   createRoot(document.getElementById('root')!).render(<App />)
 })

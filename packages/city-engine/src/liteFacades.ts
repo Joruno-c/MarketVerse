@@ -380,7 +380,19 @@ export class Facades {
       if (this.signs.size >= 640) this.signs.delete(this.signs.keys().next().value!)
       plate = document.createElement('canvas')
       plate.width = plate.height = 80
-      drawMark(plate.getContext('2d')!, t.symbol, t.name ?? '', 0, 0, 80, t.kind, t.id, t.market)
+      // These small plates feed the CPU skyline buffer immediately. Leaving
+      // them in GPU memory can force a synchronous readback for each logo.
+      drawMark(
+        plate.getContext('2d', { willReadFrequently: true })!,
+        t.symbol,
+        t.name ?? '',
+        0,
+        0,
+        80,
+        t.kind,
+        t.id,
+        t.market,
+      )
       this.signs.set(key, plate)
     }
     ctx.drawImage(plate, x - width * 0.5, y - width * 0.5, width, width)

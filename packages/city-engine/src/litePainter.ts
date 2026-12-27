@@ -66,7 +66,7 @@ export function mount(
     priority = order
   const frame = new TowerMotion(),
     nav = new Navigation(),
-    facades = new Facades()
+    facades = new Facades(!first.high)
   const base = surface(true),
     skyline = surface()
   // Static perimeter roofs occlude street traffic. Share the existing
@@ -268,6 +268,8 @@ export function mount(
     const width = root.clientWidth,
       height = root.clientHeight
     if (!width || !height) return
+    const stage = number === 0 ? p.firstLayer : undefined
+    stage?.('start')
     const start = performance.now(),
       elapsed = last ? Math.max(1, now - last) : 16
     const delta = Math.min(0.105, elapsed * 0.001)
@@ -442,9 +444,11 @@ export function mount(
           liveLights(base.ctx, f)
           liveLights = undefined
         }
+        stage?.('ground')
         ctx.drawImage(base.canvas, 0, 0)
         liveLights?.(ctx, f)
         stats = traffic(ctx, f, streetTime)
+        stage?.('street')
         if (sk !== frontKey) {
           frontKey = sk
           nav.rows = visible(f)
@@ -454,6 +458,7 @@ export function mount(
           crane(layer, f)
         }
         ctx.drawImage(skyline.canvas, 0, 0)
+        stage?.('towers')
       }
       if (old.length) nav.rows = nav.rows.filter(({ t }) => frame.byId.has(t.id))
       if (!p.plain) atmosphere(ctx, f, seconds)
@@ -474,6 +479,7 @@ export function mount(
         }
       }
       dropZone(ctx, f, nav)
+      stage?.('effects')
       if (p.labels && !p.photo && !p.dividend && sk !== labelsKey) {
         labelsKey = sk
         // Labels follow the projected roof on every frame. During a gesture

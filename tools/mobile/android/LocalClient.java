@@ -13,8 +13,10 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 final class LocalClient extends WebViewClient {
+    private static final Pattern ENTRY = Pattern.compile("[A-Za-z0-9/_.-]{1,150}");
     static final String HOST = "appassets.androidplatform.net";
     static final String HOME = "https://" + HOST + "/";
     private final CityActivity owner;
@@ -37,7 +39,7 @@ final class LocalClient extends WebViewClient {
                 new InputStreamReader(assets.open(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = stream.readLine()) != null) {
-                if (line.contains("..") || !line.matches("[A-Za-z0-9/_.-]{1,150}") || !result.add(line))
+                if (line.contains("..") || !ENTRY.matcher(line).matches() || !result.add(line))
                     throw new IOException("Invalid catalogue");
             }
         }

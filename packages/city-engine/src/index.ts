@@ -11,6 +11,6 @@ export { viewfinder, looks, type Look, type Aspect, type PhotoRequest } from './
 export type { Weather } from './weather'
 export { drawMark } from './marks'
 export { prepareStockMarks, markSource } from './stockBadges'
-export { City } from './ChooseCity'
+export { City, prepareLiteCity } from './ChooseCity'
 export type { CameraAction, CityProps } from './City'
 export { architectureProfile } from './architectureProfile'

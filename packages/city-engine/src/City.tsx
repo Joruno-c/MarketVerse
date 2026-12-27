@@ -40,6 +40,8 @@ export interface CityProps {
   rememberView?: boolean
   /** A single diagnostic callback, only when an observation is pending. */
   settlement?: { current: (() => void) | undefined }
+  /** Local first-frame diagnostic, never called on subsequent draws. */
+  firstLayer?: (name: 'start' | 'ground' | 'street' | 'towers' | 'effects') => void
   viewKey?: string
   /** In the standalone architectural viewer, use the full available height. */
   study?: number
