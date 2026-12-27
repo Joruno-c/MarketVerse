@@ -29,6 +29,10 @@ if (sh('getprop', 'ro.kernel.qemu') !== '1' && sh('getprop', 'ro.boot.qemu') !==
   throw Error('拒绝操作真实设备')
 if (sh('pm', 'list', 'packages', identity).includes(identity)) throw Error('需要全新模拟器')
 log('Android', sh('getprop', 'ro.build.version.sdk'), 'ABI', sh('getprop', 'ro.product.cpu.abi'))
+// The two full installs can outlast the default AVD screen timeout.
+// Configure this clean, disposable emulator only, before installing anything.
+sh('settings', 'put', 'system', 'screen_off_timeout', '1200000')
+sh('svc', 'power', 'stayon', 'true')
 sh('svc', 'wifi', 'disable')
 sh('svc', 'data', 'disable')
 for (const updated of [false, true]) {
@@ -97,8 +101,22 @@ if (!rendered)
       .map((l) => l.slice(-180)),
   )
 else log('安装后等待系统绘制回执', Date.now() - launched, 'ms')
-sh('sleep', '1')
-if (!/^\d+$/.test(sh('pidof', identity))) throw Error('应用离开前台')
-const visible = checkFrame(adb(['exec-out', 'screencap', '-p'], true))
 if (!rendered) throw Error('Android 未收到首页完成绘制的报告')
+// A WebView canvas can be ready a frame before the system compositor shows
+// it. Verify both the foreground owner and the actual pixels on the display.
+const processId = sh('pidof', identity)
+if (!/^\d+$/.test(processId)) throw Error('城市进程已退出')
+let visible = false
+for (let i = 0; i < 4 && !visible; i++) {
+  sh('sleep', i ? '2' : '1')
+  const focus = sh('dumpsys', 'window')
+    .split('\n')
+    .find((l) => l.includes('mCurrentFocus=Window{'))
+  const awake = sh('dumpsys', 'power').match(/mWakefulness=(\w+)/)?.[1]
+  const inFront = focus?.includes(identity + '/') === true && focus.includes('.CityActivity')
+  log('桌面前台', { awake, inFront, focus: focus?.trim().slice(0, 150) })
+  const painted = checkFrame(adb(['exec-out', 'screencap', '-p'], true))
+  if (sh('pidof', identity) !== processId) throw Error('城市进程在首屏后发生重启')
+  visible = inFront && awake === 'Awake' && painted
+}
 if (!visible) throw Error('系统截图没有显示完整的城市街区')
