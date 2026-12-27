@@ -262,6 +262,52 @@ test('美股切换行情保留选股，只更新已订阅报价，不调用延�
   await expect(selected).toHaveText('AAPL')
 })
 
+async function visibility(page: Page, hidden: boolean) {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: next })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+}
+
+test('行情请求未完成时反复切前台也只有一条轮询，返回后不用等待后台十秒间隔', async ({ page }) => {
+  await openOffline(page)
+  const requests: number[] = []
+  let resume!: () => void
+  const pause = new Promise<void>((ok) => {
+    resume = ok
+  })
+  await page.route('**/api/markets/US', async (route) => {
+    const call = requests.push(Date.now())
+    if (call === 1) await pause
+    await route.fulfill({
+      json: {
+        expected: 6,
+        rows: [
+          {
+            id: 'NASDAQ:stock:NVDA:USD',
+            price: call === 1 ? 189 : 192,
+            source: 'Finnhub',
+            mode: 'live',
+            timestamp: new Date().toISOString(),
+            change: 1,
+          },
+        ],
+      },
+    })
+  })
+  await page.getByTestId('live').click()
+  await expect.poll(() => requests.length).toBe(1)
+  for (const hidden of [true, false, true, false, true]) await visibility(page, hidden)
+  resume()
+  await expect(page.locator('.detail .price')).toContainText('189.00')
+  expect(requests.length).toBe(1)
+  const returned = Date.now()
+  await visibility(page, false)
+  await expect.poll(() => requests.length, { timeout: 7000 }).toBeGreaterThan(1)
+  expect(requests[1] - returned).toBeLessThan(7000)
+  await expect(page.locator('.detail .price')).toContainText('192.00')
+})
+
 test('限流不会重复轮询，重试只接收恢复后的新价', async ({ page }) => {
   await openOffline(page)
   let calls = 0
@@ -296,6 +342,7 @@ test('限流不会重复轮询，重试只接收恢复后的新价', async ({ pa
   await page.getByTestId('live').click()
   await expect(page.locator('.detail .price')).toContainText('189.00')
   await expect.poll(() => throttled).toBeGreaterThan(0)
+  for (const hidden of [true, false, true, false]) await visibility(page, hidden)
   await expect(page.locator('.detail .price')).toContainText('191.00')
   expect(recovered - throttled).toBeGreaterThanOrEqual(4500)
 })

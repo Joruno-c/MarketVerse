@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedName, Market, FxSnapshot } from '@marketverse/shared'
 import { observeAdjustedDaily, withAdjustedDaily } from './ChartData'
+import { receiveMarket } from './marketRefresh'
 import {
   FeedError,
   type MarketState,
@@ -13,45 +14,6 @@ import {
 } from './quoteState'
 
 export type { MarketState } from './quoteState'
-function unchanged(old: MarketState | undefined, next: MarketState, now: number) {
-  const items = next.rows
-  return (
-    !old?.error &&
-    !old?.pending &&
-    ((!old?.diagnostics && !next.diagnostics) ||
-      JSON.stringify(old?.diagnostics) === JSON.stringify(next.diagnostics)) &&
-    old?.stream === next.stream &&
-    old?.hkVendor === next.hkVendor &&
-    old?.expected === next.expected &&
-    old?.expires === next.expires &&
-    old?.localExpiry === next.localExpiry &&
-    JSON.stringify(old?.slots) === JSON.stringify(next.slots) &&
-    old?.observedMinute === Math.floor(now / 60_000) &&
-    old.rows.length === items.length &&
-    old.rows.every((r, i) => {
-      const q = items[i]
-      return (
-        r.id === q.id &&
-        r.timestamp === q.timestamp &&
-        r.price === q.price &&
-        Object.is(r.change, q.change) &&
-        r.source === q.source &&
-        r.mode === q.mode &&
-        r.marketStatus === q.marketStatus &&
-        r.splitFactor === q.splitFactor &&
-        r.invalidMinute === q.invalidMinute &&
-        Object.is(r.volume, q.volume) &&
-        Object.is(r.turnover, q.turnover) &&
-        Object.is(r.turnover24h, q.turnover24h) &&
-        Object.is(r.vwap24h, q.vwap24h) &&
-        JSON.stringify(r.recent) === JSON.stringify(q.recent) &&
-        Object.is(r.absoluteChange, q.absoluteChange) &&
-        Object.is(r.marketCap, q.marketCap) &&
-        JSON.stringify(r.minutes) === JSON.stringify(q.minutes)
-      )
-    })
-  )
-}
 async function query(m: FeedName, signal: AbortSignal) {
   const response = await fetch('/api/markets/' + m, {
     headers: { 'X-MarketVerse': '1' },
@@ -91,8 +53,20 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
     const ctrl = new AbortController()
     let timer: number
     let live = market === 'CRYPTO' || schedule.current.auto
+    let busy = false
+    let completed = 0
+    // Keep a slower background cadence for watch alerts. On return, resume
+    // from the last completion without bypassing the vendor's Retry-After.
+    function plan() {
+      clearTimeout(timer)
+      if (!live || busy || ctrl.signal.aborted) return
+      const due = Math.max(schedule.current.at, completed + (document.hidden ? 10_000 : 1200))
+      timer = window.setTimeout(run, Math.max(0, due - Date.now()))
+    }
     async function run() {
-      let delay = document.hidden ? 10_000 : 1200
+      if (busy || ctrl.signal.aborted) return
+      if (schedule.current.at > Date.now()) return plan()
+      busy = true
       try {
         const data = await query(market, ctrl.signal)
         if (ctrl.signal.aborted) return
@@ -100,7 +74,7 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
         const next = readMarket(market, data, now)
         live = !!next.stream
         schedule.current = { at: 0, auto: live }
-        setState((prev) => (unchanged(prev, next, now) ? prev : updateMarket(prev, next, now)))
+        setState((prev) => receiveMarket(prev, next, now))
       } catch (error) {
         if (ctrl.signal.aborted) return
         const failure = error instanceof FeedError ? error : new FeedError('gateway')
@@ -116,7 +90,7 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
           (market === 'CRYPTO' ||
             (failure.issue !== 'unconfigured' &&
               !(market === 'HK' && failure.issue === 'unsupported')))
-        delay = live ? Math.max(delay, 3000, failure.delay ?? 0) : (failure.delay ?? 0)
+        const delay = live ? Math.max(3000, failure.delay ?? 0) : (failure.delay ?? 0)
         const now = Date.now()
         const until = delay ? now + delay : undefined
         schedule.current = { at: until ?? 0, auto: live }
@@ -141,15 +115,19 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
           ),
         )
       }
-      if (live && !ctrl.signal.aborted) timer = window.setTimeout(run, delay)
+      busy = false
+      completed = Date.now()
+      plan()
     }
     const wait = schedule.current.at - Date.now()
     if (wait <= 0) {
       setState((prev) => ({ ...prev, rows: prev?.rows ?? [], pending: true }))
       void run()
-    } else if (live) timer = window.setTimeout(run, wait)
+    } else plan()
+    document.addEventListener('visibilitychange', plan)
     return () => {
       ctrl.abort()
+      document.removeEventListener('visibilitychange', plan)
       clearTimeout(timer)
       setState((prev) => (prev?.pending ? { ...prev, pending: false } : prev))
     }
@@ -241,7 +219,14 @@ export function useFeeds(real: boolean, market: Market, privateView = false) {
     }),
     [US, HK, CN, CRYPTO],
   )
-  const data = useMemo(() => Object.values(markets).flatMap((v) => v.rows), [markets])
+  const usRows = US?.rows,
+    hkRows = HK?.rows,
+    cnRows = CN?.rows,
+    coins = CRYPTO?.rows
+  const data = useMemo(
+    () => [usRows, hkRows, cnRows, coins].flatMap((rows) => rows ?? []),
+    [usRows, hkRows, cnRows, coins],
+  )
   const current = { US: us, HK: hk, CN: cn, CRYPTO: crypto }[market]
   const { refresh: refreshFx, ...fx } = useFx(real)
   function refresh() {

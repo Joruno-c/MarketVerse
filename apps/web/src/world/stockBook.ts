@@ -22,6 +22,10 @@ function validRow(row: RealRow | Quote, id: string) {
   )
 }
 export const streetSize = 48
+function isDaily(quote: Pick<RealRow, 'source'> | undefined) {
+  return !!quote && (dateOnly(quote.source) || quote.source === 'Tushare · 港股日终')
+}
+
 export function catalogue(market: Market, items: WorldItem[]) {
   const listings = new Map<string, WorldItem>()
   const prices = new Map<string, Quote>()
@@ -46,14 +50,35 @@ export function catalogue(market: Market, items: WorldItem[]) {
       )
     }
   }
-  return { listings, prices }
+  // Index the deduplicated listings once. A new board (including a withdrawal,
+  // correction or identity change) is a new immutable array in the atlas store.
+  const ordered = Array.from(listings.values())
+  const offsets = new Map<string, number>()
+  let daily = 0
+  ordered.forEach((item, index) => {
+    offsets.set(item.id, index)
+    if (isDaily(item.quote)) daily++
+  })
+  return { listings, prices, offsets, ordered, rows: Array.from(prices.values()), daily }
+}
+
+const indexes = new WeakMap<WorldItem[], { market: Market; index: ReturnType<typeof catalogue> }>()
+// Only use this for immutable public boards from useAtlas. Navigating away
+// doesn't invalidate a board. Replacing it leaves no strong reference here.
+export function publicCatalogue(market: Market, items: WorldItem[]) {
+  const cached = indexes.get(items)
+  if (cached?.market === market) return cached.index
+  const index = catalogue(market, items)
+  indexes.set(items, { market, index })
+  return index
 }
 
 // Only overlay a complete, newer quote for the exact counter. Daily references
 // never inherit the volume, price change, or timestamp of a live tick.
 export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = []) {
-  const prices = new Map<string, Quote>()
-  const listings = new Map(base.listings)
+  const overlay = new Map<string, Quote>()
+  let items = base.ordered
+  let daily = base.daily
   for (const q of feed) {
     if (
       q.mode === 'demo' ||
@@ -63,7 +88,7 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
       !Number.isFinite(Date.parse(q.timestamp))
     )
       continue
-    const item = listings.get(q.id)
+    const item = base.listings.get(q.id)
     if (
       !item ||
       !validRow(q, item.id) ||
@@ -73,36 +98,43 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
       !sameInstrument(item, q)
     )
       continue
-    const day = prices.get(q.id) ?? base.prices.get(q.id)
+    const day = overlay.get(q.id) ?? base.prices.get(q.id)
     if (day && priceOrder(q.market, q, day) < 0) {
-      prices.set(q.id, day)
+      overlay.set(q.id, day)
       continue
     }
-    prices.set(q.id, q)
-    if (item)
-      listings.set(q.id, {
-        ...item,
-        quote: {
-          ...q,
-          mode: q.mode,
-          change: Number.isFinite(q.change) ? q.change : undefined,
-          marketCap: Number.isFinite(q.marketCap) ? q.marketCap : undefined,
-        },
-      })
+    overlay.set(q.id, q)
+    daily += Number(isDaily(q)) - Number(isDaily(day))
+    if (items === base.ordered) items = items.slice()
+    items[base.offsets.get(q.id)!] = {
+      ...item,
+      quote: {
+        ...q,
+        mode: q.mode,
+        change: Number.isFinite(q.change) ? q.change : undefined,
+        marketCap: Number.isFinite(q.marketCap) ? q.marketCap : undefined,
+      },
+    }
   }
-  for (const [id, q] of base.prices) if (!prices.has(id)) prices.set(id, q)
-  const items = Array.from(listings.values())
-  const priced = items.reduce((n, i) => n + Number(!!i.quote), 0)
-  const daily = items.reduce(
-    (n, i) =>
-      n +
-      Number(!!i.quote && (dateOnly(i.quote.source) || i.quote.source === 'Tushare · 港股日终')),
-    0,
-  )
+  // Keep the feed order used for the first street, with daily-only listings
+  // after it. Lookups use the small overlay instead of copying both large maps.
+  let rows = base.rows
+  if (overlay.size) {
+    rows = Array.from(overlay.values())
+    for (const q of base.rows) if (!overlay.has(q.id)) rows.push(q)
+  }
+  const priced = rows.length
+  const prices: Pick<ReadonlyMap<string, Quote>, 'size' | 'has' | 'get'> = overlay.size
+    ? {
+        size: priced,
+        has: (id) => overlay.has(id) || base.prices.has(id),
+        get: (id) => overlay.get(id) ?? base.prices.get(id),
+      }
+    : base.prices
   return {
     items,
     prices,
-    rows: Array.from(prices.values()),
+    rows,
     priced,
     daily,
     missing: items.length - priced,
@@ -135,7 +167,14 @@ export function street(
   const accepts = (q: Quote) =>
     (!sector || q.sector === sector) &&
     (direction === '全部涨跌' || (direction === '仅看上涨' ? q.change > 0 : q.change < 0))
-  const rows = sector || direction !== '全部涨跌' ? book.rows.filter(accepts) : book.rows
+  let rows = book.rows
+  if (sector || direction !== '全部涨跌') {
+    rows = []
+    for (const q of book.rows) {
+      if (accepts(q)) rows.push(q)
+      if (rows.length > streetSize) break
+    }
+  }
   if (rows.length <= streetSize) return rows
   const chosen = book.prices.get(selected)
   const pinned = new Set(favorites)

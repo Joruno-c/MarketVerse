@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Quote, RealRow, WorldItem } from '@marketverse/shared'
 import { supportsReferenceBars } from '@marketverse/shared'
 import { byFacet, stockFacets, priorPrint } from './stockSources'
-import { catalogue, mergeStocks, stockGap, street, streetSize } from './stockBook'
+import { catalogue, publicCatalogue, mergeStocks, stockGap, street, streetSize } from './stockBook'
 
 const date = '2026-12-18'
 const daily = 'AlphaDojo · 美股独立日线收盘'
@@ -73,6 +73,40 @@ const hk: WorldItem = {
 }
 
 describe('股票目录和报价', () => {
+  it('市场切回可复用原目录，换市场或目录有撤价时立即重建', () => {
+    const items = [priced(), priced(listing('ABC')), listing('NEW')]
+    const first = publicCatalogue('US', items)
+    expect(publicCatalogue('US', items)).toBe(first)
+    const offline = mergeStocks(first)
+    expect(mergeStocks(first, []).rows).toBe(offline.rows)
+    expect(mergeStocks(first, [live({ price: -2 })]).items).toBe(offline.items)
+    expect(offline).toMatchObject({ daily: 2, priced: 2, missing: 1 })
+    const crossed = publicCatalogue('HK', items)
+    expect(crossed.prices.size).toBe(0)
+    const replaced = publicCatalogue('US', [listing(), ...items.slice(1)])
+    expect(mergeStocks(replaced)).toMatchObject({ daily: 1, priced: 1, missing: 2 })
+    expect(replaced.prices.has(items[0].id)).toBe(false)
+    expect(first.prices.has(items[0].id)).toBe(true)
+  })
+
+  it('同一批多次更新仅改一行，保留行序和原始收盘，撤回后恢复目录', () => {
+    const items = [priced(listing('ABC')), priced(), listing('NEW')]
+    const base = catalogue('US', items)
+    const latest = live({ timestamp: '2026-12-18T19:55:00.000Z', price: 88 })
+    const added = live({ id: items[2].id, symbol: 'NEW', price: 7 })
+    const book = mergeStocks(base, [live(), latest, live(), added, added])
+    expect(book).toMatchObject({ daily: 1, priced: 3, missing: 0 })
+    expect(book.items.map((i) => i.id)).toEqual(items.map((i) => i.id))
+    expect(book.items.map((i) => i.quote?.price)).toEqual([80, 88, 7])
+    expect(book.rows.map((q) => q.price)).toEqual([88, 7, 80])
+    expect(book.prices.size).toBe(3)
+    expect(book.prices.get(latest.id)).toBe(latest)
+    expect(book.items[0]).toBe(items[0])
+    const reset = mergeStocks(base)
+    expect(reset.items).toEqual(items)
+    expect(reset).toMatchObject({ daily: 2, priced: 2, missing: 1 })
+    expect(reset.prices.has(added.id)).toBe(false)
+  })
   it('股票目录含无价行，排除其他市场、基金、只读证券和沿用股票编号的优先股', () => {
     const first = priced()
     const missing = listing('NEW')

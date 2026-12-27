@@ -57,7 +57,7 @@ import { GrowthContext, growthDate, useGrowth } from './growth/store'
 import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
-import { catalogue, mergeStocks, street } from './world/stockBook'
+import { publicCatalogue, mergeStocks, street } from './world/stockBook'
 import { currentVisit, openLandmarks, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
 const StockTable = lazy(() => import('./world/StockTable'))
@@ -321,7 +321,7 @@ function Markets() {
   const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
   const equities = real && !empire && market !== 'CRYPTO'
   const directory = useAtlas(market, 'public', refreshBook, equities)
-  const base = useMemo(() => catalogue(market, directory.items), [market, directory.items])
+  const base = useMemo(() => publicCatalogue(market, directory.items), [market, directory.items])
   const book = useMemo(
     () => (equities && base.listings.size ? mergeStocks(base, snapshot?.rows) : undefined),
     [equities, base, snapshot?.rows],
@@ -375,7 +375,10 @@ function Markets() {
         ? [
             ...local,
             ...feeds.data.filter((q) => q.market !== market),
-            ...book.rows.filter((q) => stars.includes(q.id) && !local.includes(q)),
+            ...Array.from(new Set(stars)).flatMap((id) => {
+              const q = book.prices.get(id)
+              return q && !local.includes(q) ? [q] : []
+            }),
           ]
         : data,
     [book, data, local, stars, feeds.data, market],
