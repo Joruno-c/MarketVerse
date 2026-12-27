@@ -146,6 +146,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   const [size, limit] = useState(25),
     [page, turn] = useState(0)
   const [selected, pick] = useState('')
+  const [focused, isolate] = useState(false)
   const [command, move] = useState<{ action: CameraAction; filter?: boolean }>()
   const [info, show] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -196,17 +197,36 @@ export default function Landmarks({ market }: { market: Venue }) {
   )
   const q = visible[index],
     t = towers[index]
+  const rooftop = labels && (visible.length === 1 || focused)
   const pages = Math.max(1, size ? Math.ceil(rows.length / size) : 1)
   function reset(n = 0) {
     turn(n)
     pick('')
+    isolate(false)
     move({ action: 'reset', filter: true })
     if (list.current) list.current.scrollTop = 0
   }
-  function choose(id: string) {
+  function selectBuilding(id: string) {
     pick(id)
+    isolate(true)
+  }
+  function choose(id: string) {
+    selectBuilding(id)
     move({ action: 'focus' })
   }
+  useEffect(() => {
+    if (!focused) return
+    const cancel = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLSelectElement)
+      )
+        isolate(false)
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [focused])
   useEffect(() => {
     const root = list.current,
       active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
@@ -369,7 +389,10 @@ export default function Landmarks({ market }: { market: Venue }) {
               capView
               towers={towers}
               selected={q.id}
-              onSelect={pick}
+              onSelect={selectBuilding}
+              focusSelected={focused && visible.length > 1}
+              rooftopMark={rooftop}
+              hideMarks={rooftop}
               scene={market}
               day={day}
               reverse={false}
@@ -392,7 +415,15 @@ export default function Landmarks({ market }: { market: Venue }) {
             <div className="lm-dock">
               <div>
                 {cameras.map(([action, title, Icon]) => (
-                  <button title={title} key={action} onClick={() => move({ action })}>
+                  <button
+                    title={title}
+                    key={action}
+                    onClick={() => {
+                      if (action === 'reset') isolate(false)
+                      else if (action === 'focus') isolate(true)
+                      move({ action })
+                    }}
+                  >
                     <Icon size={17} />
                   </button>
                 ))}

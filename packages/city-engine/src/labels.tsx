@@ -121,7 +121,9 @@ export function arrange(
                 : t.id === selected
                   ? 68
                   : 61
-              : 30 + t.symbol.length * 4.25 + (t.id === selected ? 15 : 5)
+              : 30 +
+                t.symbol.length * 4.25 +
+                (t.id === selected ? (props.rooftopMark ? 29 : 15) : 5)
     const news = t.id === selected && !!props.labelNews
     const fits = (px: number, py: number, extra = false) => {
       const radius = extra ? Math.max(half, 80) : half
@@ -182,7 +184,7 @@ export function arrange(
       const button = layer.children[i] as HTMLElement
       if (!button) continue
       if (!previous?.delete(button)) button.style.display = 'flex'
-      if (level === 'quote') markLabel(button, t)
+      if (level === 'quote' || (props.rooftopMark && t.id === selected)) markLabel(button, t)
       current.add(button)
       if (level === 'district') districts.add(t.sector)
       if (showGrowth) {
@@ -279,7 +281,11 @@ export function Labels({ props, priority }: { props: CityProps; priority: Tower[
             ) : (
               <>
                 {props.quotes && <em className="district-name">{t.sector}</em>}
-                {props.quotes && <i className="label-mark" aria-hidden />}
+                {props.rooftopMark && t.id === selected ? (
+                  <i className="label-mark rooftop-mark" aria-hidden />
+                ) : props.quotes ? (
+                  <i className="label-mark" aria-hidden />
+                ) : null}
                 <b>{t.symbol}</b>
                 {Number.isFinite(prices.get(t.id)) && (
                   <em className="label-price">

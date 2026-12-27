@@ -16,6 +16,12 @@
 .city-labels[data-zoom='quote'] .label-mark {
   display: block;
 }
+.city-labels .label-mark.rooftop-mark {
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
 .city-labels[data-zoom='quote'] .tower-label .label-price,
 .city-labels[data-zoom='district'] .tower-label .district-name {
   display: inline;

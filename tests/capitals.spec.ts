@@ -4,6 +4,37 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
 })
 
+for (const renderer of ['cpu', 'webgl']) {
+  test(renderer + ' · 观察楼体时把标识移到排名牌，选中街区让邻楼半透明', async ({ page }) => {
+    await page.goto('/?renderer=' + renderer + '#landmarks-HK')
+    const city = page.getByTestId('city')
+    const list = page.getByTestId('landmark-list')
+    const search = page.getByLabel('搜索公司或排名')
+    await expect(city).toHaveAttribute('data-renderer', renderer)
+    await expect(city).toHaveAttribute('data-other-opacity', '1')
+    await list.getByRole('button').first().click()
+    await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+    await expect(city.locator('.rooftop-mark')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(city).toHaveAttribute('data-other-opacity', '1')
+    await expect(city.locator('.rooftop-mark')).toHaveCount(0)
+    await page.getByTitle('定位选中建筑').click()
+    await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+    await page.getByTitle('重置视角').click()
+    await expect(city).toHaveAttribute('data-other-opacity', '1')
+    await search.fill('紫荆花苞')
+    const sign = page.getByTestId('label-0012.HK').locator('.rooftop-mark')
+    await expect(sign).toBeVisible()
+    await expect(sign).toHaveCSS('background-image', /^url\("data:image\/png/)
+    await expect(page.getByTestId('model-origin')).toContainText('The Henderson')
+    await expect(city).toHaveAttribute('data-other-opacity', '1')
+    await page.getByTitle('显示排名').click()
+    await expect(sign).toHaveCount(0)
+    await page.getByTitle('显示排名').click()
+    await expect(sign).toBeVisible()
+  })
+}
+
 test('按实景筛选不改排名，图鉴可拖动和单独用键盘旋转', async ({ page }) => {
   await page.goto('/?renderer=cpu#landmarks-HK')
   const filter = page.getByRole('button', { name: '只看实景取材' })

@@ -40,8 +40,9 @@ export interface CityProps {
   rememberView?: boolean
   /** A single diagnostic callback, only when an observation is pending. */
   settlement?: { current: (() => void) | undefined }
-  /** Local first-frame diagnostic, never called on subsequent draws. */
+  /** Visible native WebViews may wait a long time for the first animation callback. */
   ensureFirstPaint?: boolean
+  /** Local first-frame diagnostic, never called on subsequent draws. */
   firstLayer?: (name: 'start' | 'ground' | 'street' | 'towers' | 'effects' | 'fallback') => void
   viewKey?: string
   /** In the standalone architectural viewer, use the full available height. */
@@ -57,6 +58,8 @@ export interface CityProps {
   high: boolean
   reduced: boolean
   labels: boolean
+  /** Combine the facade sign and active rank in a single label during inspection. */
+  rooftopMark?: boolean
   /** Brief, optional line over the selected tower. Never included in photographs. */
   labelNews?: string
   cameraAction?: { action: CameraAction }
