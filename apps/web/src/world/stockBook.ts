@@ -27,10 +27,15 @@ function isDaily(quote: Pick<RealRow, 'source'> | undefined) {
 }
 
 export function catalogue(market: Market, items: WorldItem[]) {
-  const listings = new Map<string, WorldItem>()
+  const ordered: WorldItem[] = []
+  const offsets = new Map<string, number>()
   const prices = new Map<string, Quote>()
+  let daily = 0
   for (const item of items) {
     if (item.market !== market || item.kind !== 'stock' || item.usNonCommon) continue
+    const slot = offsets.get(item.id) ?? ordered.length
+    if (slot === ordered.length) offsets.set(item.id, slot)
+    else if (isDaily(ordered[slot].quote)) daily--
     if (
       item.quote &&
       validRow(item.quote, item.id) &&
@@ -39,26 +44,26 @@ export function catalogue(market: Market, items: WorldItem[]) {
       matchesInstrument(item)
     ) {
       prices.set(item.id, { ...quoteFor(item), worldQuote: true })
-      listings.set(item.id, item)
+      ordered[slot] = item
+      if (isDaily(item.quote)) daily++
     } else {
       prices.delete(item.id)
-      listings.set(
-        item.id,
-        item.quote
-          ? { ...item, quote: undefined, note: '报价未通过证券身份、币种或数值核验' }
-          : item,
-      )
+      ordered[slot] = item.quote
+        ? { ...item, quote: undefined, note: '报价未通过证券身份、币种或数值核验' }
+        : item
     }
   }
   // Index the deduplicated listings once. A new board (including a withdrawal,
   // correction or identity change) is a new immutable array in the atlas store.
-  const ordered = Array.from(listings.values())
-  const offsets = new Map<string, number>()
-  let daily = 0
-  ordered.forEach((item, index) => {
-    offsets.set(item.id, index)
-    if (isDaily(item.quote)) daily++
-  })
+  const listings: Pick<ReadonlyMap<string, WorldItem>, 'size' | 'get' | 'has' | 'keys'> = {
+    size: ordered.length,
+    has: (id) => offsets.has(id),
+    keys: () => offsets.keys(),
+    get: (id) => {
+      const slot = offsets.get(id)
+      return slot === undefined ? undefined : ordered[slot]
+    },
+  }
   return { listings, prices, offsets, ordered, rows: Array.from(prices.values()), daily }
 }
 
@@ -88,7 +93,9 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
       !Number.isFinite(Date.parse(q.timestamp))
     )
       continue
-    const item = base.listings.get(q.id)
+    const slot = base.offsets.get(q.id)
+    if (slot === undefined) continue
+    const item = base.ordered[slot]
     if (
       !item ||
       !validRow(q, item.id) ||
@@ -106,7 +113,7 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
     overlay.set(q.id, q)
     daily += Number(isDaily(q)) - Number(isDaily(day))
     if (items === base.ordered) items = items.slice()
-    items[base.offsets.get(q.id)!] = {
+    items[slot] = {
       ...item,
       quote: {
         ...q,
