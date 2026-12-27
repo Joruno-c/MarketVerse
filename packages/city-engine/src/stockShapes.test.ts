@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
 import { expect, it } from 'vitest'
 import { building, type Piece } from './architecture'
@@ -5,7 +6,7 @@ import { companyDesign, companyPlan, modelTitle } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
 import { topCompanies, type LandmarkRow } from './topCompanies'
-import { newSites } from './sites'
+import { isSitePlan, newSites } from './sites'
 
 function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
   const market =
@@ -206,6 +207,11 @@ it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和�
     const t = listing(row)
     const study = companyDesign(t)
     if (!study?.site) continue
+    if (isSitePlan(t.symbol)) {
+      const [title, , inspiration] = newSites[t.symbol]
+      expect(companyPlan(t)?.plan, t.id).toBe(t.symbol)
+      expect(study, t.id).toMatchObject({ title, inspiration })
+    }
     sites.set(t.symbol, study.site)
     coverage.add(t.market)
     expect(study.site, t.id).toMatch(/.+ · .+/)
@@ -219,4 +225,31 @@ it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和�
   expect(sites.get('2388.HK')).toContain('中银大厦')
   expect(sites.get('601988.SH')).toContain('北京')
   expect(sites.has('NVDA')).toBe(false)
+})
+
+it('实景楼的资料表逐条对应挂牌，共用资料时也保留独立的模型', () => {
+  const text = readFileSync(new URL('../../../docs/BUILDINGS.md', import.meta.url), 'utf8')
+  const record = text.split('### 取材记录')[1].split('\n\n运行 ')[0]
+  const cited = new Set<string>()
+  for (const row of record
+    .split('\n')
+    .filter((line) => line.startsWith('|') && line.includes(']('))) {
+    const [, tickers, source, feature] = row.split('|').map((x) => x.trim())
+    expect(source).toMatch(/^\[.+\]\(https:\/\/[^\s]+\)$/)
+    expect(feature.length).toBeGreaterThan(2)
+    const entries = tickers.split('、')
+    const locations = new Set<string>()
+    for (const symbol of entries) {
+      const match = topCompanies.find((row) => row[0] === symbol)
+      expect(match, symbol).toBeDefined()
+      expect(cited.has(symbol), symbol).toBe(false)
+      cited.add(symbol)
+      const site = companyDesign(listing(match!))?.site
+      expect(site, symbol).toBeTruthy()
+      locations.add(site!)
+    }
+    expect(locations.size, source).toBe(1)
+  }
+  const sites = topCompanies.filter((row) => companyDesign(listing(row))?.site)
+  expect(cited).toEqual(new Set(sites.map((row) => row[0])))
 })

@@ -38,6 +38,21 @@
 | 000002.SZ、2202.HK | [深圳万科中心](https://www.stevenholl.com/project/vanke-center/)                                                                          | 水平悬跨的架空花园         |
 | 0700.HK            | [腾讯滨海大厦](https://www.thorntontomasetti.com/project/tencent-seafront-towers)                                                         | 不同高度的空中连廊连接双塔 |
 | 0267.HK            | [北京中信大厦](https://www.kpf.com/project/citic-tower-china-zun)                                                                         | 腰部内收、上口外展         |
+| 601939.SH          | [香港 · 中国建设银行大厦](https://inhabitgroup.com/project/ccb-tower-hong-kong/)                                                          | 海旁玻璃幕墙与中央光屏     |
+| 601328.SH、3328.HK | [上海 · 外滩 14 号交通银行大楼旧址](https://xmwb.xinmin.cn/resfile/2013-09-04/A28/A28.pdf#page=1)                                         | 竖向石棱、山字顶和深色入口 |
+| 601998.SH、0998.HK | [杭州 · 中信银行杭州分行大楼](https://www.archdaily.com/130762/foster-partners-citic-bank-headquarters-tower-breaks-ground)               | 菱形中庭与高挑的三角雨篷   |
+| 600000.SH          | [上海 · 浦发银行外滩 12 号大楼](https://news.spdb.com.cn/investor_relation/company_report/201903/P020190325754101453810.pdf#page=10)      | 对称柱廊、鼓座与圆顶       |
+| 600048.SH          | [北京 · 保利集团新保利大厦](https://www.som.com/projects/poly-corporation-headquarters/)                                                  | 石墙围住悬吊的展厅         |
+| 600009.SH          | [上海 · 浦东机场 1 号航站楼](https://www.shairport.com/mtjj/info_itemid_20212.html)                                                       | 展翅的航站楼屋面           |
+| 601628.SH          | [北京 · 国寿金融中心](https://www.somchina.cn/projects/%E5%9B%BD%E5%AF%BF%E9%87%91%E8%9E%8D%E4%B8%AD%E5%BF%83/)                           | 内外两层幕墙与竖向遮阳     |
+| 0883.HK            | [北京 · 中海油总部大楼](https://www.kpf.com/project/cnooc-headquarters)                                                                   | 旋转的平面和通高中庭       |
+| 1299.HK            | [香港 · 司徒拔道友邦大厦](https://www.hkie-st.org/wp-content/uploads/2025/08/SD-Annual-Report-24-25_Final_OP_compressed.pdf#page=25)      | 沿山势退让的基座与弧面玻璃 |
+| 0016.HK            | [香港 · 环球贸易广场](https://www.kpf.com/project/international-commerce-centre)                                                          | 向外展开的基座与环形观景层 |
+| 1109.HK            | [深圳 · 华润大厦](https://www.kpf.com/project/china-resources-tower)                                                                      | 径向柱列汇入笋尖           |
+| 0945.HK            | [香港 · 观塘 One Bay East 宏利大楼](https://www.wheelockcompany.com/investors/2012/E00020_AR_0424_2025.pdf#page=14)                       | 沿岸并排的蓝色玻璃塔       |
+| 1972.HK            | [香港 · 太古坊一座及连廊](https://www2.taikooplace.com/-/media/files/taikooplace/onetaikooplacebrochurev4.ashx#page=3)                    | 串联塔楼与花园的架空步道   |
+| 0012.HK            | [香港 · The Henderson](https://www.thehenderson.com.hk/architecture/)                                                                     | 紫荆花苞般的弧面玻璃       |
+| 0027.HK            | [澳门 · 银河国际会议中心](https://img.galaxymacau.com/2023-11/20231127_MICE%20Factsheet_EN_.pdf#page=1)                                   | 金色双翼与弧形入口         |
 
 运行 `pnpm exec vitest run packages/city-engine/src/stockShapes.test.ts` 可检查 1,590 条挂牌的身份、模型构件上限和结构重复。远景测试先统一楼高与楼宽，忽略颜色、楼牌和朝向，再按八等分记录各构件的位置、尺寸、轮廓和形状。通过此项只表示结构组合有区别。能否凭剪影认出公司，需要另做[真人盲测](LANDMARK_STUDY.md)。
 

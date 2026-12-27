@@ -380,21 +380,18 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       }
       break
     }
-    case 'JPM':
-    case '0016.HK': {
-      const park = plan === 'JPM'
-      const levels = park ? [0, 0.181, 0.429, 0.687, 0.88, 1] : [0, 0.259, 0.758, 0.91, 1]
+    case 'JPM': {
+      const levels = [0, 0.181, 0.429, 0.687, 0.88, 1]
       for (let i = 1; i < levels.length; i++) {
-        const w = 0.979 - (i - 1) * (park ? 0.111 : 0.122)
+        const w = 0.979 - (i - 1) * 0.111
         const d = 0.894 - (i - 1) * 0.095
         volume(levels[i - 1], levels[i], w, d, {
-          skin: park ? lattice : ribbon,
-          profile: park ? undefined : taper(0.898),
+          skin: lattice,
           cap: i % 2 ? s.solid : s.edge,
         })
-        if (i < levels.length - 1) trim(levels[i], w, d, park ? copper : porcelain)
+        if (i < levels.length - 1) trim(levels[i], w, d, copper)
       }
-      columns(0, levels[1], 0.47, 0.43, park ? copper : porcelain)
+      columns(0, levels[1], 0.47, 0.43, copper)
       break
     }
     case 'V':

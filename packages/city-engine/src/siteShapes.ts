@@ -1,5 +1,7 @@
 import type { ShapeBuilder } from './industryShapes'
-import type { SitePlan } from './sites'
+import { isAsiaSitePlan, type SitePlan } from './sites'
+import { siteParts } from './siteParts'
+import { asiaSiteShape } from './asiaSiteShapes'
 
 // Original miniature studies, not measured replicas. The highest occupied
 // volume always ends at 1 and the far silhouette fits six instanced primitives.
@@ -8,20 +10,26 @@ export function siteShape(
   b: ShapeBuilder,
   glazing: typeof import('./companyShapes').glazing,
 ) {
-  const { volume: part, simple, surfaces: s, rail, metal, taper, flare, belt } = b
-  const ivory = { skin: s.enamel, color: b.pearl }
-  const stone = { ...metal, color: b.dark }
-  const amber = { ...metal, color: b.bronze }
-  const planted = { skin: s.garden, color: b.leaf }
-  const clear = { skin: s.atrium, color: b.pearl }
-  const glass = { skin: glazing.ribbon }
-  const lattice = { skin: glazing.lattice }
-  const signs = [-1, 1]
-  const at = (x: number, z = 0, tier = 1) => ({
-    x,
-    z,
-    wing: simple ? undefined : ([tier, x, z] as const),
-  })
+  const model = siteParts(b, glazing)
+  if (isAsiaSitePlan(plan)) return asiaSiteShape(plan, model)
+  const {
+    part,
+    simple,
+    s,
+    rail,
+    taper,
+    flare,
+    belt,
+    ivory,
+    stone,
+    amber,
+    planted,
+    clear,
+    glass,
+    lattice,
+    signs,
+    at,
+  } = model
   switch (plan) {
     case 'XOM': {
       part(0, 0.108, 0.953, 0.893, { skin: s.basin, color: b.dark })
