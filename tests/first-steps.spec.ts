@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { localModel } from '../packages/shared/src'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 for (const width of [320, 1280]) {
   test('首次 Dottie 指引保留选股、图表和聚焦，可关闭和重开 · ' + width, async ({ page }) => {
