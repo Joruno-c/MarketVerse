@@ -80,13 +80,15 @@ function chunk(name, bytes) {
   return Buffer.concat([integer(bytes.length), body, integer(crc32(body))])
 }
 const cache = new Map()
-export function icon(size) {
-  if (cache.has(size)) return cache.get(size)
+export function icon(size, opaque = false) {
+  const key = opaque ? 'opaque-' + size : size
+  if (cache.has(key)) return cache.get(key)
+  const channels = opaque ? 3 : 4
   const samples = size <= 64 ? 8 : size <= 256 ? 4 : 2
-  const raw = Buffer.alloc(size * (1 + 4 * size))
+  const raw = Buffer.alloc(size * (1 + channels * size))
   for (let y = 0, offset = 0; y < size; y++) {
     offset++ // PNG scanline filter: none
-    for (let x = 0; x < size; x++, offset += 4) {
+    for (let x = 0; x < size; x++, offset += channels) {
       let r = 0,
         g = 0,
         b = 0,
@@ -94,27 +96,31 @@ export function icon(size) {
       for (let i = 0; i < samples; i++)
         for (let j = 0; j < samples; j++) {
           const value = pixel((x + (i + 0.5) / samples) / size, (y + (j + 0.5) / samples) / size)
-          if (!value) continue
-          r += value[0]
-          g += value[1]
-          b += value[2]
+          if (!value && !opaque) continue
+          const rgb = value ?? [8, 16, 30]
+          r += rgb[0]
+          g += rgb[1]
+          b += rgb[2]
           n++
         }
       if (n) {
         raw[offset] = Math.round(r / n)
         raw[offset + 1] = Math.round(g / n)
         raw[offset + 2] = Math.round(b / n)
-        raw[offset + 3] = Math.round((255 * n) / (samples * samples))
+        if (!opaque) raw[offset + 3] = Math.round((255 * n) / (samples * samples))
       }
     }
   }
   const result = Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),
-    chunk('IHDR', Buffer.concat([integer(size), integer(size), Buffer.from([8, 6, 0, 0, 0])])),
+    chunk(
+      'IHDR',
+      Buffer.concat([integer(size), integer(size), Buffer.from([8, opaque ? 2 : 6, 0, 0, 0])]),
+    ),
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ])
-  cache.set(size, result)
+  cache.set(key, result)
   return result
 }
 

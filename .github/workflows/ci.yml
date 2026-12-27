@@ -15,14 +15,14 @@ on:
       device:
         description: 单独重跑手机，或加入完整验收
         type: choice
-        options: [desktop, android, all]
+        options: [desktop, android, ios, mobile, all]
         default: desktop
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.device || 'desktop' }}
   cancel-in-progress: true
 
 jobs:
@@ -145,7 +145,7 @@ jobs:
         run: pnpm test:e2e --shard=${{ matrix.shard }}/4
 
   android:
-    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'android' || inputs.device == 'all')
+    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'android' || inputs.device == 'mobile' || inputs.device == 'all')
     name: Android 36 安装和本地数据保留
     runs-on: ubuntu-24.04
     timeout-minutes: 22
@@ -189,3 +189,25 @@ jobs:
           timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]]; do sleep 3; done'
           adb shell input keyevent 82
           node tools/mobile/ci-android.mjs
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'ios' || inputs.device == 'mobile' || inputs.device == 'all')
+    name: iPhone 编译、启动与覆盖安装
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package:ios
+      - name: 校验导出的 Xcode 工程与模拟器中的城市
+        run: node tools/mobile/ci-ios.mjs

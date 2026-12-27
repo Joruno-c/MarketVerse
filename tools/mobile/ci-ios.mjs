@@ -1,0 +1,156 @@
+import { spawnSync } from 'node:child_process'
+import { log } from 'node:console'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { env, platform, arch } from 'node:process'
+import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
+import { projectName, projectZip } from './ios.mjs'
+import { identity, root, sha256 } from './web.mjs'
+
+if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
+  throw Error('本脚本只在 GitHub 的一次性 Mac 上创建模拟器。')
+const tmp = realpathSync(tmpdir())
+const folder = mkdtempSync(join(tmp, 'mv-iphone-'))
+const source = join(folder, projectName)
+
+function command(path, args, timeout = 130000) {
+  const r = spawnSync(path, args, {
+    cwd: folder,
+    shell: false,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    timeout,
+  })
+  const out = String(r.stdout || '') + '\n' + String(r.stderr || '')
+  if (r.status !== 0 || r.error) {
+    const detail = out
+      .split('\n')
+      .filter((l) => /error:|warning:|failed|exception|fatal/i.test(l))
+      .slice(-20)
+      .join('\n')
+    throw Error(
+      path +
+        ' ' +
+        args[0] +
+        ' ' +
+        String(r.error?.message || '') +
+        ' ' +
+        (detail || out).slice(-3400),
+    )
+  }
+  if (path === 'xcodebuild') {
+    const lines = out
+      .split('\n')
+      .filter((l) => l.includes('warning:'))
+      .map((l) => l.slice(-170))
+    if (lines.length) log([...new Set(lines)].slice(0, 6))
+  }
+  return r.stdout.trim()
+}
+const sim = (...args) => command('xcrun', ['simctl', ...args], 260000)
+const xcode = (kind, check = false) => {
+  const sdk = kind === 'device' ? 'iphoneos' : 'iphonesimulator'
+  const output = join(folder, 'build-' + kind)
+  command(
+    'xcodebuild',
+    [
+      '-quiet',
+      '-project',
+      join(source, 'MarketVerse.xcodeproj'),
+      '-target',
+      'MarketVerse',
+      '-configuration',
+      'Release',
+      '-sdk',
+      sdk,
+      '-arch',
+      kind === 'device' ? 'arm64' : arch === 'x64' ? 'x86_64' : 'arm64',
+      'OBJROOT=' + join(folder, 'obj-' + kind),
+      'SYMROOT=' + output,
+      'CODE_SIGNING_ALLOWED=NO',
+      'CODE_SIGNING_REQUIRED=NO',
+      ...(check ? ['SWIFT_ACTIVE_COMPILATION_CONDITIONS=MARKETVERSE_SIM_CHECK'] : []),
+      'build',
+    ],
+    400000,
+  )
+  const app = join(output, 'Release-' + sdk, 'MarketVerse.app')
+  if (
+    !existsSync(join(app, 'MarketVerse')) ||
+    !existsSync(join(app, 'City/web/index.html')) ||
+    existsSync(join(app, 'City/device-check.js')) !== check
+  )
+    throw Error('应用资源与构建模式不符')
+  const plist = join(app, 'Info.plist')
+  if (command('plutil', ['-extract', 'CFBundleIdentifier', 'raw', plist]) !== identity)
+    throw Error('Bundle ID 不符')
+  log('通过编译', kind, command('lipo', ['-archs', join(app, 'MarketVerse')]), '应用资源已检查')
+  return app
+}
+let id
+try {
+  command('ditto', ['-x', '-k', projectZip, folder])
+  log(command('xcodebuild', ['-version']))
+  command('plutil', ['-lint', join(source, 'Info.plist')])
+  command('xcrun', [
+    'swiftc',
+    join(source, 'Endpoints.swift'),
+    join(root, 'tools/mobile/ios/main.swift'),
+    '-o',
+    join(folder, 'routes'),
+  ])
+  log(command(join(folder, 'routes'), [join(source, 'City/routes.txt')]))
+  xcode('device')
+  const production = xcode('production')
+  copyFileSync(join(root, 'tools/mobile/device-check.js'), join(source, 'City/device-check.js'))
+  const tests = xcode('instrumented', true)
+  const list = JSON.parse(sim('list', 'devices', 'available', '--json')).devices
+  const targets = Object.keys(list)
+    .filter(
+      (k) =>
+        k.includes('SimRuntime.iOS-') &&
+        list[k].some((d) => d.name.startsWith('iPhone') && d.deviceTypeIdentifier),
+    )
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  if (!targets.length) throw Error('运行器上没有 iPhone 模拟器运行时')
+  const os = targets[0]
+  const profile = list[os].find((d) => d.name.startsWith('iPhone') && d.deviceTypeIdentifier)
+  log('模拟器', os, profile.name)
+  id = sim('create', 'MarketVerseTest', profile.deviceTypeIdentifier, os)
+  if (!/^[A-F0-9-]{36}$/i.test(id)) throw Error('未获取到新模拟器的标识符')
+  sim('boot', id)
+  sim('bootstatus', id, '-b')
+  for (const updated of [false, true]) {
+    sim('install', id, tests)
+    const data = sim('get_app_container', id, identity, 'data')
+    const status = join(data, 'Library/Caches', updated ? 'after.json' : 'first.json')
+    sim('launch', id, identity, '--city-check', ...(updated ? ['--updated'] : []))
+    for (let i = 0; i < 245 && !existsSync(status); i++) await delay(500)
+    if (!existsSync(status)) throw Error('模拟器未在限定时间内交回页面结果')
+    const info = JSON.parse(readFileSync(status, 'utf8'))
+    log('iPhone WebKit', JSON.stringify(info))
+    if (!info.ok || info.updated !== updated) throw Error('未通过离线、存储或四市场检查')
+    sim('terminate', id, identity)
+  }
+  sim('install', id, production)
+  sim('launch', id, identity)
+  await delay(7000)
+  const photo = join(folder, 'preview.png')
+  sim('io', id, 'screenshot', photo)
+  const image = readFileSync(photo)
+  if (image.length < 50000 || image.toString('hex', 0, 8) !== '89504e470d0a1a0a')
+    throw Error('无法获得有效帧')
+  log('预览应用 PNG', image.length, sha256(image))
+  sim('terminate', id, identity)
+} finally {
+  if (id && /^[A-F0-9-]{36}$/i.test(id)) {
+    try {
+      sim('shutdown', id)
+    } finally {
+      sim('delete', id)
+    }
+  }
+  if (folder.startsWith(join(tmp, 'mv-iphone-')) && realpathSync(folder) === folder)
+    rmSync(folder, { recursive: true, force: true, maxRetries: 3 })
+}

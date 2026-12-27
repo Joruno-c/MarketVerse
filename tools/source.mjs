@@ -187,6 +187,14 @@ const fixed = new Set([
     'EndpointChecks.java',
     'ci-android.mjs',
     'device-check.js',
+    'ios.mjs',
+    'ci-ios.mjs',
+    'ios/Info.plist',
+    'ios/project.pbxproj',
+    'ios/CityApp.swift',
+    'ios/Endpoints.swift',
+    'ios/Resources.swift',
+    'ios/main.swift',
   ].map((name) => 'tools/mobile/' + name),
 ])
 // These four previously reviewed pictures are not linked from every version of the manuals.

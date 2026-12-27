@@ -9,6 +9,7 @@
     "dev": "vite apps/web --host 127.0.0.1",
     "build:phone": "node tools/mobile/web.mjs",
     "package:android": "node tools/mobile/android.mjs",
+    "package:ios": "node tools/mobile/ios.mjs",
     "build": "vite build apps/web --outDir ../../dist/web --emptyOutDir && node tools/build.mjs",
     "start": "node tools/launcher.mjs",
     "package:source": "node tools/source.mjs",
