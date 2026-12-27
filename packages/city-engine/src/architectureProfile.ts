@@ -1,4 +1,4 @@
-import { companyPlan, modelTitle } from './companyDesign'
+import { companyPlan, companyDesign, modelTitle } from './companyDesign'
 import { buildingDesign } from './industry'
 import type { Tower } from './layout'
 
@@ -69,6 +69,7 @@ export function architectureProfile(t: Tower) {
   const index = Math.floor(growthProgress(t) + 1e-7)
   return {
     title: modelTitle(t),
+    site: companyDesign(t)?.site,
     type: featured?.[0] ?? design,
     materials:
       featured?.[1] ??

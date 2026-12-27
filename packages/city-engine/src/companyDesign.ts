@@ -3,13 +3,20 @@ import { hkRestrictedCounter, matchesInstrument } from '@marketverse/shared'
 import { buildingDesign, type BuildingDesign } from './industry'
 import type { Tower } from './layout'
 import { matchesListing } from './markIdentity'
-import { stockFeatures } from './stockThemes'
+import { stockFeatures, stockSection } from './stockThemes'
 import { topCompanies } from './topCompanies'
+import { isSitePlan, newSites, studyLocation, type SitePlan } from './sites'
 
 type Listing = Pick<Tower, 'id' | 'market' | 'symbol' | 'sector' | 'industry'> & {
   kind: Tower['kind'] | 'security'
 }
-export type CompanyDesign = Readonly<{ title: string; inspiration: string; bespoke: boolean }>
+export type CompanyDesign = Readonly<{
+  title: string
+  inspiration: string
+  bespoke: boolean
+  site?: string
+  section?: string
+}>
 
 // Each listing has its own brief. Where a workshop already models the
 // equipment in the brief, fit it to this parcel instead of duplicating it.
@@ -36,7 +43,7 @@ export const companyPlans = {
   JNJ: ['双翼医疗中心', '诊疗翼与研究翼交叉，医疗标记居中落在圆形顶盖上。', '医疗健康'],
   UNH: ['健康服务环廊', '两栋服务楼由环形接待厅相连，天窗朝向中央庭院。'],
   ABBV: ['生物制剂双塔', '两座高低相邻的圆塔在顶层收窄，像一对培养瓶。', '生物制品'],
-  XOM: ['炼化联产站', '把炼化过程分成高耸的工艺塔、两座储罐和外露管路。', '能源'],
+  XOM: [newSites.XOM[0],newSites.XOM[2]],
   CVX: ['海湾储运港', '以油品储运为线索，弧形储罐与两道折角栈桥分居前后。'],
   COP: ['勘探井场', '将油气勘探井架、管汇和储罐集中在同一块作业台上。', '油气田'],
   SLB: ['测井技术站', '将测井仪器做成一组细长的探管，架在带平台的服务楼旁。'],
@@ -140,13 +147,13 @@ export const companyPlans = {
   '601888.SH': ['免税购物廊', '两层商铺托起悬挑展厅，中央玻璃天窗向上收拢。', '商业街区'],
   '600276.SH': ['新药研发中心', '分层实验楼的天台布置排风管和独立实验设备。', '医药研发'],
   '300760.SZ': ['医学影像塔', '把医疗器械的扫描环架在实验塔周围，顶部是检查舱。', '医疗器械'],
-  '603259.SH': ['旋转实验楼', '椭圆实验楼层围绕同一条轴线旋转，模拟分子结构。', '生物科技'],
+  '603259.SH': ['旋转实验楼', '以新药研发为灵感，交替转向的两列实验舱围绕公用管井盘旋上升。'],
   '000538.SZ': ['本草制药阁', '从药柜和药材研磨器取意，层层木色挑檐托起圆形药钵。'],
   '601899.SH': ['金铜矿台', '用深浅不同的矿石切面和金色层理表现矿山开采。', '原材料'],
   '600309.SH': ['聚合反应园', '以化工反应设备为线索，三座圆形反应器围绕中央管塔。'],
   '600019.SH': ['钢铁双炉', '一对炉筒从钢厂升起，金属检修平台环绕炉身。', '钢铁'],
   '600547.SH': ['金矿井架', '矿区阶台逐步收窄，两根立柱把提升机房托到最高处。', '采矿'],
-  '600900.SH': ['长江梯级电站', '四条引水管沿倾斜坝面向下，后方是横跨坝顶的发电机房。', '水电'],
+  '600900.SH': ['长江梯级电站', '以三峡枢纽的大坝和发电厂房为线索，把引水管与机房收进同一地块。', '水电'],
   '600886.SH': ['峡谷水电站', '双侧高坝夹住中央泄水面，三道引水槽通向坝脚的机房。'],
   '601985.SH': ['核能发电园', '圆顶厂房和束腰冷却塔分置两侧，中间留出机组连接廊。'],
   '600011.SH': ['火电汽机房', '三条采光屋脊围合汽机房，两个条纹排气筒从后侧升起。', '工业'],
@@ -158,10 +165,12 @@ export type CompanyPlan =
       [K in Key]: (typeof companyPlans)[K] extends readonly [string, string] ? K : never
     }[Key]
   | StudioPlan
+  | SitePlan
 
 // These are entries in the larger exchange snapshot. Keep the listing and
 // display names in the snapshot rather than making a second directory.
 const studios = {
+  NOC: '取意航天卫星。两片光伏翼从中央观测舱展开，一座收束的镜筒朝向天空。',
   TSM: '晶圆生产线围绕贯通的圆形采光井展开。横向层叠的硅蓝晶圆与银白设备层相间。',
   ASML: '从光刻设备的投影光路取意。分段镜筒收束在镀膜镜片下方，两侧设检修台和精密导轨。',
   GOOG: '两座采光棚像高低起伏的山脊，四段彩色玻璃在花园上方架起步行廊。',
@@ -176,12 +185,20 @@ const themes = new Map(
     const currency =
       exchange === 'HKEX' ? 'HKD' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CNY' : 'USD'
     const id = [exchange, kind, symbol.replaceAll('$', '_'), currency].join(':')
-    const plan = Object.hasOwn(studios, symbol) ? (symbol as StudioPlan) : undefined
+    const plan = isSitePlan(symbol)
+      ? symbol
+      : Object.hasOwn(studios, symbol)
+        ? (symbol as StudioPlan)
+        : undefined
     return [
       id,
       {
-        title,
-        inspiration: plan ? studios[plan] : intro + stockFeatures(theme, variant),
+        title: plan && isSitePlan(plan) ? newSites[plan][0] : title,
+        inspiration: plan
+          ? isSitePlan(plan)
+            ? newSites[plan][2]
+            : studios[plan]
+          : intro + stockFeatures(theme, variant),
         symbol,
         kind,
         market: currency === 'USD' ? 'US' : currency === 'HKD' ? 'HK' : 'CN',
@@ -243,6 +260,10 @@ export function companyDesign(t: Listing): CompanyDesign | undefined {
   const design = companyPlan(t)
   if (design) {
     const { title, inspiration, bespoke } = design
+    const site = bespoke && themes.has(t.id) ? studyLocation(t.symbol) : undefined
+    if (site) return { title, inspiration, bespoke, site }
+    if (design.theme)
+      return { title, inspiration, bespoke, section: stockSection(design.theme.name).label }
     return { title, inspiration, bespoke }
   }
 }

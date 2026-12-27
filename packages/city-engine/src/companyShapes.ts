@@ -1,6 +1,8 @@
 import type { Volume } from './architecture'
 import type { CompanyPlan } from './companyDesign'
 import type { ShapeBuilder } from './industryShapes'
+import { isSitePlan } from './sites'
+import { siteShape } from './siteShapes'
 
 // Material codes 0–3 are the standard office walls. These three glazings
 // also carry an architectural pattern in both projection paths.
@@ -9,6 +11,7 @@ export const glazing = { lattice: 4, ribbon: 5, circuit: 6 }
 // Widths and offsets here are fractions of plot width. The top of the
 // highest occupied part is always 1, including the simplified model.
 export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
+  if (isSitePlan(plan)) return siteShape(plan, b, glazing)
   const { volume, belt, light, simple, taper, flare, surfaces: s } = b
   const { lattice, ribbon, circuit } = glazing
   const porcelain = { ...b.rail, color: b.pearl }
@@ -49,6 +52,36 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
   }
 
   switch (plan) {
+    case 'NOC': {
+      deck(0.173, s.vent)
+      disk(0.173, 0.721, 0.366, { ...tank, cap: s.solid })
+      disk(0.721, 1, 0.411, { ...porcelain, profile: taper(0.514), cap: s.atrium })
+      for (const dir of sides) {
+        const arm = at(dir * 0.311)
+        volume(0.307, 0.789, 0.298, 0.173, { ...arm, skin: s.solar, color: b.dark })
+        if (!simple) {
+          for (const k of sides)
+            volume(0.307, 0.789, 0.017, 0.19, { ...at(dir * 0.311 + k * 0.143), ...copper })
+          for (const y of [0.31, 0.539, 0.779]) belt(y, 0.306, 0.192, { ...arm, ...b.rail })
+        }
+      }
+      break
+    }
+    case '603259.SH': {
+      disk(0, 1, 0.306, { ...hall, cap: s.vent })
+      for (let i = 0; i < 5; i++) {
+        const yaw = (i * Math.PI) / 5
+        const pos = at(
+          (i % 2 === 0 ? 1 : -1) * 0.097 * Math.cos(yaw),
+          -0.097 * (i % 2 === 0 ? 1 : -1) * Math.sin(yaw),
+          i + 1,
+        )
+        const y = i * 0.192
+        volume(y, y + 0.173, 0.735, 0.353, { ...pos, yaw, ...hall, round: true, cap: s.garden })
+        if (!simple) belt(y + 0.058, 0.753, 0.367, { ...pos, yaw, ...porcelain, round: true })
+      }
+      break
+    }
     case 'NVDA': {
       // The central die rises clear of the comb. Retain the two outermost
       // blade pairs at skyline distance so the fins never turn into a box.

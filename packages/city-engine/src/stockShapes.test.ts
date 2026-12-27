@@ -5,6 +5,7 @@ import { companyDesign, companyPlan, modelTitle } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
 import { topCompanies, type LandmarkRow } from './topCompanies'
+import { newSites } from './sites'
 
 function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
   const market =
@@ -171,4 +172,51 @@ it('主题参数在 4096 种组合内可逆，连续方案同时变化基座、�
   expect(new Set(eight.map((p) => p.base)).size).toBe(8)
   expect(new Set(eight.map((p) => p.shoulder)).size).toBe(8)
   expect(new Set(eight.map((p) => p.equipment)).size).toBeGreaterThan(1)
+})
+
+// A coarse section is a stronger regression check than comparing four decimal
+// places. It does not measure whether a person can recognise a silhouette.
+it('远景不靠标识、颜色或细微浮点差别区分公司，八等分量化后仍无重复组合', () => {
+  const sections = new Map<string, string>()
+  for (const row of topCompanies) {
+    const tower = listing(row)
+    const signature = building(tower, false, false, true)
+      .map(({ pos, profile, round, ring }) =>
+        [
+          ...pos.map((value, i) =>
+            Math.round((8 * value) / (i % 3 === 1 ? tower.height : tower.width)),
+          ),
+          ...(profile ?? []).map((value) => Math.round(value * 8)),
+          Number(round),
+          Number(!!ring),
+        ].join(','),
+      )
+      .sort()
+      .join(';')
+    expect(sections.get(signature), tower.id).toBeUndefined()
+    sections.set(signature, tower.id)
+  }
+  expect(sections.size).toBe(topCompanies.length)
+})
+
+it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和同名基金不能借用原型', () => {
+  const sites = new Map<string, string>()
+  const coverage = new Set<string>()
+  for (const row of topCompanies) {
+    const t = listing(row)
+    const study = companyDesign(t)
+    if (!study?.site) continue
+    sites.set(t.symbol, study.site)
+    coverage.add(t.market)
+    expect(study.site, t.id).toMatch(/.+ · .+/)
+    expect(companyDesign({ ...t, kind: 'etf' })?.site).toBeUndefined()
+    expect(companyDesign({ ...t, id: t.id.replace(/:[A-Z]+$/, ':EUR') })?.site).toBeUndefined()
+    expect(companyDesign({ ...t, symbol: 'ZZ-test' })?.site).toBeUndefined()
+  }
+  expect(coverage).toEqual(new Set(['US', 'HK', 'CN']))
+  for (const [symbol, [, site]] of Object.entries(newSites))
+    expect(sites.get(symbol), symbol).toBe(site)
+  expect(sites.get('2388.HK')).toContain('中银大厦')
+  expect(sites.get('601988.SH')).toContain('北京')
+  expect(sites.has('NVDA')).toBe(false)
 })

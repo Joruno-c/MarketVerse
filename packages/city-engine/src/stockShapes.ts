@@ -1,7 +1,7 @@
 import type { Volume } from './architecture'
 import type { ShapeBuilder } from './industryShapes'
 import { glazing } from './companyShapes'
-import { stockParameters, type StockTheme } from './stockThemes'
+import { stockParameters, stockSection, type StockTheme } from './stockThemes'
 
 type Feature = { name: StockTheme; variant: number }
 
@@ -12,17 +12,19 @@ type Feature = { name: StockTheme; variant: number }
 export function stockShape({ name, variant }: Feature, b: ShapeBuilder) {
   const { simple, surfaces: s, taper, flare } = b
   const { lattice, ribbon, circuit } = glazing
+  const section = stockSection(name)
   const { base, shoulder, equipment, turn, front } = stockParameters(variant)
   const left = (equipment & 1) === 0 ? -1 : 1
   const ring = (equipment & 2) === 0
   const side = (equipment & 4) === 0 ? -1 : 1
-  const joint = 0.279 + shoulder * 0.049
+  const joint = 0.279 + shoulder * 0.049 + section.lower
   const split = 0.457 + equipment * 0.049
   const crown = 0.564 + (equipment % 4) * 0.098
   const glass = { skin: front, cap: s.edge }
   const atrium = { skin: s.atrium, color: b.pearl }
   const pale = { skin: s.enamel, color: b.pearl }
-  const bronze = { skin: s.solid, color: b.bronze }
+  const [red, green, blue] = section.copper
+  const bronze = { skin: s.solid, color: { r: red, g: green, b: blue } }
   const dark = { skin: s.solid, color: b.dark }
   const tank = { skin: s.tank, round: true, color: b.pearl }
   const truss = { skin: s.truss, color: b.bronze }
@@ -32,7 +34,9 @@ export function stockShape({ name, variant }: Feature, b: ShapeBuilder) {
   const sin = Math.sin(angle),
     cos = Math.cos(angle)
   const scale = turn >= 4 ? 0.891 : 1
-  const span = (0.794 + ((equipment + base * 3) & 7) * 0.021) * scale
+  // A narrower mechanical floor makes the setback visible at skyline scale.
+  // Each entire assembly scales together, including the rails across the gap.
+  const span = (0.72 + ((equipment + base * 3) & 7) * 0.031) * scale * section.width
 
   // Attach each part to the same local axes, including the software
   // painter's depth key. A quarter turn changes the street-facing side,
@@ -149,7 +153,7 @@ export function stockShape({ name, variant }: Feature, b: ShapeBuilder) {
   // Redistribute space between tower and crown as a unit. This keeps
   // bridges attached at all heights and gives even a rotationally symmetric
   // workshop a distinct section at each of the eight orientations.
-  const bias = (turn - 3.5) * 0.087
+  const bias = (turn - 3.5) * 0.147
   const level = (y: number) => joint + y * (1 + (1 - y) * bias) * (1 - joint)
   function wing(lo: number, hi: number, w: number, d: number, v: Volume, tier = 2) {
     place(level(lo), level(hi), w, d, v, span, tier)

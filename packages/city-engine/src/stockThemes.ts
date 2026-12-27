@@ -74,6 +74,88 @@ export const stockThemes = {
 
 export type StockTheme = keyof typeof stockThemes
 
+// Four different street sections. The workshop gets a deep hall and tall
+// equipment; for a financial office the main shaft occupies more of the lot.
+// Keep all scale changes local to a building's envelope, never its price peak.
+export const streetSections = {
+  tower: { label: '竖向塔楼', lower: 0.06, width: 0.84, copper: [0.87, 0.68, 0.37] },
+  yard: { label: '通廊厂区', lower: -0.053, width: 0.97, copper: [0.85, 0.53, 0.29] },
+  research: { label: '研发园区', lower: -0.02, width: 0.93, copper: [0.56, 0.76, 0.88] },
+  court: { label: '露台街区', lower: 0.029, width: 1, copper: [0.83, 0.62, 0.48] },
+} as const
+const sections: Record<StockTheme, keyof typeof streetSections> = {
+  银行: 'tower',
+  证券: 'tower',
+  保险: 'tower',
+  资管: 'tower',
+  地产: 'court',
+  购物: 'court',
+  酒店: 'court',
+  商务: 'tower',
+  芯片: 'research',
+  软件: 'research',
+  云计算: 'research',
+  电子: 'research',
+  光学: 'research',
+  通信: 'tower',
+  互联网: 'research',
+  传媒: 'court',
+  制药: 'research',
+  生物: 'research',
+  医疗器械: 'research',
+  医疗服务: 'court',
+  食品: 'yard',
+  饮料: 'yard',
+  酿造: 'court',
+  农业: 'yard',
+  机械: 'yard',
+  电气: 'yard',
+  工程: 'yard',
+  轨道: 'yard',
+  航空: 'yard',
+  汽车: 'research',
+  汽配: 'yard',
+  航运: 'yard',
+  石油: 'yard',
+  化工: 'yard',
+  采矿: 'yard',
+  钢铁: 'yard',
+  火电: 'yard',
+  水电: 'yard',
+  光伏: 'research',
+  风电: 'yard',
+  零售: 'court',
+  电商: 'court',
+  餐饮: 'court',
+  服饰: 'court',
+  家电: 'research',
+  文娱: 'court',
+  物流: 'yard',
+  公用: 'yard',
+  电池: 'research',
+  材料: 'research',
+  环保: 'yard',
+  综合: 'tower',
+  船舶: 'yard',
+  造纸: 'yard',
+  矿冶: 'yard',
+  燃气: 'yard',
+  交通: 'yard',
+  数据中心: 'research',
+  网络安全: 'research',
+  支付: 'tower',
+  教育: 'court',
+  建筑材料: 'yard',
+  机器人: 'research',
+  广告: 'court',
+  烟草: 'yard',
+  能源设备: 'yard',
+  珠宝: 'court',
+}
+export function stockSection(theme: StockTheme) {
+  return streetSections[sections[theme]]
+}
+
 // Wording follows the four height ranges of the foundation, from the
 // lowest third of the occupied section to just above its midpoint.
 // prettier-ignore
