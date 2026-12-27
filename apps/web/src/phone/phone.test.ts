@@ -12,6 +12,7 @@ import {
 import { marketBrief } from '../dottieMarket'
 import { sessionSamples } from '../proChartData'
 import { PhoneQuotes } from './gateway'
+import { adjacentClose } from './comparison'
 import { fixedRoute, StockBudget } from './requests'
 import { mobileRoutes, phoneListings, phonePairs } from './listings'
 
@@ -243,6 +244,14 @@ describe('手机公开行情', () => {
     }
     const path = historyPath(q, '1Y')
     const raw = cachedHistory(path)!
+    const change = adjacentClose(q, raw)
+    expect(change?.start).toBe('2026-12-17')
+    expect(change?.relative).toBeCloseTo((q.price / raw.at(-2)!.value - 1) * 100, 6)
+    expect(adjacentClose({ ...q, price: 1 }, raw)).toBeUndefined()
+    expect(adjacentClose({ ...q, source: 'AShareAPI · 盘中日线（仅日期）' }, raw)).toBeUndefined()
+    expect(adjacentClose(q, raw.slice(-1))).toBeUndefined()
+    expect(adjacentClose(q, [{ ...raw.at(-2)!, value: 0 }, raw.at(-1)!])).toBeUndefined()
+    expect(adjacentClose(q, [...raw].reverse())).toBeUndefined()
     expect(raw.length).toBe(4)
     expect(cachedBars(path, raw)).toHaveLength(4)
     expect(sessionSamples(q, [{ time: at / 1000, value: 99 }])).toEqual([])

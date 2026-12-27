@@ -64,14 +64,19 @@ export function inject(html, ios) {
     /Content-Security-Policy|<base\b|<script[^>]*src=["'](?:https?:)?\/\//i.test(html)
   )
     throw Error('手机端首页必须来自本次本机构建')
-  return html.replace(
-    '<meta charset="utf-8" />',
-    (m) =>
-      m +
-      '\n    <meta http-equiv="Content-Security-Policy" content="' +
-      policies(ios) +
-      '" />\n    <meta name="referrer" content="no-referrer" />\n    <script src="/boot.js"></script>',
-  )
+  return html
+    .replace(
+      '<meta charset="utf-8" />',
+      (m) =>
+        m +
+        '\n    <meta http-equiv="Content-Security-Policy" content="' +
+        policies(ios) +
+        '" />\n    <meta name="referrer" content="no-referrer" />\n    <script src="/boot.js"></script>',
+    )
+    .replace(
+      '<body>',
+      '<body style="margin:0;background:#08101e"><section id="arrival" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;color:#deebfd;background:radial-gradient(ellipse at center,#142c47 0%,#08101e 65%);font:500 15px/1.6 system-ui,sans-serif"><img src="/mark.svg" alt="" width="58" height="58" style="margin:auto"/><b style="font-size:25px;margin:12px 0 6px">MarketVerse</b><span style="color:#a0bcd4">正在打开本机的金融城市…</span></section>',
+    )
 }
 
 // The generated manifests live beside web/, never under a served URL. Do not
@@ -95,7 +100,16 @@ export async function phoneBundle(dest, ios = false) {
   if (!files.length || files.some((f) => !publicFile.test(f)))
     throw Error('手机资源清单出现未知格式')
   const page = assertFile(target, 'index.html')
-  writeFileSync(page, inject(readFileSync(page, 'utf8'), ios))
+  const marks = files.find((name) => /^assets\/insignia-[\w-]+\.webp$/.test(name))
+  if (!marks) throw Error('手机端公司标志图集缺失。')
+  const doc = inject(readFileSync(page, 'utf8'), ios)
+  writeFileSync(
+    page,
+    doc.replace(
+      '<script src="/boot.js">',
+      '<link rel="preload" as="image" href="/' + marks + '" /><script src="/boot.js">',
+    ),
+  )
   copyFileSync(assertFile(root, 'apps/web/public/mark.svg'), join(target, 'mark.svg'))
   copyFileSync(assertFile(root, 'tools/mobile/boot.js'), join(target, 'boot.js'))
   const notices = [

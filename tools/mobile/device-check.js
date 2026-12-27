@@ -25,7 +25,11 @@
     })
   try {
     await until(() => id('city')?.dataset.ready === 'true')
-    const ready = Math.round(performance.now())
+    const ready = Math.round(performance.getEntriesByName('city-first-draw')[0]?.startTime ?? -1)
+    const nav = performance.getEntriesByType('navigation')[0]
+    const dom = Math.round(nav?.domContentLoadedEventStart ?? -1)
+    const injected = Math.round(start)
+    must(ready > 0)
     phase = 'layout'
     must(
       id('city').dataset.renderer === 'cpu' &&
@@ -89,6 +93,8 @@
       ok: true,
       updated,
       ready,
+      dom,
+      injected,
       viewport: innerWidth,
       switchMs: times,
       elapsed: Math.round(performance.now() - start),

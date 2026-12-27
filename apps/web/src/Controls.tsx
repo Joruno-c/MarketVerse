@@ -19,6 +19,8 @@ import { quoteMovement } from './growth/explain'
 import { AssetDaily } from './AssetDaily'
 import { dailySnapshot, sessionBar } from './assetSnapshot'
 import { Chart } from './Chart'
+import { phoneBuild } from './phone/runtime'
+import { Summary } from './phone/Summary'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
 import './mobile-quotes.css'
@@ -377,6 +379,9 @@ export function AssetPanel({
           </div>
         </div>
       </div>
+      {phoneBuild && !expanded && (
+        <Summary q={q} frozen={frozen} change={change} missing={unavailable} />
+      )}
       <div className="asset-tabs" role="tablist" aria-label="详情页面">
         {sheets.map((label, i) => (
           <button

@@ -15,7 +15,7 @@ on:
       device:
         description: 单独重跑手机，或加入完整验收
         type: choice
-        options: [desktop, android, ios, mobile, all]
+        options: [desktop, android, ios, ios-arm, mobile, all]
         default: desktop
 
 permissions:
@@ -203,9 +203,9 @@ jobs:
           node tools/mobile/ci-android.mjs
 
   ios:
-    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'ios' || inputs.device == 'mobile' || inputs.device == 'all')
+    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'ios' || inputs.device == 'ios-arm' || inputs.device == 'mobile' || inputs.device == 'all')
     name: iPhone 编译、启动与覆盖安装
-    runs-on: macos-15
+    runs-on: ${{ inputs.device == 'ios-arm' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

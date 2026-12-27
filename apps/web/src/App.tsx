@@ -711,6 +711,7 @@ function Markets() {
     <GrowthContext.Provider value={models}>
       <main
         data-workspace={currentMode}
+        data-phone={phoneBuild || undefined}
         className={
           'app ' +
           (reverse ? 'reverse ' : '') +

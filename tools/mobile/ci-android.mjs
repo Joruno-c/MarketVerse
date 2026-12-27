@@ -51,9 +51,27 @@ for (const updated of [false, true]) {
   log('通过 Android WebView', result.match(/engine=([\d.]+)/)?.[1], JSON.stringify(details))
 }
 // Start the installed application normally, without instrumentation.
+const prior = sh('logcat', '-d', '-t', '250', '-s', 'ActivityTaskManager:I')
 const ready = sh('am', 'start', '-W', '-n', identity + '/.CityActivity')
 if (!ready.includes('Status: ok')) throw Error('重启失败')
-sh('sleep', '6')
+let rendered = false
+const launched = Date.now()
+for (let i = 0; i < 36; i++) {
+  sh('sleep', '1')
+  const events = sh('logcat', '-d', '-t', '100', '-s', 'ActivityTaskManager:I')
+  const drawn = events
+    .split('\n')
+    .filter((line) => line.includes('Fully drawn ' + identity))
+    .at(-1)
+  if (drawn && !prior.includes(drawn)) {
+    log('系统已确认首幅城市画面', drawn.trim().slice(-110))
+    rendered = true
+    break
+  }
+}
+if (!rendered) throw Error('Android 未收到首页完成绘制的报告')
+log('安装后等待系统绘制回执', Date.now() - launched, 'ms')
+sh('sleep', '1')
 if (!/^\d+$/.test(sh('pidof', identity))) throw Error('应用离开前台')
 const frame = adb(['exec-out', 'screencap', '-p'], true)
 if (frame.length < 50000 || frame.toString('hex', 0, 8) !== '89504e470d0a1a0a')

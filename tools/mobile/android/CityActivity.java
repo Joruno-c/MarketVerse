@@ -119,8 +119,12 @@ public final class CityActivity extends Activity {
         incoming = channel[0];
         incoming.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
             @Override public void onMessage(WebMessagePort port, WebMessage msg) {
-                if (port == incoming && web == source && LocalClient.isHome(source.getUrl()))
-                    offerSave(msg.getData());
+                if (port != incoming || web != source || !LocalClient.isHome(source.getUrl())) return;
+                if ("city-drawn".equals(msg.getData())) {
+                    reportFullyDrawn();
+                    return;
+                }
+                offerSave(msg.getData());
             }
         });
         source.postWebMessage(new WebMessage("marketverse-save-1", new WebMessagePort[]{channel[1]}),

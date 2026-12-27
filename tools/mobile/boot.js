@@ -5,6 +5,10 @@
   'use strict'
   var root
   var output
+  var painted = false
+  function localReady() {
+    if (painted && output) output.postMessage('city-drawn')
+  }
   window.marketVerseCanSave = function () {
     return !!(
       output ||
@@ -15,6 +19,7 @@
     if (event.data !== 'marketverse-save-1' || event.ports.length !== 1 || event.source) return
     if (output) output.close()
     output = event.ports[0]
+    localReady()
   })
   window.marketVerseSave = function (payload) {
     if (typeof payload !== 'string' || payload.length > 16777226) return false
@@ -25,10 +30,34 @@
     else return false
     return true
   }
+  var check
+  function firstPaint() {
+    root = root || document.getElementById('root')
+    if (root && root.childElementCount) {
+      var loading = document.getElementById('arrival')
+      if (loading) loading.remove()
+      var warning = document.getElementById('launch-help')
+      if (warning) warning.remove()
+    }
+    if (painted || !document.querySelector('[data-testid="city"][data-ready="true"]')) return
+    check.disconnect()
+    painted = true
+    window.performance.mark('city-first-draw')
+    window.requestAnimationFrame(localReady)
+  }
+  check = new window.MutationObserver(firstPaint)
+  check.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-ready'],
+  })
   window.addEventListener('DOMContentLoaded', function () {
-    root = document.getElementById('root')
+    firstPaint()
     setTimeout(function () {
       if (!root || root.childElementCount || document.getElementById('launch-help')) return
+      var loading = document.getElementById('arrival')
+      if (loading) loading.remove()
       var message = document.createElement('section')
       message.id = 'launch-help'
       message.style.cssText =
