@@ -6,6 +6,7 @@ import { home, projection, visible, hit } from './liteProjection'
 import { orbitSample, reuseMiniature } from './liteMotion'
 import { command, Navigation, zoom } from './liteControls'
 import { pitch, marketLayout, type Tower } from './layout'
+import { portraitProjection } from './landmarkView'
 const tower: Tower = {
   id: 'A',
   symbol: 'A',
@@ -32,6 +33,76 @@ const p: CityProps = {
   panel: false,
 }
 describe('轻量城市的镜头与拾取', () => {
+  it('单楼镜头与 WebGL 共用取景框，分辨率改变时楼顶、标识和基座保持在框内', () => {
+    for (const [w, h, space] of [
+      [320, 440, { x: 0.5, y: 0.33, width: 1, height: 0.38 }],
+      [770, 310, { x: 0.28, y: 0.45, width: 0.56, height: 0.58 }],
+      [390, 750, { x: 0.5, y: 0.38, width: 1, height: 0.52 }],
+    ] as const)
+      for (const height of [1.3, 5, 8, 15, 28]) {
+        const props: CityProps = {
+          ...p,
+          capView: true,
+          panel: true,
+          towers: [{ ...tower, height }],
+          soloPortrait: space,
+          cameraAction: { action: 'inspect' },
+        }
+        const eye = home()
+        command(eye, props, p)
+        expect(eye.y).toBeCloseTo(height / 2)
+        for (const ratio of [0.7, 1, 1.6, 3]) {
+          const view = projection(w * ratio, h * ratio, props, eye, false, w)
+          const slot = portraitProjection(space, w, h)!
+          expect(view.scale / ratio).toBeCloseTo(slot.baseline * eye.zoom)
+          const midpoint = view.project(0, height / 2, 0)
+          expect(midpoint.x / ratio).toBeCloseTo(slot.cx)
+          expect(midpoint.y / ratio).toBeCloseTo(slot.cy)
+          expect(view.project(0, height + 0.8, 0).y / ratio).toBeGreaterThan(
+            slot.cy - (space.height * h) / 2,
+          )
+          expect(view.project(0, 0, 0).y / ratio).toBeLessThan(slot.cy + (space.height * h) / 2)
+        }
+        eye.yaw += 0.55
+        eye.zoom *= 1.1
+        const manual = { ...eye }
+        command(
+          eye,
+          {
+            ...props,
+            towers: [{ ...tower, height: height * 1.1 }],
+            soloPortrait: { ...space, y: 0.41 },
+          },
+          props,
+        )
+        expect(eye).toEqual(manual)
+      }
+  })
+  it('无效框退回原镜头，手机主动对焦仅调整孤立地块', () => {
+    const space = { x: 0.5, y: 0.5, width: 1, height: 0.35 }
+    for (const input of [
+      undefined,
+      { ...space, x: NaN },
+      { ...space, height: 0 },
+      { ...space, width: 1.25 },
+    ]) {
+      expect(portraitProjection(input, 320, 480)).toBeUndefined()
+    }
+    const eye = home()
+    command(eye, { ...p, soloPortrait: space, cameraAction: { action: 'focus' } }, p)
+    expect(eye.y).toBe(tower.height / 2)
+    command(
+      eye,
+      {
+        ...p,
+        towers: [tower, { ...tower, id: 'B' }],
+        soloPortrait: space,
+        cameraAction: { action: 'focus' },
+      },
+      p,
+    )
+    expect(eye.y).toBeCloseTo(tower.height * 0.42)
+  })
   it('移动与旋转、侧栏和高像素比下仍能反查原地块', () => {
     for (const [width, height, css] of [
       [1280, 720, 1280],

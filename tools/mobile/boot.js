@@ -6,6 +6,7 @@
   var root
   var output
   var painted = false
+  var mounted = false
   function localReady() {
     if (painted && output) output.postMessage('city-drawn')
   }
@@ -35,9 +36,16 @@
     root = root || document.getElementById('root')
     if (root && root.childElementCount) {
       var loading = document.getElementById('arrival')
-      if (loading) loading.remove()
+      if (loading) {
+        window.performance.mark('city-app')
+        loading.remove()
+      }
       var warning = document.getElementById('launch-help')
       if (warning) warning.remove()
+    }
+    if (!mounted && document.querySelector('[data-testid="city"]')) {
+      window.performance.mark('city-mounted')
+      mounted = true
     }
     if (painted || !document.querySelector('[data-testid="city"][data-ready="true"]')) return
     check.disconnect()

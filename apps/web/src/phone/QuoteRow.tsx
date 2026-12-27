@@ -5,7 +5,7 @@ import { cachedHistory, historyPath } from '../ChartData'
 import { compact } from '../state'
 import './quoteRow.css'
 
-function Trend({ points }: { points: RealPoint[] }) {
+function Trend({ points, historyOnly }: { points: RealPoint[]; historyOnly: boolean }) {
   const values = points.map((p) => p.value)
   const top = Math.max(...values),
     bottom = Math.min(...values)
@@ -34,7 +34,7 @@ function Trend({ points }: { points: RealPoint[] }) {
         <circle cx="98" cy={y(last)} r="2.1" fill="currentColor" />
       </svg>
       <span>
-        收盘比较{' '}
+        {historyOnly ? '历史收盘比较' : '收盘比较'}{' '}
         <b>
           {diff > 0 ? '+' : ''}
           {diff.toFixed(2)}%
@@ -122,7 +122,9 @@ export function QuoteRow({
       </div>
       {quote && (
         <>
-          {points && points.length > 1 && <Trend points={points} />}
+          {points && points.length > 1 && (
+            <Trend points={points} historyOnly={quote.source.includes('盘中')} />
+          )}
           <div className="phone-date">
             <span>
               {quote.timestamp.slice(0, 10)} ·{' '}

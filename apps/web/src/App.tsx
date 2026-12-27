@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
+import { usePortraitArea } from './phone/portrait'
 import {
   Globe2,
   Map as MapIcon,
@@ -8,6 +9,7 @@ import {
   ChartNoAxesColumn,
   TableProperties,
   Settings2,
+  SlidersHorizontal,
   CircleHelp,
   Plus,
   Minus,
@@ -243,6 +245,7 @@ function Markets() {
   const [sector, setSector] = useState(saved?.sector ?? all)
   const [filter, setFilter] = useState(saved?.filter ?? '全部涨跌')
   const [action, command] = useState<{ action: CameraAction }>()
+  const [showFilters, showPhoneFilters] = useState(false)
   const [pop, show] = useState<Pop | undefined>(
     (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
   )
@@ -451,6 +454,9 @@ function Markets() {
     ? local.find((q) => q.id === currentId)
     : undefined
   const panelShown = !!active && !full && (!roam || roamPanel)
+  const { stage, area } = usePortraitArea(
+    phoneBuild && equities && focused && panelShown && !roam && !benchmark && towers.length === 1,
+  )
   const activeTower = active && towers.find((t) => t.id === active.id)
   const since = active && growthDate(models.get(active.id))
   const basis = heightByCap ? '按市值查看体量' : longPrice ? '长期成长' : '短期价格成长'
@@ -489,6 +495,7 @@ function Markets() {
     reveal(false)
   }
   function go(q: Quote, focus = true) {
+    if (phoneBuild) showPhoneFilters(false)
     viewAs('world')
     show(undefined)
     setSector(all)
@@ -499,6 +506,7 @@ function Markets() {
     command({ action: focus ? 'focus' : 'reset' })
   }
   function openMarket(m: Market, keepDesk = false) {
+    if (phoneBuild) showPhoneFilters(false)
     clearFocus()
     viewAs('world')
     if (!keepDesk) show(undefined)
@@ -833,7 +841,10 @@ function Markets() {
             更多
           </button>
         </aside>
-        <section className={'stage ' + (!full && (empire || panelShown) ? 'panel-open' : '')}>
+        <section
+          ref={stage}
+          className={'stage ' + (!full && (empire || panelShown) ? 'panel-open' : '')}
+        >
           {lostListing && (
             <div role="status" className="glass no-matches">
               {base.listings.has(selected) ? '原挂牌暂时没有可用报价' : '目录中已找不到原挂牌'}
@@ -866,6 +877,7 @@ function Markets() {
                 name={title}
                 priceMode={!heightByCap}
                 capView={heightByCap && !benchmark}
+                soloPortrait={area}
                 towers={towers}
                 scene={market}
                 selected={currentId}
@@ -891,7 +903,12 @@ function Markets() {
               />
               {!full && (
                 <>
-                  <div className="city-title" key={market}>
+                  <div
+                    className="city-title"
+                    data-solo={area ? true : undefined}
+                    key={market}
+                    data-filters={phoneBuild && !roam ? String(showFilters) : undefined}
+                  >
                     <div className="flex items-center gap-3">
                       <h1>{title}</h1>
                       {!roam && (
@@ -901,8 +918,23 @@ function Markets() {
                           open={() => show('行情排行')}
                         />
                       )}
+                      {phoneBuild && !roam && (
+                        <button
+                          type="button"
+                          className="phone-filters"
+                          aria-label="行业、涨跌与楼高"
+                          data-active={
+                            sector !== all || filter !== '全部涨跌' || heightByCap || longPrice
+                          }
+                          aria-expanded={showFilters}
+                          onClick={() => showPhoneFilters(!showFilters)}
+                        >
+                          <SlidersHorizontal size={15} />
+                          {showFilters ? '收起' : '筛选'}
+                        </button>
+                      )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 market-filters">
                       <SelectMenu
                         id="sector"
                         items={[all, ...new Set((book?.rows ?? local).map((q) => q.sector))]}
@@ -1003,7 +1035,7 @@ function Markets() {
                       ask={askDottie}
                       invitation={invitation}
                       observe={(history) => show(history ? '建筑历史' : '独立观察')}
-                      focused={focused && !missing}
+                      focused={focused && !missing && (!phoneBuild || towers.length > 1)}
                       release={clearFocus}
                       insights={
                         models.has(active.id) && <InsightCard market q={active} cap={heightByCap} />
@@ -1068,7 +1100,9 @@ function Markets() {
               {cameraButtons.map(([title, Icon, act, id]) => (
                 <button
                   key={id}
-                  title={title}
+                  title={
+                    phoneBuild && focused && id === 'reset-camera' ? '复位视角 · 恢复全城' : title
+                  }
                   data-testid={id}
                   onClick={act}
                   disabled={id === 'labels' && expanded}

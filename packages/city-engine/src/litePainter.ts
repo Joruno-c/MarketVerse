@@ -203,6 +203,7 @@ export function mount(
       next.selected !== p.selected ||
       next.roam !== p.roam ||
       next.focusSelected !== p.focusSelected ||
+      next.soloPortrait !== p.soloPortrait ||
       p.reverse !== next.reverse
     )
       clear()
@@ -320,7 +321,11 @@ export function mount(
     if (!p.adaptive || p.photo || p.capture || p.dividend) refine = false
     const limit = quick ? budget.width : 1580
     const ratio = Math.min(
-      p.high ? Math.min(devicePixelRatio || 1, 1.4) : 0.7,
+      p.soloPortrait && !quick && targets.length === 1
+        ? Math.min(devicePixelRatio || 1, 1.6)
+        : p.high
+          ? Math.min(devicePixelRatio || 1, 1.4)
+          : 0.7,
       limit / Math.max(width, height),
       Math.sqrt((quick ? 580000 : 1600000) / (width * height)),
     )

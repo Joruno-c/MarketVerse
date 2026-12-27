@@ -18,6 +18,24 @@
   }
   const query = (selector) => document.querySelector(selector)
   const id = (key) => query('[data-testid="' + key + '"]')
+  // A canvas element can be present even if its backing buffer is empty.
+  // Sample the rendered city itself without status bars, dialogs or labels.
+  const paintedCity = () => {
+    const canvas = id('city').querySelector('canvas')
+    must(canvas && canvas.width >= 100 && canvas.height >= 100)
+    const card = document.createElement('canvas')
+    card.width = card.height = 64
+    const ctx = card.getContext('2d')
+    ctx.drawImage(canvas, 0, 0, 64, 64)
+    const pixels = ctx.getImageData(0, 0, 64, 64).data
+    const shades = new Set()
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] > 100)
+        shades.add(((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3))
+    }
+    must(shades.size >= 20)
+    return [canvas.width, canvas.height, shades.size]
+  }
   const request = (req) =>
     new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result)
@@ -36,6 +54,9 @@
         document.documentElement.scrollWidth <= innerWidth + 1,
     )
     must(query('canvas') && !query('dialog[open]'))
+    phase = 'draw'
+    const frame = paintedCity()
+    const modules = performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.js'))
     phase = 'storage'
     const marker = 'marketverse.harness'
     const updated = localStorage.getItem(marker) === '1'
@@ -95,6 +116,15 @@
       ready,
       dom,
       injected,
+      frame,
+      modules: [
+        modules.length,
+        Math.round(Math.max(0, ...modules.map((e) => e.duration))),
+        Math.round(Math.max(0, ...modules.map((e) => e.responseEnd))),
+      ],
+      phases: ['city-modules', 'city-assets', 'city-app', 'city-mounted', 'city-first-draw'].map(
+        (k) => Math.round(performance.getEntriesByName(k)[0]?.startTime ?? -1),
+      ),
       viewport: innerWidth,
       switchMs: times,
       elapsed: Math.round(performance.now() - start),

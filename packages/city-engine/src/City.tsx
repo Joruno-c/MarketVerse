@@ -7,7 +7,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // Only load the camera controller, not the entire collection of Drei helpers.
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { bindCameraKeys, cameraHint } from './cameraKeys'
-import { landmarkView } from './landmarkView'
+import { landmarkView, portraitProjection, type PortraitFrame } from './landmarkView'
 import {
   useEffect,
   useLayoutEffect,
@@ -75,6 +75,8 @@ export interface CityProps {
   showGrowth?: boolean
   /** Leave room above the tallest market-cap towers without resetting the orbit. */
   capView?: boolean
+  /** Frame an explicitly focused solitary tower without changing its dimensions. */
+  soloPortrait?: PortraitFrame
   dividend?: DividendFlight
   overlay?: MetricOverlay
   onMove?: (id: string, to: Grid) => void
@@ -344,37 +346,49 @@ function Scene(props: ViewProps) {
   const eyeHome = square ? squareView : home
   const marketSpan = props.study || (props.capView ? (size.height < 500 ? 34 : 26) : 24.5)
   const capOffset = props.capView ? size.height * 0.065 : 0
-  const baseline = Math.max(
-    10,
-    Math.min(
-      compactStudy
-        ? (size.height - 350) / 14
-        : size.height /
-            (square ? (props.plain ? 13.9 : 18.75) : building ? 22 : personal ? 19 : marketSpan),
-      (size.width - (panel && size.width > 800 ? 300 : 0)) /
-        (props.study ? 6.5 : square ? 12.5 : 18),
-    ),
+  const slot = useMemo(
+    () => portraitProjection(props.soloPortrait, size.width, size.height),
+    [props.soloPortrait, size.width, size.height],
   )
+  const baseline =
+    slot?.baseline ??
+    Math.max(
+      10,
+      Math.min(
+        compactStudy
+          ? (size.height - 350) / 14
+          : size.height /
+              (square ? (props.plain ? 13.9 : 18.75) : building ? 22 : personal ? 19 : marketSpan),
+        (size.width - (panel && size.width > 800 ? 300 : 0)) /
+          (props.study ? 6.5 : square ? 12.5 : 18),
+      ),
+    )
   const tween = useRef<{ to: T.Vector3; eye: T.Vector3; zoom: number } | null>(null)
   const start = useRef(true)
   useLayoutEffect(() => {
     cam.setViewOffset(
       size.width,
       size.height,
-      panel && size.width > 800 ? Math.min(170, size.width * 0.14) : 0,
-      compactStudy
-        ? 8
-        : building
-          ? size.height * (size.width <= 800 ? 0.104 : 0.056)
-          : size.width <= 800 && panel
-            ? size.height * (personal ? 0.141 : 0.08) - capOffset
-            : -capOffset,
+      slot
+        ? size.width * 0.5 - slot.cx
+        : panel && size.width > 800
+          ? Math.min(170, size.width * 0.14)
+          : 0,
+      slot
+        ? size.height * 0.5 - slot.cy
+        : compactStudy
+          ? 8
+          : building
+            ? size.height * (size.width <= 800 ? 0.104 : 0.056)
+            : size.width <= 800 && panel
+              ? size.height * (personal ? 0.141 : 0.08) - capOffset
+              : -capOffset,
       size.width,
       size.height,
     )
     cam.updateProjectionMatrix()
     invalidate()
-  }, [cam, size, panel, invalidate, personal, building, compactStudy, capOffset])
+  }, [cam, size, panel, invalidate, personal, building, compactStudy, capOffset, slot])
   const lastView = useRef<{ scene: string; baseline: number; aim: T.Vector3 } | undefined>(
     undefined,
   )
@@ -401,8 +415,12 @@ function Scene(props: ViewProps) {
       zoom = baseline
     }
     if (act === 'focus' && target) to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
-    if (act === 'inspect' && target && props.capView && towers.length === 1) {
-      const portrait = landmarkView(target.height)
+    if (
+      target &&
+      towers.length === 1 &&
+      ((act === 'inspect' && props.capView) || (act === 'focus' && props.soloPortrait))
+    ) {
+      const portrait = landmarkView(target.height, !!props.soloPortrait)
       const angle = Math.atan2(eye.x, eye.z)
       const run = eye.length() * Math.cos(portrait.tilt)
       eye.set(run * Math.sin(angle), run * Math.tan(portrait.tilt), run * Math.cos(angle))
@@ -447,6 +465,7 @@ function Scene(props: ViewProps) {
     size.height,
     props.study,
     props.capView,
+    props.soloPortrait,
     towers.length,
   ])
   useLayoutEffect(() => {
@@ -480,18 +499,32 @@ function Scene(props: ViewProps) {
       return
     }
     const to = aim.clone()
+    let opening = eyeHome
+    let initialZoom = baseline
     if (props.study) to.y = (props.study - 3) * 0.45
-    if (cameraAction?.action === 'focus' && target)
-      to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
+    if (cameraAction?.action === 'focus' && target) {
+      if (slot) {
+        const portrait = landmarkView(target.height, true)
+        const angle = Math.atan2(eyeHome.x, eyeHome.z)
+        const run = eyeHome.length() * Math.cos(portrait.tilt)
+        opening = new T.Vector3(
+          run * Math.sin(angle),
+          run * Math.tan(portrait.tilt),
+          run * Math.cos(angle),
+        )
+        to.set(target.x * pitch, portrait.aim, target.z * pitch)
+        initialZoom *= portrait.zoom
+      } else to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
+    }
     if (el.current) el.current.dataset.ready = 'false'
     if (reduced || benchmark || !el.current?.dataset.camera) {
       c.target.copy(to)
-      cam.position.copy(eyeHome).add(to)
-      cam.zoom = baseline
+      cam.position.copy(opening).add(to)
+      cam.zoom = initialZoom
       cam.updateProjectionMatrix()
       c.update()
       tween.current = null
-    } else tween.current = { to, eye: eyeHome, zoom: baseline }
+    } else tween.current = { to, eye: opening, zoom: initialZoom }
     invalidate()
   }, [
     scene,
@@ -508,6 +541,7 @@ function Scene(props: ViewProps) {
     props.rememberView,
     props.viewKey,
     props.study,
+    slot,
   ])
 
   const anchor = props.follow

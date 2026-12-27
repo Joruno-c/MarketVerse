@@ -1,6 +1,6 @@
 import type { Quote } from '@marketverse/shared'
-import { adjacentClose } from './comparison'
-import { cachedHistory, historyPath, stockDaySource } from '../ChartData'
+import type { adjacentClose } from './comparison'
+import { stockDaySource } from '../ChartData'
 import { money, pct, sign, unit } from '../state'
 import './summary.css'
 
@@ -9,17 +9,15 @@ export function Summary({
   change,
   frozen,
   missing,
+  pair,
 }: {
   q: Quote
   change?: number
   frozen?: boolean
   missing?: string
+  pair?: ReturnType<typeof adjacentClose>
 }) {
   const daily = stockDaySource(q.source)
-  const pair =
-    !frozen && change === undefined && daily
-      ? adjacentClose(q, cachedHistory(historyPath(q, '1Y')))
-      : undefined
   const movement = frozen ? undefined : (change ?? pair?.relative)
   const date = q.timestamp.slice(0, 10)
   const stamp = daily ? date : date.slice(5) + ' ' + q.timestamp.slice(11, 16) + ' UTC'

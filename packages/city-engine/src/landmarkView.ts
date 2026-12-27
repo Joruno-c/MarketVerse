@@ -1,9 +1,29 @@
 // One isolated lot has no neighbours to occlude the facade. Show more of the
 // street elevation and keep the logo and base inside the camera on both engines.
-export function landmarkView(height: number) {
+export function landmarkView(height: number, centered = false) {
   return {
     tilt: 0.46,
     zoom: Math.min(2.4, 16 / (height + 1.6)),
-    aim: height * 0.36,
+    aim: height * (centered ? 0.5 : 0.36),
+  }
+}
+export type PortraitFrame = { x: number; y: number; width: number; height: number }
+export function portraitProjection(frame: PortraitFrame | undefined, w: number, h: number) {
+  if (!frame) return
+  if (!(
+    frame.width > 0 &&
+    frame.width <= 1 &&
+    frame.height > 0 &&
+    frame.height <= 1 &&
+    frame.x >= 0 &&
+    frame.x <= 1 &&
+    frame.y >= 0 &&
+    frame.y <= 1
+  ))
+    return
+  return {
+    cx: w * frame.x,
+    cy: h * frame.y,
+    baseline: Math.min((w * frame.width) / 9, (h * frame.height) / 17.8),
   }
 }

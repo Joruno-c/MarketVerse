@@ -56,7 +56,7 @@ export function SourceBadge({
     >
       <Radio size={14} />
       {phoneBuild && market !== 'CRYPTO' ? (
-        '日线 · 按需查询'
+        '按需日线'
       ) : row && snap ? (
         <>
           {snap.hkProvider === 'futu'

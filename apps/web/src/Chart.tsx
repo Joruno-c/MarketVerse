@@ -15,6 +15,7 @@ import {
   demoPoints,
   historyDelay,
   historyPath,
+  stockDaySource,
   loadHistory,
   visiblePoints,
   worldHistoryNotice,
@@ -166,7 +167,11 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
     }
   }, [attempt, path, crypto, vendor, onHistory])
   const visible = useMemo(() => (points ? visiblePoints(points, q, range) : []), [points, q, range])
-  const label = crypto ? '历史价格' : '未复权日线'
+  const label = crypto
+    ? '历史价格'
+    : stockDaySource(q.source)
+      ? '已结束交易日 · 复权口径未列'
+      : '未复权日线'
   const prompt = q.worldQuote
     ? '按需查询可核实的连续日线'
     : q.source.includes('公开样本')

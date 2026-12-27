@@ -10,6 +10,7 @@ import {
   historyPath,
   loadHistory,
   singleDayReference,
+  stockDaySource,
   worldHistoryNotice,
 } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
@@ -183,8 +184,12 @@ function Study({
 }: CompareProps) {
   const crypto = market === 'CRYPTO'
   const remote = real && !session
+  const publicDays = real && rows.some((q) => stockDaySource(q.source))
   const unavailable =
-    real && rows.find((q) => (session ? singleDayReference(q) : worldHistoryNotice(q)))
+    real &&
+    rows.find((q) =>
+      session ? singleDayReference(q) || stockDaySource(q.source) : worldHistoryNotice(q),
+    )
   const [index, cursor] = useState(-1)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
@@ -258,9 +263,15 @@ function Study({
       ? '有证券暂缺报价，请等待恢复或移除后再对比。'
       : '至少选择两只证券进行对比。'
     : unavailable
-      ? unavailable.symbol + ' · ' + worldHistoryNotice(unavailable)
+      ? unavailable.symbol +
+        ' · ' +
+        (stockDaySource(unavailable.source)
+          ? '来源只有日期，无法参与分钟比较。'
+          : worldHistoryNotice(unavailable))
       : pending
-        ? '按需查询所选证券历史，可能消耗行情接口额度。'
+        ? publicDays
+          ? '重新查报价可同步该证券的历史日线。'
+          : '按需查询所选证券历史，可能消耗行情接口额度。'
         : session
           ? '需至少两个共同分钟。请等待报价更新，或选择其他证券。'
           : '共同时间点不足，请扩大区间或更换证券。'
@@ -307,7 +318,13 @@ function Study({
             加载所选历史
           </button>
           <span role="status">
-            {progress || error || (crypto ? '仅比较已结束的区间' : '未复权日线 · 优先使用本机缓存')}
+            {progress ||
+              error ||
+              (crypto
+                ? '仅比较已结束的区间'
+                : publicDays
+                  ? '复权口径未列 · 仅比较已结束交易日'
+                  : '未复权日线 · 优先使用本机缓存')}
           </span>
         </div>
       )}
@@ -351,7 +368,9 @@ function Study({
             ? '本次会话 · 同一分钟取各自最后一次报价 · '
             : crypto
               ? 'Kraken · 已结束区间的收盘价 · '
-              : '未复权收盘价，拆股和分红可能影响涨跌幅 · '}
+              : publicDays
+                ? '有来源未说明复权口径，拆股和分红可能影响涨跌幅 · '
+                : '未复权收盘价，拆股和分红可能影响涨跌幅 · '}
         {daily ? '按日期对齐。' : zoneLabel[zone] + '。'}
         各股以首个共同时间点的价格为基准计算涨跌幅，横轴等距排列共同观测点。
       </div>
@@ -371,7 +390,8 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
   const chosen = picked.flatMap((item) => rows.filter((q) => q.id === item.id))
   const streamingUS = market === 'US' && rows[0]?.mode === 'live'
   const streamingHK = chosen.some((q) => hkVendorFor(q) === 'live')
-  const session = useSession || streamingUS || streamingHK
+  const publicDays = real && chosen.some((q) => stockDaySource(q.source))
+  const session = (useSession && !publicDays) || streamingUS || streamingHK
   if (!rows.length)
     return (
       <div className="study-empty" role="status">
@@ -399,7 +419,7 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
             </option>
           ))}
         </select>
-        {real && !streamingUS && !streamingHK && (
+        {real && !streamingUS && !streamingHK && !publicDays && (
           <div className="study-switch" role="group" aria-label="对比数据">
             <button aria-pressed={session} onClick={() => setSession(true)}>
               本次会话
@@ -410,6 +430,7 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
           </div>
         )}
         {streamingHK && <span>港股推送仅支持本次会话</span>}
+        {publicDays && !session && <span>仅有交易日期，按共同的收盘日对比</span>}
         {streamingUS && <span>Finnhub 仅支持本次会话</span>}
         {!session && (
           <div className="study-switch scx-ranges" role="group" aria-label="对比区间">
@@ -426,7 +447,13 @@ function Comparison({ rows, selected, choose, real, observations, market }: Stud
       <Study
         key={JSON.stringify([
           picked,
-          chosen.map((q) => [q.id, q.mode, q.source, q.worldQuote]),
+          chosen.map((q) => [
+            q.id,
+            q.mode,
+            q.source,
+            q.worldQuote,
+            stockDaySource(q.source) ? historyPath(q, range) : null,
+          ]),
           session,
           range,
         ])}

@@ -1,6 +1,7 @@
 import type { Quote } from '@marketverse/shared'
 import { analyse, sampleTime, type ChartSample } from './proChartData'
 import { compact, money } from './state'
+import { stockDaySource } from './ChartData'
 
 const movingAverages = [
   ['ma5', '#f5cc83', 'MA5'],
@@ -26,8 +27,13 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
   const y = (v: number) => (top === bottom ? 52 : 8 + (92 * (top - v)) / (top - bottom))
   const w = Math.min(7, 196 / rows.length)
   const title =
-    (q.mode === 'demo' ? '模拟' : q.market === 'CRYPTO' ? '已收盘' : '未复权') +
-    (hasBars ? '日 K 与成交量' : '每日收盘价')
+    (q.mode === 'demo'
+      ? '模拟'
+      : q.market === 'CRYPTO'
+        ? '已收盘'
+        : stockDaySource(q.source)
+          ? '复权口径未列 · '
+          : '未复权') + (hasBars ? '日 K 与成交量' : '每日收盘价')
   return (
     <section className="daily-summary" aria-label={title}>
       <div className="daily-title">
