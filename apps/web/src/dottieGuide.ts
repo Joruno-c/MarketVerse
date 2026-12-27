@@ -1,7 +1,19 @@
 import type { Market, Quote } from '@marketverse/shared'
 import type { Tool } from './AnalysisDesk'
+import { hkVendorFor } from './hkQuotes'
 
-export type Destination = Tool | 'table' | 'help' | 'legend' | 'empire' | 'status' | 'locate'
+export type Destination =
+  | Tool
+  | 'table'
+  | 'help'
+  | 'legend'
+  | 'empire'
+  | 'status'
+  | 'locate'
+  | 'landmarks'
+  | 'building'
+  | 'desk'
+  | 'settings'
 export type Context = {
   market: Market
   q?: Quote
@@ -18,6 +30,10 @@ const intents = [
     /选股吗|买哪|买入建议|卖出建议|推荐.*股|能买|该买|该卖|值得买|买不买|涨停预测|会涨|预测|选股建议|荐股|下单|炒股|买点|卖点|抄底|做空|几倍杠杆/,
   ],
   ['privacy', /隐私|上传|公开|密码|安全|分享|发布|密钥|个人信息/],
+  ['landmarks', /市值(?:前|top)?(?:500|五百)|地标|建筑原型|总部|建筑图鉴/],
+  ['focus', /半透明|恢复全城|取消聚焦|遮挡|看清.*楼|聚焦|挡住/],
+  ['settings', /卡顿|掉帧|流畅|不流畅|轻量|画质|关.*动效|减少动效|显示设置|反转.*颜色|颜色.*反转/],
+  ['assistant', /安装.*(?:模型|dottie)|本地模型|本机模型|ai解读|怎么问你|操作索引/],
   [
     'flow',
     /资金流|流入|流出|主力|主动买|主动卖|资金面|净额|净占比|行业资金|板块资金|资金去|钱去|资金|flow/,
@@ -47,6 +63,10 @@ const intents = [
 export type Topic = (typeof intents)[number][0]
 export const topics: Record<Topic, string> = {
   start: '第一次怎么逛？',
+  landmarks: '去哪里看市值 500？',
+  focus: '其他大楼挡住了怎么办？',
+  settings: '画面卡顿怎么调？',
+  assistant: '怎么用 AI 解读？',
   table: '怎么找一只股票？',
   chart: '怎么看 K 线？',
   intraday: '分时为什么没线？',
@@ -70,6 +90,26 @@ export function matchTopic(question: string) {
   return intents.find(([, pattern]) => pattern.test(clean))?.[0]
 }
 
+// Offer an in-app explanation for navigation questions typed in the analysis tab.
+// Do not capture requests to analyse data or silently switch financial context.
+export function operationTopic(input: string) {
+  const question = input.normalize('NFKC').replace(/\s/g, '').toLowerCase()
+  if (
+    /别|不要|不想|并非|不是|分析|解读一下|对不对|相较|前一|末根|首尾|几倍|多少|为什么.*涨|为什么.*跌/.test(
+      question,
+    )
+  )
+    return
+  if (
+    !/(在哪|去哪里|哪儿|哪里|哪个按钮|怎么(?:打开|进入|设置|开启|关闭|取消|导入|切换|找到|添加|调整|安装|使用|操作)|如何(?:打开|进入|设置|安装|找到|添加|导入|切换|操作)|找不到|新手|操作指南)/.test(
+      question,
+    )
+  )
+    return
+  const topic = matchTopic(question)
+  return topic && !['privacy', 'safety'].includes(topic) ? topic : undefined
+}
+
 // Resolve only explicit, unambiguous references in the current market.
 // Do not look up the question remotely or treat it as a navigation URL.
 export function mentionedQuote(question: string, rows: Quote[]) {
@@ -91,6 +131,29 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
   const missing = c.frozen || (!quote && c.error)
   const warning = '这里没有可用的新报价。先检查连接或选择有报价的资产。旧报价只用于保留楼的位置。'
   switch (topic) {
+    case 'landmarks':
+      return {
+        text: '打开「市值 500」，选美股、港股或 A 股。按公司查看能跳过同一发行人的重复股类。点选一栋楼，看看它的原型和业务特征。这里按历史榜单展示，最新价格要回行情页看。',
+        link: ['landmarks', '参观市值 500'],
+        related: ['focus', 'building', 'table'],
+      }
+    case 'focus':
+      return {
+        text: '在市场里点一栋楼，周围建筑会变成半透明。键盘按 Esc 或点「恢复全城」可以取消聚焦。拖动视角或缩放还能绕开眼前的建筑。',
+        link: !c.empire && quote ? ['building', '聚焦当前建筑'] : ['desk', '回到市场'],
+        related: ['camera', 'landmarks', 'settings'],
+      }
+    case 'settings':
+      return {
+        text: '在「显示设置」里试试轻量模式，打开「移动时自适应分辨率」。需要更安静的画面，可以减少动效。切换显示方式不会改写持仓。',
+        link: ['settings', '打开显示设置'],
+        related: ['camera', 'focus'],
+      }
+    case 'assistant':
+      return {
+        text: '操作向导随时可以离线回答「功能在哪里」。要读行情，到个股图表点「询问 Dottie」，选「AI 解读」，核对证券和周期。桌面版可按提示安装本地模型。只有主动勾选后才会结合组合。',
+        related: ['privacy', 'chart', 'intraday'],
+      }
     case 'start':
       return {
         text: '先用热力图找今天变化明显的行业。点色块里的股票，再点「查看行情」回到它的楼。打开专业 K 线查看历史，想继续跟踪就点星标。',
@@ -108,11 +171,13 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         ? { text: warning, link: status, related: ['feed', 'table'] }
         : {
             text:
-              (c.real && c.q?.source.startsWith('Finnhub')
-                ? '当前 Finnhub 报价只提供会话分时。切换到支持历史的来源后再看日线。'
-                : c.real
-                  ? '先点「加载日线」。只有收盘价时显示收盘线，缺少的开盘、最高、最低价不会补造。'
-                  : '先看一根日 K，实体两端是开盘和收盘，影线分别到最高和最低价。') +
+              (c.real && c.q && hkVendorFor(c.q) === 'live'
+                ? '当前港股来源只展示已核实的成交。切到支持历史的来源后再看日线。'
+                : c.real && c.q?.source.startsWith('Finnhub')
+                  ? '当前 Finnhub 报价只提供会话分时。切换到支持历史的来源后再看日线。'
+                  : c.real
+                    ? '先点「加载日线」。只有收盘价时显示收盘线，缺少的开盘、最高、最低价不会补造。'
+                    : '先看一根日 K，实体两端是开盘和收盘，影线分别到最高和最低价。') +
               ' 选日、周或月查看不同周期，悬停或聚焦图表后按左右键读数。MA 是移动平均线，BOLL 是布林带。下方可切换成交量、MACD 或 RSI。',
             link: ['chart', '打开专业图表'],
             related: ['intraday', 'compare', 'feed'],
@@ -123,12 +188,14 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         : {
             text: !c.real
               ? '模拟分时从演示行情生成。打开分时后，可用左右方向键逐点查看价格和均价。真实模式需要同一市场日的有效采样。'
-              : c.q?.source.startsWith('Tushare')
-                ? '当前来源只有日终数据，不能还原盘中轨迹。可改看收盘线。'
-                : '分时只连同一天取得的价格。至少要有两个不同时间点。' +
-                  (c.q?.mode === 'delayed'
-                    ? '这是延迟快照，等待下一次有效刷新。'
-                    : '等候下一分钟报价。休市或断线期间不会补点。'),
+              : c.q && hkVendorFor(c.q) === 'live'
+                ? '港股试点只显示可核实的成交。没有新成交时不补点，缺口不能当成零成交或完整分钟。'
+                : c.q?.source.startsWith('Tushare')
+                  ? '当前来源只有日终数据，不能还原盘中轨迹。可改看收盘线。'
+                  : '分时只连同一天取得的价格。至少要有两个不同时间点。' +
+                    (c.q?.mode === 'delayed'
+                      ? '这是延迟快照，等待下一次有效刷新。'
+                      : '等候下一分钟报价。休市或断线期间不会补点。'),
             link: c.q?.source.startsWith('Tushare')
               ? ['chart', '看日线']
               : ['intraday', '打开分时'],

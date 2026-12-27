@@ -243,6 +243,7 @@ export function AssetPanel({
   tower,
   cap,
   ask,
+  invitation,
   observe,
   focused,
   release,
@@ -261,6 +262,7 @@ export function AssetPanel({
   tower: Tower
   cap: boolean
   ask: () => void
+  invitation?: ReactNode
   observe: (history: boolean) => void
   focused: boolean
   release: () => void
@@ -323,6 +325,7 @@ export function AssetPanel({
       <div className="asset-panel-head">
         <div className="panel-top">
           <h2>{q.kind === 'stock' ? '个股行情' : '资产行情'}</h2>
+          {invitation}
           {focused && (
             <button
               className="quick-restore"

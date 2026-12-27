@@ -132,3 +132,143 @@
 .dt-tabs button:hover {
   color: white;
 }
+.dt-index-bar,
+.dt-tour-map,
+.dt-tour-nav,
+.dt-tour-intro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dt-index-bar {
+  margin-top: 16px;
+}
+.dt-index-bar button,
+.dt-tour-nav button,
+.dt-tour-map button,
+.dt-index button,
+.dottie .da-guide-link {
+  font-size: 13px;
+  min-height: 38px;
+  gap: 6px;
+  min-width: 0;
+  color: #bcdaff;
+  padding: 6px;
+  border-radius: 9px;
+}
+.dt-index-bar button,
+.dt-tour-map button {
+  flex: 1;
+  border: 1px solid #96bdff2e;
+  background: #192941;
+}
+.dt-index-bar button:first-child {
+  color: #d7ceff;
+  background: linear-gradient(115deg, #342b5b, #1a2d4c);
+}
+.dt-index-bar button[aria-expanded='true'],
+.dt-tour-map button[aria-current='step'] {
+  color: #fff;
+  border-color: #679cd9;
+  background: #223f69;
+}
+.dt-index {
+  margin-top: 12px;
+  overflow: auto;
+  max-height: min(37dvh, 370px);
+  scrollbar-width: thin;
+  padding-right: 6px;
+}
+.dt-index section {
+  margin-bottom: 14px;
+}
+.dt-index h3 {
+  color: #a6b4cf;
+  font-size: 12px;
+  margin: 0 0 4px 6px;
+}
+.dt-index button {
+  width: 100%;
+  justify-content: space-between;
+  border-bottom: 1px solid #96bdff1a;
+  border-radius: 0;
+  padding-inline: 8px;
+}
+.dt-index button:hover,
+.dt-index-bar button:hover,
+.dt-tour-nav button:hover,
+.dt-tour-map button:hover,
+.dottie .da-guide-link:hover {
+  background: #244371;
+  color: white;
+}
+.dt-tour-intro {
+  color: #e4edff;
+  font-size: 14px;
+}
+.dt-tour-intro svg,
+.dt-tour-map span {
+  color: #baa8fc;
+}
+.dt-tour-map {
+  margin-top: 18px;
+  gap: 6px;
+}
+.dt-tour-map span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.dt-tour-stop {
+  margin-block: 12px;
+  border: 1px solid #93aeff38;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at top left, #2e3966, transparent 75%), #142842;
+  padding: 20px;
+  color: #bedbff;
+}
+.dt-tour-stop h3 {
+  color: white;
+  font-size: 18px;
+  margin: 12px 0 8px;
+}
+.modal .dt-tour-stop p {
+  color: #d1e4fa;
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 0 0 18px;
+}
+.dt-tour-stop button {
+  border-radius: 9px;
+  min-height: 42px;
+  width: 100%;
+  font-weight: 600;
+  color: #061b36;
+  background: #a3d7ff;
+  gap: 9px;
+}
+.dt-tour-stop button:hover {
+  background: #c3e6ff;
+}
+.dt-tour-nav {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.dt-tour-nav button:first-child {
+  margin-right: auto;
+  color: #a9b8d2;
+}
+@media (max-width: 380px) {
+  .dt-tour-map button {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dt-tour-nav {
+    gap: 2px;
+  }
+  .dt-tour-stop {
+    padding: 15px;
+  }
+  .dt-tour-nav button {
+    padding-inline: 3px;
+  }
+}

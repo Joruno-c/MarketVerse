@@ -3,6 +3,7 @@ import { quotes } from '@marketverse/market-engine'
 import {
   explain,
   matchTopic,
+  operationTopic,
   mentionedQuote,
   topics,
   type Context,
@@ -21,6 +22,21 @@ test('每条推荐问题都可输入并得到对应指南', () => {
   for (const id of Object.keys(topics) as Topic[]) {
     expect(matchTopic(topics[id]), topics[id]).toBe(id)
     expect(explain(id, context).text.length).toBeGreaterThan(10)
+  }
+})
+
+test('AI 标签只把明确的使用问题转给离线索引，不拦截行情分析与否定表达', () => {
+  expect(operationTopic('市值前５００在哪里？')).toBe('landmarks')
+  expect(operationTopic('如何设置到价提醒')).toBe('watch')
+  expect(operationTopic('请问哪儿可以切换轻量模式？')).toBe('settings')
+  for (const input of [
+    '怎么判断末根 K 线的涨跌',
+    '我的持仓在哪个行业更集中，帮我分析',
+    '不是问怎么打开图表',
+    '这个票买点在哪',
+    '密钥在哪里保存',
+  ]) {
+    expect(operationTopic(input)).toBeUndefined()
   }
 })
 test('复合问题优先处理意图和风险，不能自由输入脚本或导航', () => {

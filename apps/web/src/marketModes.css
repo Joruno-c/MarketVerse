@@ -37,6 +37,89 @@
 .rail-secondary {
   display: contents;
 }
+.app .guide-invite {
+  min-height: 29px;
+  padding: 0 9px;
+  border: 1px solid #9185ed66;
+  background: linear-gradient(115deg, #392e66, #1b335c);
+  gap: 6px;
+  border-radius: 999px;
+  line-height: 1.1;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: #e3dcff;
+  flex: none;
+}
+.app .guide-invite svg {
+  color: #c8baff;
+}
+.app .guide-invite:hover {
+  border-color: #c4b6ff;
+  color: white;
+}
+.app .guide-invite b {
+  font-variant-numeric: tabular-nums;
+  color: #b9e0ff;
+}
+.app .brand .guide-invite {
+  display: none;
+}
+#market-asset-panel .panel-top:has(.guide-invite):has(.quick-restore) h2 {
+  position: absolute;
+  clip-path: inset(100%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+#market-asset-panel .guide-invite:has(+ .quick-restore) {
+  margin-right: auto;
+}
+@media (max-width: 800px) {
+  #market-asset-panel .panel-top .guide-invite,
+  .app .brand:has(.guide-invite) > span {
+    display: none;
+  }
+  .app .brand:has(.guide-invite) {
+    container-type: inline-size;
+    min-width: 0;
+    gap: 8px;
+  }
+  .app .brand .guide-invite {
+    display: inline-flex;
+    min-height: 34px;
+  }
+  @container (max-width: 127px) {
+    .app .brand .guide-invite {
+      padding-inline: 6px;
+      gap: 4px;
+    }
+    .app .brand .guide-invite svg {
+      display: none;
+    }
+  }
+  @container (max-width: 95px) {
+    .app .brand .guide-invite span span,
+    .app .brand .guide-invite b {
+      display: none;
+    }
+    .app .brand:has(.guide-invite) img {
+      width: 22px;
+      margin-right: -4px;
+    }
+  }
+  @container (max-width: 64px) {
+    .app .brand .guide-invite {
+      padding-inline: 4px;
+    }
+  }
+  @container (max-width: 58px) {
+    .app .brand:has(.guide-invite) img {
+      display: none;
+    }
+  }
+}
 .rail .rail-more,
 header .mobile-assistant {
   display: none;

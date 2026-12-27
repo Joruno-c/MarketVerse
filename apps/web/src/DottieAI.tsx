@@ -25,7 +25,14 @@ import { money, pct, sign } from './state'
 import type { MonitorActions } from './useMonitor'
 import type { GrowthView } from './growth/store'
 import { marketBrief, type ChartFocus } from './dottieMarket'
-import { mentionedQuote, type Context, type Destination } from './dottieGuide'
+import {
+  mentionedQuote,
+  operationTopic,
+  topics,
+  type Topic,
+  type Context,
+  type Destination,
+} from './dottieGuide'
 import { DottieInstall, type ModelStatus } from './DottieInstall'
 import {
   portfolioBrief,
@@ -45,6 +52,7 @@ export type AnalysisContext = {
   currentPortfolio: () => PortfolioFocus | undefined
 }
 type Props = Context & {
+  guide: (topic: Topic) => void
   rows: Quote[]
   navigate: (to: Destination, q?: Quote) => void
   analysis: AnalysisContext
@@ -336,6 +344,7 @@ export default function DottieAI(props: Props) {
 
 function Session({
   analysis,
+  guide,
   rows,
   q,
   frozen,
@@ -356,6 +365,7 @@ function Session({
 }) {
   const [message, alert] = useState('')
   const [query, edit] = useState('')
+  const help = operationTopic(query)
   const [busy, run] = useState(false)
   const [loading, read] = useState(false)
   const [snapshot, save] = useState<Snapshot>()
@@ -435,6 +445,7 @@ function Session({
     include(city)
   }
   async function ask() {
+    if (!busy && help) return guide(help)
     if (!enabled || unavailable || clarification) return
     const question = query.trim()
     const problem = analysisInputIssue(question)
@@ -688,6 +699,11 @@ function Session({
               ))}
             </div>
             <div className="da-compose">
+              {help && !busy && (
+                <button type="button" className="da-guide-link" onClick={() => guide(help)}>
+                  打开操作向导 · {topics[help]} <ArrowUpRight size={15} />
+                </button>
+              )}
               <textarea
                 ref={field}
                 aria-label="向 Dottie 提交行情问题"
@@ -735,11 +751,13 @@ function Session({
                   </button>
                 ) : (
                   <button
-                    disabled={!enabled || !query.trim() || unavailable || !!clarification}
+                    disabled={
+                      !help && (!enabled || !query.trim() || unavailable || !!clarification)
+                    }
                     onClick={() => void ask()}
                   >
                     <SendHorizontal size={15} />
-                    开始解读
+                    {help ? '查看指引' : '开始解读'}
                   </button>
                 )}
               </div>

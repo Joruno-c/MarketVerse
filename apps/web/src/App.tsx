@@ -48,6 +48,7 @@ import type { Tool } from './AnalysisDesk'
 import type { ChartFocus } from './dottieMarket'
 import type { PortfolioFocus } from './empire/dottiePortfolio'
 import { useMonitor } from './useMonitor'
+import { initialStep, rememberStep, type Progress } from './firstSteps'
 import './desk.css'
 import './marketModes.css'
 
@@ -251,6 +252,12 @@ function Markets() {
     show('行情表')
   }
   const [tool, setTool] = useState<Tool>('heat')
+  const [guide, setGuide] = useState(initialStep)
+  const [tour, startTour] = useState(false)
+  function progress(step: Progress) {
+    rememberStep(step)
+    setGuide(step)
+  }
   const chart = useRef<ChartFocus | undefined>(undefined)
   const portfolioView = useRef<PortfolioFocus | undefined>(undefined)
   const rememberChart = useCallback((value?: ChartFocus) => {
@@ -549,6 +556,10 @@ function Markets() {
   ] as const
   const latest = monitor.alerts[0]
   function askDottie() {
+    openDottie(false)
+  }
+  function openDottie(first: boolean) {
+    startTour(first)
     const context = pop === '行情分析' ? chart.current : undefined
     setReading({
       chart: context,
@@ -559,6 +570,26 @@ function Markets() {
   const subject = data.find((q) => q.id === reading.stock)
   const studio = pop === '独立观察' || pop === '建筑历史'
   const currentMode = empire ? 'empire' : roam ? 'roam' : 'desk'
+  const invitation = guide !== 'closed' && !real && !empire && !roam && !full && !benchmark && (
+    <button
+      className="guide-invite"
+      type="button"
+      aria-label={guide ? '继续 Dottie 上手指引' : '跟 Dottie 三步上手'}
+      onClick={() => openDottie(true)}
+    >
+      <Bot size={15} aria-hidden />
+      <span>
+        {guide ? (
+          '继续'
+        ) : (
+          <>
+            <span>三步</span>上手
+          </>
+        )}
+      </span>
+      {!!guide && <b>{guide + 1}/3</b>}
+    </button>
+  )
   const modeSwitcher = (
     <div className="market-modes" role="group" aria-label="切换城市模式">
       {(
@@ -692,7 +723,8 @@ function Markets() {
         <header>
           <div className="brand">
             <img src="/mark.svg" width="36" alt="" />
-            MarketVerse
+            <span>MarketVerse</span>
+            {invitation}
           </div>
           <nav aria-label="切换市场">
             {markets.map((m) => (
@@ -952,6 +984,7 @@ function Markets() {
                       tower={activeTower}
                       cap={heightByCap}
                       ask={askDottie}
+                      invitation={invitation}
                       observe={(history) => show(history ? '建筑历史' : '独立观察')}
                       focused={focused && !missing}
                       release={clearFocus}
@@ -1197,6 +1230,9 @@ function Markets() {
             {pop === 'Dottie' && (
               <Suspense fallback={<p>正在打开本机向导…</p>}>
                 <Dottie
+                  tour={tour}
+                  step={guide}
+                  progress={progress}
                   rows={available}
                   market={subject?.market ?? market}
                   real={real}
@@ -1214,6 +1250,26 @@ function Markets() {
                   error={snapshot?.error}
                   stars={stars.length}
                   navigate={(target, focus) => {
+                    if (target === 'building') {
+                      const row = focus ?? subject
+                      if (row && !empire) {
+                        go(row)
+                        setSheet('建筑')
+                      } else show('建筑图例')
+                      return
+                    }
+                    if (target === 'landmarks') {
+                      landmarks()
+                      return
+                    }
+                    if (target === 'desk') {
+                      mode('desk')
+                      return
+                    }
+                    if (target === 'settings') {
+                      show('显示设置')
+                      return
+                    }
                     if (focus) go(focus)
                     if (target === 'locate') return
                     if (target === 'empire') {

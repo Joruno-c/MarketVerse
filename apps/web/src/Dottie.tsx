@@ -1,5 +1,18 @@
 import { lazy, Suspense, useState } from 'react'
-import { ArrowRight, Bot, SendHorizontal, Sparkles, Compass } from 'lucide-react'
+import {
+  ArrowRight,
+  Bot,
+  SendHorizontal,
+  Sparkles,
+  Compass,
+  BookOpen,
+  MapPinned,
+  TableProperties,
+  ChartCandlestick,
+  Landmark,
+  ChevronLeft,
+} from 'lucide-react'
+import { steps, type Progress } from './firstSteps'
 import type { AnalysisContext } from './DottieAI'
 import { cities } from './state'
 import type { Quote } from '@marketverse/shared'
@@ -16,12 +29,17 @@ import './dottie.css'
 
 const DottieAI = lazy(() => import('./DottieAI'))
 type Props = Context & {
+  step: Progress
+  progress: (step: Progress) => void
+  tour: boolean
   rows: Quote[]
   navigate: (to: Destination, focus?: Quote) => void
   analysis: AnalysisContext
 }
 export default function Dottie(props: Props) {
   const [ai, choose] = useState(false)
+  const [tour, walk] = useState(props.tour)
+  const [initial, topic] = useState<Topic>()
   return (
     <div className={'dottie' + (ai ? ' ai-active' : '')} data-testid="dottie">
       <div className="dt-tabs" role="group" aria-label="Dottie 功能">
@@ -36,18 +54,116 @@ export default function Dottie(props: Props) {
       </div>
       {ai ? (
         <Suspense fallback={<p>正在打开本机分析…</p>}>
-          <DottieAI {...props} />
+          <DottieAI
+            {...props}
+            guide={(key) => {
+              topic(key)
+              walk(false)
+              choose(false)
+            }}
+          />
         </Suspense>
+      ) : tour ? (
+        <Tour
+          {...props}
+          end={() => {
+            topic(undefined)
+            walk(false)
+          }}
+        />
       ) : (
-        <Guide {...props} />
+        <Guide
+          {...props}
+          initial={initial}
+          begin={() => {
+            topic(undefined)
+            walk(true)
+          }}
+        />
       )}
     </div>
   )
 }
 
-function Guide(props: Props) {
+function Tour(props: Props & { end: () => void }) {
+  const route = steps(props)
+  const [page, setPage] = useState(() => (props.step === 'closed' ? 0 : props.step))
+  const stop = route[page]
+  const Icon = [TableProperties, ChartCandlestick, Landmark][page]
+  const close = () => {
+    props.progress('closed')
+    props.end()
+  }
+  const next = () => {
+    if (page === 2) return close()
+    const following = page === 0 ? 1 : 2
+    props.progress(following)
+    setPage(following)
+  }
+  return (
+    <section className="dt-tour" aria-label="三步上手">
+      <div className="dt-tour-intro">
+        <Bot size={21} /> 我是 Dottie，陪你看第一座城市。
+      </div>
+      <div className="dt-tour-map" role="group" aria-label="选择上手步骤">
+        {route.map((item, i) => (
+          <button
+            key={item.title}
+            aria-current={i === page ? 'step' : undefined}
+            onClick={() => setPage(i === 0 ? 0 : i === 1 ? 1 : 2)}
+          >
+            <span>0{i + 1}</span>
+            {item.title}
+          </button>
+        ))}
+      </div>
+      <div className="dt-tour-stop" aria-live="polite" aria-atomic="true">
+        <Icon size={26} aria-hidden />
+        <h3>{stop.heading}</h3>
+        <p>{stop.text}</p>
+        <button
+          type="button"
+          onClick={() => {
+            if (page === 2) props.progress('closed')
+            else if (page === 0 || stop.target === 'chart' || stop.target === 'intraday')
+              props.progress(page === 0 ? 1 : 2)
+            props.navigate(stop.target)
+          }}
+        >
+          {stop.action}
+          <ArrowRight size={16} />
+        </button>
+      </div>
+      <small>关闭图表或行情表后，点「继续」或再打开 Dottie。你也可以随时问我怎么操作。</small>
+      <div className="dt-tour-nav">
+        <button onClick={close}>跳过引导</button>
+        <button onClick={props.end}>问 Dottie</button>
+        <button onClick={next}>
+          {page === 2 ? '完成引导' : '下一步'}
+          <ArrowRight size={14} />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+const sections = [
+  ['市场与数据', ['table', 'feed', 'heat', 'flow', 'compare']],
+  ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
+  ['城市与视角', ['landmarks', 'building', 'focus', 'camera', 'settings']],
+  ['个人城市', ['portfolio', 'replay', 'privacy', 'safety']],
+] as const
+
+function Guide(props: Props & { initial?: Topic; begin: () => void }) {
   const [text, edit] = useState('')
-  const [topic, setTopic] = useState<Topic | 'unknown'>()
+  const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
+  const [index, browse] = useState(false)
+  const pick = (key?: Topic) => {
+    setTopic(key)
+    focus(undefined)
+    edit('')
+    browse(false)
+  }
   const { q, market, real, error, frozen, empire, navigate } = props
   const [requested, focus] = useState<string>()
   const found = props.rows.find((x) => x.id === requested)
@@ -78,77 +194,96 @@ function Guide(props: Props) {
           </div>
         </div>
       </div>
-      <div role="status" className="dg-reply">
-        {reply ? (
-          <>
-            <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
-            <p>{reply.text}</p>
-            {link && !requested && (
-              <button type="button" onClick={() => navigate(link[0])}>
-                {link[1]}
-                <ArrowRight size={15} />
-              </button>
-            )}
-            {requested &&
-              (!found ? (
-                <p>这只证券的报价已失效，请重新加载行情。</p>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      link && ['chart', 'intraday', 'watch'].includes(link[0]) ? link[0] : 'locate',
-                      found,
-                    )
-                  }
-                >
-                  {found.symbol} ·{' '}
-                  {link && ['chart', 'intraday', 'watch'].includes(link[0]) ? link[1] : '查看行情'}
-                  <ArrowRight size={15} />
+      <div className="dt-index-bar">
+        <button onClick={props.begin}>
+          <MapPinned size={16} />
+          {props.step !== 0 && props.step !== 'closed' ? '继续上手' : '三步上手'}
+        </button>
+        <button aria-expanded={index} onClick={() => browse(!index)}>
+          {index ? <ChevronLeft size={16} /> : <BookOpen size={16} />}
+          {index ? '返回问答' : '操作索引'}
+        </button>
+      </div>
+      {index ? (
+        <div className="dt-index" aria-label="操作索引" role="region">
+          {sections.map(([label, items]) => (
+            <section key={label}>
+              <h3>{label}</h3>
+              {items.map((k) => (
+                <button key={k} onClick={() => pick(k)}>
+                  {topics[k]}
+                  <ArrowRight size={14} />
                 </button>
               ))}
-          </>
-        ) : (
-          <p>
-            {empire
-              ? '想回到第一笔持仓，看看这座城是怎么长起来的吗？'
-              : error || frozen
-                ? '有些报价还没有更新。我可以带你检查数据源。'
-                : '想先了解今天的市场，还是走近一栋楼，看看它为什么变高了？'}
-          </p>
-        )}
-      </div>
-      <div className="dg-topics">
-        {next.map((key) => (
-          <button
-            key={key}
-            onClick={() => {
-              setTopic(key)
-              focus(undefined)
-              edit('')
-            }}
-          >
-            {topics[key]}
-          </button>
-        ))}
-        {topic && (
-          <button
-            type="button"
-            onClick={() => {
-              setTopic(undefined)
-              focus(undefined)
-              edit('')
-            }}
-          >
-            回到开始
-          </button>
-        )}
-      </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div role="status" className="dg-reply">
+            {reply ? (
+              <>
+                <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
+                <p>{reply.text}</p>
+                {link && !requested && (
+                  <button type="button" onClick={() => navigate(link[0])}>
+                    {link[1]}
+                    <ArrowRight size={15} />
+                  </button>
+                )}
+                {requested &&
+                  (!found ? (
+                    <p>这只证券的报价已失效，请重新加载行情。</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          link && ['chart', 'intraday', 'watch'].includes(link[0])
+                            ? link[0]
+                            : 'locate',
+                          found,
+                        )
+                      }
+                    >
+                      {found.symbol} ·{' '}
+                      {link && ['chart', 'intraday', 'watch'].includes(link[0])
+                        ? link[1]
+                        : '查看行情'}
+                      <ArrowRight size={15} />
+                    </button>
+                  ))}
+              </>
+            ) : (
+              <p>
+                {empire
+                  ? '想回到第一笔持仓，看看这座城是怎么长起来的吗？'
+                  : error || frozen
+                    ? '有些报价还没有更新。我可以带你检查数据源。'
+                    : '想先了解今天的市场，还是走近一栋楼，看看它为什么变高了？'}
+              </p>
+            )}
+          </div>
+          <div className="dg-topics">
+            {next.map((key) => (
+              <button key={key} onClick={() => pick(key)}>
+                {topics[key]}
+              </button>
+            ))}
+            {topic && (
+              <button type="button" onClick={() => pick()}>
+                回到开始
+              </button>
+            )}
+          </div>
+        </>
+      )}
       <form
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
+          browse(false)
           const intent = matchTopic(text)
           const match =
             (!intent || ['table', 'chart', 'intraday', 'watch'].includes(intent)) &&
