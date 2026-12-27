@@ -121,7 +121,7 @@ public final class CityActivity extends Activity {
             @Override public void onMessage(WebMessagePort port, WebMessage msg) {
                 if (port != incoming || web != source || !LocalClient.isHome(source.getUrl())) return;
                 if ("city-drawn".equals(msg.getData())) {
-                    reportFullyDrawn();
+                    reportCityFrame(source, port);
                     return;
                 }
                 offerSave(msg.getData());
@@ -129,6 +129,28 @@ public final class CityActivity extends Activity {
         });
         source.postWebMessage(new WebMessage("marketverse-save-1", new WebMessagePort[]{channel[1]}),
             Uri.parse(LocalClient.HOME));
+    }
+
+    // The canvas can be painted in the renderer while the Android window
+    // still shows the launch artwork. Acknowledge the frame in order:
+    // WebView content ready, next draw submitted, then the activity report.
+    private void reportCityFrame(WebView source, WebMessagePort port) {
+        source.postVisualStateCallback(1L, new WebView.VisualStateCallback() {
+            @Override public void onComplete(long id) {
+                if (web != source || incoming != port || !source.isAttachedToWindow()) return;
+                Runnable drawn = () -> {
+                    if (web == source && incoming == port && source.isShown()
+                            && !isFinishing() && !isDestroyed()) reportFullyDrawn();
+                };
+                if (Build.VERSION.SDK_INT >= 29 && source.isHardwareAccelerated()) {
+                    source.getViewTreeObserver().registerFrameCommitCallback(() -> source.post(drawn));
+                } else {
+                    // API 28 and software rendering lack a commit callback.
+                    source.postOnAnimation(() -> source.postOnAnimation(drawn));
+                }
+                source.invalidate();
+            }
+        });
     }
 
     private void offerSave(String payload) {
