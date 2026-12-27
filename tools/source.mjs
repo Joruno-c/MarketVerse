@@ -173,6 +173,7 @@ const fixed = new Set([
   ].map((name) => 'tools/windows/' + name),
   ...[
     'web.mjs',
+    'test-web.mjs',
     'boot.js',
     'android.mjs',
     'android/AndroidManifest.xml',

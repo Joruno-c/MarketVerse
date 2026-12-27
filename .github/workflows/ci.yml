@@ -96,6 +96,9 @@ jobs:
       - name: 安装 Playwright 无头 Chromium
         if: runner.os != 'Windows'
         run: pnpm exec playwright install --only-shell chromium
+      - name: 验证手机端生产资源、操作向导和离线行情样本
+        if: runner.os == 'Linux'
+        run: pnpm verify:phone
       - name: Windows 未预装适用浏览器时安装 Chromium
         if: runner.os == 'Windows'
         shell: pwsh

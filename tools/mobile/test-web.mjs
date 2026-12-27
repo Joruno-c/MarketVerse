@@ -1,0 +1,353 @@
+/* global window, document, localStorage */
+// Exercise the exact static resources shipped to WebView. Do not open a port,
+// call a live feed, use personal credentials or reuse a browser profile.
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { log } from 'node:console'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { URL } from 'node:url'
+import { chromium, expect } from '@playwright/test'
+import { assertFile, webOutput } from './web.mjs'
+
+const origin = 'https://appassets.androidplatform.net'
+const lines = (file) =>
+  new Set(
+    readFileSync(join(webOutput, file + '.txt'), 'utf8')
+      .trim()
+      .split(/\r?\n/),
+  )
+const assets = lines('assets'),
+  routes = lines('routes')
+const channel = existsSync('C:/Program Files/Google/Chrome/Application/chrome.exe')
+  ? 'chrome'
+  : existsSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
+    ? 'msedge'
+    : undefined
+const browser = await chromium.launch({
+  channel,
+  args: ['--disable-background-networking', '--disable-gpu', '--disable-webgl'],
+})
+const start = Date.parse('2026-12-18T21:12:00Z')
+const issues = []
+const dates = ['18', '17', '16', '15', '14', '11', '10', '09', '08', '07', '04', '03', '02', '01']
+const days = (symbol) =>
+  dates.flatMap((day, i) => {
+    // Give the second security a gap and a different slope.
+    const secondary = symbol === 'stock/usMSFT'
+    if (secondary && i === 4) return []
+    return [
+      {
+        date: '2026-12-' + day,
+        open: 105,
+        high: 113,
+        low: 95,
+        last: secondary ? 102 + i * 0.5 : 108.62 - i * 0.5,
+        volume: 120,
+        amount: 1260000,
+        turnover: 1.25,
+      },
+    ]
+  })
+
+async function open(width = 390, height = 844) {
+  const page = await browser.newPage({
+    baseURL: origin,
+    viewport: { width, height },
+    locale: 'zh-CN',
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+    serviceWorkers: 'block',
+  })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', (e) => issues.push(e.message))
+  const calls = [],
+    streams = { opened: 0, closed: 0, symbols: [] }
+  const settings = { retry: 0 }
+  await page.clock.setFixedTime(new Date(start))
+  await page.route('**/*', (r) => {
+    const request = r.request()
+    const url = new URL(request.url())
+    const name = url.pathname.slice(1) || 'index.html'
+    const blocked = () => {
+      issues.push('未经允许的请求 ' + request.method() + ' ' + url.origin + ' ' + name)
+      return r.abort()
+    }
+    if (url.origin !== origin || request.method() !== 'GET' || url.search || request.postData())
+      return blocked()
+    if (assets.has(name)) return r.fulfill({ path: assertFile(join(webOutput, 'web'), name) })
+    const route = name.slice('__feed/'.length)
+    if (!name.startsWith('__feed/') || !routes.has(route)) return blocked()
+    if (['cookie', 'authorization', 'referer'].some((k) => request.headers()[k])) return blocked()
+    calls.push(route)
+    if (route === 'ecb')
+      return r.fulfill({
+        body: '<gesmes:Envelope><Cube><Cube time="2026-12-18"><Cube currency="USD" rate="1.14"/><Cube currency="HKD" rate="8.87"/><Cube currency="CNY" rate="7.83"/></Cube></Cube></gesmes:Envelope>',
+      })
+    if (route.startsWith('stock/')) {
+      if (settings.retry > 0)
+        return r.fulfill({
+          status: 429,
+          headers: { 'Retry-After': String(settings.retry) },
+          json: {},
+        })
+      return r.fulfill({ json: { ok: true, endpoint: 'quote', data: days(route) } })
+    }
+    return blocked()
+  })
+  await page.routeWebSocket(/.*/, (socket) => {
+    streams.opened++
+    if (socket.url() !== 'wss://ws.kraken.com/v2') {
+      issues.push('未知 WebSocket')
+      return socket.close()
+    }
+    socket.onClose(() => streams.closed++)
+    socket.onMessage((message) => {
+      const { method, params } = JSON.parse(message)
+      if (method === 'subscribe' && params.channel === 'ticker') {
+        streams.symbols = params.symbol
+        const data = params.symbol.map((symbol, i) => ({
+          symbol,
+          timestamp: '2026-12-18T21:11:50.000Z',
+          last: i + 0.25,
+          change_pct: -0.15,
+          volume: 576.1,
+          vwap: i + 0.5,
+        }))
+        socket.send(JSON.stringify({ channel: 'ticker', type: 'snapshot', data }))
+      }
+    })
+  })
+  await page.goto('/')
+  const city = page.getByTestId('city'),
+    table = page.getByTestId('stock-table')
+  const panel = page.locator('#market-asset-panel')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const venue = (index) =>
+    table.getByRole('group', { name: '股票市场' }).getByRole('button').nth(index).click()
+  const ask = async (symbol) => {
+    await table.getByLabel('搜索全部股票').fill(symbol)
+    await table.getByLabel('查询报价 ' + symbol).click()
+  }
+  const quoted = (symbol) => table.getByLabel('查看街区 ' + symbol)
+  const back = async () => {
+    assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  const loaded = async () => {
+    await expect(city).toHaveAttribute('data-ready', 'true', { timeout: 25000 })
+    await expect(city).toHaveAttribute('data-renderer', 'cpu')
+    await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
+  }
+  await loaded()
+  assert.equal(streams.opened, 0)
+  assert.deepEqual(calls, [])
+  return {
+    page,
+    city,
+    panel,
+    table,
+    calls,
+    settings,
+    streams,
+    button,
+    ask,
+    venue,
+    quoted,
+    back,
+    loaded,
+  }
+}
+
+async function onboard() {
+  const { page, city, panel, calls, streams, button, back, loaded } = await open()
+  await button('跟 Dottie 三步上手').click()
+  await button('打开行情表').click()
+  await page.getByRole('dialog').getByRole('searchbox').fill('AAPL')
+  await page.locator('.qt-asset').filter({ hasText: 'AAPL' }).click()
+  const next = button('继续 Dottie 上手指引')
+  await next.click()
+  await button('查看专业 K 线').click()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:AAPL:/)
+  await back()
+  await next.click()
+  await button('聚焦这栋楼').click()
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(panel.getByRole('tab', { name: '建筑' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('reset-camera').click()
+  await expect(city).toHaveAttribute('data-other-opacity', '1')
+  await page.reload()
+  await loaded()
+  await expect(next).toHaveCount(0)
+  await expect(button('跟 Dottie 三步上手')).toHaveCount(0)
+  await button('Dottie').first().click()
+  await button('本机核对').click()
+  await page.getByLabel('向 Dottie 提交行情问题').fill('怎么打开显示设置？')
+  await button('查看指引').click()
+  await expect(page.getByTestId('dottie')).toContainText('轻量模式')
+  assert(!(await page.evaluate(() => JSON.stringify(localStorage).includes('怎么打开显示设置'))))
+  await back()
+  await page.evaluate(() => {
+    window.webkit = {
+      messageHandlers: {
+        citySave: {
+          postMessage(value) {
+            window.sampleBackup = value
+          },
+        },
+      },
+    }
+  })
+  await button('我的帝国').first().click()
+  await page.getByTestId('export').click()
+  await page.waitForFunction(() => window.sampleBackup)
+  const exported = await page.evaluate(() => window.sampleBackup)
+  assert.match(exported, /^json:[A-Za-z\d+/]+={0,2}$/)
+  const sample = JSON.parse(Buffer.from(exported.slice(5), 'base64').toString())
+  assert.equal(typeof sample, 'object')
+  assert(JSON.stringify(sample).includes('AAPL'))
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('手机离线指引、问答跳转、恢复视角、导出示例城市通过')
+}
+async function single(width, height, index, symbol, route, currency) {
+  const { page, panel, city, button, venue, ask, quoted, calls, back } = await open(width, height)
+  const filters = button('行业、涨跌与楼高')
+  await filters.click()
+  await expect(filters).toHaveAttribute('aria-expanded', 'true')
+  await filters.click()
+  await page.getByTestId('live').click()
+  await venue(index)
+  await ask(symbol)
+  await quoted(symbol).click()
+  await expect(city).toHaveAttribute('data-count', '1')
+  const summary = page.getByTestId('phone-snapshot')
+  await expect(summary).toContainText('108.62 ' + currency)
+  await expect(summary).toContainText('收盘比较+0.46%')
+  await expect(summary).toContainText('复权未列')
+  await expect(summary).toBeInViewport({ ratio: 0.99 })
+  const fits = await page.evaluate(() => {
+    const snapshot = document.querySelector('.phone-snapshot')
+    const panel = document.querySelector('#market-asset-panel').getBoundingClientRect()
+    const camera = document.querySelector('.camera').getBoundingClientRect()
+    return (
+      snapshot.scrollWidth <= snapshot.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+      (camera.bottom <= panel.top + 1 || camera.right <= panel.left + 1)
+    )
+  })
+  assert(fits, '行情和镜头按钮重叠或溢出 ' + width)
+  await panel.getByRole('tab', { name: '概览' }).press('ArrowRight')
+  await expect(panel.getByRole('tab', { name: '图表' })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel).toContainText('MA5 107.62')
+  await expect(panel).toContainText('复权口径未列')
+  await expect(panel).not.toContainText('未复权')
+  await button('分时').click()
+  await expect(page.getByRole('dialog')).toContainText('来源未给出成交时分')
+  await back()
+  await button('收起行情').click()
+  await expect(summary).toBeVisible()
+  if (symbol === 'AAPL' || symbol === '600519.SH') {
+    await button('Dottie').first().click()
+    await button('本机核对').click()
+    await page.getByLabel('向 Dottie 提交行情问题').fill('最后一个收盘价比前一天上涨了还是下跌了？')
+    await button('开始解读').click()
+    const answer = page.locator('.da-answer')
+    await expect(answer).toContainText('未调用模型')
+    await expect(answer).toContainText('收盘价上涨')
+    if (symbol === 'AAPL') {
+      await expect(answer).toContainText('仅有收盘线')
+      await expect(answer).not.toContainText('成交量持平')
+    } else {
+      await expect(answer).toContainText('成交量持平')
+      await expect(answer).toContainText('12000')
+    }
+    await expect(answer).toContainText('108.12')
+    await expect(answer).toContainText('108.62')
+    await expect(answer).toContainText('涨跌幅 +0.46%')
+  }
+  assert.deepEqual(calls.sort(), ['ecb', route])
+  await page.close()
+  log('手机日线、单楼镜头、分时缺口和无障碍操作通过', symbol, width, height)
+}
+
+async function compare() {
+  const { page, panel, table, ask, quoted, venue, calls, back } = await open()
+  await page.getByTestId('live').click()
+  for (const symbol of ['MSFT', 'AAPL']) {
+    await ask(symbol)
+    await expect(quoted(symbol)).toBeVisible()
+  }
+  await venue(1)
+  await ask('0700.HK')
+  await expect(table).toContainText('公开来源限流')
+  assert(!calls.includes('stock/hk00700'))
+  await venue(0)
+  await table.getByLabel('搜索全部股票').fill('AAPL')
+  await quoted('AAPL').click()
+  await panel.getByRole('tab', { name: '图表' }).click()
+  await panel.getByRole('button', { name: '对比', exact: true }).click()
+  const result = page.getByRole('dialog')
+  await expect(result).toContainText('按共同的收盘日对比')
+  await expect(result).toContainText('13 个共同点')
+  await expect(result).toContainText('复权口径未列')
+  await expect(result).toContainText('+6.37%')
+  await expect(result).toContainText('-5.99%')
+  await back()
+  assert.deepEqual(calls.sort(), ['ecb', 'stock/usAAPL', 'stock/usMSFT'])
+  await page.close()
+  log('同一分钟三地共用频率限制，缺日按交集比较通过')
+}
+
+async function throttle() {
+  const { page, table, settings, ask, venue, calls, quoted } = await open()
+  await page.getByTestId('live').click()
+  settings.retry = 105
+  await ask('AAPL')
+  await expect(table).toContainText('公开来源限流')
+  settings.retry = 0
+  await page.clock.setFixedTime(new Date(start + 65000))
+  await venue(1)
+  await ask('0700.HK')
+  await expect(table).toContainText('0700.HK · 公开来源限流')
+  assert(!calls.includes('stock/hk00700'))
+  await page.clock.setFixedTime(new Date(start + 106000))
+  await ask('0700.HK')
+  await expect(quoted('0700.HK')).toBeVisible()
+  assert.deepEqual(calls.sort(), ['ecb', 'stock/hk00700', 'stock/usAAPL'])
+  await page.close()
+  log('遵守来源 Retry-After 并恢复查询通过')
+}
+
+async function crypto() {
+  const { page, calls, back, streams, city } = await open()
+  await page.getByTestId('live').click()
+  await back()
+  await page.getByTestId('market-CRYPTO').click()
+  await expect(page.locator('body')).toContainText('Kraken 实时 · 48/48', { timeout: 18000 })
+  await expect(city).toHaveAttribute('data-count', '48')
+  assert.equal(streams.opened, 1)
+  assert.equal(new Set(streams.symbols).size, 48)
+  await page.getByTestId('market-HK').click()
+  await expect.poll(() => streams.closed).toBe(1)
+  await expect(city).toHaveAttribute('data-count', '0')
+  await expect(page.getByTestId('phone-snapshot')).toHaveCount(0)
+  assert.deepEqual(calls, ['ecb'])
+  await page.close()
+  log('外汇、48 个加密交易对订阅与切区断开通过')
+}
+
+try {
+  await onboard()
+  await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
+  await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
+  await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')
+  await compare()
+  await throttle()
+  await crypto()
+} finally {
+  await browser.close()
+  assert.deepEqual(issues, [])
+}
