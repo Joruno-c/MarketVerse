@@ -13,9 +13,9 @@ on:
         type: boolean
         default: false
       device:
-        description: 单独重跑手机，或加入完整验收
+        description: 选择平台、完整构建验收或单独进行公开行情观察
         type: choice
-        options: [desktop, android, ios, ios-arm, mobile, all]
+        options: [desktop, android, ios, ios-arm, mobile, all, public]
         default: desktop
 
 permissions:
@@ -146,6 +146,39 @@ jobs:
       - run: pnpm exec playwright install --only-shell chromium
       - name: 分组验证浏览器操作
         run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+
+  # Explicit observation only. Keep public availability out of build tests,
+  # and keep local keys, named accounts, traces and media out of this job.
+  public-quotes:
+    if: github.event_name == 'workflow_dispatch' && inputs.device == 'public'
+    name: 公开市场连接、重订与前台收件延迟
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - name: 确认没有本机配置，准备离线测试浏览器
+        run: |
+          test ! -e .env
+          pnpm exec playwright install --only-shell chromium
+      - name: 公开汇率、美股样本与 Kraken 完整分钟
+        id: public
+        run: pnpm verify:feeds
+      - name: 公开 Kraken 网关及前台目标延迟
+        if: ${{ !cancelled() && (steps.public.outcome == 'success' || steps.public.outcome == 'failure') }}
+        env:
+          MARKETVERSE_PUBLIC_OBSERVE: '1'
+        run: pnpm exec playwright test --config playwright.public.ts --reporter=list
 
   android:
     if: github.event_name == 'workflow_dispatch' && (inputs.device == 'android' || inputs.device == 'mobile' || inputs.device == 'all')
