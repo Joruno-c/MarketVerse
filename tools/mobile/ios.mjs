@@ -84,6 +84,27 @@ export async function project() {
     add('README.md', instructions)
     add('Assets.xcassets/Contents.json', JSON.stringify({ info }))
     add(
+      'Assets.xcassets/CityNight.colorset/Contents.json',
+      JSON.stringify({
+        info,
+        colors: [
+          {
+            idiom: 'universal',
+            color: {
+              'color-space': 'srgb',
+              components: { red: '0.031', green: '0.063', blue: '0.118', alpha: '1.000' },
+            },
+          },
+        ],
+      }),
+    )
+    const images = [1, 2, 3].map((scale) => {
+      const filename = 'LaunchMark-' + scale + '.png'
+      add('Assets.xcassets/LaunchMark.imageset/' + filename, icon(64 * scale, true))
+      return { idiom: 'universal', scale: scale + 'x', filename }
+    })
+    add('Assets.xcassets/LaunchMark.imageset/Contents.json', JSON.stringify({ info, images }))
+    add(
       'Assets.xcassets/AppIcon.appiconset/Contents.json',
       JSON.stringify({
         info,

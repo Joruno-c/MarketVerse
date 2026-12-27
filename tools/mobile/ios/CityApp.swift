@@ -61,6 +61,7 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         city.uiDelegate = self
         city.isOpaque = false
         city.backgroundColor = tint
+        city.underPageBackgroundColor = tint
         city.scrollView.backgroundColor = tint
         city.scrollView.contentInsetAdjustmentBehavior = .never
         city.allowsBackForwardNavigationGestures = false

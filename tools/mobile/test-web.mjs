@@ -50,7 +50,7 @@ const days = (symbol) =>
     ]
   })
 
-async function open(width = 390, height = 844, animated = false) {
+async function open(width = 390, height = 844, animated = false, holdFrames = false) {
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width, height },
@@ -66,7 +66,28 @@ async function open(width = 390, height = 844, animated = false) {
   const calls = [],
     streams = { opened: 0, closed: 0, symbols: [] }
   const settings = { retry: 0 }
-  await page.clock.setFixedTime(new Date(start))
+  // Keep the native Performance timeline when inspecting first paint marks.
+  if (!holdFrames) await page.clock.setFixedTime(new Date(start))
+  if (holdFrames)
+    await page.addInitScript(() => {
+      const frame = window.requestAnimationFrame.bind(window)
+      const cancel = window.cancelAnimationFrame.bind(window)
+      const queue = new Map()
+      let serial = 0
+      window.requestAnimationFrame = (fn) => {
+        queue.set(--serial, fn)
+        return serial
+      }
+      window.cancelAnimationFrame = (id) => {
+        if (!queue.delete(id)) cancel(id)
+      }
+      window.resumeFrames = () => {
+        window.requestAnimationFrame = frame
+        window.cancelAnimationFrame = cancel
+        for (const fn of queue.values()) frame(fn)
+        queue.clear()
+      }
+    })
   if (animated)
     await page.addInitScript(() => {
       const first = new window.MutationObserver(() => {
@@ -181,6 +202,24 @@ async function open(width = 390, height = 844, animated = false) {
     back,
     loaded,
   }
+}
+
+async function lateFrame() {
+  const { page, city } = await open(402, 874, true, true)
+  const first = await page.evaluate(() => {
+    const count = window.performance.getEntriesByName('paint-fallback').length
+    const drawn = document.querySelector('[data-testid="city"]').dataset.frames
+    window.resumeFrames()
+    return { count, drawn }
+  })
+  assert.deepEqual(first, { count: 1, drawn: '1' })
+  await expect(city).not.toHaveAttribute('data-frames', '1')
+  assert.equal(
+    await page.evaluate(() => window.performance.getEntriesByName('paint-fallback').length),
+    1,
+  )
+  await page.close()
+  log('手机模拟缺少首个动画回调，仍能先绘制城市，恢复后使用正常帧循环')
 }
 
 async function onboard() {
@@ -368,6 +407,7 @@ async function crypto() {
 }
 
 try {
+  await lateFrame()
   await onboard()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')

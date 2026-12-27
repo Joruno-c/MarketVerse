@@ -128,6 +128,7 @@
       layers: ['start', 'ground', 'street', 'towers', 'effects'].map((k) =>
         Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
       ),
+      delayedFrame: performance.getEntriesByName('paint-fallback').length > 0,
       viewport: innerWidth,
       switchMs: times,
       elapsed: Math.round(performance.now() - start),

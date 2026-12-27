@@ -882,6 +882,7 @@ function Markets() {
                 priceMode={!heightByCap}
                 capView={heightByCap && !benchmark}
                 soloPortrait={area}
+                ensureFirstPaint={phoneBuild}
                 firstLayer={phoneBuild ? paintLayer : undefined}
                 towers={towers}
                 scene={market}

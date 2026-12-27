@@ -123,8 +123,26 @@ export function mount(
   let lastQuick = false
   let refine = false
   let recovery: { key: string; rows: Visible[]; cursor: number } | undefined
+  // A newly foregrounded WebView may not deliver its first animation callback
+  // promptly. Race just that first callback with one ordinary task. Never
+  // animate on a timer, draw while hidden, or leave two frame loops running.
+  let launchTask: number | undefined
+  const cancelLaunch = () => {
+    if (launchTask === undefined) return
+    window.clearTimeout(launchTask)
+    launchTask = undefined
+  }
   const schedule = () => {
-    if (!ticket && !disposed && !document.hidden) ticket = requestAnimationFrame(draw)
+    if (ticket || disposed || document.hidden) return
+    ticket = requestAnimationFrame(draw)
+    if (p.ensureFirstPaint && !number && launchTask === undefined)
+      launchTask = window.setTimeout(() => {
+        launchTask = undefined
+        if (!ticket || number || disposed || document.hidden) return
+        cancelAnimationFrame(ticket)
+        p.firstLayer?.('fallback')
+        draw(performance.now())
+      }, 250)
   }
   const wake = () => {
     const gap = rest.resume()
@@ -166,6 +184,7 @@ export function mount(
     if (!document.hidden) return redraw()
     wake()
     frame.resetClock()
+    cancelLaunch()
     cancelAnimationFrame(ticket)
     ticket = last = 0
   }
@@ -263,6 +282,7 @@ export function mount(
     }
   }
   function draw(now: number) {
+    if (!number) cancelLaunch()
     ticket = 0
     if (disposed || document.hidden || !ctx) return
     const width = root.clientWidth,
@@ -566,6 +586,7 @@ export function mount(
       if (process.env.NODE_ENV !== 'production') root.removeEventListener('city-census', census)
       disposed = true
       rest.cancel()
+      cancelLaunch()
       cancelAnimationFrame(ticket)
       resize.disconnect()
       stopWatchingPanel?.()
