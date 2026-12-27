@@ -23,6 +23,8 @@ import {
   type SectorFlow,
 } from './flowData'
 import './fundFlows.css'
+import { phoneBuild } from './phone/runtime'
+import { onDeviceSave } from './phone/files'
 
 type Props = { rows: Quote[]; real: boolean; market: Market; choose: (q: Quote) => void }
 // Never serialized. Market changes and closing the dialog preserve the last valid import.
@@ -30,6 +32,7 @@ const imports = new Map<Market, FlowFile>()
 
 function download(market: Market, example: boolean) {
   const blob = new Blob([flowTemplate(market, example)], { type: 'text/csv;charset=utf-8' })
+  if (phoneBuild) return onDeviceSave(blob, 'csv')
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = ['MarketVerse', market, example ? 'flows-demo' : 'flows-template'].join('-') + '.csv'

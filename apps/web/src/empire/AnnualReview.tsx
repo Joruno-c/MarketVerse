@@ -4,6 +4,8 @@ import { buildHistory, type Portfolio } from '@marketverse/portfolio-engine'
 import { paintCityPair, type Tower } from '@marketverse/city-engine'
 import { quotes } from '@marketverse/market-engine'
 import { Modal } from '../Controls'
+import { phoneBuild } from '../phone/runtime'
+import { onDeviceSave } from '../phone/files'
 import { designCity, dollars } from './model'
 import { localDay, stamp } from './Timeline'
 import {
@@ -386,6 +388,7 @@ function Poster({ view, back }: { view: Annual; back: () => void }) {
         fail('无法生成图片，请检查浏览器下载权限。')
         return
       }
+      if (phoneBuild) return onDeviceSave(blob, 'png')
       const href = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.download = 'MarketVerse-' + view.year + '.png'

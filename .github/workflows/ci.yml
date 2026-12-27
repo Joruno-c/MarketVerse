@@ -12,6 +12,11 @@ on:
         description: 加测 Intel Mac 并在三个 Unix 环境下载模型做真实推理（每台约 660 MB）
         type: boolean
         default: false
+      device:
+        description: 单独重跑手机，或加入完整验收
+        type: choice
+        options: [desktop, android, all]
+        default: desktop
 
 permissions:
   contents: read
@@ -22,6 +27,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'desktop' || inputs.device == 'all'
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel && 60 || matrix.os == 'ubuntu-24.04' && 45 || 25 }}
@@ -113,6 +119,7 @@ jobs:
   # Each shard keeps one browser worker on its own standard Linux runner.
   # Split by Playwright's test file groups so port 5176 stays isolated.
   browser:
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'desktop' || inputs.device == 'all'
     name: Linux 浏览器 ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -136,3 +143,44 @@ jobs:
       - run: pnpm exec playwright install --only-shell chromium
       - name: 分组验证浏览器操作
         run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+
+  android:
+    if: github.event_name == 'workflow_dispatch' && (inputs.device == 'android' || inputs.device == 'all')
+    name: Android 36 安装和本地数据保留
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: false
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - name: 安装 Android 官方构建工具并生成临时测试包
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'emulator'
+          pnpm package:android --device-check
+      - name: 启动干净的模拟器并离线验收
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          image='system-images;android-36;google_apis;x86_64'
+          sdkmanager --install "$image"
+          echo no | avdmanager create avd -n MarketVerse --device pixel_6 --package "$image"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd MarketVerse -port 5554 -accel on -no-window -no-audio -no-metrics -no-snapshot -no-boot-anim -gpu swiftshader -camera-front none -camera-back none >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true; tail -n 15 "$RUNNER_TEMP/emulator.log"' EXIT
+          timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          node tools/mobile/ci-android.mjs

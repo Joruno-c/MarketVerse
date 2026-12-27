@@ -1,4 +1,6 @@
 import { breadthLight } from '../breadth'
+import { phoneBuild } from '../phone/runtime'
+import { onDeviceSave } from '../phone/files'
 import { useEarnings } from '../earnings/useEarnings'
 import { QuotePeek, type Hover, type PeekSamples } from './QuotePeek'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -152,7 +154,7 @@ function Conditions() {
   )
 }
 
-type Result = { url: string; width: number; height: number }
+type Result = { url: string; blob: Blob; width: number; height: number }
 function frameName(name: Aspect) {
   return name === 'original' ? '原始' : name
 }
@@ -202,7 +204,7 @@ function Shutter({ capture, busy }: { capture: (value: PhotoRequest) => void; bu
       edge,
       look,
       resolve: (blob, width, height) => {
-        if (alive.current) review({ url: URL.createObjectURL(blob), width, height })
+        if (alive.current) review({ url: URL.createObjectURL(blob), blob, width, height })
       },
       reject: (message) => {
         if (alive.current) fail(message)
@@ -300,6 +302,14 @@ function Shutter({ capture, busy }: { capture: (value: PhotoRequest) => void; bu
             <a
               className="primary"
               data-testid="download-photo"
+              onClick={
+                phoneBuild
+                  ? (event) => {
+                      event.preventDefault()
+                      onDeviceSave(result.blob, 'png')
+                    }
+                  : undefined
+              }
               href={result.url}
               download={'MarketVerse-skyline-' + Date.now() + '.png'}
             >

@@ -1,4 +1,5 @@
 import { phoneBuild } from '../phone/runtime'
+import { onDeviceSave } from '../phone/files'
 import {
   lazy,
   Suspense,
@@ -104,7 +105,9 @@ function message(err: unknown) {
   return err instanceof Error ? err.message : '保存失败，请检查浏览器本地存储权限。'
 }
 function exportCity(p: Portfolio) {
-  const href = URL.createObjectURL(new Blob([serialize(p)], { type: 'application/json' }))
+  const blob = new Blob([serialize(p)], { type: 'application/json' })
+  if (phoneBuild) return onDeviceSave(blob, 'json')
+  const href = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = href
   link.download = p.name + '.marketverse.json'

@@ -171,6 +171,23 @@ const fixed = new Set([
     'Shared.cs',
     'test.mjs',
   ].map((name) => 'tools/windows/' + name),
+  ...[
+    'web.mjs',
+    'boot.js',
+    'android.mjs',
+    'android/AndroidManifest.xml',
+    'android/res/xml/privacy.xml',
+    'android/res/drawable/marketverse.xml',
+    'android/CityActivity.java',
+    'android/Endpoints.java',
+    'android/LocalClient.java',
+    'android/Feeds.java',
+    'CheckManifest.xml',
+    'DeviceCheck.java',
+    'EndpointChecks.java',
+    'ci-android.mjs',
+    'device-check.js',
+  ].map((name) => 'tools/mobile/' + name),
 ])
 // These four previously reviewed pictures are not linked from every version of the manuals.
 const legacyPictures = ['derrick-webgl', 'facilities-cpu', 'lamps-webgl', 'pylon-cpu'].map(
