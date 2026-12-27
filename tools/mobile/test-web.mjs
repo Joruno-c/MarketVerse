@@ -50,14 +50,14 @@ const days = (symbol) =>
     ]
   })
 
-async function open(width = 390, height = 844) {
+async function open(width = 390, height = 844, animated = false) {
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width, height },
     locale: 'zh-CN',
     hasTouch: true,
     isMobile: true,
-    reducedMotion: 'reduce',
+    reducedMotion: animated ? 'no-preference' : 'reduce',
     serviceWorkers: 'block',
   })
   page.setDefaultTimeout(12000)
@@ -67,6 +67,16 @@ async function open(width = 390, height = 844) {
     streams = { opened: 0, closed: 0, symbols: [] }
   const settings = { retry: 0 }
   await page.clock.setFixedTime(new Date(start))
+  if (animated)
+    await page.addInitScript(() => {
+      const first = new window.MutationObserver(() => {
+        const canvas = document.querySelector('[data-testid="city"][data-ready="true"]')
+        if (!canvas) return
+        first.disconnect()
+        window.firstState = { height: canvas.dataset.drawnHeight, settled: canvas.dataset.settled }
+      })
+      first.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-ready'] })
+    })
   await page.route('**/*', (r) => {
     const request = r.request()
     const url = new URL(request.url())
@@ -145,6 +155,11 @@ async function open(width = 390, height = 844) {
     await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
   }
   await loaded()
+  if (animated) {
+    const initial = await page.evaluate(() => window.firstState)
+    assert.equal(initial.settled, 'true', '首帧不应从占位楼高开始假动画')
+    assert(Number(initial.height) > 0 && Number(initial.height) !== 6.5)
+  }
   assert(
     ![...loadedCode].some((n) => /^assets\/(?:charts|three-core|three-webgl|react-three)-/.test(n)),
     '手机首次绘制不应加载图表或 WebGL 引擎',
@@ -169,7 +184,7 @@ async function open(width = 390, height = 844) {
 }
 
 async function onboard() {
-  const { page, city, panel, calls, streams, button, back, loaded } = await open()
+  const { page, city, panel, calls, streams, button, back, loaded } = await open(390, 844, true)
   await button('跟 Dottie 三步上手').click()
   await button('打开行情表').click()
   await page.getByRole('dialog').getByRole('searchbox').fill('AAPL')

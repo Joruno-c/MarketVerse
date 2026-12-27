@@ -15,9 +15,9 @@ import { drawRim, type RimLot } from './liteScenery'
 import { looks, viewfinder, type PhotoRequest } from './photograph'
 
 const cameras = new Map<string, Navigation['eye']>()
-function surface(solid = false) {
+function surface(solid = false, software = !solid) {
   const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d', { alpha: !solid, willReadFrequently: !solid })!
+  const ctx = canvas.getContext('2d', { alpha: !solid, willReadFrequently: software })!
   return { canvas, ctx }
 }
 type ImageLayer = ReturnType<typeof surface>
@@ -67,7 +67,7 @@ export function mount(
   const frame = new TowerMotion(),
     nav = new Navigation(),
     facades = new Facades(!first.high)
-  const base = surface(true),
+  const base = surface(true, !first.high),
     skyline = surface()
   // Static perimeter roofs occlude street traffic. Share the existing
   // skyline cache and keep the pickable rows exclusively for assets.
@@ -173,7 +173,6 @@ export function mount(
   canvas.tabIndex = 0
   canvas.style.cursor = 'grab'
   canvas.setAttribute('aria-label', cameraHint + '加减键缩放，Home 键复位。')
-  frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
   command(nav.eye, p)
   if (p.rememberView && !p.cameraAction) Object.assign(nav.eye, cameras.get(p.viewKey ?? p.scene))
   function update(next: CityProps, ranked: Tower[]) {
@@ -190,7 +189,8 @@ export function mount(
       next.scene !== p.scene ||
       next.reduced !== p.reduced ||
       track !== departureTrack(p)
-    if (retarget) frame.retarget(next.scene, next.towers, !!next.personal, next.reduced, track)
+    if (retarget && number > 0)
+      frame.retarget(next.scene, next.towers, !!next.personal, next.reduced, track)
     command(nav.eye, next, p)
     if (
       retarget ||
@@ -270,6 +270,10 @@ export function mount(
     if (!width || !height) return
     const stage = number === 0 ? p.firstLayer : undefined
     stage?.('start')
+    // React layout effects can supply the growth model before the first frame.
+    // Start from the latest actual targets. No one saw the placeholder heights,
+    // so animating from those values would depict a spurious price movement.
+    if (!number) frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
     const start = performance.now(),
       elapsed = last ? Math.max(1, now - last) : 16
     const delta = Math.min(0.105, elapsed * 0.001)

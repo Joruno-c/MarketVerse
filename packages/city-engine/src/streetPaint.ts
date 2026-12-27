@@ -36,7 +36,7 @@ function harbourJunctions(c: CanvasRenderingContext2D, day: boolean) {
 
 // Paint one parcel, including half the roadway on each side. Mipmapping
 // keeps the lane dividers and stone joints stable when zooming out.
-export function parcelCanvas(day: boolean, high: boolean, theme: District) {
+export function parcelCanvas(day: boolean, high: boolean, theme: District, software = false) {
   const neon = theme === 'CRYPTO'
   const gold = theme === 'CN'
   const harbour = theme === 'HK'
@@ -44,7 +44,7 @@ export function parcelCanvas(day: boolean, high: boolean, theme: District) {
   const canvas = document.createElement('canvas')
   const size = high ? 1024 : 384
   canvas.width = canvas.height = size
-  const c = canvas.getContext('2d', { alpha: false })!
+  const c = canvas.getContext('2d', { alpha: false, willReadFrequently: software })!
   c.translate(size / 2, size / 2)
   c.scale(size / pitch, size / pitch)
   const rect = (color: string, x: number, z: number, w: number, d: number) => {

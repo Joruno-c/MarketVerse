@@ -26,12 +26,12 @@ export function pavingFor(t: Tower) {
   cache.set(t, tile)
   return tile
 }
-export function sectorAtlas(day: boolean) {
+export function sectorAtlas(day: boolean, software = false) {
   const image = document.createElement('canvas')
   const size = districtCell
   image.width = 4 * size
   image.height = 2 * size
-  const ctx = image.getContext('2d')!
+  const ctx = image.getContext('2d', { willReadFrequently: software })!
   const blue = day ? '#267eae' : '#70ceff'
   const mint = day ? '#377e71' : '#51dcac'
   const brass = day ? '#b67d39' : '#f6c770'

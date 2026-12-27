@@ -108,7 +108,7 @@ function entranceLight(theme: District, side: boolean) {
     empire: '#ffd17e',
   }[theme]
   const canvas = image(side ? 64 : 128, side ? 128 : 64)
-  const c = canvas.getContext('2d')!
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
   if (side) c.transform(0, 1, 1, 0, 0, 0)
   glow(c, 64, 0, 64, color)
   const spill = c.createLinearGradient(0, 0, 0, 61)
@@ -131,7 +131,7 @@ function entranceLight(theme: District, side: boolean) {
 
 function foliage(day: boolean, variant: number, snow: boolean) {
   const canvas = image(64, 73),
-    c = canvas.getContext('2d')!
+    c = canvas.getContext('2d', { willReadFrequently: true })!
   const rand = stream('lite-tree', variant)
   c.fillStyle = day ? '#132c464d' : '#0114278c'
   c.beginPath()
@@ -163,7 +163,7 @@ function foliage(day: boolean, variant: number, snow: boolean) {
 
 function square(day: boolean, variant: number) {
   const canvas = image(160, 160),
-    c = canvas.getContext('2d')!
+    c = canvas.getContext('2d', { willReadFrequently: true })!
   c.fillStyle = day ? '#8c9da0' : '#2b4056'
   c.fillRect(0, 0, 160, 160)
   c.fillStyle = '#0b192934'
@@ -212,12 +212,12 @@ function square(day: boolean, variant: number) {
 
 // Pre-filter the pavement before rotation. Asking Canvas to resample an
 // entire city at medium quality on every camera turn is much costlier.
-function levels(sheet: HTMLCanvasElement, minimum = 96, opaque = false, cpu = false) {
+function levels(sheet: HTMLCanvasElement, minimum = 96, opaque = false) {
   const result = [sheet]
   while (sheet.width >= minimum) {
     const small = image(sheet.width / 2, sheet.height / 2)
     small
-      .getContext('2d', { alpha: !opaque, ...(cpu ? { willReadFrequently: true } : {}) })!
+      .getContext('2d', { alpha: !opaque, willReadFrequently: true })!
       .drawImage(sheet, 0, 0, small.width, small.height)
     result.push(small)
     sheet = small
@@ -229,7 +229,7 @@ function levels(sheet: HTMLCanvasElement, minimum = 96, opaque = false, cpu = fa
 // narrowest lots. One small stamp per visible building, baked into terrain.
 function contact() {
   const tile = image(128, 128)
-  const c = tile.getContext('2d')!
+  const c = tile.getContext('2d', { willReadFrequently: true })!
   c.fillStyle = '#04142c0c'
   for (let i = 0; i < 12; i++) {
     const b = i * 1.48
@@ -240,7 +240,9 @@ function contact() {
   return tile
 }
 function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
-  const pavement = levels(parcelCanvas(day, large, theme), 96, true)
+  // These brushes are repeatedly read by the 2D ground layer. Keep the
+  // original tiles and their scaled copies together in software memory.
+  const pavement = levels(parcelCanvas(day, large, theme, true), 96, true)
   let sectors: HTMLCanvasElement | undefined
   let gardens: ReturnType<typeof levels> | undefined
   let squares: ReturnType<typeof levels>[] | undefined
@@ -250,7 +252,7 @@ function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
   return {
     pavement,
     get sectors() {
-      return (sectors ??= sectorAtlas(day))
+      return (sectors ??= sectorAtlas(day, true))
     },
     // Dense close-ups may contain only occupied lots. Build each atlas
     // on its first visible tile, scoped to this theme and resolution.
@@ -268,7 +270,7 @@ function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
       let tile = spots.get(color)
       if (!tile) {
         tile = image(56, 56)
-        const c = tile.getContext('2d')!
+        const c = tile.getContext('2d', { willReadFrequently: true })!
         const fade = c.createRadialGradient(28, 28, 0, 28, 28, 28)
         const tint = hex(color)
         fade.addColorStop(0, tint + 'bc')
@@ -1098,7 +1100,7 @@ export function traffic(ctx: Context, f: GroundFrame, seconds: number) {
       const id = a.kind + '/' + a.tint + '/' + q.braking + '/' + (a.variation > 0.71)
       let resolve = atlas.get(id)
       if (!resolve) {
-        resolve = levels(vehicleImage(a, p.day, q.braking), 24, false, true)
+        resolve = levels(vehicleImage(a, p.day, q.braking), 24)
         atlas.set(id, resolve)
       }
       const width = (a.kind === 'bus' ? 176 : 120) / 128
