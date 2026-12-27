@@ -45,6 +45,7 @@ const catalogue = topCompanies.map(
     const market: Venue =
       exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
     const id = [exchange, kind, symbol.replaceAll('$', '_'), currency[market]].join(':')
+    const design = companyDesign({ id, symbol, kind, market, sector: theme, industry: theme })
     return {
       id,
       market,
@@ -55,7 +56,11 @@ const catalogue = topCompanies.map(
       symbol,
       cap,
       kind: 'stock' as const,
-      key: [name, symbol, theme, exchange, intro].join(' ').toLowerCase(),
+      site: design?.site,
+      key: [name, symbol, theme, exchange, intro, design?.title, design?.site, design?.section]
+        .join(' ')
+        .normalize('NFKC')
+        .toLowerCase(),
     }
   },
 )
@@ -110,6 +115,10 @@ function View({ q, t }: { q: Entry; t: Tower }) {
           <Landmark size={16} />
           {design.title}
         </h3>
+        <div className={'lm-basis' + (design.site ? ' from-site' : '')} data-testid="model-origin">
+          <span>{design.site ? '实景取材' : '业务意象'}</span>
+          <strong>{design.site ?? [q.theme, design.section].filter(Boolean).join(' · ')}</strong>
+        </div>
         <p className="at-inspiration">{design.inspiration}</p>
         <Preview tower={t} title={design.title} />
       </div>
@@ -137,10 +146,11 @@ export default function Landmarks({ market }: { market: Venue }) {
   const [size, limit] = useState(25),
     [page, turn] = useState(0)
   const [selected, pick] = useState('')
-  const [command, move] = useState<{ action: CameraAction }>()
+  const [command, move] = useState<{ action: CameraAction; filter?: boolean }>()
   const [info, show] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const [companies, group] = useState(true)
+  const [onlySites, selectSites] = useState(false)
   const marketRows = useMemo(
     () =>
       catalogue
@@ -157,13 +167,18 @@ export default function Landmarks({ market }: { market: Venue }) {
     [marketRows],
   )
   const rows = useMemo(() => {
-    const term = query.trim().toLowerCase()
+    const term = query.normalize('NFKC').trim().toLowerCase()
     return marketRows.filter(
       (q) =>
+        (!onlySites || !!q.site) &&
         (!theme || q.theme === theme) &&
         (!term || (term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term))),
     )
-  }, [marketRows, theme, query])
+  }, [marketRows, theme, query, onlySites])
+  const camera = useMemo(
+    () => (command?.filter && rows.length === 1 ? { action: 'inspect' as const } : command),
+    [command, rows],
+  )
   // A cross-section includes both extremes, keeping the underlying ranks and scales.
   const visible = useMemo(
     () =>
@@ -185,7 +200,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   function reset(n = 0) {
     turn(n)
     pick('')
-    move({ action: 'reset' })
+    move({ action: 'reset', filter: true })
     if (list.current) list.current.scrollTop = 0
   }
   function choose(id: string) {
@@ -240,7 +255,7 @@ export default function Landmarks({ market }: { market: Venue }) {
             <input
               type="search"
               aria-label="搜索公司或排名"
-              placeholder="公司、代码或 #排名"
+              placeholder="公司、建筑、城市或 #排名"
               value={query}
               onChange={(e) => {
                 search(e.target.value)
@@ -289,6 +304,20 @@ export default function Landmarks({ market }: { market: Venue }) {
           >
             {companies ? '按公司' : '按挂牌'} ⇄
           </button>
+          <button
+            type="button"
+            className="lm-site-filter"
+            aria-label="只看实景取材"
+            aria-pressed={onlySites}
+            title="只看参考实际建筑或设施的原创地标"
+            onClick={() => {
+              selectSites(!onlySites)
+              reset()
+            }}
+          >
+            <Landmark size={13} />
+            实景取材
+          </button>
           <span>总市值（{units[market]}）</span>
         </div>
         <div className="lm-list" ref={list} data-testid="landmark-list">
@@ -298,7 +327,10 @@ export default function Landmarks({ market }: { market: Venue }) {
               <BrandMark q={a} />
               <span>
                 <b>{a.name}</b>
-                <small>{a.symbol}</small>
+                <small>
+                  {a.symbol}
+                  {a.site && <em>实景</em>}
+                </small>
               </span>
               <span>{compact(a.cap)}</span>
             </button>
@@ -344,7 +376,7 @@ export default function Landmarks({ market }: { market: Venue }) {
               high={preferences.high}
               reduced={preferences.reduced}
               labels={labels}
-              cameraAction={command}
+              cameraAction={camera}
               panel={false}
               renderer={preferences.renderer}
               adaptive={preferences.adaptive}
@@ -384,6 +416,7 @@ export default function Landmarks({ market }: { market: Venue }) {
               onClick={() => {
                 search('')
                 filter('')
+                selectSites(false)
                 reset()
               }}
             >

@@ -73,6 +73,17 @@
   border-left: 2px solid #5faaff;
   padding-left: 9px;
 }
+.at-model canvas.study-drag {
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+}
+.at-model canvas.study-drag:active {
+  cursor: grabbing;
+}
+.at-model canvas.study-drag:focus-visible {
+  outline: 2px solid #91d1ff;
+  outline-offset: 2px;
+}
 .at-model summary:hover b,
 .at-model[open] summary b {
   color: #8cd6ff;

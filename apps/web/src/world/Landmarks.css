@@ -113,7 +113,55 @@
 .lm-legend {
   color: var(--dim);
   font-size: 11px;
-  padding: 4px 8px 9px 14px;
+  padding: 2px 8px 8px 12px;
+  gap: 3px;
+}
+.lm-legend button {
+  min-height: 28px;
+  padding: 3px 4px;
+  white-space: nowrap;
+}
+.lm .lm-site-filter {
+  gap: 4px;
+  border-radius: 8px;
+  border: 1px solid #80b8ff40;
+  background: #122238;
+  color: #c9dfff;
+}
+.lm .lm-site-filter[aria-pressed='true'] {
+  color: #ffdb9e;
+  border-color: #e1b67299;
+  background: #3a2d1f;
+}
+.lm-list small em {
+  margin-left: 6px;
+  font-size: 10px;
+  font-style: normal;
+  color: #e6be88;
+}
+.lm-basis {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: #a9caff;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.lm-basis span {
+  background: #192b48;
+  padding: 3px 6px;
+  border-radius: 6px;
+  flex: none;
+}
+.lm-basis strong {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.lm-basis.from-site {
+  color: #f5d39e;
+}
+.lm-basis.from-site span {
+  background: #352b22;
 }
 .lm-list {
   position: relative;
@@ -388,6 +436,12 @@
   .lm-scene {
     grid-row: 2;
   }
+  .lm:has(.lm-study.open) {
+    grid-template-rows: auto minmax(216px, 36%) minmax(0, 1fr);
+  }
+  .lm:has(.lm-study.open) .lm-directory {
+    visibility: hidden;
+  }
   .lm-query {
     display: flex;
     gap: 5px;
@@ -454,6 +508,39 @@
     max-width: 460px;
     margin: 0 auto;
     padding: 13px 16px 24px;
+  }
+  .lm-detail .lm-issuer h2 {
+    font-size: 15px;
+  }
+  .lm-detail .lm-issuer small {
+    font-size: 11px;
+  }
+  .lm-detail .lm-value {
+    font-size: 19px;
+    margin: 7px 0;
+  }
+  .lm-detail .at-model {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+  }
+  .lm-detail .at-inspiration {
+    order: 1;
+    margin: 4px 0 10px;
+  }
+  .lm-detail .at-model > p:last-child {
+    order: 2;
+  }
+  .lm-detail .at-model h3 {
+    margin: 9px 0 6px;
+  }
+  .lm-detail .at-model canvas {
+    max-width: min(300px, 31dvh);
+    margin: auto;
+  }
+  .lm-detail .at-angles button {
+    min-width: 40px;
+    min-height: 40px;
   }
 }
 @media (max-width: 370px) {

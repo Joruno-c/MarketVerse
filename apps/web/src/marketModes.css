@@ -106,7 +106,7 @@
     }
     .app .brand:has(.guide-invite) img {
       width: 22px;
-      margin-right: -4px;
+      margin-right: 4px;
     }
   }
   @container (max-width: 64px) {
@@ -114,7 +114,7 @@
       padding-inline: 4px;
     }
   }
-  @container (max-width: 58px) {
+  @container (max-width: 65px) {
     .app .brand:has(.guide-invite) img {
       display: none;
     }

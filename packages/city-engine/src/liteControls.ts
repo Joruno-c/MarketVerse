@@ -2,6 +2,7 @@ import type { CityProps } from './City'
 import { hit, type Aerial, type Eye, type Visible, home } from './liteProjection'
 import { pitch, type Grid } from './layout'
 import { bindCameraKeys } from './cameraKeys'
+import { landmarkView } from './landmarkView'
 
 export type Lot = Grid & { valid: boolean }
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
@@ -36,7 +37,12 @@ export function command(eye: Eye, next: CityProps, last?: CityProps) {
   eye.x = focus.x * pitch
   eye.y = Math.max(1.2, focus.height * 0.42)
   eye.z = focus.z * pitch
-  if (action === 'inspect') {
+  if (action === 'inspect' && next.capView && next.towers.length === 1) {
+    const portrait = landmarkView(focus.height)
+    eye.y = portrait.aim
+    eye.tilt = portrait.tilt
+    eye.zoom = portrait.zoom
+  } else if (action === 'inspect') {
     eye.tilt = 1.226
     eye.zoom = 1.78
   }

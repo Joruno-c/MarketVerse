@@ -8,6 +8,7 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
   const [marks, setMarks] = useState(false)
   const [failed, fail] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const drag = useRef<{ id: number; x: number; y: number; step: number } | undefined>(undefined)
   // The lazy canvas changes the scroll range. Align only after it mounts,
   // never on a stock tick or when the visitor rotates the model.
   useLayoutEffect(() => {
@@ -42,6 +43,38 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
       <canvas
         hidden={failed}
         ref={canvas}
+        className="study-drag"
+        title="左右拖动或按左右方向键旋转，按 Home 复位"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (
+            !['ArrowLeft', 'ArrowRight', 'Home'].includes(e.key) ||
+            e.altKey ||
+            e.metaKey ||
+            e.ctrlKey
+          )
+            return
+          e.stopPropagation()
+          e.preventDefault()
+          if (e.key === 'Home') turn(0)
+          else rotate(e.key === 'ArrowLeft' ? -1 : 1)
+        }}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, step }
+        }}
+        onPointerMove={(e) => {
+          const start = drag.current
+          if (!start || start.id !== e.pointerId) return
+          const dx = e.clientX - start.x
+          if (Math.abs(e.clientY - start.y) > Math.abs(dx)) return
+          const n = Math.trunc(dx / Math.max(28, e.currentTarget.clientWidth / 6))
+          turn((((start.step + n) % 8) + 8) % 8)
+        }}
+        onLostPointerCapture={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = undefined
+        }}
         width={640}
         height={520}
         aria-label={

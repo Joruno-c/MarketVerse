@@ -9,7 +9,7 @@ const Preview = lazy(() => import('./BuildingPreview'))
 export function BuildingStudy({ tower }: { tower: Tower }) {
   const [open, setOpen] = useState(false)
   const title = modelTitle(tower)
-  const inspiration = companyDesign(tower)?.inspiration
+  const design = companyDesign(tower)
   return (
     <details
       className="at-model"
@@ -36,7 +36,17 @@ export function BuildingStudy({ tower }: { tower: Tower }) {
       </summary>
       {open && (
         <>
-          {inspiration && <p className="at-inspiration">{inspiration}</p>}
+          {design && (
+            <p className="at-inspiration">
+              {design.site && (
+                <strong>
+                  实景取材 · {design.site}
+                  <br />
+                </strong>
+              )}
+              {design.inspiration}
+            </p>
+          )}
           <Suspense fallback={<p role="status">正在绘制模型…</p>}>
             <Preview key={tower.id} tower={tower} title={title} />
           </Suspense>

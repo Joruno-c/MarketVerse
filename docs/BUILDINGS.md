@@ -2,6 +2,45 @@
 
 市场、全市场版图和个人城市共用一套原创建筑。打开「建筑图鉴」，可在统一比例下看楼顶、外墙和连廊，切换日夜或每次旋转 45 度。回到街区后，楼高跟随当前视图。玻璃保留蓝灰底色，涨跌主要看檐口、窗边和灯带。短天线、花园与楼体标识只作装饰。
 
+## 沿着建筑找公司
+
+打开「市值 500」，切到港股，点「实景取材」，再搜「花园道」。只剩一栋楼时，镜头会降到能看清侧面的角度。点「图鉴」，左右拖动模型，或者用左右键每次旋转 45 度，按 Home 回到正面。图鉴里的转动不影响街区视角。手机上点「收起」可回到原来的列表。
+
+三个市场都能按[快照排名](TOP500.md)浏览 500 家公司。切换到挂牌排名还可以分别观察不同股类。公司、挂牌、建筑名称和城市都可搜索。筛选只改变屏幕上的楼，不重排原始名次。
+
+- **实景取材** 从有资料可查的公司园区、历史建筑、集团地标或生产设施选取轮廓。楼高仍由行情和当前视图决定。项目使用原创几何体，比例、装饰与现实有差异。有些原型属于集团或曾经使用的办公楼，不代表这一挂牌主体目前的注册地址。
+- **业务意象** 从产品与工艺出发。例如金融机构的交易大厅、半导体厂的洁净室和生物实验楼的设备井。即便行业相同，基座、立面、楼肩、设备和屋顶也会改变。缺少可核对的建筑资料时，图鉴会标明取材方式。
+
+### 取材记录
+
+| 挂牌               | 原型与资料                                                                                                                                | 建筑里可以找的细节         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| AAPL               | [Apple Park](https://www.apple.com/newsroom/2017/02/apple-park-opens-to-employees-in-april.html)                                          | 环形屋面包住中庭           |
+| GOOGL、GOOG        | [谷歌湾景园区](https://blog.google/company-news/inside-google/life-at-google/bay-view-campus-grand-opening/)                              | 连片采光棚的高低变化       |
+| AMZN               | [西雅图亚马逊玻璃温室](https://www.aboutamazon.com/news/workplace/amazon-spheres-seattle-inside-tour)                                     | 三个交错球壳               |
+| SPCX               | [Starbase 发射场](https://www.spacex.com/launches/starship-flight-16/)                                                                    | 发射塔的双臂和垂直导轨     |
+| JPM                | [纽约公园大道 270 号](https://www.jpmorganchase.com/newsroom/press-releases/2025/grand-opening-270-park)                                  | 外露支撑和退台             |
+| XOM                | [埃克森美孚能源中心](https://www.pickardchilton.com/work/exxonmobil-energy-center)                                                        | 大跨度的悬挑方体           |
+| ORCL               | [甲骨文红木海岸园区](https://abbae.com/project/oracle-headquarters/)                                                                      | 沿水排列的弧面玻璃塔       |
+| HSBC、0005.HK      | [香港汇丰总行大厦](https://history.hsbc.com/exhibitions/queens-road-a-unique-proposition)                                                 | 桁架悬挂的办公模块         |
+| IBM                | [沃森研究中心](https://research.ibm.com/labs/yorktown-heights)                                                                            | 弧形长廊围合庭院           |
+| C                  | [纽约原花旗中心](https://www.nyc.gov/assets/lpc/downloads/pdf/announcements/Citicorp%20601%20Lexington%20Ave%20FINAL%20160509.pdf#page=1) | 高支座和单向斜冠           |
+| T                  | [纽约原 AT&T 总部](https://www.nyc.gov/site/lpc/about/pr2018/073118.page)                                                                 | 带中央缺口的山花           |
+| CRM                | [旧金山 Salesforce Tower](https://pcparch.com/work/salesforce-tower)                                                                      | 玻璃外墙向光冠收束         |
+| CMCSA              | [费城 Comcast Technology Center](https://www.archdaily.com/927080/comcast-technology-centre-foster-plus-partners)                         | 高出屋顶的竖向脊线         |
+| TRV                | [哈特福德旅行者大厦](https://www.travelers.com/about-travelers/tower-cam)                                                                 | 层层收窄的观景塔           |
+| NKE                | [塞雷娜·威廉姆斯大楼](https://about.nike.com/en/newsroom/releases/inside-the-serena-williams-building)                                    | 三翼围合的活动空间         |
+| 601988.SH          | [中国银行北京总行](https://pei-architects.com/projects/bank-of-china-beijing-head-office-building/)                                       | 采光庭院与石材外框         |
+| 3988.HK、2388.HK   | [香港中银大厦](https://www.pcf-p.com/projects/bank-of-china-tower/)                                                                       | 三角网格与逐节收束的塔身   |
+| 601318.SH、2318.HK | [深圳平安金融中心](https://www.kpf.com/project/ping-an-finance-centre/)                                                                   | 竖肋向尖顶聚拢             |
+| 600900.SH          | [三峡水电站](https://www.ctg.com.cn/sxjt/sxgc4/bwsx/2024081104052424463/index.html)                                                       | 连续坝段与并列机组         |
+| 600600.SH、0168.HK | [青岛啤酒厂早期建筑](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202111/t20211126_3877117.shtml)                                         | 红砖厂房与双坡屋面         |
+| 000002.SZ、2202.HK | [深圳万科中心](https://www.stevenholl.com/project/vanke-center/)                                                                          | 水平悬跨的架空花园         |
+| 0700.HK            | [腾讯滨海大厦](https://www.thorntontomasetti.com/project/tencent-seafront-towers)                                                         | 不同高度的空中连廊连接双塔 |
+| 0267.HK            | [北京中信大厦](https://www.kpf.com/project/citic-tower-china-zun)                                                                         | 腰部内收、上口外展         |
+
+运行 `pnpm exec vitest run packages/city-engine/src/stockShapes.test.ts` 可检查 1,590 条挂牌的身份、模型构件上限和结构重复。远景测试先统一楼高与楼宽，忽略颜色、楼牌和朝向，再按八等分记录各构件的位置、尺寸、轮廓和形状。通过此项只表示结构组合有区别。能否凭剪影认出公司，需要另做[真人盲测](LANDMARK_STUDY.md)。
+
 ## 关掉楼牌，看建筑
 
 在「建筑图鉴」里先看屋顶和轮廓，转过一面，再看侧翼、入口与中庭。以下 12 家公司覆盖 15 条挂牌。同一家公司的不同挂牌共享设计思路，各自保留独立的形状。台积电沿用原目录中的只读证券身份。
@@ -60,15 +99,15 @@
 
 街区沿用原来的地块和道路。近处显示街具，远处用铺装区分行业。停留在远景或平移时，轻量版会合并贴图并省略细节。街区颜色只帮助认路。
 
-## v2.0 公司建筑
+## 名单与设计范围
 
 从左侧「市值 500」进入。美股、A 股和港股各选 500 家公司，按公司去重和按挂牌两种口径共涉及 1,507 条挂牌。每地保留前 530 条造型，含两种口径的补位和目录额外覆盖。名单外另有两条内置挂牌，共 1,592 条独立设计。[日期、筛选和数据缺口](TOP500.md)均在本地可查。
 
 选择「跨排名对比」，会从当前筛选结果等间隔取最多 25 家，保留最高和最低名次。首位居中，越靠后越靠外。楼高、占地和装饰按同一市场的本币市值变化，越大的公司有越高的楼体和更丰富的外立面。分档细节见[楼高与成长](GROWTH.md)。在宽屏右侧或手机的「图鉴」中看设计说明、行业和楼牌来源。图鉴等高展示便于比较造型，街区保留实际比例。
 
-**建筑如何区分**　目录中新增的 1,460 条方案各有独立的业务说明和几何参数。67 种主题分别绘制机房、精馏塔、机械臂、影棚、光学镜筒等。每栋楼另有基座、肩部比例、设备排列和朝向。行情不会改变公司身份。楼牌优先使用能核对的图形，行业图形仅用于提示业务，见[标识来源](MARKS.md)。
+**建筑如何区分**　每条挂牌都有自己的建筑名称、设计说明和造型参数。67 种主题分别绘制机房、精馏塔、机械臂、影棚、光学镜筒等。每栋楼另有基座、肩部比例、设备排列和朝向。行情不会改变公司身份。楼牌优先使用能核对的图形，行业图形仅用于提示业务，见[标识来源](MARKS.md)。
 
-内置美股、港股、A 股各 44 条股票都有自己的建筑名称和设计说明。以挂牌为单位，共 132 条。69 条采用新设计的主体布局，另外 63 条为各公司选用已有的机房、车间、银行或其他行业建筑，调整楼身比例、楼层分段或设备布局。部分公司在两地上市，建筑会保留相似的业务特征。所有造型都是从公司园区、产品或业务提炼的设计，尺寸和楼层没有按实物还原。
+内置美股、港股、A 股各 44 条股票，共 132 条。两地上市的公司会保留相似的业务特征。想看同一家公司如何在不同市场呈现，可以比较青岛啤酒的 600600.SH 和 0168.HK，或万科的 000002.SZ 和 2202.HK。
 
 版图中其他有明确挂牌编号的股票先选行业楼型，再按编号固定楼身比例、楼层分段和幕墙细节。行业资料变更时，通用楼型可能随之改变。证券价格、成交活动、排列位置和视角都不决定选型。更换交易所、品种、代码或币种后，单凭简称或相近的代码无法套用已有的公司设计。匿名展馆不会带入原股票的公司建筑。
 

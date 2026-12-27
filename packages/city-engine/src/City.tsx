@@ -7,6 +7,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // Only load the camera controller, not the entire collection of Drei helpers.
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { bindCameraKeys, cameraHint } from './cameraKeys'
+import { landmarkView } from './landmarkView'
 import {
   useEffect,
   useLayoutEffect,
@@ -400,7 +401,14 @@ function Scene(props: ViewProps) {
       zoom = baseline
     }
     if (act === 'focus' && target) to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
-    if (act === 'inspect' && target) {
+    if (act === 'inspect' && target && props.capView && towers.length === 1) {
+      const portrait = landmarkView(target.height)
+      const angle = Math.atan2(eye.x, eye.z)
+      const run = eye.length() * Math.cos(portrait.tilt)
+      eye.set(run * Math.sin(angle), run * Math.tan(portrait.tilt), run * Math.cos(angle))
+      to.set(target.x * pitch, portrait.aim, target.z * pitch)
+      zoom = baseline * portrait.zoom
+    } else if (act === 'inspect' && target) {
       // Look down the street diagonal to expose the base without moving the lot.
       const angle = Math.atan2(eye.x, eye.z)
       const lateral = eye.length() * 0.34
@@ -438,6 +446,8 @@ function Scene(props: ViewProps) {
     eyeHome,
     size.height,
     props.study,
+    props.capView,
+    towers.length,
   ])
   useLayoutEffect(() => {
     const c = controls.current

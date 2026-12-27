@@ -91,6 +91,7 @@ export function AssetArchitecture({
         <EarningsNote key={tower.id} id={tower.id} market={tower.market} />
       )}
       <h4>设计灵感</h4>
+      {model.site && <p>实景取材 · {model.site}</p>}
       <p>{model.inspiration}</p>
       <h4>建筑材料</h4>
       <p>{model.materials}</p>
