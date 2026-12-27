@@ -1,5 +1,6 @@
 import type { ShapeBuilder } from './industryShapes'
-import { isAsiaSitePlan, type SitePlan } from './sites'
+import { isGlobalSitePlan, isAsiaSitePlan, type SitePlan } from './sites'
+import { globalSiteShape } from './globalSiteShapes'
 import { siteParts } from './siteParts'
 import { asiaSiteShape } from './asiaSiteShapes'
 
@@ -11,6 +12,7 @@ export function siteShape(
   glazing: typeof import('./companyShapes').glazing,
 ) {
   const model = siteParts(b, glazing)
+  if (isGlobalSitePlan(plan)) return globalSiteShape(plan, model)
   if (isAsiaSitePlan(plan)) return asiaSiteShape(plan, model)
   const {
     part,
