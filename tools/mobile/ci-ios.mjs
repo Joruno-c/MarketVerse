@@ -6,7 +6,8 @@ import { env, platform, arch } from 'node:process'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { projectName, projectZip } from './ios.mjs'
-import { identity, root, sha256 } from './web.mjs'
+import { identity, root } from './web.mjs'
+import { checkFrame } from './ci-frame.mjs'
 
 if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
   throw Error('本脚本只在 GitHub 的一次性 Mac 上创建模拟器。')
@@ -135,13 +136,14 @@ try {
   }
   sim('install', id, production)
   sim('launch', id, identity)
-  await delay(7000)
-  const photo = join(folder, 'preview.png')
-  sim('io', id, 'screenshot', photo)
-  const image = readFileSync(photo)
-  if (image.length < 50000 || image.toString('hex', 0, 8) !== '89504e470d0a1a0a')
-    throw Error('无法获得有效帧')
-  log('预览应用 PNG', image.length, sha256(image))
+  let visible = false
+  for (let i = 0; i < 6 && !visible; i++) {
+    await delay(i === 0 ? 7000 : 3000)
+    const photo = join(folder, 'preview-' + i + '.png')
+    sim('io', id, 'screenshot', photo)
+    visible = checkFrame(readFileSync(photo))
+  }
+  if (!visible) throw Error('系统截图没有显示完整的城市街区')
   sim('terminate', id, identity)
 } finally {
   if (id && /^[A-F0-9-]{36}$/i.test(id)) {

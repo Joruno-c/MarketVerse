@@ -13,6 +13,20 @@ const context: Context = {
 }
 
 describe('Dottie 的本机路线', () => {
+  it('首次引导也区分日线与单个参考报价', () => {
+    const first = (source: string) =>
+      steps({
+        ...context,
+        real: true,
+        q: { ...quotes[0], worldQuote: true, source, mode: 'delayed' },
+      })[1]
+    const day = first('AShareAPI · 交易日日线（仅日期）')
+    expect(day.target).toBe('chart')
+    expect(day.text).toContain('收盘线')
+    expect(day.heading).not.toContain('一根 K 线')
+    expect(first('EODHD · 单股收盘').target).toBe('table')
+    expect(first('Finnhub · 逐笔成交').target).toBe('intraday')
+  })
   it('动态跟随当前证券和行情能力，缺价和组合不跳进不匹配的图表', () => {
     expect(steps(context).map((x) => x.target)).toEqual(['table', 'chart', 'building'])
     const tencent = quotes.find((q) => q.symbol === '0700.HK')!

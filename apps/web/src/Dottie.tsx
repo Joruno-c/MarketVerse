@@ -152,7 +152,8 @@ const sections = [
   ['市场与数据', ['table', 'feed', 'heat', 'flow', 'compare']],
   ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
   ['城市与视角', ['landmarks', 'building', 'focus', 'camera', 'settings']],
-  ['个人城市', ['portfolio', 'replay', 'privacy', 'safety']],
+  ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
+  ['设备', ['install']],
 ] as const
 
 function Guide(props: Props & { initial?: Topic; begin: () => void }) {

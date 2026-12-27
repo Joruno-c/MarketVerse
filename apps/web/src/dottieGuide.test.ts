@@ -25,6 +25,36 @@ test('每条推荐问题都可输入并得到对应指南', () => {
   }
 })
 
+test('换机安装、城市备份和成交数据操作各走各的入口', () => {
+  expect(operationTopic('苹果手机怎样安装？')).toBe('install')
+  expect(operationTopic('我如何备份自己的城市？')).toBe('backup')
+  expect(operationTopic('在手机上怎么打开K线')).toBe('chart')
+  expect(operationTopic('怎么在 Mac 上安装本机模型')).toBe('assistant')
+  expect(operationTopic('不是问怎么升级电脑，我的盈利是多少')).toBeUndefined()
+  expect(explain('backup', context).text).toContain('创建副本')
+  expect(explain('install', context).text).toContain('个人签名')
+})
+
+test('日期、单点参考和会话逐笔不能提供同一组图表操作', () => {
+  const live = (source: string) => ({
+    ...context,
+    real: true,
+    q: { ...quotes[0], source, worldQuote: true as const, mode: 'delayed' as const },
+  })
+  const dates = live('AShareAPI · 盘中日线（仅日期）')
+  for (const topic of ['intraday', 'chart'] as const) {
+    const next = explain(topic, dates)
+    expect(next.text).toContain('无法还原分时')
+    expect(next.text).toContain('盘中参考价不计入')
+    expect(next.link?.[0]).toBe('chart')
+    expect(explain(topic, live('EODHD · 单股收盘')).link?.[0]).toBe('table')
+    expect(explain(topic, live('AlphaDojo · 港股名义收市参考')).link?.[0]).toBe('table')
+  }
+  expect(explain('compare', dates).text).toContain('共同的已结束交易日')
+  expect(explain('chart', live('Finnhub · 逐笔成交')).link?.[0]).toBe('intraday')
+  expect(explain('chart', { ...dates, frozen: true }).link?.[0]).toBe('status')
+})
+
 test('AI 标签只把明确的使用问题转给离线索引，不拦截行情分析与否定表达', () => {
   expect(operationTopic('市值前５００在哪里？')).toBe('landmarks')
   expect(operationTopic('如何设置到价提醒')).toBe('watch')

@@ -274,6 +274,11 @@ async function single(width, height, index, symbol, route, currency) {
   await expect(summary).toBeVisible()
   if (symbol === 'AAPL' || symbol === '600519.SH') {
     await button('Dottie').first().click()
+    const guide = page.getByLabel('向 Dottie 提问', { exact: true })
+    await guide.fill('为什么分时不更新？')
+    await guide.press('Enter')
+    await expect(page.getByTestId('dottie')).toContainText('无法还原分时')
+    await expect(button('看日线')).toBeVisible()
     await button('本机核对').click()
     await page.getByLabel('向 Dottie 提交行情问题').fill('最后一个收盘价比前一天上涨了还是下跌了？')
     await button('开始解读').click()

@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { env } from 'node:process'
 import { log } from 'node:console'
-import { apkName, identity, root, sha256 } from './web.mjs'
+import { apkName, identity, root } from './web.mjs'
+import { checkFrame } from './ci-frame.mjs'
 
 if (
   env.GITHUB_ACTIONS !== 'true' ||
@@ -51,29 +52,53 @@ for (const updated of [false, true]) {
   log('通过 Android WebView', result.match(/engine=([\d.]+)/)?.[1], JSON.stringify(details))
 }
 // Start the installed application normally, without instrumentation.
-const prior = sh('logcat', '-d', '-t', '250', '-s', 'ActivityTaskManager:I')
-const ready = sh('am', 'start', '-W', '-n', identity + '/.CityActivity')
-if (!ready.includes('Status: ok')) throw Error('重启失败')
-let rendered = false
+// Discard the instrumentation task, retaining the installed app and its data.
+// A warm singleTask intent may foreground an already-drawn activity. Also,
+// logcat -t limits records *before* filtering, so busy boots lose the event.
+sh('am', 'force-stop', identity)
+const reports = () =>
+  sh('logcat', '-b', 'system', '-b', 'main', '-d', '-v', 'epoch', '-s', 'ActivityTaskManager:I')
+    .split('\n')
+    .filter((line) => line.includes(identity))
+const prior = new Set(reports())
 const launched = Date.now()
+const ready = sh(
+  'am',
+  'start',
+  '-W',
+  '-a',
+  'android.intent.action.MAIN',
+  '-c',
+  'android.intent.category.LAUNCHER',
+  '-n',
+  identity + '/.CityActivity',
+)
+if (!ready.includes('Status: ok')) throw Error('重启失败')
+log('独立冷启动', ready.replaceAll('\n', ' ').slice(-320))
+if (!ready.includes('LaunchState: COLD')) throw Error('未从桌面冷启动')
+let rendered = false
 for (let i = 0; i < 36; i++) {
   sh('sleep', '1')
-  const events = sh('logcat', '-d', '-t', '100', '-s', 'ActivityTaskManager:I')
-  const drawn = events
-    .split('\n')
-    .filter((line) => line.includes('Fully drawn ' + identity))
+  const drawn = reports()
+    .filter((line) => line.includes('Fully drawn ' + identity) && !prior.has(line))
     .at(-1)
-  if (drawn && !prior.includes(drawn)) {
+  if (drawn) {
     log('系统已确认首幅城市画面', drawn.trim().slice(-110))
     rendered = true
     break
   }
 }
-if (!rendered) throw Error('Android 未收到首页完成绘制的报告')
-log('安装后等待系统绘制回执', Date.now() - launched, 'ms')
+if (!rendered)
+  log(
+    '当前进程启动记录',
+    reports()
+      .filter((line) => !prior.has(line))
+      .slice(-6)
+      .map((l) => l.slice(-180)),
+  )
+else log('安装后等待系统绘制回执', Date.now() - launched, 'ms')
 sh('sleep', '1')
 if (!/^\d+$/.test(sh('pidof', identity))) throw Error('应用离开前台')
-const frame = adb(['exec-out', 'screencap', '-p'], true)
-if (frame.length < 50000 || frame.toString('hex', 0, 8) !== '89504e470d0a1a0a')
-  throw Error('未得到有效的模拟器画面')
-log('安装后画面 PNG', frame.length, sha256(frame))
+const visible = checkFrame(adb(['exec-out', 'screencap', '-p'], true))
+if (!rendered) throw Error('Android 未收到首页完成绘制的报告')
+if (!visible) throw Error('系统截图没有显示完整的城市街区')

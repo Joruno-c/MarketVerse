@@ -4,6 +4,7 @@
 <p align="center">
   <a href="#从源码开发">从源码运行</a> ·
   <a href="#下载体验">下载桌面版</a> ·
+  <a href="docs/MOBILE.md">手机预览</a> ·
   <a href="#从一座城看懂一只股票">六种看盘工具</a> ·
   <a href="docs/README.md">使用指南</a> ·
   <a href="https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml">跨平台验证</a>
@@ -58,13 +59,15 @@ MarketVerse 可以让这些数字有个看得见的形状。
 
 <img align="right" src="docs/screenshots/analysis-guide.png" width="265" alt="Dottie 引导查看专业图表">
 
-初次打开，先在侧栏点 **Dottie**。试着问她几句。
+初次打开 v2.3 候选版，点 **跟 Dottie 三步上手**。在行情表找一家公司，读一次图，再回到城里认出它。用 **操作索引** 可以随时重走其中一步。也可以直接问她。
 
 - **“苹果的 K 线怎么看？”** 在美股已加载 AAPL 时，点她给出的按钮直达图表。
 - **“为什么分时没线？”** 她会根据行情来源，解释可能是等待新报价、快照过期，还是只有日终数据。
 - **“怎么回看第一栋楼？”** 问她如何回放建造过程，然后去「我的帝国」打开城市回放。
 
 **操作向导**离线可用。她能带你找到入口，不会替你切换行情源、改账或交易。
+
+想把这座城带在身边，可以试用[手机预览](docs/MOBILE.md)。Android 安装 APK 后可从桌面启动。iPhone 需借助 Mac 上的 Xcode 个人签名。手机支持精选股票日线、加密行情与本机核对，完整挂牌目录和大模型在桌面版中使用。
 
 <br clear="right">
 

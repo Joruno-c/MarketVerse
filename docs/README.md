@@ -2,7 +2,7 @@
 
 | 想做什么                       | 推荐阅读顺序                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 第一次打开城市                 | [本机启动](START.md) → [Windows](WINDOWS.md) 或 [macOS 与 Linux](UNIX.md)                                                               |
+| 第一次打开城市                 | [本机启动](START.md) → [Windows](WINDOWS.md) · [macOS 与 Linux](UNIX.md) · [Android 与 iPhone 预览](MOBILE.md) |
 | 查看行情和安装本机 AI | [Dottie 向导与本机 AI](DOTTIE.md) · [专业 K 线与分时](CHARTS.md) · [热力图和多股对比](COMPARE.md) · [行业资金](FLOWS.md) · [自选监控](WATCH.md) |
 | 找一个市场或行业               | [全市场版图](WORLD.md) → [美股与加密资产](WORLD_US.md) · [A 股与港股](WORLD_ASIA.md)                                                    |
 | 核对报价是否可用               | [供应商与授权](DATA_PROVIDERS.md) → [股票行情](EQUITIES.md) · [外汇](FX.md) · [加密项目标签](CRYPTO_LABELS.md)                          |
