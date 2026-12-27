@@ -181,12 +181,24 @@ jobs:
           if [[ ! -w /dev/kvm ]]; then sudo chown "$(id -u)" /dev/kvm; fi
           image='system-images;android-36;google_apis;x86_64'
           sdkmanager --install 'emulator' "$image" >"$RUNNER_TEMP/sdk.log" || { tail -c 800 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          echo no | avdmanager create avd -n MarketVerse --device pixel_4 --package "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/phone"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/MarketVerse.avd"
+          echo no | avdmanager create avd -n MarketVerse --device pixel_4 --package "$image" --path "$avd"
+          test -s "$avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$avd" >"$ANDROID_AVD_HOME/MarketVerse.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x 'MarketVerse'
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd MarketVerse -port 5554 -accel on -no-window -no-audio -no-metrics -no-snapshot -no-boot-anim -gpu swiftshader -camera-front none -camera-back none >"$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" || true; tail -n 15 "$RUNNER_TEMP/emulator.log"' EXIT
-          timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]]; do sleep 3; done'
+          for _ in {1..130}; do
+            kill -0 "$pid"
+            if [[ "$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]]; then break; fi
+            sleep 3
+          done
+          test "$(timeout 10 adb shell getprop sys.boot_completed | tr -d "\r")" = 1
           adb shell input keyevent 82
           node tools/mobile/ci-android.mjs
 
