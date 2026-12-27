@@ -1,4 +1,4 @@
-import type { TablePoint } from '../marketReturn'
+import type { LandmarkPoint, TablePoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
 import { QuoteRow } from '../phone/QuoteRow'
 import { useLayoutEffect, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
@@ -40,7 +40,9 @@ export default function StockTable({
   cursor,
   landmarks,
   selected,
+  lookup,
 }: {
+  lookup?: Pick<LandmarkPoint, 'market' | 'symbol' | 'id'>
   market: Market
   book: StockBook
   record: PanelState
@@ -70,10 +72,16 @@ export default function StockTable({
   const [expanded, expand] = useState(false)
   const [facet, setFacet] = useState(initialPoint?.facet ?? '')
   const loading = !!record.status?.loading || (!record.status && !record.error)
+  // A rank is from a historical snapshot. Exact listing identity must
+  // survive the handoff. A search hit with a similar name is not enough.
+  const fromTower =
+    lookup?.market === market && query.trim().toUpperCase() === lookup.symbol
+      ? lookup.id
+      : undefined
   const matching = useMemo(
     () =>
       matches(
-        book.items,
+        fromTower ? book.items.filter((i) => i.id === fromTower) : book.items,
         {
           ...initial,
           order,
@@ -84,7 +92,7 @@ export default function StockTable({
         },
         stars,
       ),
-    [book.items, order, query, sector, scope, stars],
+    [book.items, order, query, sector, scope, stars, fromTower],
   )
   const facets = useMemo(() => stockFacets(matching), [matching])
   const available =
@@ -271,8 +279,9 @@ export default function StockTable({
             landmarks()
           }}
           data-testid="stock-landmarks"
+          title={lookup ? '返回市值街区，继续查看 ' + lookup.symbol : undefined}
         >
-          市值 500
+          {lookup ? '返回市值 500' : '市值 500'}
         </button>
         {!phoneBuild && (
           <span className="stk-state">
@@ -663,9 +672,11 @@ export default function StockTable({
           <p className="stk-empty">
             {loading
               ? '正在核对挂牌名单和报价…'
-              : total
-                ? '没有符合条件的股票'
-                : '未读到股票名单，请检查本机网关或重试。'}
+              : fromTower && total && !book.items.some((i) => i.id === fromTower)
+                ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
+                : total
+                  ? '没有符合条件的股票'
+                  : '未读到股票名单，请检查本机网关或重试。'}
           </p>
         )}
       </div>

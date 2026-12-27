@@ -301,6 +301,31 @@
 .lm-detail {
   padding: 23px 18px;
 }
+.lm .lm-lookup {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  margin-top: 13px;
+  padding: 7px 11px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #beebff;
+  border: 1px solid #315274;
+  background: #122d48;
+  border-radius: 9px;
+}
+.lm-lookup small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: #a5c4dd;
+}
+.lm .lm-readonly {
+  margin: 12px 0 0;
+}
 .lm-issuer {
   gap: 10px;
 }
@@ -518,6 +543,10 @@
   .lm-detail .lm-value {
     font-size: 19px;
     margin: 7px 0;
+  }
+  .lm .lm-lookup {
+    min-height: 44px;
+    margin-top: 8px;
   }
   .lm-detail .at-model {
     margin-top: 10px;

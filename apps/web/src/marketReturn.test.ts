@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { ReturnStack, taggedState, type ReturnPoint } from './marketReturn'
+import {
+  LandmarkTrips,
+  ReturnStack,
+  taggedState,
+  type ReturnPoint,
+  type LandmarkPoint,
+} from './marketReturn'
 const page: ReturnPoint = {
   market: 'HK',
   real: true,
@@ -22,6 +28,44 @@ const page: ReturnPoint = {
     facet: 'prior',
   },
 }
+it('从楼栋查价只保留本次页面的准确往返记录，不用地址栏携带查询', () => {
+  const history = new LandmarkTrips(2)
+  const view: LandmarkPoint = {
+    market: 'HK',
+    id: page.selected,
+    symbol: '0700.HK',
+    query: '滨海大厦',
+    theme: '',
+    size: 25,
+    page: 0,
+    companies: true,
+    onlySites: true,
+    focused: true,
+    day: false,
+    labels: true,
+    info: true,
+    listTop: 91,
+    detailTop: 10,
+  }
+  const city = taggedState(null, 'city')
+  const stock = taggedState(null, 'stock')
+  history.set('city', 'stock', view)
+  expect(history.city(city, '#landmarks-HK')).toEqual(view)
+  expect(history.city(city, '#landmarks-US')).toBeUndefined()
+  expect(history.lookup(stock, '#stocks-HK')).toEqual(view)
+  expect(history.lookup(stock, '#stocks-US')).toBeUndefined()
+  expect(history.lookup(stock, '#landmarks-HK')).toBeUndefined()
+  expect(history.lookup(city, '#stocks-HK')).toBeUndefined()
+  expect(history.lookup({ mvEntry: 1 }, '#stocks-HK')).toBeUndefined()
+  expect(JSON.stringify(city) + JSON.stringify(stock)).not.toMatch(/0700|滨海大厦/)
+  history.set('city', 'changed', view)
+  expect(history.lookup(stock, '#stocks-HK')).toBeUndefined()
+  history.set('second', 'next', view)
+  history.set('third', 'last', view)
+  expect(history.city(city, '#landmarks-HK')).toBeUndefined()
+  history.forget(taggedState(null, 'second'))
+  expect(history.lookup(taggedState(null, 'next'), '#stocks-HK')).toBeUndefined()
+})
 it('不同访问分开保存，历史只合并标识，超过上限淘汰', () => {
   const visits = new ReturnStack(2)
   visits.save('A', '#stocks-HK', page)

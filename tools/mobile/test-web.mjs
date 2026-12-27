@@ -222,6 +222,38 @@ async function lateFrame() {
   log('手机模拟缺少首个动画回调，仍能先绘制城市，恢复后使用正常帧循环')
 }
 
+async function landmarkQuote() {
+  const { page, calls, table, quoted } = await open(320, 658)
+  await page.goto('/#landmarks-US')
+  const query = page.getByLabel('搜索公司或排名')
+  await query.fill('Apple Park')
+  const detail = page.locator('.lm-toggle')
+  await detail.click()
+  const lookup = page.getByRole('button', { name: '在真实行情表查找 AAPL' })
+  await expect(lookup).toBeInViewport()
+  assert.deepEqual(calls, [])
+  await lookup.click()
+  await expect(table.getByLabel('搜索全部股票')).toHaveValue('AAPL')
+  const ask = table.getByLabel('查询报价 AAPL')
+  await expect(ask).toBeVisible()
+  assert(!calls.some((item) => item.startsWith('stock/')))
+  await ask.click()
+  await expect(quoted('AAPL')).toBeVisible()
+  assert.deepEqual(
+    calls.filter((item) => item.startsWith('stock/')),
+    ['stock/usAAPL'],
+  )
+  const back = table.getByTestId('stock-landmarks')
+  await expect(back).toBeInViewport()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await back.click()
+  await expect(lookup).toBeVisible()
+  await expect(query).toHaveValue('Apple Park')
+  await expect(detail).toHaveAttribute('aria-expanded', 'true')
+  await page.close()
+  log('手机从图鉴进入对应柜台，点击查询后才取价，返回时保留楼栋')
+}
+
 async function onboard() {
   const { page, city, panel, calls, streams, button, back, loaded } = await open(390, 844, true)
   await button('跟 Dottie 三步上手').click()
@@ -408,6 +440,7 @@ async function crypto() {
 
 try {
   await lateFrame()
+  await landmarkQuote()
   await onboard()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')

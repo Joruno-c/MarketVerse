@@ -1,7 +1,17 @@
-import { leaveLandmarks, switchLandmarks } from '../marketReturn'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  landmarkEntry,
+  leaveLandmarks,
+  lookupFromLandmarks,
+  switchLandmarks,
+} from '../marketReturn'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { investable } from '@marketverse/market-engine'
+import { stockQueryCode } from '@marketverse/market-engine/public'
+import { matchesInstrument, type Instrument } from '@marketverse/shared'
+import { phoneBuild } from '../phone/runtime'
 import {
   ArrowLeft,
+  ChartNoAxesCombined,
   ChevronLeft,
   ChevronRight,
   Focus,
@@ -34,7 +44,7 @@ import './Landmarks.css'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
-const currency = { US: 'USD', CN: 'CNY', HK: 'HKD' }
+const currency = { US: 'USD', CN: 'CNY', HK: 'HKD' } as const
 const units = { US: '美元', CN: '元', HK: '港元' }
 const styles = ['简约', '标准', '精装', '高阶', '旗舰']
 // Only the highest-ranked share class of an issuer represents it in company mode.
@@ -55,6 +65,7 @@ const catalogue = topCompanies.map(
       theme,
       symbol,
       cap,
+      quotedStock: kind === 'stock',
       kind: 'stock' as const,
       site: design?.site,
       key: [name, symbol, theme, exchange, intro, design?.title, design?.site, design?.section]
@@ -85,7 +96,22 @@ function tower(q: Entry, i: number, rows: Entry[]): Tower {
     busy: 0,
   }
 }
-function View({ q, t }: { q: Entry; t: Tower }) {
+function canLookup(q: Entry) {
+  if (!q.quotedStock) return false
+  const item: Instrument = {
+    id: q.id,
+    symbol: q.symbol,
+    market: q.market,
+    name: q.name,
+    kind: 'stock',
+    exchange: q.exchange,
+    currency: currency[q.market],
+    category: '股票',
+    sector: q.theme,
+  }
+  return matchesInstrument(item) && investable(item) && (!phoneBuild || !!stockQueryCode(item))
+}
+function View({ q, t, lookup }: { q: Entry; t: Tower; lookup: () => void }) {
   const design = companyDesign(t)!
   return (
     <section className="lm-detail" data-testid="landmark-detail">
@@ -110,6 +136,22 @@ function View({ q, t }: { q: Entry; t: Tower }) {
         <span>相对高度 {t.height.toFixed(2)}</span>
         <span>{styles[t.grade!]}楼体</span>
       </div>
+      {canLookup(q) ? (
+        <button
+          type="button"
+          className="lm-lookup"
+          data-testid="landmark-lookup"
+          aria-label={'在真实行情表查找 ' + q.symbol}
+          onClick={lookup}
+        >
+          <ChartNoAxesCombined size={16} aria-hidden />
+          <span>查看真实行情</span>
+          <small>{phoneBuild ? '按需查询' : '联网'}</small>
+          <ChevronRight size={14} aria-hidden />
+        </button>
+      ) : (
+        <p className="lm-note lm-readonly">仅供查看市值快照，未接入单股查询。</p>
+      )}
       <div className="at-model">
         <h3>
           <Landmark size={16} />
@@ -139,19 +181,26 @@ const cameras = [
 
 export default function Landmarks({ market }: { market: Venue }) {
   const preferences = usePrefs()
-  const [day, light] = useState(preferences.day)
-  const [labels, tag] = useState(preferences.labels)
-  const [query, search] = useState(''),
-    [theme, filter] = useState('')
-  const [size, limit] = useState(25),
-    [page, turn] = useState(0)
-  const [selected, pick] = useState('')
-  const [focused, isolate] = useState(false)
+  const [{ view, key }] = useState(landmarkEntry)
+  const [day, light] = useState(view?.day ?? preferences.day)
+  const [labels, tag] = useState(view?.labels ?? preferences.labels)
+  const [query, search] = useState(view?.query ?? ''),
+    [theme, filter] = useState(view?.theme ?? '')
+  const [size, limit] = useState(view?.size ?? 25),
+    [page, turn] = useState(view?.page ?? 0)
+  const [selected, pick] = useState(view?.id ?? '')
+  const [focused, isolate] = useState(view?.focused ?? false)
   const [command, move] = useState<{ action: CameraAction; filter?: boolean }>()
-  const [info, show] = useState(false)
+  const [info, show] = useState(view?.info ?? false)
   const list = useRef<HTMLDivElement>(null)
-  const [companies, group] = useState(true)
-  const [onlySites, selectSites] = useState(false)
+  const detail = useRef<HTMLDivElement>(null)
+  const [companies, group] = useState(view?.companies ?? true)
+  const [onlySites, selectSites] = useState(view?.onlySites ?? false)
+  useLayoutEffect(() => {
+    if (!view) return
+    if (list.current) list.current.scrollTop = view.listTop
+    if (detail.current) detail.current.scrollTop = view.detailTop
+  }, [view])
   const marketRows = useMemo(
     () =>
       catalogue
@@ -198,6 +247,26 @@ export default function Landmarks({ market }: { market: Venue }) {
   const q = visible[index],
     t = towers[index]
   const rooftop = labels && (visible.length === 1 || focused)
+  function lookup() {
+    if (!q || !canLookup(q)) return
+    lookupFromLandmarks(key, {
+      market,
+      id: q.id,
+      symbol: q.symbol,
+      query,
+      theme,
+      size,
+      page,
+      companies,
+      onlySites,
+      focused,
+      day,
+      labels,
+      info,
+      listTop: list.current?.scrollTop ?? 0,
+      detailTop: detail.current?.scrollTop ?? 0,
+    })
+  }
   const pages = Math.max(1, size ? Math.ceil(rows.length / size) : 1)
   function reset(n = 0) {
     turn(n)
@@ -387,6 +456,9 @@ export default function Landmarks({ market }: { market: Venue }) {
           <>
             <City
               capView
+              viewKey={'rank-' + key + '-' + market}
+              rememberView
+              ensureFirstPaint={phoneBuild}
               towers={towers}
               selected={q.id}
               onSelect={selectBuilding}
@@ -456,7 +528,9 @@ export default function Landmarks({ market }: { market: Venue }) {
           </div>
         )}
       </div>
-      <div className={'lm-study' + (info ? ' open' : '')}>{q && <View q={q} t={t} />}</div>
+      <div ref={detail} className={'lm-study' + (info ? ' open' : '')}>
+        {q && <View q={q} t={t} lookup={lookup} />}
+      </div>
     </div>
   )
 }

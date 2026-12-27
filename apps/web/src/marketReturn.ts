@@ -26,6 +26,83 @@ export type ReturnPoint = {
   table?: TablePoint
 }
 type State = { mvEntry?: unknown } | null
+type StockMarket = Exclude<Market, 'CRYPTO'>
+export type LandmarkPoint = {
+  market: StockMarket
+  id: string
+  symbol: string
+  query: string
+  theme: string
+  size: number
+  page: number
+  companies: boolean
+  onlySites: boolean
+  focused: boolean
+  day: boolean
+  labels: boolean
+  info: boolean
+  listTop: number
+  detailTop: number
+}
+
+// A trip to the stock table keeps its two neighbouring history entries
+// separate from the trading desk which originally opened the city. Never
+// write symbols, searches or layout preferences into a URL/history.state.
+export class LandmarkTrips {
+  private points = new Map<string, { to: string; point: LandmarkPoint }>()
+  constructor(private readonly limit = 12) {}
+  set(from: string, to: string, point: LandmarkPoint) {
+    this.points.delete(from)
+    this.points.set(from, { to, point })
+    if (this.points.size > this.limit) this.points.delete(this.points.keys().next().value!)
+  }
+  forget(state: State) {
+    if (typeof state?.mvEntry === 'string') this.points.delete(state.mvEntry)
+  }
+  city(state: State, hash: string) {
+    const from = state?.mvEntry
+    if (typeof from !== 'string') return
+    const view = this.points.get(from)?.point
+    if (
+      view &&
+      (hash === '#landmarks-' + view.market || (hash === '#landmarks' && view.market === 'US'))
+    )
+      return view
+  }
+  lookup(state: State, hash: string) {
+    const token = state?.mvEntry
+    if (typeof token !== 'string') return
+    for (const { to, point } of this.points.values()) {
+      if (to === token && hash === '#stocks-' + point.market) return point
+    }
+  }
+}
+const trips = new LandmarkTrips()
+
+export function landmarkEntry() {
+  const token = history.state?.mvEntry
+  return {
+    view: trips.city(history.state, location.hash),
+    key: typeof token === 'string' ? token : crypto.randomUUID(),
+  }
+}
+export function lookupFromLandmarks(key: string, point: LandmarkPoint) {
+  if (
+    location.hash !== '#landmarks-' + point.market &&
+    !(point.market === 'US' && location.hash === '#landmarks')
+  )
+    return
+  const dest = crypto.randomUUID()
+  trips.set(key, dest, point)
+  history.replaceState(taggedState(history.state, key), '')
+  history.pushState(taggedState(null, dest), '', '#stocks-' + point.market)
+  notifyRoute()
+}
+export function returnToLandmark() {
+  if (!trips.lookup(history.state, location.hash)) return false
+  history.back()
+  return true
+}
 export function taggedState(state: unknown, id: string) {
   return { ...(typeof state === 'object' && state !== null ? state : {}), mvEntry: id }
 }
@@ -59,7 +136,12 @@ export class ReturnStack {
 const visits = new ReturnStack()
 export function currentVisit() {
   const saved = visits.read(history.state, location.hash)
-  return { id: saved ? String(history.state.mvEntry) : crypto.randomUUID(), saved }
+  const lookup = trips.lookup(history.state, location.hash)
+  return {
+    id: saved || lookup ? String(history.state.mvEntry) : crypto.randomUUID(),
+    saved,
+    lookup,
+  }
 }
 function notifyRoute() {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
@@ -81,6 +163,7 @@ export function openLandmarks(market: Market, id: string, point?: ReturnPoint) {
 export function switchLandmarks(market: Market) {
   const hash = '#landmarks-' + market
   if (location.hash === hash) return
+  trips.forget(history.state)
   // A tab switch keeps the same verified origin one entry back.
   history.replaceState(history.state, '', hash)
   notifyRoute()

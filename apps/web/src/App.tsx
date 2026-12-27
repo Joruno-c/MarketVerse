@@ -61,7 +61,7 @@ import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
 import { publicCatalogue, mergeStocks, street } from './world/stockBook'
-import { currentVisit, openLandmarks, type TablePoint } from './marketReturn'
+import { currentVisit, openLandmarks, returnToLandmark, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
 function paintLayer(stage: string) {
   const name = 'paint-' + stage
@@ -230,12 +230,13 @@ function Markets() {
     crowd,
     labelLimit,
   } = usePrefs()
-  const [{ saved, id: visitId }] = useState(currentVisit)
+  const [{ saved, lookup: fromBuilding, id: visitId }] = useState(currentVisit)
+  const [lookup, setLookup] = useState(fromBuilding)
   const tablePoint = useRef<TablePoint | undefined>(saved?.table)
   const [portfolio] = useState(location.hash === '#portfolio')
   const entryMarket = /^#stocks-(US|HK|CN)$/.exec(location.hash)?.[1] as Market | undefined
   const [market, setMarket] = useState<Market>(saved?.market ?? entryMarket ?? 'US')
-  const [selected, select] = useState(saved?.selected ?? quotes[0].id)
+  const [selected, select] = useState(saved?.selected ?? lookup?.id ?? quotes[0].id)
   const [sheet, setSheet] = useState<AssetSheet>(saved?.sheet ?? '概览')
   // Default quotes populate the desk without fading an entire city on arrival.
   const [focused, spotlight] = useState(saved?.focused ?? false)
@@ -253,7 +254,7 @@ function Markets() {
   const [pop, show] = useState<Pop | undefined>(
     (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
   )
-  const [stockSearch, findStock] = useState('')
+  const [stockSearch, findStock] = useState(lookup?.symbol ?? '')
   const [refreshBook, reloadBook] = useState(0)
   const openBook = (query?: string) => {
     if (query !== undefined) tablePoint.current = undefined
@@ -323,7 +324,7 @@ function Markets() {
     return () => window.removeEventListener('keydown', key)
   }, [expanded, inside, empire, clearFocus])
   const [real, switchSource] = useState(
-    saved?.real ?? (!phoneBuild && (portfolio || !!entryMarket)),
+    saved?.real ?? (!!lookup || (!phoneBuild && (portfolio || !!entryMarket))),
   )
   const [cap, setCap] = useState(saved?.cap ?? false)
   const feeds = useFeeds(real, market, (phoneBuild || portfolio) && empire)
@@ -536,8 +537,13 @@ function Markets() {
   function toggleSource() {
     play(false)
     tablePoint.current = undefined
-    if (real && location.hash.startsWith('#stocks-'))
+    if (real && location.hash.startsWith('#stocks-')) {
       window.history.replaceState(null, '', location.pathname + location.search)
+      if (lookup) {
+        setLookup(undefined)
+        findStock('')
+      }
+    }
     switchSource(!real)
     openMarket(market)
     if (phoneBuild && !real && market !== 'CRYPTO') openBook('')
@@ -635,6 +641,7 @@ function Markets() {
     </div>
   )
   function landmarks() {
+    if (lookup && returnToLandmark()) return
     openLandmarks(
       market,
       visitId,
@@ -683,7 +690,9 @@ function Markets() {
       )}
       <button
         data-testid="landmarks"
-        title="按市值参观三地各 500 栋地标"
+        title={
+          lookup && real ? '返回市值街区，继续查看 ' + lookup.symbol : '按市值参观三地各 500 栋地标'
+        }
         className="landmarks-open"
         onClick={() => {
           landmarks()
@@ -1249,6 +1258,7 @@ function Markets() {
                   market={market}
                   selected={currentId}
                   search={stockSearch}
+                  lookup={lookup}
                   cursor={tablePoint}
                   landmarks={landmarks}
                   book={book ?? mergeStocks(base)}

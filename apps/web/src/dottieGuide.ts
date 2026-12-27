@@ -178,7 +178,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       }
     case 'landmarks':
       return {
-        text: '打开「市值 500」，选美股、港股或 A 股。按公司查看能跳过同一发行人的重复股类。点选一栋楼，看看它的原型和业务特征。这里按历史榜单展示，最新价格要回行情页看。',
+        text: '打开「市值 500」，选美股、港股或 A 股。按公司查看能跳过同一发行人的重复股类。点选楼栋，手机上再点「图鉴」。这里是历史榜单。支持查价的股票可点「查看真实行情」核对同一挂牌，点「返回市值 500」回到刚才的街区。',
         link: ['landmarks', '参观市值 500'],
         related: ['focus', 'building', 'table'],
       }

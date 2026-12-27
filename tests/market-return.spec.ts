@@ -15,7 +15,11 @@ async function directory(page: Page) {
         exchange: 'HKEX',
         market: 'HK',
         currency: 'HKD',
-        name: i ? '示例公司' + i : '腾讯控股',
+        name: i
+          ? i === 1 && mode.delisted
+            ? '旧代码 0700.HK 的示例公司'
+            : '示例公司' + i
+          : '腾讯控股',
         sector: '信息技术',
         category: '股票',
         quote:
@@ -51,6 +55,75 @@ async function directory(page: Page) {
   })
   return mode
 }
+for (const renderer of ['cpu', 'webgl']) {
+  test(renderer + ' · 从实景楼查同一挂牌再返回，保留楼栋、筛选和镜头', async ({ page }) => {
+    const mobile = renderer === 'cpu'
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1400, height: 880 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await directory(page)
+    await page.goto('/?renderer=' + renderer + '#landmarks-HK')
+    const only = page.getByRole('button', { name: '只看实景取材' })
+    await only.click()
+    const term = page.getByLabel('搜索公司或排名')
+    await term.fill('滨海大厦')
+    const city = page.getByTestId('city')
+    await expect(city).toHaveAttribute('data-count', '1')
+    await expect(city).toHaveAttribute('data-settled', 'true')
+    await page.locator('.lm-dock').getByTitle('旋转 45 度').click()
+    if (mobile) await page.locator('.lm-toggle').click()
+    await expect(city).toHaveAttribute('data-settled', 'true')
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    )
+    const before = await city.getAttribute('data-camera')
+    const button = page.getByRole('button', { name: '在真实行情表查找 0700.HK' })
+    await expect(button).toBeInViewport()
+    await button.click()
+    const table = page.getByTestId('stock-table')
+    await expect(table.getByLabel('搜索全部股票')).toHaveValue('0700.HK')
+    await expect(table.locator('tbody tr')).toHaveCount(1)
+    await expect(table.locator('tbody tr')).toContainText('腾讯控股')
+    expect(await page.evaluate(() => location.hash + JSON.stringify(history.state))).not.toMatch(
+      /0700|滨海/,
+    )
+    if (mobile) await table.getByTestId('stock-landmarks').click()
+    else {
+      await table.getByRole('button', { name: /^0700.HK/ }).click()
+      await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+      await page.getByTestId('landmarks').click()
+    }
+    await expect(button).toBeVisible()
+    await expect(term).toHaveValue('滨海大厦')
+    await expect(city).toHaveAttribute('data-camera', before!)
+    await expect(city).toHaveAttribute('data-count', '1')
+    if (mobile) {
+      const detail = page.locator('.lm-toggle')
+      await expect(detail).toHaveAttribute('aria-expanded', 'true')
+      await detail.click()
+    }
+    await expect(only).toHaveAttribute('aria-pressed', 'true')
+  })
+}
+test('从市值快照查价时不替换旧挂牌，也不会向只读证券提供单股查询', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const mode = await directory(page)
+  mode.delisted = true
+  await page.goto('/?renderer=cpu#landmarks-HK')
+  await page.getByTestId('landmark-lookup').click()
+  const table = page.getByTestId('stock-table')
+  await expect(table).toContainText('这份行情目录没有该挂牌')
+  await expect(table.locator('tbody tr')).toHaveCount(0)
+  await table.getByLabel('搜索全部股票').fill('1001.HK')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await page.goBack()
+  await page.getByRole('navigation', { name: '市值市场' }).getByRole('button').first().click()
+  await page.getByLabel('搜索公司或排名').fill('TSM')
+  await expect(page.getByTestId('landmark-detail')).toContainText('仅供查看市值快照')
+  await expect(page.getByTestId('landmark-lookup')).toHaveCount(0)
+})
 async function visit(page: Page) {
   const link = page.getByTestId('landmarks')
   if (!(await link.isVisible())) await page.locator('.rail-more').click()
