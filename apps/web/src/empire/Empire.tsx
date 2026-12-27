@@ -1,3 +1,4 @@
+import { phoneBuild } from '../phone/runtime'
 import {
   lazy,
   Suspense,
@@ -922,26 +923,28 @@ function PortfolioView({
               <Check size={14} />
               已保存在本机 · {summary ? label : '等待完整行情'}
             </div>
-            <div className="city-sharing">
-              {summary && (
-                <button
-                  data-testid="share-skyline"
-                  disabled={saving || shock !== null || !summary.holdings.length}
-                  title={
-                    shock !== null
-                      ? '压力测试期间不能分享'
-                      : !summary.holdings.length
-                        ? '添加持仓后可生成匿名预览'
-                        : '只在本机生成预览，确认前不会发布'
-                  }
-                  onClick={() => preview(towers)}
-                >
-                  <Share2 size={14} />
-                  分享城市外观
-                </button>
-              )}
-              <a href="#community">浏览展馆</a>
-            </div>
+            {!phoneBuild && (
+              <div className="city-sharing">
+                {summary && (
+                  <button
+                    data-testid="share-skyline"
+                    disabled={saving || shock !== null || !summary.holdings.length}
+                    title={
+                      shock !== null
+                        ? '压力测试期间不能分享'
+                        : !summary.holdings.length
+                          ? '添加持仓后可生成匿名预览'
+                          : '只在本机生成预览，确认前不会发布'
+                    }
+                    onClick={() => preview(towers)}
+                  >
+                    <Share2 size={14} />
+                    分享城市外观
+                  </button>
+                )}
+                <a href="#community">浏览展馆</a>
+              </div>
+            )}
           </aside>
           {!summary && !frame && (
             <div className="glass empty pending">

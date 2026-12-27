@@ -1,4 +1,6 @@
 import type { TablePoint } from '../marketReturn'
+import { phoneBuild } from '../phone/runtime'
+import { QuoteRow } from '../phone/QuoteRow'
 import { useLayoutEffect, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
@@ -249,7 +251,10 @@ export default function StockTable({
       .getState()
       .set({ stars: stars.includes(id) ? stars.filter((x) => x !== id) : [...stars, id] })
   return (
-    <section className="stock-table" data-testid="stock-table">
+    <section
+      className={phoneBuild ? 'stock-table phone-book' : 'stock-table'}
+      data-testid="stock-table"
+    >
       <div className="stk-line">
         <div className="stk-tabs" role="group" aria-label="股票市场">
           {(['US', 'HK', 'CN'] as const).map((m) => (
@@ -269,37 +274,52 @@ export default function StockTable({
         >
           市值 500
         </button>
-        <span className="stk-state">
-          {record.error ? '连接中断' : loading ? '正在同步' : '已读取'} ·{' '}
-          {total.toLocaleString('zh-CN')} 个股票柜台
-        </span>
-        <button
-          className="stk-refresh"
-          onClick={retry}
-          aria-label="重新读取股票目录"
-          title="重新向本机网关读取目录"
-        >
-          <RefreshCw size={15} />
-          同步
-        </button>
+        {!phoneBuild && (
+          <span className="stk-state">
+            {record.error ? '连接中断' : loading ? '正在同步' : phoneBuild ? '手机精选' : '已读取'}{' '}
+            · {total.toLocaleString('zh-CN')} 个股票柜台
+          </span>
+        )}
+        {(!phoneBuild || !!record.error) && (
+          <button
+            className="stk-refresh"
+            onClick={retry}
+            aria-label="重新读取股票目录"
+            title={phoneBuild ? '重新读取手机目录' : '重新向本机网关读取目录'}
+          >
+            <RefreshCw size={15} />
+            同步
+          </button>
+        )}
       </div>
-      <div className="stk-summary">
-        <div>
-          <strong>{total ? ((book.priced / total) * 100).toFixed(2) + '%' : '—'}</strong> 报价覆盖率
+      {phoneBuild ? (
+        <div className="phone-banner">
+          <strong>精选 {total} 只</strong>
+          <span>
+            已核对 <b>{book.priced}</b> 只 ·{' '}
+            {total ? ((book.priced / total) * 100).toFixed(2) : '—'}%
+          </span>
         </div>
-        <span>
-          有报价 <b>{book.priced}</b>
-        </span>
-        <span>
-          其中日线参考 <b>{book.daily}</b>
-        </span>
-        <span>
-          缺价 <b>{book.missing}</b>
-        </span>
-        <div className="stk-progress">
-          <i style={{ width: (total ? (100 * book.priced) / total : 0) + '%' }} />
+      ) : (
+        <div className="stk-summary">
+          <div>
+            <strong>{total ? ((book.priced / total) * 100).toFixed(2) + '%' : '—'}</strong>{' '}
+            报价覆盖率
+          </div>
+          <span>
+            有报价 <b>{book.priced}</b>
+          </span>
+          <span>
+            其中日线参考 <b>{book.daily}</b>
+          </span>
+          <span>
+            缺价 <b>{book.missing}</b>
+          </span>
+          <div className="stk-progress">
+            <i style={{ width: (total ? (100 * book.priced) / total : 0) + '%' }} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="stk-line stk-tools">
         <label>
           <Search size={15} />
@@ -308,7 +328,7 @@ export default function StockTable({
             autoComplete="off"
             aria-label="搜索全部股票"
             value={query}
-            placeholder="代码、公司、行业或 ISIN"
+            placeholder={phoneBuild ? '搜索股票代码或公司名称' : '代码、公司、行业或 ISIN'}
             onChange={(e) => {
               setQuery(e.target.value)
               jump()
@@ -326,7 +346,7 @@ export default function StockTable({
                 jump()
               }}
             >
-              {s}
+              {phoneBuild && s === '缺价' ? '待查' : s}
             </button>
           ))}
         </div>
@@ -353,77 +373,92 @@ export default function StockTable({
         >
           <option value="stable">默认排序</option>
           <option value="code">代码顺序</option>
-          <option value="gainers">涨幅优先</option>
-          <option value="losers">跌幅优先</option>
-          <option value="cap">市值优先</option>
+          {!phoneBuild && (
+            <>
+              <option value="gainers">涨幅优先</option>
+              <option value="losers">跌幅优先</option>
+              <option value="cap">市值优先</option>
+            </>
+          )}
         </select>
       </div>
-      <div className="stk-line stk-evidence">
-        <select
-          value={active}
-          aria-label="报价来源或缺价原因"
-          onChange={(e) => {
-            setFacet(e.target.value)
-            jump()
-          }}
-        >
-          <option value="">全部来源与原因 · {matching.length}</option>
-          {facets.sources.length > 0 && (
-            <optgroup label="报价来源">
-              {facets.sources.map(([name, n]) => (
-                <option value={'source:' + name} key={name}>
-                  {name} · {n}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {facets.gaps.length > 0 && (
-            <optgroup label="缺价原因">
-              {facets.gaps.map(([name, n]) => (
-                <option value={'gap:' + name} key={name}>
-                  {name} · {n}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {facets.historical > 0 && (
-            <option value="prior">缺价但有历史成交 · {facets.historical}</option>
-          )}
-        </select>
-        {facets.historical > 0 && (
-          <button
-            className="stk-prior"
-            aria-pressed={active === 'prior'}
-            onClick={() => {
-              setFacet(active === 'prior' ? '' : 'prior')
+      {phoneBuild ? (
+        <div className="phone-hint" role="status">
+          {feedback ||
+            (book.priced
+              ? '点公司或价格查看建筑和图表。'
+              : '查报价只发送该股票代码，每分钟最多两次。')}
+        </div>
+      ) : (
+        <div className="stk-line stk-evidence">
+          <select
+            value={active}
+            aria-label="报价来源或缺价原因"
+            onChange={(e) => {
+              setFacet(e.target.value)
               jump()
             }}
           >
-            历史成交 {facets.historical}
-          </button>
-        )}
-        {day && (market === 'US' || market === 'HK') && (
-          <button
-            className="stk-prior stk-more"
-            onClick={() => expand(!expanded)}
-            aria-expanded={expanded}
-            aria-controls="stk-check"
-          >
-            扩展快照
-          </button>
-        )}
-        <span>
-          {active === 'prior'
-            ? '历史成交不计入现价、楼高或估值。'
-            : info?.personalQuote
-              ? (market === 'US'
-                  ? '输入完整美股代码，展开快照可跟踪成交。'
-                  : '输入完整港股代码，展开快照可查盘中报价。') + '个人查询使用账户额度。'
-              : market === 'HK'
-                ? '历史成交单列，零成交不作现价。'
-                : '选择来源或缺价原因，查看对应股票。'}
-        </span>
-      </div>
+            <option value="">全部来源与原因 · {matching.length}</option>
+            {facets.sources.length > 0 && (
+              <optgroup label="报价来源">
+                {facets.sources.map(([name, n]) => (
+                  <option value={'source:' + name} key={name}>
+                    {name} · {n}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {facets.gaps.length > 0 && (
+              <optgroup label="缺价原因">
+                {facets.gaps.map(([name, n]) => (
+                  <option value={'gap:' + name} key={name}>
+                    {name} · {n}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {facets.historical > 0 && (
+              <option value="prior">缺价但有历史成交 · {facets.historical}</option>
+            )}
+          </select>
+          {facets.historical > 0 && (
+            <button
+              className="stk-prior"
+              aria-pressed={active === 'prior'}
+              onClick={() => {
+                setFacet(active === 'prior' ? '' : 'prior')
+                jump()
+              }}
+            >
+              历史成交 {facets.historical}
+            </button>
+          )}
+          {day && (market === 'US' || market === 'HK') && (
+            <button
+              className="stk-prior stk-more"
+              onClick={() => expand(!expanded)}
+              aria-expanded={expanded}
+              aria-controls="stk-check"
+            >
+              扩展快照
+            </button>
+          )}
+          <span>
+            {phoneBuild
+              ? '点查报价获取公开日线，点击已有报价的公司返回街区。'
+              : active === 'prior'
+                ? '历史成交不计入现价、楼高或估值。'
+                : info?.personalQuote
+                  ? (market === 'US'
+                      ? '输入完整美股代码，展开快照可跟踪成交。'
+                      : '输入完整港股代码，展开快照可查盘中报价。') + '个人查询使用账户额度。'
+                  : market === 'HK'
+                    ? '历史成交单列，零成交不作现价。'
+                    : '选择来源或缺价原因，查看对应股票。'}
+          </span>
+        </div>
+      )}
       {expanded && day && (market === 'US' || market === 'HK') && (
         <div id="stk-check" className="stk-batch">
           <div>
@@ -484,129 +519,146 @@ export default function StockTable({
         </p>
       )}
       <div className="stk-scroll" ref={scroll}>
-        <table aria-label={cities[market][0] + '全部股票'}>
-          <thead>
-            <tr>
-              <th>代码 / 公司</th>
-              <th>价格</th>
-              <th>涨跌幅</th>
-              <th>成交量</th>
-              <th>市值</th>
-              <th>来源 / 报价时间</th>
-              <th>单股核验</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((i) => {
-              const q = i.quote
-              const prior = priorPrint(i)
-              const noTrade = !!info?.stockDay && zeroTurnoverOn(i, info.stockDay)
-              const personal =
-                !q &&
-                !loading &&
-                !noTrade &&
-                info?.personalQuote &&
-                supportsPersonalQuote(i) &&
-                (!info.intradayOnly || (!!day && canCheckSnapshot(i, day)))
-              const target = book.prices.get(i.id)
-              const starred = stars.includes(i.id)
-              const daily = q && (dateOnly(q.source) || q.source === 'Tushare · 港股日终')
-              return (
-                <tr key={i.id} data-selected={selected === i.id}>
-                  <th scope="row">
-                    <div>
-                      <button
-                        className="stk-star"
-                        aria-label={(starred ? '取消自选 ' : '加入自选 ') + i.symbol}
-                        aria-pressed={starred}
-                        onClick={() => toggle(i.id)}
-                      >
-                        <Star size={15} fill={starred ? 'currentColor' : 'none'} />
-                      </button>
-                      <button
-                        title={i.name + ' · ' + i.sector + ' · ' + i.exchange}
-                        className="stk-name"
-                        onClick={() => (target ? choose(target) : void refresh(i))}
-                        disabled={!target && (!!busy || loading)}
-                      >
-                        {i.symbol}
-                        <small>{i.name}</small>
-                      </button>
-                    </div>
-                  </th>
-                  <td>
-                    {q ? displayPrice(q.price) : '—'}
-                    <small>{i.currency}</small>
-                  </td>
-                  <td className={sign(q?.change ?? NaN)}>{pct(q?.change ?? NaN)}</td>
-                  <td>{Number.isFinite(q?.volume) ? compact(q!.volume!) : '—'}</td>
-                  <td>{Number.isFinite(q?.marketCap) ? compact(q!.marketCap!) : '—'}</td>
-                  <td>
-                    {q ? (
-                      <>
-                        {q.source}
-                        {q.source === 'AlphaDojo · 港股名义收市参考' && (
-                          <small className="stk-warn">名义收市价，可能超出成交区间</small>
-                        )}
-                        {q.source === 'AlphaDojo · 美股独立日线收盘' &&
-                          !Number.isFinite(q.change) && (
-                            <small className="stk-warn">前收口径不同，仅列收盘价与成交量</small>
+        {phoneBuild ? (
+          visible.map((item) => (
+            <QuoteRow
+              key={item.id}
+              item={item}
+              selected={selected === item.id}
+              quote={book.prices.get(item.id)}
+              starred={stars.includes(item.id)}
+              toggle={() => toggle(item.id)}
+              busy={busy}
+              refresh={() => void refresh(item)}
+              choose={choose}
+              format={displayPrice}
+            />
+          ))
+        ) : (
+          <table aria-label={cities[market][0] + '全部股票'}>
+            <thead>
+              <tr>
+                <th>代码 / 公司</th>
+                <th>价格</th>
+                <th>涨跌幅</th>
+                <th>成交量</th>
+                <th>市值</th>
+                <th>来源 / 报价时间</th>
+                <th>单股核验</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((i) => {
+                const q = i.quote
+                const prior = priorPrint(i)
+                const noTrade = !!info?.stockDay && zeroTurnoverOn(i, info.stockDay)
+                const personal =
+                  !q &&
+                  !loading &&
+                  !noTrade &&
+                  info?.personalQuote &&
+                  supportsPersonalQuote(i) &&
+                  (!info.intradayOnly || (!!day && canCheckSnapshot(i, day)))
+                const target = book.prices.get(i.id)
+                const starred = stars.includes(i.id)
+                const daily = q && (dateOnly(q.source) || q.source === 'Tushare · 港股日终')
+                return (
+                  <tr key={i.id} data-selected={selected === i.id}>
+                    <th scope="row">
+                      <div>
+                        <button
+                          className="stk-star"
+                          aria-label={(starred ? '取消自选 ' : '加入自选 ') + i.symbol}
+                          aria-pressed={starred}
+                          onClick={() => toggle(i.id)}
+                        >
+                          <Star size={15} fill={starred ? 'currentColor' : 'none'} />
+                        </button>
+                        <button
+                          title={i.name + ' · ' + i.sector + ' · ' + i.exchange}
+                          className="stk-name"
+                          onClick={() => (target ? choose(target) : void refresh(i))}
+                          disabled={!target && (!!busy || loading)}
+                        >
+                          {i.symbol}
+                          <small>{i.name}</small>
+                        </button>
+                      </div>
+                    </th>
+                    <td>
+                      {q ? displayPrice(q.price) : '—'}
+                      <small>{i.currency}</small>
+                    </td>
+                    <td className={sign(q?.change ?? NaN)}>{pct(q?.change ?? NaN)}</td>
+                    <td>{Number.isFinite(q?.volume) ? compact(q!.volume!) : '—'}</td>
+                    <td>{Number.isFinite(q?.marketCap) ? compact(q!.marketCap!) : '—'}</td>
+                    <td>
+                      {q ? (
+                        <>
+                          {q.source}
+                          {q.source === 'AlphaDojo · 港股名义收市参考' && (
+                            <small className="stk-warn">名义收市价，可能超出成交区间</small>
                           )}
-                        <small>
-                          {daily
-                            ? q.timestamp.slice(0, 10) + ' · 交易日'
-                            : q.timestamp.slice(0, 19).replace('T', ' ') +
-                              ' UTC · ' +
-                              (q.source === 'Finnhub · 逐笔成交'
-                                ? '成交时间'
-                                : q.mode === 'live'
-                                  ? '实时'
-                                  : '延迟')}
-                        </small>
-                      </>
-                    ) : (
-                      <>
-                        <span className="stk-warn">{stockGap(i)}</span>
-                        {i.hkIndication && i.currency === 'HKD' && i.market === 'HK' && (
+                          {q.source === 'AlphaDojo · 美股独立日线收盘' &&
+                            !Number.isFinite(q.change) && (
+                              <small className="stk-warn">前收口径不同，仅列收盘价与成交量</small>
+                            )}
                           <small>
-                            {i.hkIndication.date} · 来源记录 {displayPrice(i.hkIndication.price)}{' '}
-                            HKD（不计价）
+                            {daily
+                              ? q.timestamp.slice(0, 10) + ' · 交易日'
+                              : q.timestamp.slice(0, 19).replace('T', ' ') +
+                                ' UTC · ' +
+                                (q.source === 'Finnhub · 逐笔成交'
+                                  ? '成交时间'
+                                  : q.mode === 'live'
+                                    ? '实时'
+                                    : '延迟')}
                           </small>
-                        )}
-                        {prior && (
-                          <small className="stk-history">
-                            历史成交 · <time dateTime={prior.date}>{prior.date}</time> ·{' '}
-                            {displayPrice(prior.price)} HKD
-                          </small>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      className="stk-fetch"
-                      disabled={!!busy || loading}
-                      aria-label={'查询报价 ' + i.symbol}
-                      onClick={() => void refresh(i)}
-                    >
-                      {busy === i.id ? '核验中' : '查报价'}
-                    </button>
-                    {personal && (
+                        </>
+                      ) : (
+                        <>
+                          <span className="stk-warn">{stockGap(i)}</span>
+                          {i.hkIndication && i.currency === 'HKD' && i.market === 'HK' && (
+                            <small>
+                              {i.hkIndication.date} · 来源记录 {displayPrice(i.hkIndication.price)}{' '}
+                              HKD（不计价）
+                            </small>
+                          )}
+                          {prior && (
+                            <small className="stk-history">
+                              历史成交 · <time dateTime={prior.date}>{prior.date}</time> ·{' '}
+                              {displayPrice(prior.price)} HKD
+                            </small>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td>
                       <button
-                        className="stk-personal"
-                        disabled={!!busy}
-                        aria-label={'用' + info.personalQuote + '核查 ' + i.symbol}
-                        onClick={() => void refresh(i, info.intradayOnly ? 'intraday' : true)}
+                        className="stk-fetch"
+                        disabled={!!busy || loading}
+                        aria-label={'查询报价 ' + i.symbol}
+                        onClick={() => void refresh(i)}
                       >
-                        {info.personalQuote}
+                        {busy === i.id ? '核验中' : '查报价'}
                       </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                      {personal && (
+                        <button
+                          className="stk-personal"
+                          disabled={!!busy}
+                          aria-label={'用' + info.personalQuote + '核查 ' + i.symbol}
+                          onClick={() => void refresh(i, info.intradayOnly ? 'intraday' : true)}
+                        >
+                          {info.personalQuote}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
         {!visible.length && (
           <p className="stk-empty">
             {loading
@@ -618,7 +670,11 @@ export default function StockTable({
         )}
       </div>
       <div className="stk-line stk-bottom">
-        <span aria-live="polite">{feedback || '点代码查看建筑。公开单股查询限每分钟两次。'}</span>
+        {phoneBuild ? (
+          <span>AShareAPI · 日线</span>
+        ) : (
+          <span aria-live="polite">{feedback || '点代码查看建筑。公开单股查询限每分钟两次。'}</span>
+        )}
         <div className="stk-pages">
           <span>{results.length} 项</span>
           <button aria-label="股票上一页" disabled={!page} onClick={() => jump(page - 1)}>
@@ -641,10 +697,16 @@ export default function StockTable({
         <p>
           {info?.source || '等待数据源'} · {info?.asOf || '等待更新'}
         </p>
-        <p>
-          仅统计已收到的股票柜台，双柜台分别计数。报价含日线参考、延迟和实时行情。缺价不按零计算。
-          {market === 'US' ? '公开源可另读最多 40 MiB 的日线分段，核实缺价股票的收盘价。' : ''}
-        </p>
+        {phoneBuild ? (
+          <p>
+            仅统计本机精选股票中的有效记录。报价按交易日显示，未取得或已过期的数据不参与估值。全市场目录请用桌面版。
+          </p>
+        ) : (
+          <p>
+            仅统计已收到的股票柜台，双柜台分别计数。报价含日线参考、延迟和实时行情。缺价不按零计算。
+            {market === 'US' ? '公开源可另读最多 40 MiB 的日线分段，核实缺价股票的收盘价。' : ''}
+          </p>
+        )}
         {info?.personalQuote && (
           <p>
             个人核查仅在点击对应来源后发出，不自动补查自选或组合。

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { phoneBuild } from './phone/runtime'
 import type { Market, Quote } from '@marketverse/shared'
 import { quotes, hkTradeSegment } from '@marketverse/market-engine'
 import { Radio, RefreshCw, ChevronRight, ArrowUpDown } from 'lucide-react'
@@ -54,7 +55,9 @@ export function SourceBadge({
       data-warning={!!snap?.error}
     >
       <Radio size={14} />
-      {row && snap ? (
+      {phoneBuild && market !== 'CRYPTO' ? (
+        '日线 · 按需查询'
+      ) : row && snap ? (
         <>
           {snap.hkProvider === 'futu'
             ? '富途 OpenD'
@@ -297,7 +300,20 @@ export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
   const currency = !fxPending && fxWait <= 0
   return (
     <div className="quote-panel">
-      <QuoteDetails state={state} market={market} now={now} privateView={privateView} />
+      {phoneBuild && market !== 'CRYPTO' ? (
+        <section className="quote-summary">
+          <h3>{cities[market][0]} · 手机选股</h3>
+          <p>
+            手机目录包含市值街区和内置公司中可核对的股票。搜索在本机进行，点「查报价」才会向
+            AShareAPI 发送该股票代码。公开查询每分钟最多两次。
+          </p>
+          <p>
+            行情只有交易日标签，可能延迟。盘中日线尚未收盘，不用于逐笔分析。股票和汇率分别核对。
+          </p>
+        </section>
+      ) : (
+        <QuoteDetails state={state} market={market} now={now} privateView={privateView} />
+      )}
       <section aria-label="外汇参考价">
         <h3>外汇参考价</h3>
         {fx ? (
@@ -334,10 +350,14 @@ export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
                 ? '正在刷新…'
                 : '请稍后刷新'}
       </button>
-      <SetupHelp required={!privateView && state?.issue === 'unconfigured'} />
-      <a className="quote-atlas" href={'#atlas-' + market}>
-        进入全市场版图，按行业查看 <ChevronRight size={15} />
-      </a>
+      {!phoneBuild && (
+        <>
+          <SetupHelp required={!privateView && state?.issue === 'unconfigured'} />
+          <a className="quote-atlas" href={'#atlas-' + market}>
+            进入全市场版图，按行业查看 <ChevronRight size={15} />
+          </a>
+        </>
+      )}
     </div>
   )
 }

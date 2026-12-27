@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { phoneBuild } from '../phone/runtime'
 import type { CorporateData, DividendNotice, Quote } from '@marketverse/shared'
 import { create } from 'zustand'
 import { z } from 'zod'
@@ -243,7 +244,7 @@ export function usePublicSelection(q: Quote, market: boolean, east: boolean, loc
   const record = cache((s) => s.get(disclosureKey(q.id, mode === 'local')))
   const { id, kind, symbol, currency, exchange } = q
   const region = q.market
-  const active = market && q.mode !== 'demo' && (kind === 'stock' || kind === 'etf')
+  const active = !phoneBuild && market && q.mode !== 'demo' && (kind === 'stock' || kind === 'etf')
   useEffect(() => {
     if (!active) return
     const load = () => {
@@ -269,6 +270,7 @@ export function usePublicSelection(q: Quote, market: boolean, east: boolean, loc
 }
 
 export function retryPublic(q: Quote, east: boolean, local = false) {
+  if (phoneBuild) return
   if (q.mode !== 'demo' && (q.kind === 'stock' || q.kind === 'etf'))
     update(
       { ...q, kind: q.kind },

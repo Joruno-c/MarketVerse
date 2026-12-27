@@ -13,6 +13,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./rankings": "./src/topCompanies.ts",
     "./lite": "./src/lite.ts"
   }
 }

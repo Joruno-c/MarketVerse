@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { phoneBuild } from './phone/runtime'
 import { persist } from 'zustand/middleware'
 import type { Market, Quote } from '@marketverse/shared'
 import { alertKey, restoreRules } from './quoteMonitor'
@@ -46,17 +47,17 @@ type Settings = {
 export const usePrefs = create<Settings & { set: (patch: Partial<Settings>) => void }>()(
   persist(
     (set, get) => ({
-      renderer: 'auto',
+      renderer: phoneBuild ? 'cpu' : 'auto',
       day: false,
       reverse: false,
-      high: true,
+      high: !phoneBuild,
       longTerm: false,
       adaptive: true,
       autoEvents: false,
       autoFilings: false,
       structure: 0.6,
-      crowd: 2,
-      labelLimit: 10,
+      crowd: phoneBuild ? 1 : 2,
+      labelLimit: phoneBuild ? 6 : 10,
       labels: true,
       reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       stars: [],

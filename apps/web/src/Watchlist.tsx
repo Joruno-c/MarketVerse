@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { phoneBuild } from './phone/runtime'
 import { Bell, BellRing, ChevronRight, Star } from 'lucide-react'
 import { quotes } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
@@ -154,8 +155,15 @@ export default function Watchlist({
       </p>
       {stars.length > watched.length && (
         <p>
-          另有 {stars.length - watched.length} 项不在精选行情范围，请到
-          <a href="#atlas">全市场版图</a>按市场查看自选。
+          另有 {stars.length - watched.length} 项不在精选行情范围，
+          {phoneBuild ? (
+            '请切换市场并核对报价。'
+          ) : (
+            <>
+              请到
+              <a href="#atlas">全市场版图</a>按市场查看自选。
+            </>
+          )}
         </p>
       )}
       {monitor.error && (

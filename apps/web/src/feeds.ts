@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedName, Market, FxSnapshot } from '@marketverse/shared'
 import { observeAdjustedDaily, withAdjustedDaily } from './ChartData'
 import { receiveMarket } from './marketRefresh'
+import { gatewayRead, phoneBuild } from './phone/runtime'
 import {
   FeedError,
   type MarketState,
@@ -15,12 +16,12 @@ import {
 
 export type { MarketState } from './quoteState'
 async function query(m: FeedName, signal: AbortSignal) {
-  const response = await fetch('/api/markets/' + m, {
+  const response = await gatewayRead('/api/markets/' + m, {
     headers: { 'X-MarketVerse': '1' },
-    signal: AbortSignal.any([
-      signal,
-      AbortSignal.timeout(m === 'HK' || m === 'CN' ? 90000 : 25000),
-    ]),
+    signal:
+      phoneBuild && m === 'CRYPTO'
+        ? signal
+        : AbortSignal.any([signal, AbortSignal.timeout(m === 'HK' || m === 'CN' ? 90000 : 25000)]),
     cache: 'no-store',
     redirect: 'error',
     mode: 'same-origin',
@@ -206,10 +207,18 @@ function useFx(enabled: boolean) {
 }
 
 export function useFeeds(real: boolean, market: Market, privateView = false) {
-  const { state: US, ...us } = useMarket('US', real, market === 'US', privateView)
-  const { state: HK, ...hk } = useMarket('HK', real, market === 'HK', privateView)
-  const { state: CN, ...cn } = useMarket('CN', real, market === 'CN', privateView)
-  const { state: CRYPTO, ...crypto } = useMarket('CRYPTO', real, market === 'CRYPTO', privateView)
+  // Phone stocks come from explicit single-counter requests in the directory.
+  // Close the public socket when leaving the crypto market on mobile.
+  const desktop = real && !phoneBuild
+  const { state: US, ...us } = useMarket('US', desktop, market === 'US', privateView)
+  const { state: HK, ...hk } = useMarket('HK', desktop, market === 'HK', privateView)
+  const { state: CN, ...cn } = useMarket('CN', desktop, market === 'CN', privateView)
+  const { state: CRYPTO, ...crypto } = useMarket(
+    'CRYPTO',
+    real && (!phoneBuild || market === 'CRYPTO'),
+    market === 'CRYPTO',
+    privateView,
+  )
   const markets = useMemo<Partial<Record<Market, MarketState>>>(
     () => ({
       ...(US && { US }),

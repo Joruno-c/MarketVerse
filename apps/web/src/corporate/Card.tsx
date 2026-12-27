@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { phoneBuild } from '../phone/runtime'
 import { ArrowUpRight, CalendarDays, ChevronRight, Landmark } from 'lucide-react'
 import type { DisclosureSource, Quote } from '@marketverse/shared'
 import { Modal } from '../Controls'
@@ -43,7 +44,12 @@ export function CorporateCard({
 }) {
   const [open, show] = useState(false)
   const record = usePublicSelection(q, market, east, local)
-  if (q.mode === 'demo' || !['stock', 'etf'].includes(q.kind) || (!market && !record?.data))
+  if (
+    phoneBuild ||
+    q.mode === 'demo' ||
+    !['stock', 'etf'].includes(q.kind) ||
+    (!market && !record?.data)
+  )
     return null
   const data = record?.data
   const preview = data && upcomingPreview(data)

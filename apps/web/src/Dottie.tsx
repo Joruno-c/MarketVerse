@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { phoneBuild } from './phone/runtime'
 import {
   ArrowRight,
   Bot,
@@ -49,7 +50,7 @@ export default function Dottie(props: Props) {
         </button>
         <button aria-pressed={ai} onClick={() => choose(true)}>
           <Sparkles size={16} />
-          AI 解读
+          {phoneBuild ? '本机核对' : 'AI 解读'}
         </button>
       </div>
       {ai ? (

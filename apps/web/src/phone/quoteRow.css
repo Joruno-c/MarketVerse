@@ -1,0 +1,242 @@
+.modal:has(.stock-table.phone-book) {
+  width: min(620px, 100vw);
+  box-sizing: border-box;
+  background: #0a1323;
+  border-color: #213854;
+  padding: 0;
+  max-height: 100dvh;
+}
+.modal:has(.stock-table.phone-book) .modal-inner {
+  padding: 14px;
+}
+.phone-book .stk-tools {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.phone-book .stk-tools select {
+  min-height: 37px;
+  max-width: none;
+  flex: 1;
+  min-width: 64px;
+}
+.phone-book .stk-line:first-child {
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.phone-book .stk-tools label {
+  flex: 1 0 100%;
+  min-height: 42px;
+  padding-inline: 12px;
+}
+.phone-book .stk-tools input {
+  font-size: 16px;
+}
+.phone-book .stk-tools input::placeholder {
+  font-size: 14px;
+}
+.phone-book .stk-bottom {
+  margin-top: 8px;
+  justify-content: space-between;
+}
+.phone-book .stk-pages {
+  margin-left: auto;
+}
+.phone-book .stk-pages button {
+  min-width: 40px;
+  min-height: 40px;
+}
+.phone-book .stk-tabs button {
+  padding: 7px 10px;
+  min-height: 32px;
+}
+.phone-book .stk-scroll {
+  max-height: max(146px, 100dvh - 440px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #304b6c transparent;
+}
+.phone-hint {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 42px;
+  font-size: 12px;
+}
+.phone-hint b {
+  color: #82d9ce;
+}
+.phone-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px 0 9px;
+  font-size: 12px;
+  color: #99aec6;
+}
+.phone-banner strong {
+  color: #ddecfb;
+  font-size: 14px;
+}
+.phone-banner b {
+  color: #80dccf;
+}
+.phone-stock {
+  background: #101e31;
+  padding: 8px 11px 8px 4px;
+  border: 1px solid #1e344e;
+  border-radius: 12px;
+  margin: 0 0 7px;
+}
+.phone-stock[data-selected='true'] {
+  background: #142b41;
+  border-color: #4c989f;
+}
+.phone-stock > div,
+.phone-stock .phone-date,
+.phone-stock button {
+  display: flex;
+  align-items: center;
+}
+.phone-stock .phone-company {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 6px 2px;
+}
+.phone-stock button {
+  min-height: 40px;
+  line-height: 1.4;
+  font-size: 13px;
+}
+.phone-stock .phone-fav {
+  color: #87a2c1;
+  width: 38px;
+  justify-content: center;
+  flex: none;
+}
+.phone-stock .phone-fav[aria-pressed='true'] {
+  color: #f2c889;
+}
+.phone-stock .brand-mark {
+  width: 33px;
+  height: 33px;
+  flex: none;
+  border-radius: 9px;
+}
+.phone-stock .phone-company span {
+  display: block;
+  min-width: 0;
+}
+.phone-stock b {
+  font-size: 15px;
+  font-weight: 650;
+  color: #e7f1ff;
+}
+.phone-stock small {
+  display: block;
+  color: #9fb6cf;
+  font-size: 12px;
+}
+.phone-stock .phone-company small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-stock .phone-query {
+  flex: none;
+  justify-content: center;
+  min-width: 75px;
+  background: #203b58;
+  color: #bcdeff;
+  border-radius: 9px;
+}
+.phone-stock .phone-price {
+  text-align: right;
+  gap: 3px;
+  margin-left: 5px;
+  justify-content: flex-end;
+  color: #74c5df;
+}
+.phone-stock .phone-again {
+  color: #8dc5ff;
+  gap: 6px;
+  padding: 0 8px;
+}
+.phone-stock button:hover,
+.phone-stock button:focus-visible {
+  color: #fff;
+  background: #28507a;
+  border-radius: 8px;
+}
+.phone-stock .phone-date {
+  border-top: 1px solid #274361;
+  margin: 4px 0 -4px 12px;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.phone-stock .phone-date small {
+  display: inline;
+  margin-left: 6px;
+}
+.phone-stock .phone-trend {
+  margin: 4px 4px 9px 14px;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: right;
+  color: #acc1dd;
+  font-size: 12px;
+}
+.phone-stock .phone-trend svg {
+  min-width: 54px;
+  max-width: 100px;
+  height: 34px;
+  color: #66c5ef;
+}
+.phone-stock .phone-trend b {
+  margin-left: 5px;
+}
+@media (max-width: 480px) {
+  .modal:has(.stock-table.phone-book) {
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .phone-book .stk-tabs button {
+    padding-inline: 8px;
+  }
+  .phone-book .stk-tools .stk-tabs {
+    flex: 0 0 100%;
+    justify-content: space-between;
+  }
+  .phone-book .stk-tools .stk-tabs button {
+    flex: 1;
+    min-width: 52px;
+  }
+}
+@media (max-width: 350px) {
+  .modal:has(.stock-table.phone-book) .modal-inner {
+    padding-inline: 10px;
+  }
+  .phone-stock .phone-company {
+    gap: 6px;
+  }
+  .phone-stock .phone-fav {
+    width: 32px;
+  }
+  .phone-stock .brand-mark {
+    width: 27px;
+    height: 27px;
+  }
+  .phone-stock b {
+    font-size: 14px;
+  }
+  .phone-stock .phone-query {
+    min-width: 66px;
+  }
+}

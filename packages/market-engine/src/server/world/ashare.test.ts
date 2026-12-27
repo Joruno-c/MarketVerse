@@ -42,6 +42,29 @@ const raw = {
 }
 const parse = (r: unknown, q = cn, now = today) => parseAShare(q, r, now)
 describe('公开单股日线与来源直接公布的换手率', () => {
+  it('A 股只展示量纲连续可核验的 K 线，港美日线和数量冲突保留价格点', () => {
+    const result = parse(raw)
+    expect(result.history.bars).toEqual(
+      result.history.points.map(({ time, value }) => ({
+        time,
+        open: 99,
+        high: 101,
+        low: 98,
+        close: value,
+        volume: 12300,
+      })),
+    )
+    for (const q of [us, hk]) expect(parse(raw, q).history.bars).toBeUndefined()
+    const gap = {
+      ...raw,
+      data: [latest, { ...raw.data[1], amount: '12300' }, { ...latest, date: '2026-12-09' }],
+    }
+    expect(parse(gap).history.points).toHaveLength(3)
+    expect(parse(gap).history.bars).toBeUndefined()
+    expect(
+      parse({ ...gap, data: [...raw.data, { ...gap.data[1], date: '2026-12-09' }] }).history.bars,
+    ).toHaveLength(2)
+  })
   it('单代码、交易日标签、最近交易日、OHLC、百分数、手数交叉校验及日线方向', () => {
     const r = parse(raw)
     expect(r.quote).toMatchObject({
@@ -77,6 +100,14 @@ describe('公开单股日线与来源直接公布的换手率', () => {
     expect(() => parse(raw, { ...hk, currency: 'CNY' })).toThrow('unsupported')
   })
   it('盘中日线不伪造时分，注意美国冬夏令、香港半日市和周末', () => {
+    const intraday = parse(
+      { ...raw, data: [...raw.data, { ...latest, date: '2026-12-09' }] },
+      cn,
+      Date.parse('2026-12-11T03:59Z'),
+    )
+    expect(intraday.quote.price).toBe(99.7)
+    expect(intraday.history.points.at(-1)?.value).toBe(99.3)
+    expect(intraday.history.bars?.at(-1)?.time).toBe(Date.parse('2026-12-10') / 1000)
     expect(parse(raw, cn, Date.parse('2026-12-11T03:59Z')).quote.source).toContain('盘中')
     expect(parse(raw, us, Date.parse('2026-12-11T14:40Z')).quote.source).toContain('盘中')
     expect(() => parse(raw, us, Date.parse('2026-12-11T14:21Z'))).toThrow('offline')

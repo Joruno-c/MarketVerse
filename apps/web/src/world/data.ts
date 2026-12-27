@@ -7,6 +7,8 @@ import {
 } from '@marketverse/shared'
 import { priceOrder, setPublicPrices } from './assets'
 import { useEffect } from 'react'
+import { gatewayRead } from '../phone/runtime'
+import { rememberStockDays } from '../ChartData'
 import type {
   Market,
   RealRow,
@@ -192,7 +194,7 @@ export const useAtlasCache = create<Store>((set) => ({
 
 async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs)
-  const r = await fetch(url, {
+  const r = await gatewayRead(url, {
     mode: 'same-origin',
     cache: 'no-store',
     redirect: 'error',
@@ -522,8 +524,10 @@ export async function stockSnapshot(item: WorldItem, source: WorldSource, signal
       (item.isin !== latest.isin || item.ref !== latest.ref || zeroTurnoverOn(latest, result.day)))
   )
     throw new Error('证券身份变更或同日成交量为零，已保留缺价说明')
-  if (!signal.aborted && source !== 'sample')
+  if (!signal.aborted && source !== 'sample') {
+    if (latest && later(latest, result.quote)) rememberStockDays(latest, result)
     useAtlasCache.getState().patch(keyFor(item.market, source), [result.quote])
+  }
   return result
 }
 export const daily = (

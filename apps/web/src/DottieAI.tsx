@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { phoneBuild } from './phone/runtime'
 import {
   ChartCandlestick,
   Check,
@@ -392,7 +393,7 @@ function Session({
     (line) => line.startsWith('当前标的占总资产') || line.startsWith('组合未持有'),
   )
   const top = summary.find((line) => line.startsWith('按持仓市值计算'))
-  const ready = !!model && model.state !== 'pending'
+  const ready = phoneBuild || (!!model && model.state !== 'pending')
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
   const previous = snapshot?.result?.topic
@@ -494,6 +495,31 @@ function Session({
       if (!plan) return alert(issues.invalid)
       if (plan.clarification) return alert(plan.clarification)
       const current = { q, input, time, brief: live }
+      if (phoneBuild) {
+        // The phone has no desktop model server. Never invent a model decision
+        // for an open question. Only show the explicitly requested facts.
+        if (!plan.focusLabel && plan.options.length > 1)
+          return alert(
+            '请说清想核对哪一项，例如「' +
+              plan.options
+                .slice(0, 3)
+                .map((row) => row.label)
+                .join('」「') +
+              '」。',
+          )
+        const answer = plan.render({ focus: 1, related: 1 })
+        if (!answer) return alert(issues.unverified)
+        if (submittedCity && !(await portfolioCurrent(submittedCity))) return stale()
+        if (signal.aborted) return
+        const label = plan.focusLabels.join('、') || plan.options[0].label
+        save({
+          ...current,
+          result: { answer, inferenceMs: 0, label, topic: plan.followUpQuestion },
+        })
+        edit('')
+        return
+      }
+      if (!model) return
       save(current)
       const res = await fetch('/api/dottie/ask', {
         ...options,
@@ -629,7 +655,7 @@ function Session({
         <div className="da-head">
           <span>
             <Cpu size={16} />
-            本机 · {model?.name ?? 'Dottie'}
+            本机 · {phoneBuild ? '逐项核对，无需模型' : (model?.name ?? 'Dottie')}
           </span>
           {snapshot && (
             <button disabled={busy} onClick={clear}>
@@ -673,7 +699,13 @@ function Session({
                   </div>
                 </div>
               )}
-              {busy && <p role="status">正在本机核对资料。若需调用模型，首次加载会稍久一些…</p>}
+              {busy && (
+                <p role="status">
+                  {phoneBuild
+                    ? '正在核对所选资料…'
+                    : '正在本机核对资料。若需调用模型，首次加载会稍久一些…'}
+                </p>
+              )}
               {snapshot?.result && (
                 <Insights
                   result={snapshot.result}
@@ -772,7 +804,9 @@ function Session({
         {ready && (
           <small className="da-note">
             <LockKeyhole size={13} />
-            仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。
+            {phoneBuild
+              ? '在手机上按规则核对，关闭后清空。大模型解读请用桌面版。'
+              : '仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。'}
           </small>
         )}
       </div>

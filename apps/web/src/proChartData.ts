@@ -1,4 +1,5 @@
 import { minuteSeries, sameSeries } from '@marketverse/market-engine'
+import { dateOnly } from '@marketverse/shared'
 import type { Quote, RealPoint, WorldBar } from '@marketverse/shared'
 import { completedCrypto, demoPoints, singleDayReference } from './ChartData'
 
@@ -146,7 +147,7 @@ export function sampleTime(time: number, zone?: Quote['market']) {
 
 export function sessionSamples(q: Quote, observations: RealPoint[]): ChartSample[] {
   if (q.mode === 'demo') return demoIntraday(q)
-  if (q.source.startsWith('Tushare') || singleDayReference(q)) return []
+  if (q.source.startsWith('Tushare') || dateOnly(q.source) || singleDayReference(q)) return []
   const end = Math.floor(Date.parse(q.timestamp) / 1000)
   if (!Number.isSafeInteger(end)) return []
   const date = sampleTime(end, q.market).slice(0, 10)

@@ -1,8 +1,27 @@
 import { history, quotes, type HistoryRange } from '@marketverse/market-engine'
-import type { Quote, RealPoint, AdjustedDaily, WorldBar } from '@marketverse/shared'
+import { gatewayRead, phoneBuild } from './phone/runtime'
+import type {
+  Quote,
+  RealPoint,
+  AdjustedDaily,
+  WorldBar,
+  StockSnapshot,
+  WorldItem,
+} from '@marketverse/shared'
 import { hkVendorFor, hkVendorTag, type HkVendor } from './hkQuotes'
 
 const nominal = 'AlphaDojo · 港股名义收市参考'
+const partialDay = 'AShareAPI · 盘中日线（仅日期）'
+const fullDay = 'AShareAPI · 交易日日线（仅日期）'
+export function stockDaySource(source: string) {
+  return source === partialDay || source === fullDay
+}
+
+// Single-symbol public responses already contain the series for this price.
+// Keep them apart from any previous, independently sourced directory history.
+function dayKey(q: Pick<Quote, 'id' | 'source' | 'timestamp' | 'price'>) {
+  return 'stock-day/' + [q.id, q.source, q.timestamp, q.price].join('/')
+}
 const singleSource = new Set([
   '腾讯财经 · 美股延迟快照',
   '腾讯财经 · 港股延迟快照',
@@ -50,6 +69,7 @@ export function demoPoints(q: Quote, range: HistoryRange): RealPoint[] {
 export function historyPath(q: Quote, range: HistoryRange) {
   if (q.mode === 'demo') throw new Error('模拟行情无需在线查询')
   if (worldHistoryNotice(q)) return ''
+  if (q.worldQuote && stockDaySource(q.source)) return dayKey(q)
   if (q.worldQuote && q.market !== 'CRYPTO')
     return '/api/world/' + q.market + '/history?mode=public&ids=' + encodeURIComponent(q.id)
   return (
@@ -205,6 +225,41 @@ function parsePoints(points: unknown): RealPoint[] {
   return points.map(({ time, value }) => ({ time, value }))
 }
 
+export function rememberStockDays(item: WorldItem, result: StockSnapshot) {
+  const { quote, history, day } = result
+  if (
+    item.id !== quote.id ||
+    item.kind !== 'stock' ||
+    quote.mode !== 'delayed' ||
+    !stockDaySource(quote.source) ||
+    quote.timestamp !== day + 'T00:00:00.000Z' ||
+    history?.daily !== true ||
+    history.source !== 'AShareAPI · 日线（复权口径未列）'
+  )
+    return
+  const key = dayKey(quote)
+  cache.delete(key)
+  try {
+    const points = parsePoints(history.points)
+    const last = points[points.length - 1]
+    const end = Date.parse(quote.timestamp) / 1000
+    if (
+      !Number.isFinite(end) ||
+      points.length > 30 ||
+      points.some((p) => p.time % 86400 !== 0) ||
+      (quote.source === partialDay
+        ? last.time >= end
+        : last.time !== end || last.value !== quote.price)
+    )
+      return
+    const bars = item.market === 'CN' ? validatedBars(history.bars, points, false) : undefined
+    if (cache.size >= 64) cache.delete(cache.keys().next().value!)
+    cache.set(key, { points, expires: Date.now() + 15 * 60000, bars })
+  } catch {
+    /* A rejected optional history cannot create a chart or invalidate a good quote. */
+  }
+}
+
 function validatedAdjusted(
   path: string,
   series: AdjustedDaily | undefined,
@@ -241,7 +296,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
   let data
   const requestedAt = Date.now()
   try {
-    response = await fetch(path, {
+    response = await gatewayRead(path, {
       headers: { 'X-MarketVerse': '1' },
       mode: 'same-origin',
       redirect: 'error',
@@ -249,7 +304,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
     })
     data = await response.json()
   } catch {
-    throw new Error('无法连接本机行情网关')
+    throw new Error(phoneBuild ? '手机未能取得这段走势，请重新查报价' : '无法连接本机行情网关')
   }
   const hk = path.startsWith('/api/history/HK/')
   if (hk && hkVendorTag(data?.hkVendor) !== (vendor ?? 'tushare'))
@@ -288,7 +343,7 @@ async function readHistory(path: string, vendor?: HkVendor) {
       ? validatedBars(data?.bars, points, path.startsWith('/api/history/CRYPTO/'))
       : undefined
   const previous = cache.get(key)?.adjustedDaily
-  const ttl = path.startsWith('/api/history/CRYPTO/') ? 60_000 : 3600_000
+  const ttl = phoneBuild || path.startsWith('/api/history/CRYPTO/') ? 60_000 : 3600_000
   if (cache.size >= 64) cache.delete(cache.keys().next().value!)
   cache.set(key, { points, expires: Date.now() + ttl, adjustedDaily, bars })
   if (adjustedDaily || previous) for (const listener of dailyListeners) listener()
@@ -300,6 +355,7 @@ export function loadHistory(path: string, vendor?: HkVendor): Promise<RealPoint[
   if (!path || vendor === 'live') return Promise.reject(new Error('当前报价没有配套的同源日线'))
   const points = cachedHistory(path, vendor)
   if (points) return Promise.resolve(points)
+  if (path.startsWith('stock-day/')) return Promise.reject(new Error('请重新查报价以核对配套日线'))
   const key = historyKey(path, vendor)
   const running = inFlight.get(key)
   if (running) return running

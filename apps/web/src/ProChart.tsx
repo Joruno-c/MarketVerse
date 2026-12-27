@@ -16,6 +16,7 @@ import {
   historyPath,
   loadHistory,
   worldHistoryNotice,
+  stockDaySource,
   singleDayReference,
 } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
@@ -227,6 +228,7 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
   const vendor = hkVendorFor(q)
   const notice = worldHistoryNotice(q)
   const singleDay = singleDayReference(q)
+  const publicDays = stockDaySource(q.source)
   const enabled =
     !demo &&
     !notice &&
@@ -266,12 +268,16 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
         .then((data) => {
           if (!active) return
           setRaw(data)
-          setStatus('已读取网关数据。')
+          setStatus(publicDays ? '已读取配套日线。' : '已读取行情数据。')
           request(false)
         })
         .catch(() => {
           if (!active) return
-          setError('日线暂不可用，请检查本机网关、来源权限或限流状态。')
+          setError(
+            publicDays
+              ? '请回到行情表重新查报价，核对配套日线。'
+              : '日线暂不可用，请检查连接、来源权限或限流状态。',
+          )
           request(false)
         })
     }, historyDelay(path))
@@ -279,7 +285,7 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
       active = false
       window.clearTimeout(timer)
     }
-  }, [busy, enabled, path, vendor])
+  }, [busy, enabled, path, vendor, publicDays])
   const daily = useMemo(() => (raw ? dailySamples(raw, bars, crypto) : []), [raw, bars, crypto])
   const samples = useMemo(
     () => (intraday ? sessionSamples(q, observations) : demo ? demoDaily(q) : daily),
@@ -321,18 +327,22 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
       : intraday
         ? demo
           ? '模拟时钟 · UTC · 成交量按样本分配'
-          : q.source.startsWith('Tushare')
-            ? '仅日终报价'
-            : zoneLabel[q.market] +
-              ' · 最近报价日 · ' +
-              (haveVolume
-                ? '分钟收盘与会话采样，量柱按完整分钟的起点标注'
-                : '本次会话采样，按观测顺序等距显示')
+          : publicDays
+            ? '仅交易日标签'
+            : q.source.startsWith('Tushare')
+              ? '仅日终报价'
+              : zoneLabel[q.market] +
+                ' · 最近报价日 · ' +
+                (haveVolume
+                  ? '分钟收盘与会话采样，量柱按完整分钟的起点标注'
+                  : '本次会话采样，按观测顺序等距显示')
         : demo
           ? '模拟日线 · 量价均为演示数据'
           : crypto
             ? 'UTC · 仅已完成日线'
-            : '未复权 · 按交易日期显示'
+            : publicDays
+              ? '复权口径未列 · 仅已结束交易日'
+              : '未复权 · 按交易日期显示'
   return (
     <section className="pc-root" data-testid="pro-chart" aria-label={q.symbol + ' 专业图表'}>
       <div className="pc-controls">
@@ -393,11 +403,13 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
         {!intraday && raw && (
           <div className="pc-refresh">
             <span>
-              {q.worldQuote
-                ? '按交易日核验 · 页面缓存 1 小时'
-                : crypto
-                  ? '缓存 1 分钟'
-                  : '页面缓存 1 小时，网关缓存 24 小时'}
+              {publicDays
+                ? '随查报价读取 · 缓存 15 分钟'
+                : q.worldQuote
+                  ? '按交易日核验 · 页面缓存 1 小时'
+                  : crypto
+                    ? '缓存 1 分钟'
+                    : '页面缓存 1 小时，网关缓存 24 小时'}
               {!crypto && !q.worldQuote && !q.source.includes('公开样本') && ' · 更新可能消耗额度'}
             </span>
             <button type="button" disabled={busy} onClick={load}>
@@ -437,16 +449,18 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
           ) : intraday ? (
             <>
               <strong>
-                {q.source.startsWith('Tushare')
-                  ? '日终行情没有盘中采样'
-                  : '分时走势需要同一天的两次不同时间报价'}
+                {publicDays
+                  ? '来源未给出成交时分，请切换到日 K。'
+                  : q.source.startsWith('Tushare')
+                    ? '日终行情没有盘中采样'
+                    : '分时走势需要同一天的两次不同时间报价'}
               </strong>
               {rows[0] && (
                 <span>
                   {sampleTime(rows[0].time, zone)} · {formatPrice(rows[0].value)} {q.currency}
                 </span>
               )}
-              {q.mode === 'delayed' && !q.source.startsWith('Tushare') && (
+              {q.mode === 'delayed' && !publicDays && !q.source.startsWith('Tushare') && (
                 <span>延迟快照过期后，可在行情面板手动刷新。不会用日线补成分钟价。</span>
               )}
               {q.mode === 'live' && <span>等待下一笔报价，休市或断线时可能没有新数据。</span>}

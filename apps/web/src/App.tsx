@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { phoneBuild } from './phone/runtime'
 import {
   Globe2,
   Map as MapIcon,
@@ -162,10 +163,11 @@ export default function App() {
       </Suspense>
     )
   if (
-    route.hash === '#atlas-bonds-CN' ||
-    route.hash === '#atlas-szbonds-CN' ||
-    route.hash === '#atlas-kraken-CRYPTO' ||
-    /^#atlas(?:-(?:file-)?(US|HK|CN|CRYPTO))?$/.test(route.hash)
+    !phoneBuild &&
+    (route.hash === '#atlas-bonds-CN' ||
+      route.hash === '#atlas-szbonds-CN' ||
+      route.hash === '#atlas-kraken-CRYPTO' ||
+      /^#atlas(?:-(?:file-)?(US|HK|CN|CRYPTO))?$/.test(route.hash))
   )
     return (
       <Suspense fallback={<div className="glass no-matches">正在打开全市场版图…</div>}>
@@ -186,7 +188,7 @@ export default function App() {
         />
       </Suspense>
     )
-  if (route.hash === '#community' || route.hash.startsWith('#community/')) {
+  if (!phoneBuild && (route.hash === '#community' || route.hash.startsWith('#community/'))) {
     return (
       <Suspense fallback={<div className="glass no-matches">正在打开城市社区…</div>}>
         <Community key={route.serial} route={route.hash} />
@@ -313,9 +315,11 @@ function Markets() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [expanded, inside, empire, clearFocus])
-  const [real, switchSource] = useState(saved?.real ?? (portfolio || !!entryMarket))
+  const [real, switchSource] = useState(
+    saved?.real ?? (!phoneBuild && (portfolio || !!entryMarket)),
+  )
   const [cap, setCap] = useState(saved?.cap ?? false)
-  const feeds = useFeeds(real, market, portfolio && empire)
+  const feeds = useFeeds(real, market, (phoneBuild || portfolio) && empire)
   const snapshot = feeds.markets[market]
   const settlement = useRef<(() => void) | undefined>(undefined)
   const simulated = useMemo(() => quotes.map((q) => tick(q, step)), [step])
@@ -524,6 +528,7 @@ function Markets() {
       window.history.replaceState(null, '', location.pathname + location.search)
     switchSource(!real)
     openMarket(market)
+    if (phoneBuild && !real && market !== 'CRYPTO') openBook('')
     // Resolve the 'first' sentinel before the feed changes its ordering.
     select(real && !quotes.some((q) => q.id === currentId) ? 'first' : currentId || selected)
   }
@@ -651,17 +656,19 @@ function Markets() {
     !book?.prices.has(selected)
   const secondary = (
     <>
-      <button
-        data-testid="atlas"
-        title="访问真实行情的全市场版图"
-        className="atlas-link"
-        onClick={() => {
-          location.hash = real ? 'atlas-' + market : 'atlas'
-        }}
-      >
-        <MapIcon size={22} />
-        全市场版图
-      </button>
+      {!phoneBuild && (
+        <button
+          data-testid="atlas"
+          title="访问真实行情的全市场版图"
+          className="atlas-link"
+          onClick={() => {
+            location.hash = real ? 'atlas-' + market : 'atlas'
+          }}
+        >
+          <MapIcon size={22} />
+          全市场版图
+        </button>
+      )}
       <button
         data-testid="landmarks"
         title="按市值参观三地各 500 栋地标"
@@ -760,7 +767,13 @@ function Markets() {
               aria-pressed={real}
               onClick={toggleSource}
               data-testid="live"
-              title={real ? '返回离线模拟' : '连接' + cities[market][0] + '精选行情与外汇'}
+              title={
+                real
+                  ? '返回离线模拟'
+                  : phoneBuild
+                    ? '打开手机行情与外汇参考价'
+                    : '连接' + cities[market][0] + '精选行情与外汇'
+              }
             >
               <Radio size={15} />
               {real ? '返回模拟' : '真实行情'}
@@ -946,7 +959,7 @@ function Markets() {
                         title="按公司或代码查找股票，查看报价覆盖率和缺价原因"
                       >
                         <TableProperties size={15} />
-                        全部股票{' '}
+                        {phoneBuild ? '手机选股' : '全部股票'}{' '}
                         <b>
                           {book
                             ? book.priced + ' / ' + book.items.length
@@ -1069,7 +1082,15 @@ function Markets() {
           {!inside &&
             !empire &&
             !towers.length &&
-            (real && !available.length && !local.length ? (
+            (phoneBuild && equities && !available.length && !local.length ? (
+              <div className="glass missing-feed" role="status">
+                <h2>{cities[market][0]} · 选一家公司</h2>
+                <p>点「查报价」核对公开日线，再点代码进入这家公司的街区。手机目录限精选股票。</p>
+                <button className="primary" onClick={() => openBook('')}>
+                  打开手机选股
+                </button>
+              </div>
+            ) : real && !available.length && !local.length ? (
               <div className="glass missing-feed" role="status">
                 <h2>
                   {snapshot?.error ? '暂无可用报价' : '正在连接' + cities[market][0] + '行情…'}
@@ -1361,11 +1382,20 @@ function Markets() {
                   拖动可旋转，滚轮缩放。触摸屏可单指旋转、双指缩放。点击楼体或标签查看资产，按 /
                   搜索。
                 </p>
-                <p>
-                  默认使用离线模拟。先选美股、港股或 A
-                  股，点击「真实行情」自动同步该市场的挂牌股票。打开「全部股票」可筛选行业、核对缺价原因或查询单股。城市优先展示自选和当前选中的股票，每次最多绘制
-                  48 栋。点击精选行情状态核对来源、时间、授权和汇率。
-                </p>
+                {phoneBuild ? (
+                  <p>
+                    手机默认离线。选好美股、港股或 A
+                    股再点「真实行情」。在手机目录点「查报价」，核验后点代码进入街区。换到加密资产可查看
+                    Kraken
+                    美元现货。联网模式同时读取欧洲央行参考汇率。未查询和缺价的股票不参与估值。
+                  </p>
+                ) : (
+                  <p>
+                    默认使用离线模拟。先选美股、港股或 A
+                    股，点击「真实行情」自动同步该市场的挂牌股票。打开「全部股票」可筛选行业、核对缺价原因或查询单股。城市优先展示自选和当前选中的股票，每次最多绘制
+                    48 栋。点击精选行情状态核对来源、时间、授权和汇率。
+                  </p>
+                )}
                 <p>
                   「行情表」可以按代码、价格、涨跌幅、成交量或市值排序，点星标加入自选。点城名旁的涨跌分布可直接打开排行。排行和分布按当前行业统计，不受「仅看上涨」或「仅看下跌」影响。
                 </p>
@@ -1379,16 +1409,25 @@ function Markets() {
                   ，无需读取个人存档。
                 </p>
                 <p>天气按钮可控制模拟天气和街景动画。点相机拍照，在预览里点击保存。</p>
-                <p>
-                  <a href="/#atlas">按市场和行业探索全市场版图</a>
-                </p>
-                <p>
-                  可在「我的帝国」预览并分享城市外观，或
-                  <a data-testid="community" href="#community">
-                    浏览城市展馆
-                  </a>
-                  。
-                </p>
+                {phoneBuild ? (
+                  <p>
+                    <a href="#landmarks-US">参观三地市值 500 街区</a> ·
+                    账户行情、全市场版图与城市展馆请使用桌面版。
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      <a href="/#atlas">按市场和行业探索全市场版图</a>
+                    </p>
+                    <p>
+                      可在「我的帝国」预览并分享城市外观，或
+                      <a data-testid="community" href="#community">
+                        浏览城市展馆
+                      </a>
+                      。
+                    </p>
+                  </>
+                )}
                 <p>
                   <a href="/#insights" target="_blank" rel="noreferrer">
                     调节波动率、VWAP 和换手率

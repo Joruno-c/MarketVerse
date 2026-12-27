@@ -4,7 +4,7 @@ import type { RealRow, RealPoint, Quote, WorldBar } from '@marketverse/shared'
 import { quotes, type HistoryRange } from '../demo'
 import { ProviderError } from '../provider'
 import { MinuteCollector } from './minutes'
-import { krakenCandle } from './world/krakenHistory'
+import { krakenCandle } from '../krakenCandle'
 
 const pairs = new Map(
   quotes.filter((q) => q.market === 'CRYPTO').map((q) => [q.symbol + '/USD', q]),
@@ -85,7 +85,8 @@ export class KrakenTicker {
         )
           this.reconnect()
       }, 2000)
-      this.guard.unref()
+      // Browsers return a numeric handle. Only Node timers hold the process open.
+      this.guard.unref?.()
       socket.onopen = () => {
         if (this.socket === socket) {
           const at = Date.now()

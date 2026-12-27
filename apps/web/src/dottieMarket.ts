@@ -1,6 +1,8 @@
-import { demoSource, quotes } from '@marketverse/market-engine'
+import { demoSource, hkLiveQuote, quotes } from '@marketverse/market-engine'
+import { topCompanies } from '@marketverse/city-engine/rankings'
+import { matchesInstrument } from '@marketverse/shared'
 import type { Quote, RealPoint } from '@marketverse/shared'
-import { cachedBars, cachedHistory, historyPath } from './ChartData'
+import { cachedBars, cachedHistory, historyPath, stockDaySource } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import {
   aggregate,
@@ -75,25 +77,62 @@ const known = (v?: number): v is number => v !== undefined && Number.isFinite(v)
 // The only strings used in the model input are local labels, normalized
 // timestamps and fields from the built-in listings. Do not forward gateway
 // or imported names, notes, user-entered text or arbitrary source identifiers.
+type Label = Pick<Quote, 'name' | 'symbol' | 'market' | 'sector' | 'currency'>
+function trustedLabel(q: Quote): Label | undefined {
+  const fixed = quotes.find((item) => item.id === q.id)
+  if (
+    fixed &&
+    fixed.kind === q.kind &&
+    (fixed.exchange === q.exchange ||
+      (q.market === 'CRYPTO' && q.mode === 'live' && q.exchange === 'KRAKEN'))
+  )
+    return fixed
+  if (
+    !q.worldQuote ||
+    !stockDaySource(q.source) ||
+    q.kind !== 'stock' ||
+    !matchesInstrument({ ...q, kind: 'stock' })
+  )
+    return
+  const item = topCompanies.find(
+    ([code, venue, , , , , , , kind]) =>
+      code === q.symbol && venue === q.exchange && kind === 'stock',
+  )
+  if (!item) return
+  const [symbol, exchange, sector, , , , name] = item
+  const market =
+    exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
+  const currency = market === 'HK' ? 'HKD' : market === 'CN' ? 'CNY' : 'USD'
+  return { name, symbol, sector, market, currency }
+}
+
 function provider(q: Quote) {
   if (q.mode === 'demo') return q.source === demoSource ? '离线模拟' : undefined
   if (q.mode === 'live') {
+    if (hkLiveQuote(q)) return '港股授权成交'
     if (q.market === 'US' && q.source === 'Finnhub') return 'Finnhub 实时成交'
     if (q.market === 'CRYPTO' && q.source === 'Kraken') return 'Kraken 实时成交'
   }
   if (q.mode === 'delayed' && q.market !== 'CRYPTO') {
+    if (
+      q.worldQuote &&
+      q.kind === 'stock' &&
+      stockDaySource(q.source) &&
+      /^\d{4}-\d\d-\d\dT00:00:00\.000Z$/.test(q.timestamp)
+    )
+      return q.source.includes('盘中') ? 'AShareAPI 盘中参考（未收盘）' : 'AShareAPI 交易日日线'
     if (hkVendorFor(q) === 'tushare') return 'Tushare 港股日终'
     if (q.source === 'EODHD · 延迟') return 'EODHD 延迟快照'
     if (q.market === 'US' && q.source === 'EODHD · 公开样本') return 'EODHD 公开延迟样本'
   }
 }
 
-function quotation(q: Quote, listing: Quote, source: string, when: number) {
+function quotation(q: Quote, listing: Label, source: string, when: number) {
   const iso = new Date(when).toISOString()
-  const stamp =
-    hkVendorFor(q) === 'tushare'
-      ? '交易日 ' + iso.slice(0, 10)
-      : iso.slice(0, 19).replace('T', ' ') + ' UTC'
+  const onlyDate = hkVendorFor(q) === 'tushare' || stockDaySource(q.source)
+  const stamp = onlyDate
+    ? '交易日 ' + iso.slice(0, 10)
+    : iso.slice(0, 19).replace('T', ' ') + ' UTC'
   const demo = q.mode === 'demo'
   const crypto = q.market === 'CRYPTO' && !demo
   const facts = [
@@ -110,9 +149,12 @@ function quotation(q: Quote, listing: Quote, source: string, when: number) {
   ]
   if (!demo) {
     const minutes = Math.floor((Date.now() - when) / 60000)
-    const elapsed =
-      hkVendorFor(q) === 'tushare' || minutes < 1 ? '' : '报价距今 ' + minutes + ' 分钟。'
-    facts.push(elapsed + '报价只代表所示时点，休市和延迟均可能导致时间差。')
+    const elapsed = onlyDate || minutes < 1 ? '' : '报价距今 ' + minutes + ' 分钟。'
+    facts.push(
+      stockDaySource(q.source)
+        ? '报价只有交易日期，未提供成交时分。盘中参考不计入已收盘日线。'
+        : elapsed + '报价只代表所示时点，休市和延迟均可能导致时间差。',
+    )
   }
   const extras: string[] = []
   if (known(q.marketCap) && q.marketCap > 0)
@@ -357,7 +399,7 @@ export function marketBrief(
   if (frozen) return unavailable('报价已失效或暂时中断')
   if (!q) return unavailable('当前没有选中可用证券')
   const source = provider(q)
-  const listing = quotes.find((item) => item.id === q.id)
+  const listing = trustedLabel(q)
   const when = Date.parse(q.timestamp)
   if (
     !source ||
@@ -388,7 +430,9 @@ export function marketBrief(
   const path =
     real && q.source !== 'Finnhub' && focus?.period !== 'intraday' ? historyPath(q, '1Y') : ''
   const raw = path ? cachedHistory(path, vendor) : undefined
-  const period = focus?.period ?? (!real || raw || vendor === 'tushare' ? 'day' : 'intraday')
+  const days = stockDaySource(q.source)
+  const period =
+    focus?.period ?? (!real || raw || vendor === 'tushare' || days ? 'day' : 'intraday')
   const session = period === 'intraday'
   const noChart = (reason: string): MarketBrief => ({
     facts: [...quoteFacts, names[period] + ' · ' + reason],
@@ -397,11 +441,13 @@ export function marketBrief(
   })
   if (!session && real && focus?.cache !== undefined && focus.cache !== historyToken(raw))
     return noChart('图表缓存已过期或变更，请在专业图表中重新检查更新。')
-  const historyHint =
-    q.source === 'Finnhub'
+  const historyHint = days
+    ? '配套日线不足或已过期，请重新查报价。'
+    : q.source === 'Finnhub' || vendor === 'live'
       ? '该来源未接入日线。'
       : '尚未加载有效日线，可在专业图表中点「加载日线」。'
   if (!session && real && !raw) return noChart(historyHint)
+  if (session && days) return noChart('只有交易日标签，不能判断分时走势。')
   if (session && vendor === 'tushare') return noChart('日终来源没有盘中样本。')
   if (!real && (!known(q.change) || q.change <= -100 || !known(q.volume) || q.volume < 0))
     return noChart('模拟样本不完整。')
@@ -441,7 +487,9 @@ export function marketBrief(
       ? '演示量价'
       : crypto
         ? 'UTC 已结束的交易日'
-        : '未复权，拆股和除息可能造成跳空'
+        : days
+          ? '复权口径未列，只比较已结束的交易日'
+          : '未复权，拆股和除息可能造成跳空'
   const facts = [...quoteFacts]
   facts.push(
     names[period] +

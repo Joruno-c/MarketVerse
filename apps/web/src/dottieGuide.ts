@@ -1,6 +1,7 @@
 import type { Market, Quote } from '@marketverse/shared'
 import type { Tool } from './AnalysisDesk'
 import { hkVendorFor } from './hkQuotes'
+import { phoneBuild } from './phone/runtime'
 
 export type Destination =
   | Tool
@@ -151,7 +152,9 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       }
     case 'assistant':
       return {
-        text: '操作向导随时可以离线回答「功能在哪里」。要读行情，到个股图表点「询问 Dottie」，选「AI 解读」，核对证券和周期。桌面版可按提示安装本地模型。只有主动勾选后才会结合组合。',
+        text: phoneBuild
+          ? '操作向导离线可用。点「本机核对」，选好公司和周期，再问具体数据。手机上按规则逐项核对，不调用大模型。想要本地模型解读，可在桌面版安装。'
+          : '操作向导随时可以离线回答「功能在哪里」。要读行情，到个股图表点「询问 Dottie」，选「AI 解读」，核对证券和周期。桌面版可按提示安装本地模型。只有主动勾选后才会结合组合。',
         related: ['privacy', 'chart', 'intraday'],
       }
     case 'start':
@@ -162,7 +165,9 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       }
     case 'table':
       return {
-        text: '在首页按 /，输入代码或公司名。也可以在行情表里点击列名排序，点一行就能定位到那栋楼。表格沿用首页行业筛选，想看更多标的可打开全市场版图。',
+        text: phoneBuild
+          ? '点顶部的放大镜，输入公司名称或代码。联网后在「手机选股」点查报价。核验通过后，点股票代码回到那栋楼。'
+          : '在首页按 /，输入代码或公司名。也可以在行情表里点击列名排序，点一行就能定位到那栋楼。表格沿用首页行业筛选，想看更多标的可打开全市场版图。',
         link: ['table', '打开行情表'],
         related: ['heat', 'compare', 'watch'],
       }
@@ -233,6 +238,12 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         related: ['feed', 'table'],
       }
     case 'feed':
+      if (phoneBuild)
+        return {
+          text: '点「真实行情」后会读取欧洲央行参考汇率。股票只在你点查报价时发送公开代码，每分钟最多查两次。手机日线只有交易日期，盘中数据可能延迟。加密资产使用 Kraken 美元现货，离开市场后断开。',
+          link: c.real && c.market !== 'CRYPTO' ? ['table', '打开手机选股'] : status,
+          related: ['table', 'privacy'],
+        }
       return {
         text: !c.real
           ? '当前是离线模拟。关闭向导，在首页选好市场，再点「真实行情」才会联网。查看个股旁的来源和时间，实时、延迟和日终数据的更新频率不同。'
