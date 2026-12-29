@@ -35,7 +35,16 @@
 
 四项资料的本次核查日期均为 2026 年 12 月 25 日。未取得可确认下列完整条件的合同或供应商书面授权。任一条件不明时保持完整分钟能力禁用，不增加付费，也不通过延迟行情猜测实时成交。
 
-2026 年 12 月 30 日补查长桥。其[定价说明](https://open.longbridge.com/zh-CN/pricing)列出港股一档推广免费，[行情概览](https://open.longbridge.com/zh-CN/docs/quote/overview)却将基础港股行情列为约 15 分钟延迟且不推送，把实时推送列在单独的行情权限下。[模拟账户说明](https://open.longbridge.com/zh-CN/docs/qa/general)区分账户地区，行情权限仍取决于应用授权。仅凭推广页、模拟账户或[推送消息格式](https://open.longbridge.com/zh-CN/docs/quote/push/trade)无法确认当前用户有五只港股的免费实时逐笔权限。未开通交易账户，未订购行情，未启用这个来源。若将来能确认免费的只读行情权限，仍须核对以下各项。
+2026 年 12 月 30 日补查长桥。其[定价说明](https://open.longbridge.com/zh-CN/pricing)列出港股一档推广免费，[行情概览](https://open.longbridge.com/zh-CN/docs/quote/overview)却将基础港股行情列为约 15 分钟延迟且不推送，把实时推送列在单独的行情权限下。[模拟账户说明](https://open.longbridge.com/zh-CN/docs/qa/general)区分账户地区，行情权限仍取决于应用授权。仅凭推广页、模拟账户或[推送消息格式](https://open.longbridge.com/zh-CN/docs/quote/push/trade)无法确认当前用户有五只港股的免费实时逐笔权限。未开通交易账户，未订购行情，未启用这个来源。
+同日也核对了以下不要求项目先行付费的入口，暂未找到可用当前账户验证五只港股的第二条免费逐笔路径。
+
+| 来源 | 已核对的免费范围 | 为什么不能计入本次逐笔验收 |
+| --- | --- | --- |
+| [微牛香港](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/overview/) | 行情概览列出港股一档免费 | [测试账户](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/getting-started/)仅开放 AAPL。[进阶报价](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/subscribe-quotes/)含逐笔，应用与接口权限分开。无当前用户港股逐笔授权证明 |
+| [老虎证券](https://docs.itigerup.com/docs/permission) | 港股 BMP 可按次手动刷新 | 不提供连续逐笔。历史数据和订阅数量额度不能证明实时权限 |
+| [AllTick](https://alltick.co/blog/hk-stock-data-api) | 免费档供支持的示例产品联调 | [方案说明](https://alltick.co/blog/how-to-choose-the-right-alltick-plan)将逐笔更新列入付费扩展，尚无五只股票的免费连续推送证据 |
+
+本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
 | 核查项 | 供应商与账户需提供的证据 | 本机边界 |
 | --- | --- | --- |
