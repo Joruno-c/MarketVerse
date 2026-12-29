@@ -32,14 +32,13 @@
     return true
   }
   var check
+  var started = false
   function firstPaint() {
     root = root || document.getElementById('root')
-    if (root && root.childElementCount) {
-      var loading = document.getElementById('arrival')
-      if (loading) {
-        window.performance.mark('city-app')
-        loading.remove()
-      }
+    // The common startup page lives inside #root and React replaces it on mount.
+    if (!started && root && root.childElementCount && !document.getElementById('arrival')) {
+      started = true
+      window.performance.mark('city-app')
       var warning = document.getElementById('launch-help')
       if (warning) warning.remove()
     }
@@ -63,7 +62,7 @@
   window.addEventListener('DOMContentLoaded', function () {
     firstPaint()
     setTimeout(function () {
-      if (!root || root.childElementCount || document.getElementById('launch-help')) return
+      if (!root || started || document.getElementById('launch-help')) return
       var loading = document.getElementById('arrival')
       if (loading) loading.remove()
       var message = document.createElement('section')

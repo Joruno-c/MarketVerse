@@ -230,6 +230,46 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
   }
 }
 
+async function startupRecovery() {
+  const page = await browser.newPage({
+    baseURL: origin,
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  let interrupt = true
+  let failed = 0
+  await page.clock.install()
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    const file = url.pathname.slice(1) || 'index.html'
+    if (url.origin !== origin || !assets.has(file)) {
+      issues.push('启动重试不应访问网络')
+      return route.abort()
+    }
+    if (interrupt && file.endsWith('.js') && file !== 'boot.js') {
+      failed++
+      return route.abort('failed')
+    }
+    return route.fulfill({ path: assertFile(join(webOutput, 'web'), file) })
+  })
+  await page.goto('/')
+  assert(failed > 0)
+  await expect(page.locator('#arrival')).toBeVisible()
+  await expect(page.locator('#arrival details')).toBeHidden()
+  await page.evaluate(() => localStorage.setItem('startup-sentinel', '保留'))
+  await page.clock.fastForward(19000)
+  const retry = page.locator('#launch-help')
+  await expect(retry).toContainText('重试不会删除已保存的城市')
+  interrupt = false
+  await retry.getByRole('button', { name: '重新打开' }).click()
+  await expect(page.getByTestId('city')).toHaveAttribute('data-ready', 'true', { timeout: 25000 })
+  assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
+  await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
+  await page.close()
+  log('手机脚本中断后仅允许本机资源，重新打开保留已保存的城市')
+}
+
 async function lateFrame() {
   const { page, city } = await open(402, 874, true, true)
   const first = await page.evaluate(() => {
@@ -465,6 +505,7 @@ async function crypto() {
 }
 
 try {
+  await startupRecovery()
   await lateFrame()
   await landmarkQuote()
   await onboard()

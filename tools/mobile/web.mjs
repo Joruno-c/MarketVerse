@@ -73,10 +73,7 @@ export function inject(html, ios) {
         policies(ios) +
         '" />\n    <meta name="referrer" content="no-referrer" />\n    <script src="/boot.js"></script>',
     )
-    .replace(
-      '<body>',
-      '<body style="margin:0;background:#08101e"><section id="arrival" role="status" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;color:#deebfd;background:radial-gradient(ellipse at center,#142c47 0%,#08101e 65%);font:500 15px/1.6 system-ui,sans-serif"><img src="/mark.svg" alt="" width="58" height="58" style="margin:auto"/><b style="font-size:25px;margin:12px 0 6px">MarketVerse</b><span style="color:#a0bcd4">正在打开本机的金融城市…</span></section>',
-    )
+    .replace('<body>', '<body data-phone style="margin:0;background:#08101e">')
 }
 
 // The generated manifests live beside web/, never under a served URL. Do not
