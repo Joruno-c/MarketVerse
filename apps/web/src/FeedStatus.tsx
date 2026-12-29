@@ -197,6 +197,13 @@ function QuoteDetails({
             {state.hkProvider === 'futu' ? '富途 OpenD · 港元柜台' : row.source}
           </div>
           <Coverage state={state} />
+          {row.source === 'Finnhub' &&
+            !privateView &&
+            (state.expected ?? 0) > state.rows.length && (
+              <p data-testid="missing-us">
+                已收到的股票继续更新。缺报股票有新成交时可先显示价格，昨收未核实前不计算涨跌。网关会在一分钟后尝试补取缺失的快照。
+              </p>
+            )}
           <QuoteTimes rows={state.rows} />
           {state.expires && (
             <div className="quote-times" data-testid="quote-cache">
@@ -236,6 +243,16 @@ function QuoteDetails({
         )
       )}
       {!privateView && state?.issue === 'unconfigured' && <SetupActions />}
+      {!privateView &&
+        market === 'CRYPTO' &&
+        state?.error &&
+        state.stream &&
+        !state.rows.length && (
+          <p data-testid="kraken-reconnect">
+            暂时收不到 Kraken
+            行情。请检查网络并保持当前市场打开，无需填写密钥。恢复前不会用模拟价格补齐。
+          </p>
+        )}
       {!!state?.frozen?.length && (
         <p className="quote-warning">
           {state.frozen.length} 栋建筑保留上次高度，旧价不参与当前估值。

@@ -245,6 +245,9 @@ test('美股切换行情保留选股，只更新已订阅报价，不调用延�
   expect(state.calls).toEqual([])
   await live.click()
   await expect(page.getByTestId('feed-status')).toContainText('Finnhub 实时 · 2/6')
+  await page.getByTestId('feed-status').click()
+  await expect(page.getByTestId('missing-us')).toContainText('一分钟后尝试补取缺失的快照')
+  await page.keyboard.press('Escape')
   await expect(selected).toHaveText('AAPL')
   await expect(page.getByTestId('quote-fallback')).toHaveCount(0)
   await expect(page.locator('.detail .price')).toContainText('$211.00')
@@ -260,6 +263,30 @@ test('美股切换行情保留选股，只更新已订阅报价，不调用延�
   await live.click()
   await expect(page.locator('.detail .source')).toContainText('模拟数据')
   await expect(selected).toHaveText('AAPL')
+})
+
+test('加密推送离线时说明如何恢复，重连后清除告警且不要求个人密钥', async ({ page }) => {
+  await openOffline(page)
+  let offline = true
+  await page.route('**/api/markets/CRYPTO', (r) =>
+    offline
+      ? r.fulfill({ status: 503, json: { code: 'offline', stream: true, retryAfterMs: 3000 } })
+      : r.fallback(),
+  )
+  await page.getByTestId('market-CRYPTO').click()
+  await page.getByTestId('live').click()
+  const badge = page.getByTestId('feed-status')
+  await expect(badge).toContainText('等待重连')
+  await badge.click()
+  await expect(page.getByTestId('kraken-reconnect')).toContainText('无需填写密钥')
+  await expect(page.getByTestId('quote-setup')).toBeHidden()
+  await expect(
+    page.getByRole('region', { name: '精选行情' }).getByTestId('quote-setup'),
+  ).toHaveCount(0)
+  offline = false
+  await expect(page.getByTestId('quote-mode')).toHaveText('实时')
+  await expect(page.getByTestId('kraken-reconnect')).toHaveCount(0)
+  await expect(page.getByTestId('quote-coverage')).toContainText('2/48')
 })
 
 async function visibility(page: Page, hidden: boolean) {

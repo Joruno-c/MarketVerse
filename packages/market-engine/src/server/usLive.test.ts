@@ -534,6 +534,135 @@ it('单个无效报价只影响对应股票；成交缺少昨收则不伪造涨�
   live.close()
 })
 
+it('单只快照超时时保留其余五只和原连接，新成交可用但不补昨收或重复消耗额度', async () => {
+  const { live, start, request, sockets, connect } = setup(async (url) => {
+    if (String(url).endsWith('AAPL')) throw new DOMException('private request', 'TimeoutError')
+    return Response.json(base)
+  })
+  const seen: string[] = []
+  live.observer = (e) => seen.push(e.kind + ' ' + e.id)
+  const rows = await start()
+  expect(rows).toHaveLength(5)
+  expect(rows.some((q) => q.id.includes(':AAPL:'))).toBe(false)
+  expect(seen.filter((s) => s.startsWith('snapshot '))).toHaveLength(5)
+  expect(seen.filter((s) => s.startsWith('reject '))).toEqual(['reject NASDAQ:stock:AAPL:USD'])
+  sockets[0].trades({ s: 'AAPL', p: 106, t: closeTime + 400 })
+  const current = await live.read()
+  expect(current).toHaveLength(6)
+  expect(current[1]).toMatchObject({ id: 'NASDAQ:stock:AAPL:USD', price: 106 })
+  expect(current[1]).not.toHaveProperty('change')
+  expect(current[1]).not.toHaveProperty('absoluteChange')
+  expect(sockets[0].close).not.toHaveBeenCalled()
+  expect(connect).toHaveBeenCalledTimes(1)
+  expect(request).toHaveBeenCalledTimes(6)
+  live.close()
+})
+
+it.each([401, 403, 429, 503])(
+  '单只 HTTP %i 涉及权限或限流时仍停止整批，不能走降级路径',
+  async (status) => {
+    const { live, start, request, sockets } = setup(async (url) =>
+      String(url).endsWith('AAPL')
+        ? new Response(null, { status, headers: { 'Retry-After': '85' } })
+        : Response.json(base),
+    )
+    const code = status === 429 || status === 503 ? 'throttled' : 'unconfigured'
+    await expect(start()).rejects.toMatchObject({
+      code,
+      ...(code === 'throttled' && { retryAfterMs: 85000 }),
+    })
+    await expect(live.read()).rejects.toMatchObject({ code })
+    expect(sockets[0].close).toHaveBeenCalledOnce()
+    expect(request).toHaveBeenCalledTimes(6)
+  },
+)
+
+it('等待一分钟后只修复缺的快照，慢请求不影响实时成交或触发并行补拉', async () => {
+  const open = Date.parse('2026-12-14T14:31:00Z')
+  vi.setSystemTime(open)
+  let finish!: (r: Response) => void
+  const back = new Promise<Response>((done) => {
+    finish = done
+  })
+  const ok = { c: 120, t: open / 1000, pc: 105 }
+  const { live, request, sockets, start } = setup(async (url) =>
+    String(url).endsWith('AAPL') ? new Response(null, { status: 502 }) : Response.json(ok),
+  )
+  const snapshots: string[] = []
+  live.observer = (e) => {
+    if (e.kind === 'snapshot') snapshots.push(e.id)
+  }
+  const first = await start()
+  expect(first).toHaveLength(5)
+  request.mockImplementationOnce(() => back)
+  vi.setSystemTime(open + 59_999)
+  sockets[0].trades({ s: 'AAPL', p: 130, t: Date.now(), v: 10 })
+  expect((await live.read())[1].change).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(6)
+  vi.setSystemTime(open + 60_000)
+  await Promise.all([live.read(), live.read()])
+  expect(request).toHaveBeenCalledTimes(7)
+  expect(request.mock.calls[6][0]).toBe('https://finnhub.io/api/v1/quote?symbol=AAPL')
+  vi.setSystemTime(open + 60_030)
+  sockets[0].trades({ s: 'AAPL', p: 132, t: Date.now(), v: 5 })
+  const pending = (await live.read())[1]
+  expect(pending.price).toBe(132)
+  expect(pending.change).toBeUndefined()
+  finish(Response.json({ ...ok, pc: 110 }))
+  await vi.waitFor(() => expect(snapshots).toHaveLength(6))
+  const restored = (await live.read())[1]
+  expect(restored.price).toBe(132)
+  expect(restored.change).toBeCloseTo(20)
+  expect(restored.absoluteChange).toBe(22)
+  vi.setSystemTime(open + 120_100)
+  await live.read()
+  expect(request).toHaveBeenCalledTimes(7)
+  expect(sockets).toHaveLength(1)
+  live.close()
+})
+
+it('补拉遇到 429 时遵守 Retry-After，停止当前流和进一步自愈', async () => {
+  const { live, start, request, sockets } = setup(async (url) =>
+    String(url).endsWith('AMZN') ? Response.json({ t: 0, c: 0 }) : Response.json(base),
+  )
+  expect(await start()).toHaveLength(5)
+  const now = Date.now()
+  request.mockResolvedValueOnce(
+    new Response(null, { status: 429, headers: { 'Retry-After': '87' } }),
+  )
+  vi.setSystemTime(now + 60_001)
+  await live.read()
+  await vi.waitFor(() => expect(sockets[0].close).toHaveBeenCalledOnce())
+  vi.setSystemTime(now + 105_000)
+  await expect(live.read()).rejects.toMatchObject({ code: 'throttled' })
+  expect(request).toHaveBeenCalledTimes(7)
+  expect(sockets).toHaveLength(1)
+  live.close()
+})
+
+it('旧会话结束后迟到的补拉包不能覆盖新会话的同名股票', async () => {
+  let finish!: (r: Response) => void
+  const back = new Promise<Response>((done) => {
+    finish = done
+  })
+  const { live, request, start } = setup(async (url) =>
+    String(url).endsWith('MSFT') ? Response.json({}) : Response.json(base),
+  )
+  await start()
+  request.mockImplementationOnce(() => back)
+  vi.setSystemTime(Date.now() + 60_010)
+  await live.read()
+  expect(request).toHaveBeenCalledTimes(7)
+  live.close()
+  request.mockImplementation(async () => Response.json({ ...base, c: 110 }))
+  expect(await start()).toHaveLength(6)
+  finish(Response.json({ ...base, c: 500, t: base.t + 100 }))
+  await vi.advanceTimersByTimeAsync(1)
+  expect((await live.read()).every((row) => row.price === 110)).toBe(true)
+  expect(request).toHaveBeenCalledTimes(13)
+  live.close()
+})
+
 it.each([401, 403, 429, 503, 500])(
   'HTTP %i 安全失败，没有二次来源，也不重复使用额度',
   async (status) => {

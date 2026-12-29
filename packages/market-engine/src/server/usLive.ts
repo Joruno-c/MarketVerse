@@ -44,6 +44,9 @@ type Stream = {
   abort: AbortController
   ready: Promise<void>
   opened: number
+  missing: Set<string>
+  retrySeedAt: number
+  repairing: boolean
 }
 
 function valid(time: number) {
@@ -69,7 +72,7 @@ async function snapshot(
     redirect: 'error',
   })
   if (!result.ok || !result.body) {
-    await result.body?.cancel()
+    await result.body?.cancel().catch(() => {})
     if (result.status === 401 || result.status === 403) throw new ProviderError('unconfigured')
     if (result.status === 429 || (result.status === 503 && result.headers.has('retry-after'))) {
       throw new ProviderError('throttled', retryDelay(result.headers.get('retry-after')))
@@ -261,7 +264,7 @@ export class UsLive {
     return new ProviderError(this.reason, Math.max(0, this.retryAt - Date.now()))
   }
 
-  private async seed(stream: Stream) {
+  private async seed(stream: Stream, targets = listings) {
     const now = Date.now()
     // Six REST requests per startup, bounded even during repeated disconnects.
     this.batches = this.batches.filter((at) => now - at < 60_000)
@@ -269,18 +272,37 @@ export class UsLive {
       throw new ProviderError('throttled', 60_000 - (now - this.batches[0]))
     this.batches.push(now)
     const marks = await Promise.all(
-      listings.map(({ symbol }) => snapshot(symbol, this.key, this.request, stream.abort.signal)),
+      targets.map(async ({ symbol }) => {
+        try {
+          return await snapshot(symbol, this.key, this.request, stream.abort.signal)
+        } catch (error) {
+          // An unavailable individual quote is not a break in the trade stream.
+          // Permission, quota and Retry-After errors always stop the entire request.
+          if (
+            stream.abort.signal.aborted ||
+            (error instanceof ProviderError && error.code !== 'offline')
+          )
+            throw error
+          return undefined
+        }
+      }),
     )
     if (this.stream !== stream) return
     for (const [i, mark] of marks.entries()) {
-      if (mark) this.bases.set(listings[i].symbol, mark)
+      const { symbol, id } = targets[i]
+      const usable = mark && mark.time >= (this.bases.get(symbol)?.time ?? 0)
+      if (usable) {
+        this.bases.set(symbol, mark)
+        stream.missing.delete(symbol)
+      } else stream.missing.add(symbol)
       this.observer?.({
-        kind: mark ? 'snapshot' : 'reject',
-        id: listings[i].id,
+        kind: usable ? 'snapshot' : 'reject',
+        id,
         receivedAtMs: Date.now(),
       })
     }
     if (!this.bases.size && !this.trades.size) throw new ProviderError('offline')
+    if (stream.missing.size) stream.retrySeedAt = Date.now() + 60_000
   }
 
   private start() {
@@ -290,6 +312,9 @@ export class UsLive {
       abort: new AbortController(),
       ready: Promise.resolve(),
       opened: 0,
+      missing: new Set(),
+      retrySeedAt: 0,
+      repairing: false,
     }
     this.stream = stream
     this.note('request', Date.now())
@@ -519,8 +544,9 @@ export class UsLive {
         source: 'Finnhub',
       }
       // A previous close is only valid for the corresponding New York trading date.
-      if (!base || ny.format(base.time) !== ny.format(mark.time)) needsBase = true
-      else if (mark.change !== undefined) row.change = mark.change
+      if (!base || ny.format(base.time) !== ny.format(mark.time)) {
+        if (!stream.missing.has(symbol)) needsBase = true
+      } else if (mark.change !== undefined) row.change = mark.change
       else if (base.previous) {
         const change = (mark.price / base.previous - 1) * 100
         if (Number.isFinite(change) && change > -100) row.change = change
@@ -529,11 +555,23 @@ export class UsLive {
         row.absoluteChange = mark.price - base.previous
       rows.push(this.minutes.attach(row, now))
     }
-    if (needsBase && Date.now() >= this.refreshAt) {
-      this.refreshAt = Date.now() + 15 * 60_000
+    if (!stream.repairing && needsBase && now >= this.refreshAt) {
+      this.refreshAt = now + 15 * 60_000
       stream.ready = this.seed(stream).catch((error) => {
         if (this.stream === stream) this.pause(error)
       })
+    } else if (!stream.repairing && stream.missing.size && now >= stream.retrySeedAt) {
+      // A shared, actively read connection can repair missing bases. Keep fast
+      // reads independent of this REST call and never schedule work on an idle tab.
+      stream.repairing = true
+      const targets = listings.filter(({ symbol }) => stream.missing.has(symbol))
+      void this.seed(stream, targets)
+        .catch((error) => {
+          if (this.stream === stream) this.pause(error)
+        })
+        .finally(() => {
+          stream.repairing = false
+        })
     }
     if (!rows.length) {
       this.pause(new ProviderError('offline'))
