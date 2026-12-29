@@ -1,4 +1,10 @@
-export { effectiveMode, overrideMode, type RenderChoice } from './renderMode'
+export {
+  effectiveMode,
+  useRenderState,
+  retryGraphics,
+  overrideMode,
+  type RenderChoice,
+} from './renderMode'
 export { miniature } from './miniature'
 export { paintCityPair } from './cityPair'
 export { paintStudy } from './modelStudy'

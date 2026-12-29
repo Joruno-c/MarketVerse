@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { effectiveMode, overrideMode, type RenderChoice } from './renderMode'
+import { useRenderState, overrideMode, pauseGraphics, type RenderChoice } from './renderMode'
 import type { CityProps } from './City'
 import './labels.css'
 const WebCity = lazy(() => import('./City'))
@@ -27,6 +27,9 @@ class SceneBoundary extends Component<
   state = { unavailable: false }
   static getDerivedStateFromError() {
     return { unavailable: true }
+  }
+  componentDidCatch() {
+    pauseGraphics('startup')
   }
   render() {
     return this.state.unavailable ? this.props.fallback : this.props.children
@@ -71,7 +74,6 @@ export function City(input: CityProps & { renderer?: RenderChoice }) {
       input.towers.length > 1 &&
       input.towers.some((t) => t.id === selected),
   }
-  const [lost, fail] = useState(false)
   const choice = overrideMode(props.renderer ?? 'auto')
   const LiteCity = bootRenderer ?? LazyCity
   const lite = (
@@ -79,15 +81,12 @@ export function City(input: CityProps & { renderer?: RenderChoice }) {
       <LiteCity {...props} />
     </Suspense>
   )
-  const backend = effectiveMode(choice)
-  useEffect(() => {
-    fail(false)
-  }, [choice])
-  if (lost || backend === 'cpu') return lite
+  const { actual } = useRenderState(choice)
+  if (actual === 'cpu') return lite
   return (
     <SceneBoundary key={choice} fallback={lite}>
       <Suspense fallback={<div className="glass no-matches">正在载入城市…</div>}>
-        <WebCity {...props} onLost={() => fail(true)} />
+        <WebCity {...props} onLost={() => pauseGraphics('context')} />
       </Suspense>
     </SceneBoundary>
   )

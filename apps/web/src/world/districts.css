@@ -305,6 +305,28 @@
 .renderer-preference small {
   color: var(--muted);
 }
+.renderer-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 9px 11px;
+  border-left: 2px solid #66bafe;
+  background: #152640;
+  color: #bfd7ef;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.renderer-note button {
+  margin-left: auto;
+  flex: none;
+  background: #1d3d60;
+  border: 1px solid #45648b;
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: #d7ecff;
+}
 @media (max-width: 1080px) {
   .ds-markets {
     gap: 12px;
