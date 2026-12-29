@@ -43,6 +43,7 @@ import { marketLayout, type CameraAction } from '@marketverse/city-engine'
 import { quotes, tick, history } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
 import { cities, markets, usePrefs, sign, pct, money } from './state'
+import { useStreet } from './useStreet'
 import { useFeeds } from './feeds'
 import { FeedStatus, SourceBadge } from './FeedStatus'
 import { Flag, AssetPanel, SearchBox, SelectMenu, Modal, type AssetSheet } from './Controls'
@@ -229,6 +230,7 @@ function Markets() {
     structure,
     crowd,
     labelLimit,
+    streetSites,
   } = usePrefs()
   const [{ saved, lookup: fromBuilding, id: visitId }] = useState(currentVisit)
   const [lookup, setLookup] = useState(fromBuilding)
@@ -446,7 +448,7 @@ function Markets() {
       }
     })
   }, [book, local, models, real, snapshot?.slots, heightByCap, outline, currentId])
-  const towers = useMemo(
+  const visibleLayout = useMemo(
     () =>
       layout.filter(
         (t) =>
@@ -455,6 +457,7 @@ function Markets() {
       ),
     [sector, filter, layout],
   )
+  const towers = useStreet(visibleLayout)
   const active = towers.some((t) => t.id === currentId)
     ? local.find((q) => q.id === currentId)
     : undefined
@@ -1375,6 +1378,7 @@ function Markets() {
                     ['日间场景', day, 'day'],
                     ['红涨绿跌', reverse, 'reverse'],
                     ['显示建筑标签', labels, 'labels'],
+                    ['街区优先实景取材', streetSites === true, 'streetSites'],
                     ['高画质', high, 'high'],
                     ['移动时自适应分辨率', adaptive, 'adaptive'],
                     ['减少动态效果', reduced, 'reduced'],

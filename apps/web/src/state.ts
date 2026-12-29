@@ -35,6 +35,7 @@ type Settings = {
   high: boolean
   longTerm: boolean
   labels: boolean
+  streetSites: boolean
   adaptive: boolean
   autoEvents: boolean
   autoFilings: boolean
@@ -59,6 +60,7 @@ export const usePrefs = create<Settings & { set: (patch: Partial<Settings>) => v
       crowd: phoneBuild ? 1 : 2,
       labelLimit: phoneBuild ? 6 : 10,
       labels: true,
+      streetSites: false,
       reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       stars: [],
       set: (patch) => {

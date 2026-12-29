@@ -1,5 +1,63 @@
 import { test, expect } from '@playwright/test'
 
+for (const renderer of ['cpu', 'webgl']) {
+  test(renderer + ' · 实景街区只改造型，保留镜头、挂牌楼高和资产', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize(
+      renderer === 'cpu' ? { width: 390, height: 844 } : { width: 1280, height: 840 },
+    )
+    await page.goto('/?renderer=' + renderer)
+    const city = page.getByTestId('city'),
+      label = page.getByTestId('label-NVDA')
+    const study = page.getByTestId('building-study')
+    const option = study.getByRole('checkbox', { name: '街区优先实景取材' })
+    const edition = study.getByRole('group', { name: '建筑造型' })
+    await expect(city).toHaveAttribute('data-ready', 'true')
+    await expect(city).toHaveAttribute('data-settled', 'true')
+    await expect(city).toHaveAttribute('data-renderer', renderer)
+    await expect(label).toBeVisible()
+    const camera = await city.getAttribute('data-camera'),
+      height = await label.getAttribute('data-height')
+    await study.locator('summary').click()
+    await edition.getByText('实景取材').click()
+    await expect(study).toContainText('仅预览')
+    await expect(option).not.toBeChecked()
+    await expect(label).not.toHaveAttribute('data-site-study', 'true')
+    await option.check()
+    await expect(label).toHaveAttribute('data-site-study', 'true')
+    await expect(study.locator('summary')).toContainText('三角天窗谷')
+    await expect(study).toContainText('街区造型')
+    await expect(city).toHaveAttribute('data-camera', camera!)
+    await expect(label).toHaveAttribute('data-height', height!)
+    await edition.getByText('业务意象').click()
+    await expect(study.getByRole('img')).toHaveAccessibleName(/并行算芯塔/)
+    await expect(study).toContainText('仅预览')
+    await expect(label).toHaveAttribute('data-site-study', 'true')
+    await page.reload()
+    await expect(label).toHaveAttribute('data-site-study', 'true')
+    await expect(study.locator('summary')).toContainText('三角天窗谷')
+    if (renderer === 'webgl') {
+      await page.getByRole('button', { name: '我的帝国', exact: true }).click()
+      const net = await page.getByTestId('total').innerText()
+      await page.locator('.holding-main').filter({ hasText: 'NVDA' }).click()
+      await expect(study.locator('summary')).toContainText('三角天窗谷')
+      await study.locator('summary').click()
+      await expect(option).toBeChecked()
+      await option.uncheck()
+      await expect(study.locator('summary')).toContainText('并行算芯塔')
+      await expect(page.getByTestId('total')).toHaveText(net)
+    } else {
+      await page.getByTitle('显示设置').click()
+      const settings = page.getByRole('dialog', { name: '显示设置' })
+      await settings.getByRole('checkbox', { name: '街区优先实景取材' }).uncheck()
+      await page.keyboard.press('Escape')
+      await expect(label).not.toHaveAttribute('data-site-study', 'true')
+      await expect(study.locator('summary')).toContainText('并行算芯塔')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}
+
 test('股票建筑图鉴跟随市场和持仓，旋转与昼夜不改变楼高及账本', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/?renderer=cpu')

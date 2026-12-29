@@ -65,6 +65,7 @@ import type { Quote, FxSnapshot } from '@marketverse/shared'
 import { City } from '../explore/View'
 import { type CameraAction, type Grid } from '@marketverse/city-engine'
 import { usePrefs, sign } from '../state'
+import { useStreet } from '../useStreet'
 import { SelectMenu, Modal } from '../Controls'
 import { Editor, type EditorState } from './Editor'
 import { assetLabel, designCity, dividendExample, dollars, example, names, planCity } from './model'
@@ -354,13 +355,14 @@ function PortfolioView({
       pending(false)
     }
   }
-  const towers = useMemo(
+  const projectedTowers = useMemo(
     () =>
       projected && projected !== summary
         ? designCity(p, projected, byProfit)
         : (frame?.towers ?? []),
     [p, projected, summary, frame, byProfit],
   )
+  const towers = useStreet(projectedTowers)
   const parts = summary ? breakdown(summary) : []
   const dividend = useDividend(
     p.id + (real ? '/market' : '/demo'),

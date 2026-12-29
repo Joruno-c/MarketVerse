@@ -25,6 +25,23 @@ test('每条推荐问题都可输入并得到对应指南', () => {
   }
 })
 
+test('把图鉴建筑用于街区与查看原型、调整流畅度分别指引，不改变用户偏好', () => {
+  for (const text of [
+    '怎么把实景取材用到我的帝国？',
+    '怎么把图鉴里的大楼带回街区？',
+    '怎么打开街区优先实景取材？',
+  ]) {
+    expect(operationTopic(text), text).toBe('street')
+    expect(explain(matchTopic(text), context)).toMatchObject({
+      text: expect.stringContaining('街区优先实景取材'),
+      link: ['settings', '打开显示设置'],
+    })
+  }
+  expect(matchTopic('英伟达的总部在哪')).toBe('landmarks')
+  expect(matchTopic('画面不流畅怎么办')).toBe('settings')
+  expect(matchTopic('实景楼的持仓会不会上传')).toBe('privacy')
+})
+
 test('港股推送、实际选中行和只收到连接确认的情况分别解释', () => {
   const hk = quotes.find((t) => t.symbol === '0700.HK')!
   expect(hk.market).toBe('HK')

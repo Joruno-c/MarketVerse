@@ -8,7 +8,7 @@ export {
 export { miniature } from './miniature'
 export { paintCityPair } from './cityPair'
 export { paintStudy } from './modelStudy'
-export { companyDesign, modelTitle, type CompanyDesign } from './companyDesign'
+export { companyDesign, modelTitle, streetArchitecture, type CompanyDesign } from './companyDesign'
 export { topCompanies, type LandmarkRow } from './topCompanies'
 export * from './layout'
 export * from './growth'

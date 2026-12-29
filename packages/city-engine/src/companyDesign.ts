@@ -297,3 +297,18 @@ export function modelTitle(t: Tower) {
   const theme = fundFamily(t)
   return theme ? theme + '双塔' : '基金双塔'
 }
+
+// Presentation only. Inputs are shared with valuation, replay and focus. A
+// ticker without its matching listing and currency must never inherit a site.
+export function streetArchitecture<T extends Tower>(towers: T[], preferSites: boolean) {
+  if (preferSites !== true) return towers
+  let result: T[] | undefined
+  for (const [slot, t] of towers.entries()) {
+    if (t.siteStudy || !isSecondSitePlan(t.symbol) || !themes.has(t.id)) continue
+    const candidate = { ...t, siteStudy: true }
+    if (typeof companyPlan(candidate)?.plan !== 'object') continue
+    result ??= towers.slice()
+    result[slot] = candidate
+  }
+  return result ?? towers
+}

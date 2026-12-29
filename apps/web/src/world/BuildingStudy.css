@@ -50,6 +50,38 @@
   color: #a7d9ff;
   flex: none;
 }
+.study-street {
+  padding: 2px 11px 9px;
+  margin: 10px 0;
+  border: 1px solid #33516d;
+  border-radius: 10px;
+  background: #12243a;
+}
+.study-street:has(input:checked) {
+  border-color: #397276;
+  background: #122d39;
+}
+.study-street label {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #e3f1ff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.study-street input[type='checkbox'] {
+  margin: 0;
+  accent-color: #6edfd2;
+  flex: none;
+}
+.study-street small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #aec3de;
+}
 .at-model {
   border-block: 1px solid var(--edge, var(--line, #2b4058));
   font-size: 13px;

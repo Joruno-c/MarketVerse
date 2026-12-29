@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 import { companyDesign, modelTitle, type Tower } from '@marketverse/city-engine'
 import { Box, ChevronDown } from 'lucide-react'
+import { usePrefs } from '../state'
 import './BuildingStudy.css'
 
 // Keep the comparison canvas and its CPU drawing routines off the initial WebGL path.
@@ -25,8 +26,8 @@ export function EditionSwitch({
   )
 }
 
-// The preview owns this preference only for the lifetime of the selected
-// listing. Never write gallery choices into a live Tower or the ledger.
+// A preview is temporary. Only the labelled checkbox changes the local
+// street preference, and neither operation edits a Tower or the ledger.
 export function BuildingComparison({
   tower,
   describe = false,
@@ -34,13 +35,17 @@ export function BuildingComparison({
   tower: Tower
   describe?: boolean
 }) {
-  const [showSite, setStudy] = useState(false)
-  const base = companyDesign(tower)
+  const [preview, setStudy] = useState<boolean>()
+  const caption = useId()
+  const set = usePrefs((s) => s.set)
+  const street = tower.siteStudy === true
+  const original = street ? { ...tower, siteStudy: undefined } : tower
+  const base = companyDesign(original)
   const alternate =
     tower.kind === 'stock' && !base?.site ? companyDesign({ ...tower, siteStudy: true }) : undefined
   const choice = !!alternate?.site
-  const site = choice && showSite
-  const example = site ? { ...tower, siteStudy: true } : tower
+  const site = choice && (preview ?? street)
+  const example = site ? { ...tower, siteStudy: true } : original
   const design = site ? alternate : base
   const title = modelTitle(example)
   return (
@@ -49,7 +54,7 @@ export function BuildingComparison({
       {choice && (
         <p className="study-name" aria-live="polite">
           <b>{title}</b>
-          <span>{site ? '仅预览' : '街区造型'}</span>
+          <span>{site === street ? '街区造型' : '仅预览'}</span>
         </p>
       )}
       {!choice && describe && design && (
@@ -66,7 +71,24 @@ export function BuildingComparison({
       <Suspense fallback={<p role="status">正在绘制模型…</p>}>
         <Preview tower={example} title={title} />
       </Suspense>
-      {choice && design && (describe || site) && (
+      {choice && (
+        <div className="study-street">
+          <label>
+            <input
+              type="checkbox"
+              checked={street}
+              aria-describedby={caption}
+              onChange={(e) => {
+                setStudy(undefined)
+                set({ streetSites: e.target.checked })
+              }}
+            />
+            街区优先实景取材
+          </label>
+          <small id={caption}>应用到市场、版图和我的帝国。有两种造型的楼才会切换。</small>
+        </div>
+      )}
+      {choice && design && (describe || site || street) && (
         <p className="at-inspiration">
           {design.site && (
             <strong>

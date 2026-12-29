@@ -168,7 +168,7 @@ function Tour(props: Props & { end: () => void }) {
 const sections = [
   ['市场与数据', ['table', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
   ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
-  ['城市与视角', ['landmarks', 'building', 'focus', 'camera', 'settings']],
+  ['城市与视角', ['landmarks', 'street', 'building', 'focus', 'camera', 'settings']],
   ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
   ['设备', ['install']],
 ] as const

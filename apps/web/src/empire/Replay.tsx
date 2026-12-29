@@ -29,6 +29,7 @@ import {
 import { makeSnapshotReader } from '@marketverse/storage'
 import { BrandMark, Modal } from '../Controls'
 import { usePrefs, sign } from '../state'
+import { useStreet } from '../useStreet'
 import { assetLabel, designCity, planCity, dollars, names, plain } from './model'
 import { Timeline, localDay, stamp } from './Timeline'
 import { routeAvailable, useDividend } from './dividend'
@@ -131,7 +132,7 @@ function Playback({ p, initial, eventId, snapshotAt, building, full, action, sav
     [shot, saved, p, index],
   )
   const plan = useMemo(() => planCity(p), [p])
-  const towers = useMemo(
+  const historical = useMemo(
     () =>
       designCity(
         shot ? { ...p, thresholds: shot.thresholds } : p,
@@ -141,6 +142,7 @@ function Playback({ p, initial, eventId, snapshotAt, building, full, action, sav
       ),
     [p, summary, shot, plan],
   )
+  const towers = useStreet(historical)
   const focus = inspect || (book ? (tx?.assetId ?? 'cash') : '')
   const holding = summary.holdings.find((h) => h.quote.id === focus)
   const dividend = useDividend(p.id + '/' + tx?.id, towers, book && !playing, reduced)

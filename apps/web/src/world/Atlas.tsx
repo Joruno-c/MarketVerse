@@ -59,6 +59,7 @@ import {
 import { investable, quoteFor } from '@marketverse/market-engine'
 import type { CameraAction } from '@marketverse/city-engine'
 import { cities, markets, pct, sign, usePrefs } from '../state'
+import { useStreet } from '../useStreet'
 import { Flag, Modal } from '../Controls'
 import { Renderer } from '../explore/Renderer'
 import { City, StudioTools } from '../explore/View'
@@ -598,7 +599,8 @@ function MarketAtlas({ start, initialSource }: { start: Market; initialSource: W
     () => (capView ? block.filter((item) => districtCap(item) === undefined).length : 0),
     [block, capView],
   )
-  const towers = useMemo(() => district(block, models, capView), [models, block, capView])
+  const street = useMemo(() => district(block, models, capView), [models, block, capView])
+  const towers = useStreet(street)
   const currentCap = capView && current ? districtCap(current) : undefined
   const districtName = filters.fundTheme
     ? filters.fundTheme + ' · ' + (filters.category || '基金')

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
 import { expect, it } from 'vitest'
 import { building, curveFlag, surfaces, type Piece } from './architecture'
-import { companyDesign, companyPlan, modelTitle } from './companyDesign'
+import { companyDesign, companyPlan, modelTitle, streetArchitecture } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
 import { topCompanies, type LandmarkRow } from './topCompanies'
@@ -279,6 +279,44 @@ it('同一挂牌的两种造型有独立的绘制缓存，建筑切换仅在正�
     ).toBeUndefined()
     expect(companyDesign({ ...base, siteStudy: false })).toEqual(companyDesign(base))
   }
+})
+
+it('实景优先只替换有第二造型的挂牌，行情、持仓、楼高、顺序和原始对象保持不变', () => {
+  const plain = topCompanies.map(listing)
+  const snapshot = structuredClone(plain)
+  expect(streetArchitecture(plain, false)).toBe(plain)
+  const selected = streetArchitecture(plain, true)
+  expect(selected).not.toBe(plain)
+  expect(selected.filter((t) => t.siteStudy)).toHaveLength(Object.keys(secondSite).length)
+  for (const [i, t] of plain.entries()) {
+    if (!isSecondSitePlan(t.symbol)) {
+      expect(selected[i]).toBe(t)
+      continue
+    }
+    expect(selected[i]).toEqual({ ...t, siteStudy: true })
+    expect(companyDesign(selected[i])?.site).toBe(secondSite[t.symbol][1])
+  }
+  expect(streetArchitecture(selected, true)).toBe(selected)
+  expect(plain).toEqual(snapshot)
+  const n = plain.find((t) => t.symbol === 'NVDA')!
+  const bad = [
+    { ...n, market: 'CN' as const },
+    { ...n, id: n.id.replace('USD', 'HKD') },
+    { ...n, symbol: 'MSFT' },
+    { ...n, kind: 'etf' as const },
+  ]
+  expect(streetArchitecture(bad, true)).toBe(bad)
+  const moved = {
+    ...n,
+    change: 7.13,
+    height: 8.25,
+    peak: 12,
+    activity: 0.84,
+    level: 3,
+    grade: 2,
+    luxury: 0.7,
+  }
+  expect(streetArchitecture([moved], true)[0]).toEqual({ ...moved, siteStudy: true })
 })
 
 it('中电实景楼的装饰钟面独立于价格，表面编号不和弧形标记混用', () => {

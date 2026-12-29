@@ -135,7 +135,14 @@ function Exhibit({ tower, quote: q, day, reverse, reduced, history, real }: Prop
   }
   const scene = useMemo(() => {
     if (test) return studioLandmarks
-    if (replay) return selected ? [selected.tower] : []
+    if (replay)
+      return selected
+        ? [
+            tower.siteStudy && tower.id === selected.tower.id
+              ? { ...selected.tower, siteStudy: true }
+              : selected.tower,
+          ]
+        : []
     const base = { ...tower, x: 0, z: 0, peak: undefined }
     if (!lab) return [base]
     return [
