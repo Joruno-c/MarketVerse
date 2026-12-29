@@ -29,7 +29,25 @@ for key in keys {
         denied += 1
     }
 }
-for invalid in ["", "https://localhost", "ohlc/BTC", "stock/usZ9999999", "stock/../ecb",
+for group in ["usAAPL/usMSFT/usNVDA/usTSLA/usAMZN", "hk00700/hk09988", "sh600519/sz002594"] {
+    let url = route("stocks/" + group)?.url.absoluteString
+    precondition(url == "https://api.ashareapi.com/v1/quote?code=" + group.replacingOccurrences(of: "/", with: "%2C"))
+    accepted += 1
+}
+for invalid in ["stocks/usAAPL",
+                "stocks/usAAPL/usAAPL",
+                "stocks/usAAPL/hk00700",
+                "stocks/hk00700/sh600519",
+                "stocks/usMSFT/usZ9999999",
+                "stocks/usAAPL/usMSFT/",
+                "stocks/usMSFT//usAAPL",
+                "stocks/usAAPL/../ecb",
+                "stocks/usAAPL,usMSFT/usTSLA",
+                "stocks/usAAPL/usMSFT&x=usTSLA",
+                "stocks/usAAPL/usMSFT/usNVDA/usTSLA/usAMZN/usMETA",
+                "stocks/usAAPL/usMSFT%20",
+                "stocks/usAAPL/usMSFT\n",
+                "", "https://localhost", "ohlc/BTC", "stock/usZ9999999", "stock/../ecb",
                 "stock/%2FusAAPL", "stock/usAAPL&key=1", "stock/usAAPL?code=usTSLA",
                 "ecb#path", "frankfurter@localhost", "ohlc/BTC/1/1799998800",
                 "ohlc/BTC/5/1800000001", "ohlc/BTC/5/1700000000", "ohlc/BTC/15/NaN",

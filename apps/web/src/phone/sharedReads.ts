@@ -2,6 +2,7 @@ type Pending<T> = {
   controller: AbortController
   result: Promise<T>
   readers: number
+  release: () => void
 }
 
 // A chart and the quote list can ask for the same public counter together.
@@ -10,32 +11,41 @@ type Pending<T> = {
 export class SharedReads<T> {
   private readonly pending = new Map<string, Pending<T>>()
 
+  has(key: string) {
+    return this.pending.has(key)
+  }
+
   async read(
     key: string,
     signal: AbortSignal,
     load: (shared: AbortSignal) => Promise<T>,
+    together: readonly string[] = [],
   ): Promise<T> {
     signal.throwIfAborted()
     let task = this.pending.get(key)
     if (!task) {
       const controller = new AbortController()
+      const keys = new Set([key, ...together])
+      if ([...keys].some((k) => this.has(k))) throw new Error('重复的合并请求')
+      const release = () => {
+        for (const id of keys)
+          if (this.pending.get(id)?.controller === controller) this.pending.delete(id)
+      }
       const result = Promise.resolve()
         .then(() => {
           controller.signal.throwIfAborted()
           return load(controller.signal)
         })
-        .finally(() => {
-          if (this.pending.get(key)?.controller === controller) this.pending.delete(key)
-        })
-      task = { controller, result, readers: 0 }
-      this.pending.set(key, task)
+        .finally(release)
+      task = { controller, result, readers: 0, release }
+      for (const id of keys) this.pending.set(id, task)
     }
     const current = task
     current.readers++
     return new Promise<T>((resolve, reject) => {
       const abort = () => {
         if (--current.readers === 0 && this.pending.get(key) === current) {
-          this.pending.delete(key)
+          current.release()
           current.controller.abort()
         }
         reject(signal.reason)

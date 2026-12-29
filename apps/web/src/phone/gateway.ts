@@ -5,12 +5,16 @@ import {
   fetchFx,
   KrakenTicker,
   parseAShare,
+  parseStockGroup,
+  stockGroupCodes,
+  sameStockSession,
   stockQueryCode,
   type AShareResult,
 } from '@marketverse/market-engine/public'
 import {
   classified,
   type FxSnapshot,
+  type StockGroup,
   type Instrument,
   type RealRow,
   type WorldBatch,
@@ -39,7 +43,7 @@ export class PhoneQuotes {
   private readonly cache = new Map<string, { value: AShareResult; at: number }>()
   private readonly versions = { US: 1, HK: 1, CN: 1 }
   private readonly budget: StockBudget
-  private readonly stockReads = new SharedReads<AShareResult>()
+  private readonly stockReads = new SharedReads<StockGroup>()
   private readonly currencyReads = new SharedReads<FxSnapshot>()
   private fx?: { value: FxSnapshot; at: number }
   private fxWait = 0
@@ -97,25 +101,60 @@ export class PhoneQuotes {
   }
 
   async stock(m: Venue, id: string, signal: AbortSignal): Promise<AShareResult> {
-    const item = phoneListings.get(id)
-    if (!item || item.market !== m) throw unsupported()
-    const code = stockQueryCode(item)
-    if (!code) throw unsupported()
-    signal.throwIfAborted()
-    const now = Date.now()
-    this.prune(m, now)
-    const cached = this.cache.get(id)
-    if (cached && now - cached.at < minute) return cached.value
-    return this.stockReads.read(id, signal, (shared) => this.fetchStock(m, item, code, shared))
+    const result = await this.stocks(m, [id], signal)
+    if (!result.results[0]) throw offline()
+    return result.results[0]
   }
 
-  private async fetchStock(m: Venue, item: Instrument, code: string, signal: AbortSignal) {
-    const { id } = item
+  private async stocks(m: Venue, ids: string[], signal: AbortSignal): Promise<StockGroup> {
+    signal.throwIfAborted()
+    const items = ids.map((id) => {
+      const i = phoneListings.get(id)
+      if (!i || i.market !== m || !stockQueryCode(i)) throw unsupported()
+      return i
+    })
+    if (items.length !== 1) stockGroupCodes(items)
     const now = Date.now()
-    const initial = expectedStockSession(m, now)
-    if (!initial) throw offline()
+    this.prune(m, now)
+    const { results, gaps }: StockGroup = { results: [], gaps: [] }
+    const waiting = items.filter((item) => {
+      const cached = this.cache.get(item.id)
+      if (!cached || now - cached.at >= minute) return true
+      results.push(cached.value)
+      return false
+    })
+    // Claim only unresolved IDs. An overlapping chart, group or quote
+    // joins the existing read. At most one new HTTP request is issued.
+    const cold = waiting.filter((i) => !this.stockReads.has(i.id))
+    const together = cold.map((i) => i.id)
+    const reads = waiting.map((i) =>
+      this.stockReads.read(i.id, signal, (shared) => this.fetchStock(m, cold, shared), together),
+    )
+    const packets = await Promise.all(reads)
+    signal.throwIfAborted()
+    if (!sameStockSession(m, now, Date.now())) throw offline()
+    packets.forEach((packet, k) => {
+      const id = waiting[k].id
+      const match = packet.results.find((v) => v.quote.id === id)
+      if (match) results.push(match)
+      else gaps.push(packet.gaps.find((g) => g.id === id) ?? { id, reason: 'unverified' })
+    })
+    return { results, gaps }
+  }
+
+  private async fetchStock(
+    m: Venue,
+    items: Instrument[],
+    signal: AbortSignal,
+  ): Promise<StockGroup> {
+    const now = Date.now()
+    if (!expectedStockSession(m, now)) throw offline()
+    const path =
+      items.length === 1
+        ? 'stock/' + stockQueryCode(items[0])
+        : 'stocks/' + stockGroupCodes(items).join('/')
     this.budget.reserve(now)
-    const response = await nativeGet('stock/' + code, signal)
+    const response = await nativeGet(path, signal)
     if (response.status === 429 || response.headers.has('Retry-After')) {
       const wait = limitDelay(response, Date.now())
       this.budget.pause(Date.now(), wait)
@@ -133,13 +172,14 @@ export class PhoneQuotes {
     // The provider gives a date only. Never promote an intraday packet
     // that was in flight at the close into a final daily candle.
     const end = Date.now()
-    const session = expectedStockSession(m, end)
-    if (end < now || !session || initial.day !== session.day || initial.partial !== session.partial)
-      throw offline()
-    const value = parseAShare(item, raw, end)
-    this.cache.set(id, { value, at: now })
-    this.versions[m]++
-    return value
+    if (!sameStockSession(m, now, end)) throw offline()
+    const packet =
+      items.length === 1
+        ? { results: [parseAShare(items[0], raw, end)], gaps: [] }
+        : parseStockGroup(items, raw, end)
+    for (const value of packet.results) this.cache.set(value.quote.id, { value, at: now })
+    if (packet.results.length) this.versions[m]++
+    return packet
   }
 
   private async currency(signal: AbortSignal) {
@@ -219,7 +259,7 @@ export class PhoneQuotes {
     const crypto = /^\/api\/history\/CRYPTO\/([A-Z0-9]{1,14})\/(1D|1W|1M|3M|1Y)$/.exec(path)
     if (crypto) return this.candles(crypto[1], crypto[2] as HistoryRange, signal)
     const local =
-      /^\/api\/world\/(US|HK|CN)\/(board|stock|history)\?mode=public&(since|ids)=([A-Za-z0-9._%-]{1,150})$/.exec(
+      /^\/api\/world\/(US|HK|CN)\/(board|stock|stocks|history)\?mode=public&(since|ids)=([A-Za-z0-9._%-]{1,750})$/.exec(
         path,
       )
     if (!local) throw unsupported()
@@ -229,8 +269,13 @@ export class PhoneQuotes {
       return this.board(market, Number(value), Date.now())
     if (key !== 'ids') throw unsupported()
     const id = decodeURIComponent(value)
-    if (encodeURIComponent(id) !== value || phoneListings.get(id)?.market !== market)
-      throw unsupported()
+    if (encodeURIComponent(id) !== value) throw unsupported()
+    if (action === 'stocks') {
+      const group = id.split(',')
+      if (group.length < 2 || group.length > 5) throw unsupported()
+      return this.stocks(market, group, signal)
+    }
+    if (value.length > 150 || phoneListings.get(id)?.market !== market) throw unsupported()
     if (action === 'stock') return this.stock(market, id, signal)
     if (action === 'history') {
       this.prune(market, Date.now())

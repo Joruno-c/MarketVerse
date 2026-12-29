@@ -1,6 +1,7 @@
 package io.github.jorunoc.marketverse.preview;
 
 import java.util.Set;
+import java.util.HashSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,7 +23,22 @@ final class Endpoints {
     }
 
     static Endpoints find(Set<String> keys, String route, long nowSeconds) {
-        if (route == null || route.length() > 72) return null;
+        if (route == null || route.length() > 76) return null;
+        if (route.startsWith("stocks/")) {
+            String[] codes = route.substring(7).split("/", -1);
+            if (codes.length < 2 || codes.length > 5) return null;
+            Set<String> seen = new HashSet<>();
+            String venue = null;
+            for (String code : codes) {
+                String key = "stock/" + code;
+                if (!STOCK.matcher(key).matches() || !keys.contains(key) || !seen.add(code)) return null;
+                String market = code.startsWith("us") ? "US" : code.startsWith("hk") ? "HK" : "CN";
+                if (venue != null && !venue.equals(market)) return null;
+                venue = market;
+            }
+            return new Endpoints("https://api.ashareapi.com/v1/quote?code=" + String.join("%2C", codes),
+                65536, "application/json");
+        }
         if (keys.contains(route)) {
             if ("ecb".equals(route)) return new Endpoints(
                 "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", 16384, "application/xml");

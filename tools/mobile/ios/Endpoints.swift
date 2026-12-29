@@ -13,8 +13,10 @@ struct Endpoint {
         self.mime = mime
     }
 
+    private static let stockPattern = #"^stock/(us[A-Z][A-Z0-9]{0,8}(?:\.[A-Z])?|hk[0-9]{5}|(?:sh|sz|bj)[0-9]{6})$"#
+
     static func resolve(_ route: String, keys: Set<String>, now: Int64) -> Endpoint? {
-        guard route.utf8.count <= 72,
+        guard route.utf8.count <= 76,
               route.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
                   (97...122).contains($0) || $0 == 46 || $0 == 47 }) else { return nil }
         if keys.contains(route) {
@@ -26,12 +28,24 @@ struct Endpoint {
                 return Endpoint("https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=USD,HKD,CNY",
                                 limit: 16384)
             }
-            if route.range(of: #"^stock/(us[A-Z][A-Z0-9]{0,8}(?:\.[A-Z])?|hk[0-9]{5}|(?:sh|sz|bj)[0-9]{6})$"#,
+            if route.range(of: stockPattern,
                            options: .regularExpression) != nil {
                 return Endpoint("https://api.ashareapi.com/v1/quote?code=" + route.dropFirst(6), limit: 65536)
             }
         }
         let parts = route.components(separatedBy: "/")
+        if parts.first == "stocks" {
+            let codes = parts.dropFirst()
+            guard (2...5).contains(codes.count), Set(codes).count == codes.count,
+                  codes.allSatisfy({ code in
+                      let name = "stock/" + code
+                      return keys.contains(name) && name.range(of: stockPattern, options: .regularExpression) != nil
+                  }) else { return nil }
+            let markets = Set(codes.map { $0.hasPrefix("us") ? "US" : $0.hasPrefix("hk") ? "HK" : "CN" })
+            guard markets.count == 1 else { return nil }
+            return Endpoint("https://api.ashareapi.com/v1/quote?code=" + codes.joined(separator: "%2C"),
+                            limit: 65536)
+        }
         guard parts.count == 4, parts[0] == "ohlc", keys.contains("ohlc/" + parts[1]),
               parts[1].range(of: "^[A-Z0-9]{1,14}$", options: .regularExpression) != nil,
               ["5", "15", "60", "240", "1440"].contains(parts[2]),

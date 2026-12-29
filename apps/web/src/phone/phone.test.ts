@@ -58,6 +58,112 @@ describe('手机公开行情', () => {
     vi.useRealTimers()
   })
 
+  it('合查按代码分组，图表和重叠查询复用已发包，单股读不到邻居报价', async () => {
+    const client = new PhoneQuotes(mockStorage())
+    const second = 'NASDAQ:stock:MSFT:USD',
+      third = 'NASDAQ:stock:NVDA:USD'
+    const signal = new AbortController().signal
+    const path = (...ids: string[]) =>
+      '/api/world/US/stocks?mode=public&ids=' + encodeURIComponent(ids.join(','))
+    http.mockImplementation(async (url) => {
+      const data = String(url).includes('/stocks/')
+        ? packet.data.flatMap((line) => [
+            { ...line, symbol: 'usMSFT', last: 111 },
+            { ...line, symbol: 'usAAPL' },
+          ])
+        : packet.data
+      return Response.json({ ...packet, data })
+    })
+    const a = client.read(path(apple, second), signal)
+    const b = client.stock('US', second, signal)
+    const d = client.read(path(third, apple), signal)
+    const first = await (await a).json()
+    expect(first.results.map((x: StockSnapshot) => [x.quote.id, x.quote.price])).toEqual([
+      [apple, 108.62],
+      [second, 111],
+    ])
+    expect((await b).quote).toMatchObject({ id: second, price: 111 })
+    const last = await (await d).json()
+    expect(last.results.map((x: StockSnapshot) => x.quote.id)).toEqual([third, apple])
+    expect(http.mock.calls.map((v) => v[0])).toEqual([
+      '/__feed/stocks/usAAPL/usMSFT',
+      '/__feed/stock/usNVDA',
+    ])
+    expect(client.board('US', 0, at).priced).toBe(3)
+    expect((await client.read(path(second, third), signal)).ok).toBe(true)
+    expect(http).toHaveBeenCalledTimes(2)
+    expect((await client.read(stock('HK', tencent), signal)).status).toBe(429)
+  })
+  it('合查拒绝匿名路径、空项、重复项、不同市场、未知证券与单值，关闭窗口不能删掉仍在读取的同一证券', async () => {
+    const client = new PhoneQuotes(mockStorage())
+    const second = 'NASDAQ:stock:MSFT:USD'
+    const signal = new AbortController().signal
+    const path = (...ids: string[]) =>
+      '/api/world/US/stocks?mode=public&ids=' + encodeURIComponent(ids.join(','))
+    for (const invalid of [
+      path(apple),
+      path(apple, apple),
+      path(apple, tencent),
+      path(apple, cn),
+      path(apple, 'usMSFT'),
+      path(apple, '', second),
+      path(apple, second, 'x', 'y', 'z', 'w'),
+      path(apple, second) + '&token=no',
+      path(apple, second).replace('%2C', ','),
+    ])
+      expect((await client.read(invalid, signal)).status).toBe(404)
+    expect(http).not.toHaveBeenCalled()
+    http.mockResolvedValueOnce(
+      Response.json({
+        ...packet,
+        data: [
+          { ...packet.data[0], symbol: 'usMSFT', open: '51' },
+          { ...packet.data[0], symbol: 'usAAPL' },
+        ],
+      }),
+    )
+    const controller = new AbortController()
+    const both = client.read(path(apple, second), controller.signal)
+    const one = client.stock('US', apple, signal)
+    const skipped = client.stock('US', second, signal)
+    controller.abort()
+    await expect(both).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(skipped).rejects.toMatchObject({ code: 'offline' })
+    expect((await one).quote.id).toBe(apple)
+    expect(client.board('US', 0, at).priced).toBe(1)
+    expect(http).toHaveBeenCalledTimes(1)
+  })
+  it('合查拒绝跨收盘的整批价格，保留每项缺价原因，不额外重试', async () => {
+    const client = new PhoneQuotes()
+    const second = 'NASDAQ:stock:MSFT:USD'
+    const path =
+      '/api/world/US/stocks?mode=public&ids=' + encodeURIComponent([apple, second].join(','))
+    const signal = new AbortController().signal
+    const make = () =>
+      Response.json({
+        ...packet,
+        data: [
+          { ...packet.data[0], symbol: 'usMSFT', open: '51' },
+          { ...packet.data[0], symbol: 'usAAPL' },
+        ],
+      })
+    vi.setSystemTime(Date.parse('2026-12-18T20:59:59Z'))
+    http
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(at)
+        return make()
+      })
+      .mockResolvedValueOnce(make())
+    expect((await client.read(path, signal)).status).toBe(503)
+    expect(client.board('US', 0, at).priced).toBe(0)
+    const res = await client.read(path, signal)
+    expect(await res.json()).toMatchObject({
+      results: [{ quote: { id: apple } }],
+      gaps: [{ id: second, reason: 'range' }],
+    })
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
   it('离线查目录，三个市场各至少 500 只，公开请求标识一一对应且不含模拟估值', async () => {
     const client = new PhoneQuotes()
     const routes = mobileRoutes()
