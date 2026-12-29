@@ -1,11 +1,18 @@
+import { usaShape } from './usaShapes'
 import { campusShape } from './campusShapes'
-import { isAsiaAlternatePlan, isCampusStudiesPlan, type SecondSitePlan } from './secondSites'
+import {
+  isAsiaAlternatePlan,
+  isCampusStudiesPlan,
+  isUsaStudiesPlan,
+  type SecondSitePlan,
+} from './secondSites'
 import { asiaAlternateShape } from './asiaAlternateShapes'
 import type { SiteParts } from './siteParts'
 
 // A second silhouette is selected only by the local gallery. The price and
 // parcel dimensions are still supplied by the same shape builder.
 export function secondShape(plan: SecondSitePlan, model: SiteParts) {
+  if (isUsaStudiesPlan(plan)) return usaShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
