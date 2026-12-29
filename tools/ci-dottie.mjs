@@ -188,20 +188,25 @@ export const intelBlocks = [
 
 // Probe file I/O separately from thread counts or prompt edits. Keep the
 // standard classifier and a fresh runtime so every trial verifies every byte.
-const readers = ['stream', 'read256', 'read1024', 'read4096']
+const readerOptions = {
+  stream: ['stream'],
+  single1024: ['single', 1024],
+  single4096: ['single', 4096],
+  read4096: ['prefetch', 4096],
+}
+const readers = Object.keys(readerOptions)
 export const intelReadBlocks = intelBlocks.map((order) =>
   order.map((mode) => readers[intelBlocks[0].indexOf(mode)]),
 )
 export function intelStudyReader(digest, mode) {
   assert(readers.includes(mode))
-  return (file, signal) =>
-    mode === 'stream'
-      ? digest(file, signal, true)
-      : digest(file, signal, false, Number(mode.slice(4)))
+  return (file, signal) => digest(file, signal, ...readerOptions[mode])
 }
 
 async function inspectIntelReads(Runtime, policy, prompt, check) {
-  const samples = new Map(readers.map((name) => [name, { verifyMs: [], totalMs: [] }]))
+  const samples = new Map(
+    readers.map((name) => [name, { verifyMs: [], remainingMs: [], totalMs: [] }]),
+  )
   for (const [block, order] of intelReadBlocks.entries()) {
     for (const name of order) {
       let reads = 0
@@ -226,6 +231,7 @@ async function inspectIntelReads(Runtime, policy, prompt, check) {
         assert(verifyMs > 0 && totalMs > verifyMs)
         check(answer)
         samples.get(name).verifyMs.push(verifyMs)
+        samples.get(name).remainingMs.push(totalMs - verifyMs)
         samples.get(name).totalMs.push(totalMs)
         log(
           'DOTTIE_INTEL_READ',
@@ -237,7 +243,7 @@ async function inspectIntelReads(Runtime, policy, prompt, check) {
     }
   }
   for (const name of readers.slice(1)) {
-    for (const metric of ['verifyMs', 'totalMs']) {
+    for (const metric of ['verifyMs', 'remainingMs', 'totalMs']) {
       const baseline = samples.get('stream')[metric]
       const candidate = samples.get(name)[metric]
       log(

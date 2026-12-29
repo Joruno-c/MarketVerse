@@ -302,14 +302,15 @@ export function completionText(raw: string) {
   return text
 }
 
-// Pipeline a single read ahead of hashing. Two fixed buffers avoid allocating
-// a new block for every read. Never start the engine before checking the digest.
+// Never start the engine before checking the entire digest. The third and
+// fourth arguments are only set by isolated benchmarks and unit tests.
 export async function modelDigest(
   path: string,
   signal: AbortSignal,
-  stream = process.platform === 'darwin' && process.arch === 'x64',
-  // Only the isolated native benchmark supplies a different buffer size.
-  readAheadKiB: 256 | 1024 | 4096 = 1024,
+  reader: 'stream' | 'prefetch' | 'single' = process.platform === 'darwin' && process.arch === 'x64'
+    ? 'stream'
+    : 'prefetch',
+  blockKiB: 256 | 1024 | 4096 = 1024,
 ) {
   signal.throwIfAborted()
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
@@ -318,7 +319,7 @@ export async function modelDigest(
     const hash = createHash('sha256')
     // Match v2.2.1 on Intel Macs. Two independent runs showed no benefit
     // from the combined read-ahead and abbreviated prompt there.
-    if (stream) {
+    if (reader === 'stream') {
       for await (const part of file.createReadStream({
         signal,
         highWaterMark: 4 * 1024 * 1024,
@@ -327,7 +328,19 @@ export async function modelDigest(
         hash.update(part)
       return hash.digest('hex')
     }
-    const size = readAheadKiB * 1024
+    const size = blockKiB * 1024
+    if (reader === 'single') {
+      // Reuse only after the synchronous hash update, including for a short read.
+      const block = Buffer.allocUnsafe(size)
+      for (;;) {
+        const { bytesRead } = await file.read(block)
+        signal.throwIfAborted()
+        if (!bytesRead) break
+        hash.update(block.subarray(0, bytesRead))
+      }
+      return hash.digest('hex')
+    }
+    // The other platforms keep one outstanding read while hashing.
     const blocks = [Buffer.allocUnsafe(size), Buffer.allocUnsafe(size)]
     let index = 0
     let reading = file.read(blocks[index])

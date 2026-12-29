@@ -377,11 +377,13 @@ it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，�
 })
 
 it.each([
-  [true, 1024],
-  [false, 256],
-  [false, 1024],
-  [false, 4096],
-] as const)('完整校验覆盖整块、非整块尾部与取消，流式 %s，预读块 %i KiB', async (stream, kib) => {
+  ['stream', 4096],
+  ['prefetch', 256],
+  ['prefetch', 1024],
+  ['prefetch', 4096],
+  ['single', 1024],
+  ['single', 4096],
+] as const)('完整校验覆盖整块、非整块尾部与取消，%s，%i KiB', async (reader, kib) => {
   const path = join(root, 'sample.bin')
   const mb = 1024 * 1024
   for (const bytes of [0, 1, kib * 1024 - 1, kib * 1024, kib * 1024 + 1, 4 * mb, 4 * mb + 9]) {
@@ -389,13 +391,13 @@ it.each([
     for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
     writeFileSync(path, data)
     const expected = createHash('sha256').update(data).digest('hex')
-    expect(await modelDigest(path, new AbortController().signal, stream, kib)).toBe(expected)
+    expect(await modelDigest(path, new AbortController().signal, reader, kib)).toBe(expected)
   }
   const controller = new AbortController()
-  const reading = modelDigest(path, controller.signal, stream, kib)
+  const reading = modelDigest(path, controller.signal, reader, kib)
   controller.abort()
   await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
-  await expect(modelDigest(path, controller.signal, stream, kib)).rejects.toMatchObject({
+  await expect(modelDigest(path, controller.signal, reader, kib)).rejects.toMatchObject({
     name: 'AbortError',
   })
 })

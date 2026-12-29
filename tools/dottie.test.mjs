@@ -91,10 +91,10 @@ test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位�
 
 test('Intel 校验试验轮换四种读取位置，逐项沿用文件、取消信号和完整校验', async () => {
   const options = {
-    stream: [true],
-    read256: [false, 256],
-    read1024: [false, 1024],
-    read4096: [false, 4096],
+    stream: ['stream'],
+    single1024: ['single', 1024],
+    single4096: ['single', 4096],
+    read4096: ['prefetch', 4096],
   }
   const names = Object.keys(options).sort()
   const token = new globalThis.AbortController().signal
