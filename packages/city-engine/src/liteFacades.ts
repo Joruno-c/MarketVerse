@@ -464,6 +464,41 @@ export class Facades {
         )
       else ctx.fillStyle = shade(color, (day ? 176 : 115) * face, day ? 41 : 13)
       ctx.fill()
+      if (skin === surfaces.clock && delta > 2 && height > 2) {
+        // Project a round face into the same wall plane as the glazing.
+        // The static dial is a feature of the building, not a time source.
+        const wall = i % 2 === 0 ? w : d
+        const radius = 0.414 * Math.min(wall, h)
+        ctx.save()
+        ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+        ctx.translate(0.5, 0.5)
+        ctx.scale(radius / wall, radius / h)
+        const disk = (size: number, fill: string) => {
+          ctx.beginPath()
+          ctx.arc(0, 0, size, 0, Math.PI * 2)
+          ctx.fillStyle = fill
+          ctx.fill()
+        }
+        disk(1.12, '#dfab6a')
+        disk(1, '#152431')
+        disk(0.89, day ? '#f2e9d0' : '#ffc474')
+        ctx.fillStyle = '#152431'
+        if (close && delta > 9 && height > 9)
+          for (let tick = 0; tick < 12; tick++) {
+            ctx.fillRect(-0.041, -0.89, 0.082, 0.166)
+            ctx.rotate(Math.PI / 6)
+          }
+        ctx.strokeStyle = '#152431'
+        ctx.lineWidth = 0.102
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(-0.477, -0.334)
+        ctx.lineTo(0, 0)
+        ctx.lineTo(0.624, -0.361)
+        ctx.stroke()
+        disk(0.085, '#152431')
+        ctx.restore()
+      }
       if (skin === surfaces.courtyard && delta > 3 && height > 3) {
         ctx.save()
         ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)

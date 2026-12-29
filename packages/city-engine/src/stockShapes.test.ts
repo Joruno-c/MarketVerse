@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
 import { expect, it } from 'vitest'
-import { building, type Piece } from './architecture'
+import { building, curveFlag, surfaces, type Piece } from './architecture'
 import { companyDesign, companyPlan, modelTitle } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
@@ -263,6 +263,22 @@ it('同一挂牌的两种造型有独立的绘制缓存，建筑切换仅在正�
       companyDesign({ ...alternate, market: base.market === 'CN' ? 'HK' : 'CN' })?.site,
     ).toBeUndefined()
     expect(companyDesign({ ...base, siteStudy: false })).toEqual(companyDesign(base))
+  }
+})
+
+it('中电实景楼的装饰钟面独立于价格，表面编号不和弧形标记混用', () => {
+  expect(curveFlag + Math.min(...Object.values(surfaces))).toBeGreaterThan(7.5)
+  const base = listing(topCompanies.find((t) => t[0] === '0002.HK')!)
+  for (const priceMove of [-7, 0, 5]) {
+    const pieces = building({ ...base, siteStudy: true, change: priceMove }, false, false, false)
+    const clock = pieces.filter((p) => p.attr[0] === surfaces.clock)
+    expect(clock).toHaveLength(1)
+    expect(clock[0].paint).toBeUndefined()
+    expect(
+      building({ ...base, change: priceMove }, false, false, false).some(
+        (p) => p.attr[0] === surfaces.clock,
+      ),
+    ).toBe(false)
   }
 })
 

@@ -125,6 +125,27 @@ export function facadeMaterial(day: boolean, high = true) {
     }
     vec3 special(int finish, bool curved, vec3 normal, vec3 slate, float face){
       if(finish==ENAMEL) return tint*(.38+.67*face+.12*lightMode);
+      if(finish==CLOCK){
+        // Fixed decorative hands, never a live market timestamp. Calculate
+        // the dial in physical wall units so cap height cannot stretch it.
+        vec3 frame=tint*(.48+.53*face+.15*lightMode);
+        if(cap>.8) return frame;
+        float width=abs(normal.x)>.7?size.z:size.x;
+        float radius=max(.0001,.414*min(width,size.y));
+        vec2 point=(v-.5)*vec2(width,size.y)/radius;
+        float r=length(point);
+        if(r>1.12)return frame;
+        vec3 bronze=vec3(.87,.65,.38)*face;
+        if(r>1.)return bronze;
+        vec3 ink=vec3(.064,.103,.125);
+        if(r>.89 || r<.085) return ink;
+        vec2 hour=vec2(-.477,.334),minute=vec2(.624,.361);
+        vec2 a=point-hour*clamp(dot(point,hour)/dot(hour,hour),0.,1.);
+        vec2 b=point-minute*clamp(dot(point,minute)/dot(minute,minute),0.,1.);
+        if(length(a)<.061||length(b)<.044)return ink;
+        if(r>.724 && abs(sin(6.*atan(point.y,point.x)))<.31) return ink;
+        return mix(vec3(1.,.787,.452),vec3(.945,.91,.8)*face,lightMode);
+      }
       if(finish==COURTYARD){
         // Timber lattice, warm paper panes and a shaded stone base. Keep
         // the three arches and red posts legible at skyline distance.

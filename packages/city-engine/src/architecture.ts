@@ -91,6 +91,7 @@ export const surfaces = {
   cooler: -21,
   enamel: -22,
   courtyard: -23,
+  clock: -24,
 } as const
 const {
   solid,

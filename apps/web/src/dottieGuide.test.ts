@@ -57,6 +57,9 @@ test('日期、单点参考和会话逐笔不能提供同一组图表操作', ()
 
 test('AI 标签只把明确的使用问题转给离线索引，不拦截行情分析与否定表达', () => {
   expect(operationTopic('市值前５００在哪里？')).toBe('landmarks')
+  expect(operationTopic('手机上怎么切换大楼的造型？')).toBe('landmarks')
+  expect(operationTopic('实景取材在哪儿？')).toBe('landmarks')
+  expect(operationTopic('不是问你如何切换业务意象，帮我分析最后一根K线')).toBeUndefined()
   expect(operationTopic('如何设置到价提醒')).toBe('watch')
   expect(operationTopic('请问哪儿可以切换轻量模式？')).toBe('settings')
   for (const input of [
