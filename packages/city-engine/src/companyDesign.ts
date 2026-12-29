@@ -223,16 +223,7 @@ function stockListing(t: Listing) {
   )
 }
 
-export function companyPlan(t: Listing) {
-  // The world view keeps a read-only listing's ID while giving its Tower
-  // the stock rendering class. Never turn :security: into :stock: here.
-  if (t.id.includes(':security:')) {
-    if ((t.kind !== 'security' && t.kind !== 'stock') || hkRestrictedCounter(t)) return
-    const row = themes.get(t.id)
-    if (row?.kind === 'security' && row.symbol === t.symbol && row.market === t.market) return row
-    return
-  }
-  if (!stockListing(t)) return
+function alternatePlan(t: Listing) {
   if (t.siteStudy && isSecondSitePlan(t.symbol) && themes.get(t.id)?.symbol === t.symbol) {
     const [title, , inspiration] = secondSite[t.symbol]
     return {
@@ -244,6 +235,21 @@ export function companyPlan(t: Listing) {
       theme: undefined,
     }
   }
+}
+
+export function companyPlan(t: Listing) {
+  // The world view keeps a read-only listing's ID while giving its Tower
+  // the stock rendering class. Never turn :security: into :stock: here.
+  if (t.id.includes(':security:')) {
+    if ((t.kind !== 'security' && t.kind !== 'stock') || hkRestrictedCounter(t)) return
+    const row = themes.get(t.id)
+    if (row?.kind === 'security' && row.symbol === t.symbol && row.market === t.market)
+      return alternatePlan(t) ?? row
+    return
+  }
+  if (!stockListing(t)) return
+  const alternative = alternatePlan(t)
+  if (alternative) return alternative
   const key = t.symbol as Key
   if (Object.hasOwn(companyPlans, key) && matchesListing(key, t.kind, t.id, t.market)) {
     const [title, inspiration, form] = companyPlans[key]

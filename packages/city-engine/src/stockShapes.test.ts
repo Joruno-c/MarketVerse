@@ -236,6 +236,21 @@ it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和�
   expect(sites.has('NVDA')).toBe(false)
 })
 
+it('只读凭证也能查看厂区，不改变上市身份或开放同代码的交易权限', () => {
+  const t = {
+    ...listing(topCompanies.find(([s]) => s === 'TSM')!),
+    siteStudy: true,
+    kind: 'security' as const,
+  }
+  expect(t.id).toBe('NYSE:security:TSM:USD')
+  expect(companyDesign(t)?.site).toContain('十二厂')
+  expect(companyDesign({ ...t, kind: 'stock' })).toEqual(companyDesign(t))
+  for (const id of ['NYSE:stock:TSM:USD', 'NASDAQ:security:TSM:USD', 'NYSE:security:TSM:CNY']) {
+    expect(companyDesign({ ...t, id })?.site).toBeUndefined()
+  }
+  expect(companyDesign({ ...t, market: 'HK' })).toBeUndefined()
+})
+
 it('同一挂牌的两种造型有独立的绘制缓存，建筑切换仅在正确上市身份下生效', () => {
   for (const [symbol, [title, site, inspiration]] of Object.entries(secondSite)) {
     const base = listing(topCompanies.find((t) => t[0] === symbol)!)

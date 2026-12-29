@@ -27,98 +27,112 @@
 
 | 挂牌               | 原型与资料                                                                                                                                                                                              | 建筑里可以找的细节                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| AAPL               | [Apple Park](https://www.apple.com/newsroom/2017/02/apple-park-opens-to-employees-in-april.html)                                                                                                        | 环形屋面包住中庭                       |
-| GOOGL、GOOG        | [谷歌湾景园区](https://blog.google/company-news/inside-google/life-at-google/bay-view-campus-grand-opening/)                                                                                            | 连片采光棚的高低变化                   |
-| AMZN               | [西雅图亚马逊玻璃温室](https://www.aboutamazon.com/news/workplace/amazon-spheres-seattle-inside-tour)                                                                                                   | 三个交错球壳                           |
-| SPCX               | [Starbase 发射场](https://www.spacex.com/launches/starship-flight-16/)                                                                                                                                  | 发射塔的双臂和垂直导轨                 |
-| JPM                | [纽约公园大道 270 号](https://www.jpmorganchase.com/newsroom/press-releases/2025/grand-opening-270-park)                                                                                                | 外露支撑和退台                         |
-| XOM                | [埃克森美孚能源中心](https://www.pickardchilton.com/work/exxonmobil-energy-center)                                                                                                                      | 大跨度的悬挑方体                       |
-| ORCL               | [甲骨文红木海岸园区](https://abbae.com/project/oracle-headquarters/)                                                                                                                                    | 沿水排列的弧面玻璃塔                   |
-| HSBC、0005.HK      | [香港汇丰总行大厦](https://history.hsbc.com/exhibitions/queens-road-a-unique-proposition)                                                                                                               | 桁架悬挂的办公模块                     |
-| IBM                | [沃森研究中心](https://research.ibm.com/labs/yorktown-heights)                                                                                                                                          | 弧形长廊围合庭院                       |
-| C                  | [纽约原花旗中心](https://www.nyc.gov/assets/lpc/downloads/pdf/announcements/Citicorp%20601%20Lexington%20Ave%20FINAL%20160509.pdf#page=1)                                                               | 高支座和单向斜冠                       |
-| T                  | [纽约原 AT&T 总部](https://www.nyc.gov/site/lpc/about/pr2018/073118.page)                                                                                                                               | 带中央缺口的山花                       |
-| CRM                | [旧金山 Salesforce Tower](https://pcparch.com/work/salesforce-tower)                                                                                                                                    | 玻璃外墙向光冠收束                     |
-| CMCSA              | [费城 Comcast Technology Center](https://www.archdaily.com/927080/comcast-technology-centre-foster-plus-partners)                                                                                       | 高出屋顶的竖向脊线                     |
-| TRV                | [哈特福德旅行者大厦](https://www.travelers.com/about-travelers/tower-cam)                                                                                                                               | 层层收窄的观景塔                       |
-| NKE                | [塞雷娜·威廉姆斯大楼](https://about.nike.com/en/newsroom/releases/inside-the-serena-williams-building)                                                                                                  | 三翼围合的活动空间                     |
-| 601988.SH          | [中国银行北京总行](https://pei-architects.com/projects/bank-of-china-beijing-head-office-building/)                                                                                                     | 采光庭院与石材外框                     |
-| 3988.HK、2388.HK   | [香港中银大厦](https://www.pcf-p.com/projects/bank-of-china-tower/)                                                                                                                                     | 三角网格与逐节收束的塔身               |
-| 601318.SH、2318.HK | [深圳平安金融中心](https://www.kpf.com/project/ping-an-finance-centre/)                                                                                                                                 | 竖肋向尖顶聚拢                         |
-| 600900.SH          | [三峡水电站](https://www.ctg.com.cn/sxjt/sxgc4/bwsx/2024081104052424463/index.html)                                                                                                                     | 连续坝段与并列机组                     |
-| 600600.SH、0168.HK | [青岛啤酒厂早期建筑](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202111/t20211126_3877117.shtml)                                                                                                       | 红砖厂房与双坡屋面                     |
-| 000002.SZ、2202.HK | [深圳万科中心](https://www.stevenholl.com/project/vanke-center/)                                                                                                                                        | 水平悬跨的架空花园                     |
-| 0700.HK            | [腾讯滨海大厦](https://www.thorntontomasetti.com/project/tencent-seafront-towers)                                                                                                                       | 不同高度的空中连廊连接双塔             |
-| 0267.HK            | [北京中信大厦](https://www.kpf.com/project/citic-tower-china-zun)                                                                                                                                       | 腰部内收、上口外展                     |
-| 601939.SH、0939.HK | [香港 · 中国建设银行大厦](https://inhabitgroup.com/project/ccb-tower-hong-kong/)                                                                                                                        | 海旁玻璃幕墙与中央光屏                 |
-| 601328.SH、3328.HK | [上海 · 外滩 14 号交通银行大楼旧址](https://xmwb.xinmin.cn/resfile/2013-09-04/A28/A28.pdf#page=1)                                                                                                       | 竖向石棱、山字顶和深色入口             |
-| 601998.SH、0998.HK | [杭州 · 中信银行杭州分行大楼](https://www.archdaily.com/130762/foster-partners-citic-bank-headquarters-tower-breaks-ground)                                                                             | 菱形中庭与高挑的三角雨篷               |
-| 600000.SH          | [上海 · 浦发银行外滩 12 号大楼](https://news.spdb.com.cn/investor_relation/company_report/201903/P020190325754101453810.pdf#page=10)                                                                    | 对称柱廊、鼓座与圆顶                   |
-| 600048.SH          | [北京 · 保利集团新保利大厦](https://www.som.com/projects/poly-corporation-headquarters/)                                                                                                                | 石墙围住悬吊的展厅                     |
-| 600009.SH          | [上海 · 浦东机场 1 号航站楼](https://www.shairport.com/mtjj/info_itemid_20212.html)                                                                                                                     | 展翅的航站楼屋面                       |
-| 601628.SH、2628.HK | [北京 · 国寿金融中心](https://www.somchina.cn/projects/%E5%9B%BD%E5%AF%BF%E9%87%91%E8%9E%8D%E4%B8%AD%E5%BF%83/)                                                                                         | 内外两层幕墙与竖向遮阳                 |
-| 0883.HK、600938.SH | [北京 · 中海油总部大楼](https://www.kpf.com/project/cnooc-headquarters)                                                                                                                                 | 旋转的平面和通高中庭                   |
-| 1299.HK            | [香港 · 司徒拔道友邦大厦](https://www.hkie-st.org/wp-content/uploads/2025/08/SD-Annual-Report-24-25_Final_OP_compressed.pdf#page=25)                                                                    | 沿山势退让的基座与弧面玻璃             |
-| 0016.HK            | [香港 · 环球贸易广场](https://www.kpf.com/project/international-commerce-centre)                                                                                                                        | 向外展开的基座与环形观景层             |
-| 1109.HK            | [深圳 · 华润大厦](https://www.kpf.com/project/china-resources-tower)                                                                                                                                    | 径向柱列汇入笋尖                       |
-| 0945.HK            | [香港 · 观塘 One Bay East 宏利大楼](https://www.wheelockcompany.com/investors/2012/E00020_AR_0424_2025.pdf#page=14)                                                                                     | 沿岸并排的蓝色玻璃塔                   |
-| 1972.HK            | [香港 · 太古坊一座及连廊](https://www2.taikooplace.com/-/media/files/taikooplace/onetaikooplacebrochurev4.ashx#page=3)                                                                                  | 串联塔楼与花园的架空步道               |
-| 0012.HK            | [香港 · The Henderson](https://www.thehenderson.com.hk/architecture/)                                                                                                                                   | 紫荆花苞般的弧面玻璃                   |
-| 0027.HK            | [澳门 · 银河国际会议中心](https://img.galaxymacau.com/2023-11/20231127_MICE%20Factsheet_EN_.pdf#page=1)                                                                                                 | 金色双翼与弧形入口                     |
-| BRK.B、BRK.A       | [奥马哈 · 原基威特广场](https://omahaexploration.com/2024/09/08/from-kiewit-plaza-to-blackstone-plaza/)                                                                                                 | 沿街商业基座、格窗和竖柱               |
-| AMD                | [奥斯汀 · AMD Lone Star 园区](https://methodarchitecture.com/work/amd-lonestar/)                                                                                                                        | 围绕内院的相连办公组团                 |
-| MA                 | [珀切斯 · 万事达总部](https://www.hoffarch.com/project/mastercard-headquarters/)                                                                                                                        | 横向玻璃窗带与浅色梁板相间             |
-| NVS                | [巴塞尔 · 诺华展馆](https://live.novartis.com/en/article/the-road-to-the-pavillion)                                                                                                                     | 包围展厅的弧形媒体表皮                 |
-| INTC               | [圣克拉拉 · 罗伯特·诺伊斯大楼](https://www.intel.com/content/www/us/en/history/museum-visiting-intel.html)                                                                                              | 入口广场与博物馆展厅                   |
-| SHEL               | [伦敦 · 壳牌中心](https://www.lambeth.gov.uk/sites/default/files/CA38southbankCAstatement19.pdf#page=26)                                                                                                | 石质高塔与低层邻翼的高度对比           |
-| MS                 | [纽约 · 百老汇 1585 号](https://donnallyarchitects.com/project/1585-broadway/)                                                                                                                          | 转角灯牌与横向行情带                   |
-| TM                 | [名古屋 · 丰田产业技术纪念馆](https://global.toyota/en/detail/7863660)                                                                                                                                  | 以旧厂房红砖墙为起点                   |
-| RY                 | [多伦多 · 皇家银行广场](https://royalbankplaza.com/wp-content/uploads/2026/05/RBP_TenantManual_R8.pdf#page=6)                                                                                           | 一高一低的金色双塔                     |
-| TXN                | [谢尔曼 · 德州仪器晶圆厂规划](https://www.ti.com/lit/ml/szzo109e/szzo109e.pdf?ts=1781264099818#page=1)                                                                                                  | 四座晶圆厂的总平面规划                 |
-| VZ                 | [纽约 · 巴克利－维西大楼](https://www.nyc.gov/assets/lpc/downloads/pdf/presentation-materials/20260714/140-West-Street.pdf#page=5)                                                                      | 逐层退台与装饰艺术风格塔冠             |
-| AXP                | [纽约 · 原世界金融中心三号楼](https://s-media.nyc.gov/agencies/lpc/arch_reports/361.pdf#page=41)                                                                                                        | 玻璃石材塔身和四坡锥顶                 |
-| PEP                | [珀切斯 · 百事公司总部园区](https://www.pepsico.com/docs/pepsico-5v9wci20/media/Files/sculpture-gardens/pepsicogardenbrochure-2022.pdf#page=1)                                                          | 向上逐层外挑的方形楼群                 |
-| DE                 | [莫林 · 迪尔行政中心](https://sah-archipedia.org/buildings/IL-01-061-0027)                                                                                                                              | 耐候钢框架、连桥与池面                 |
-| BLK                | [纽约 · 哈德逊广场 50 号](https://www.fosterandpartners.com/news/50-hudson-yards-opens-in-new-york)                                                                                                     | 白色石材包裹的结构框架                 |
-| PFE                | [纽约 · The Spiral](https://big.dk/projects/the-spiral-4456)                                                                                                                                            | 螺旋上升的连续绿化露台                 |
-| SBUX               | [西雅图 · 星巴克中心](https://www.seattle.gov/documents/departments/sdot/bridgestairsprogram/bridges/lander/lander_cultural.pdf#page=59)                                                                | 沿街长翼向中央塔楼逐级升高             |
-| ADBE               | [圣何塞 · Adobe 创始人塔及园区连桥](https://blog.adobe.com/en/publish/2023/11/02/honoring-creativity-community-within-adobe-san-jose)                                                                   | 彩色顶篷的公共连桥                     |
-| AON                | [芝加哥 · 怡安中心](https://www.architecture.org/online-resources/buildings-of-chicago/aon-center/)                                                                                                     | 连续竖柱之间的深色窗列                 |
-| MET                | [纽约 · 大都会人寿大楼](https://culturenow.org/site/730ff847-c5ff-4e22-9336-fe9d46975397)                                                                                                               | 宽阔底座上拉长的八角形平面             |
-| F                  | [迪尔伯恩 · 福特鲁日工厂](https://www.thehenryford.org/visit/venues/ford-rouge-factory-tour?sf_culture=en)                                                                                              | 覆盖大跨度厂房的绿色屋顶               |
-| NVDA               | [圣克拉拉 · 英伟达总部](https://www.gensler.com/uploads/document/593/file/Gensler_Design_Forecast_Shaping_the_Future_of_Cities.pdf#page=24)                                                             | 折面屋顶、三角天窗与开放楼层           |
-| MSFT               | [雷德蒙德 · 微软总部园区](https://news.microsoft.com/source/features/work-life/the-workspace-of-the-future/)                                                                                            | 连接东西两个园区的步行与自行车桥       |
-| META               | [门洛帕克 · Meta MPK 21](https://about.fb.com/news/2018/09/expanding-our-home-in-menlo-park/)                                                                                                           | 屋顶花园、光伏板与露天阶梯庭院         |
-| TSLA               | [斯帕克斯 · 特斯拉内华达超级工厂](https://www.tesla.com/ns_videos/2020-tesla-impact-report.pdf?redirect=no%3Fredirect%3Dno#page=20)                                                                     | 并列的大跨度车间和屋顶光伏阵列         |
-| WMT                | [本顿维尔 · 沃尔玛新总部](https://corporate.walmart.com/about/newhomeoffice/explore-the-new-campus/tour)                                                                                                | 多栋工程木结构办公楼组成的园区         |
-| V                  | [旧金山 · 使命岩 Visa 大楼](https://www.henninglarsen.com/projects/mission-rock-and-visa-building)                                                                                                      | 折面玻璃幕墙与沿基座攀升的绿化露台     |
-| PG                 | [辛辛那提 · 宝洁总部](https://hardscapes.polycor.com/wp-content/uploads/2021/06/handbook.pdf#page=95)                                                                                                   | 金属坡顶、浅石墙与冠部窄窗             |
-| HD                 | [亚特兰大 · 家得宝早期仓储卖场](https://corporate.homedepot.com/page/home-where-our-story-begins)                                                                                                       | 从亚特兰大首批大开间仓储店取意         |
-| BAC                | [纽约 · 布莱恩特公园一号](https://www.durst.org/properties/one-bryant-park)                                                                                                                             | 美国银行大厦的落地玻璃幕墙             |
-| BA                 | [埃弗里特 · 波音总装厂](https://investors.boeing.com/investors/news/press-release-details/2022/Final-Boeing-747-Airplane-Leaves-Everett-Factory/default.aspx)                                           | 曾生产 747 的大跨度装配车间            |
-| 601398.SH、1398.HK | [北京 · 中国工商银行总行](https://www.somchina.cn/projects/industrial-and-commercial-bank-of-china-copy/)                                                                                               | 方形外轮廓和中轴上的圆形庭院           |
-| 600941.SH、0941.HK | [北京 · 中国移动国际信息港](https://leoadaly.com/project/international-information-port-campus)                                                                                                         | 外窗旁的楼梯和错层相接的公共空间       |
-| 9988.HK            | [杭州 · 阿里巴巴西溪园区](https://www.archdaily.com/118277/alibaba-headquarters-hassell)                                                                                                                | 层高各异的楼群围绕公共绿地展开         |
-| 1810.HK            | [北京 · 小米昌平总部设计方案](https://www.archdaily.com/977281/gmp-architects-unveils-winning-proposal-of-xiaomi-headquarters-in-beijing)                                                               | 设计竞赛中相对的研发楼和玻璃立方体     |
-| 9618.HK            | [成都 · 京东西南总部](https://www.gmp.de/en/projects/688/jd-com-headquarters)                                                                                                                           | 叠放的楼层与两层公共露台               |
-| 0388.HK            | [香港 · 交易广场](https://www.hkex.com.hk/News/News-Release/2026/2609282news?sc_lang=zh-HK)                                                                                                             | 以原交易大厅与交易广场为起点           |
-| 0066.HK            | [香港 · 西九龙站](https://www.highspeed.mtr.com.hk/en/about/wek.html)                                                                                                                                   | 不规则玻璃幕墙、弧形钢屋面与屋顶步道   |
-| 0002.HK            | [香港 · 中电钟楼](https://www.clpgroup.com/content/dam/clp-group/channels/media/document/2023/20230518_en.pdf.coredownload.pdf#page=4)                                                                  | 历史钟楼的棕砖、对称侧翼与装饰艺术线条 |
-| 1113.HK            | [香港 · 长江集团中心](https://www.ckah.com/hong-kong-properties/leasing/153)                                                                                                                            | 中环高层办公楼的街角布局               |
-| 0006.HK            | [香港 · 南丫岛发电设施](https://www.hkelectric.com/documents/en/CorporateInformation/Documents/23_24_CIB_E_p_final.pdf#page=21)                                                                         | 合并表现岛上的风力与太阳能设施         |
-| 000333.SZ、0300.HK | [佛山 · 美的总部园区](https://www.turenscape.com/project/detail/4595.html)                                                                                                                              | 桑基鱼塘、栈桥与起伏的园林             |
-| 601601.SH、2601.HK | [上海 · 太平洋新天地商业中心](https://www.cpic.com.cn/c/2023-12-19/1644678.shtml)                                                                                                                       | 一座地标塔楼、两座低塔与商业裙房       |
-| 600030.SH、6030.HK | [深圳 · 中信金融中心项目](https://www.construction.citic/uploads/2024-06-28/27afebde-ec27-4199-9d13-0ec87d5672fc1719540139381.pdf#page=24)                                                              | 规划中的高低双塔与商业裙房             |
-| 2888.HK            | [香港 · 渣打银行大厦](https://web.p-t-group.com/en/project-detail.php?projects_id=3)                                                                                                                    | 阶梯塔身、花岗石和玫瑰色反射玻璃       |
-| 9633.HK            | [杭州 · 农夫山泉千岛湖水厂](https://www.qdhnews.com.cn/content/content_7979529.html)                                                                                                                    | 千岛湖边的大跨度轻钢厂房               |
-| 1928.HK            | [澳门 · 巴黎人](https://www.sandschina.com/properties/the-parisian-macao.html)                                                                                                                          | 度假村的缩尺铁塔和低层商场             |
-| 0101.HK            | [上海 · 恒隆广场](https://www.hanglung.com/en-us/properties/mainland-properties/shanghai/plaza-66)                                                                                                      | 商场与 66 层、48 层两座办公楼          |
-| 0010.HK            | [上海 · 港汇恒隆广场](https://www.hanglung.com/getmedia/a55df852-8eb3-4686-ba16-8dec03419ce6/20210601_GG66-Award_EN_Final.pdf#page=2)                                                                   | 蓝色双塔与弧形冠顶                     |
-| 1997.HK            | [香港 · 海运大厦扩建部分](https://www.wharfreic.com/storage/fm/SustainabilityReport/PDF/20190621_Wharf_REIC_SR_FullSet_Eng%20v2.pdf#page=25)                                                            | 挑出遮阳的露台与屋顶阶梯               |
-| 0004.HK            | [成都 · 国际金融中心](https://wharfholdings.com/storage/fm/PresentationAndOther/2018-02/1h13-whl-ppt-final.pdf#page=23)                                                                                 | 商场上方的双塔和过渡楼翼               |
-| 0293.HK            | [香港 · 国泰城](https://careers.cathaypacific.com/en/work-at-cathay)                                                                                                                                    | 办公、员工酒店及公共配套组成的园区     |
-| 3968.HK、600036.SH | [深圳 · 招商银行全球总部方案](https://www.archdaily.com/908893/foster-plus-partners-unveil-plans-for-soaring-shenzhen-towers)                                                                           | 规划中的临湾广场和双塔联系             |
-| 0019.HK、0087.HK   | [香港 · 太古坊二座](https://www.swirepacific.com/en/investor-relations/updates-to-our-shareholders/press-releases/two-taikoo-place-wins-top-industry-award-2024-uli-asia-pacific-awards-for-excellence) | 水景与绿地呼应太古船坞的历史           |
+| AAPL | [Apple Park](https://www.apple.com/newsroom/2017/02/apple-park-opens-to-employees-in-april.html) | 环形屋面包住中庭 |
+| GOOGL、GOOG | [谷歌湾景园区](https://blog.google/company-news/inside-google/life-at-google/bay-view-campus-grand-opening/) | 连片采光棚的高低变化 |
+| AMZN | [西雅图亚马逊玻璃温室](https://www.aboutamazon.com/news/workplace/amazon-spheres-seattle-inside-tour) | 三个交错球壳 |
+| SPCX | [Starbase 发射场](https://www.spacex.com/launches/starship-flight-16/) | 发射塔的双臂和垂直导轨 |
+| JPM | [纽约公园大道 270 号](https://www.jpmorganchase.com/newsroom/press-releases/2025/grand-opening-270-park) | 外露支撑和退台 |
+| XOM | [埃克森美孚能源中心](https://www.pickardchilton.com/work/exxonmobil-energy-center) | 大跨度的悬挑方体 |
+| ORCL | [甲骨文红木海岸园区](https://abbae.com/project/oracle-headquarters/) | 沿水排列的弧面玻璃塔 |
+| HSBC、0005.HK | [香港汇丰总行大厦](https://history.hsbc.com/exhibitions/queens-road-a-unique-proposition) | 桁架悬挂的办公模块 |
+| IBM | [沃森研究中心](https://research.ibm.com/labs/yorktown-heights) | 弧形长廊围合庭院 |
+| C | [纽约原花旗中心](https://www.nyc.gov/assets/lpc/downloads/pdf/announcements/Citicorp%20601%20Lexington%20Ave%20FINAL%20160509.pdf#page=1) | 高支座和单向斜冠 |
+| T | [纽约原 AT&T 总部](https://www.nyc.gov/site/lpc/about/pr2018/073118.page) | 带中央缺口的山花 |
+| CRM | [旧金山 Salesforce Tower](https://pcparch.com/work/salesforce-tower) | 玻璃外墙向光冠收束 |
+| CMCSA | [费城 Comcast Technology Center](https://www.archdaily.com/927080/comcast-technology-centre-foster-plus-partners) | 高出屋顶的竖向脊线 |
+| TRV | [哈特福德旅行者大厦](https://www.travelers.com/about-travelers/tower-cam) | 层层收窄的观景塔 |
+| NKE | [塞雷娜·威廉姆斯大楼](https://about.nike.com/en/newsroom/releases/inside-the-serena-williams-building) | 三翼围合的活动空间 |
+| 601988.SH | [中国银行北京总行](https://pei-architects.com/projects/bank-of-china-beijing-head-office-building/) | 采光庭院与石材外框 |
+| 3988.HK、2388.HK | [香港中银大厦](https://www.pcf-p.com/projects/bank-of-china-tower/) | 三角网格与逐节收束的塔身 |
+| 601318.SH、2318.HK | [深圳平安金融中心](https://www.kpf.com/project/ping-an-finance-centre/) | 竖肋向尖顶聚拢 |
+| 600900.SH | [三峡水电站](https://www.ctg.com.cn/sxjt/sxgc4/bwsx/2024081104052424463/index.html) | 连续坝段与并列机组 |
+| 600600.SH、0168.HK | [青岛啤酒厂早期建筑](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202111/t20211126_3877117.shtml) | 红砖厂房与双坡屋面 |
+| 000002.SZ、2202.HK | [深圳万科中心](https://www.stevenholl.com/project/vanke-center/) | 水平悬跨的架空花园 |
+| 0700.HK | [腾讯滨海大厦](https://www.thorntontomasetti.com/project/tencent-seafront-towers) | 不同高度的空中连廊连接双塔 |
+| 0267.HK | [北京中信大厦](https://www.kpf.com/project/citic-tower-china-zun) | 腰部内收、上口外展 |
+| 601939.SH、0939.HK | [香港 · 中国建设银行大厦](https://inhabitgroup.com/project/ccb-tower-hong-kong/) | 海旁玻璃幕墙与中央光屏 |
+| 601328.SH、3328.HK | [上海 · 外滩 14 号交通银行大楼旧址](https://xmwb.xinmin.cn/resfile/2013-09-04/A28/A28.pdf#page=1) | 竖向石棱、山字顶和深色入口 |
+| 601998.SH、0998.HK | [杭州 · 中信银行杭州分行大楼](https://www.archdaily.com/130762/foster-partners-citic-bank-headquarters-tower-breaks-ground) | 菱形中庭与高挑的三角雨篷 |
+| 600000.SH | [上海 · 浦发银行外滩 12 号大楼](https://news.spdb.com.cn/investor_relation/company_report/201903/P020190325754101453810.pdf#page=10) | 对称柱廊、鼓座与圆顶 |
+| 600048.SH | [北京 · 保利集团新保利大厦](https://www.som.com/projects/poly-corporation-headquarters/) | 石墙围住悬吊的展厅 |
+| 600009.SH | [上海 · 浦东机场 1 号航站楼](https://www.shairport.com/mtjj/info_itemid_20212.html) | 展翅的航站楼屋面 |
+| 601628.SH、2628.HK | [北京 · 国寿金融中心](https://www.somchina.cn/projects/%E5%9B%BD%E5%AF%BF%E9%87%91%E8%9E%8D%E4%B8%AD%E5%BF%83/) | 内外两层幕墙与竖向遮阳 |
+| 0883.HK、600938.SH | [北京 · 中海油总部大楼](https://www.kpf.com/project/cnooc-headquarters) | 旋转的平面和通高中庭 |
+| 1299.HK | [香港 · 司徒拔道友邦大厦](https://www.hkie-st.org/wp-content/uploads/2025/08/SD-Annual-Report-24-25_Final_OP_compressed.pdf#page=25) | 沿山势退让的基座与弧面玻璃 |
+| 0016.HK | [香港 · 环球贸易广场](https://www.kpf.com/project/international-commerce-centre) | 向外展开的基座与环形观景层 |
+| 1109.HK | [深圳 · 华润大厦](https://www.kpf.com/project/china-resources-tower) | 径向柱列汇入笋尖 |
+| 0945.HK | [香港 · 观塘 One Bay East 宏利大楼](https://www.wheelockcompany.com/investors/2012/E00020_AR_0424_2025.pdf#page=14) | 沿岸并排的蓝色玻璃塔 |
+| 1972.HK | [香港 · 太古坊一座及连廊](https://www2.taikooplace.com/-/media/files/taikooplace/onetaikooplacebrochurev4.ashx#page=3) | 串联塔楼与花园的架空步道 |
+| 0012.HK | [香港 · The Henderson](https://www.thehenderson.com.hk/architecture/) | 紫荆花苞般的弧面玻璃 |
+| 0027.HK | [澳门 · 银河国际会议中心](https://img.galaxymacau.com/2023-11/20231127_MICE%20Factsheet_EN_.pdf#page=1) | 金色双翼与弧形入口 |
+| BRK.B、BRK.A | [奥马哈 · 原基威特广场](https://omahaexploration.com/2024/09/08/from-kiewit-plaza-to-blackstone-plaza/) | 沿街商业基座、格窗和竖柱 |
+| AMD | [奥斯汀 · AMD Lone Star 园区](https://methodarchitecture.com/work/amd-lonestar/) | 围绕内院的相连办公组团 |
+| MA | [珀切斯 · 万事达总部](https://www.hoffarch.com/project/mastercard-headquarters/) | 横向玻璃窗带与浅色梁板相间 |
+| NVS | [巴塞尔 · 诺华展馆](https://live.novartis.com/en/article/the-road-to-the-pavillion) | 包围展厅的弧形媒体表皮 |
+| INTC | [圣克拉拉 · 罗伯特·诺伊斯大楼](https://www.intel.com/content/www/us/en/history/museum-visiting-intel.html) | 入口广场与博物馆展厅 |
+| SHEL | [伦敦 · 壳牌中心](https://www.lambeth.gov.uk/sites/default/files/CA38southbankCAstatement19.pdf#page=26) | 石质高塔与低层邻翼的高度对比 |
+| MS | [纽约 · 百老汇 1585 号](https://donnallyarchitects.com/project/1585-broadway/) | 转角灯牌与横向行情带 |
+| TM | [名古屋 · 丰田产业技术纪念馆](https://global.toyota/en/detail/7863660) | 以旧厂房红砖墙为起点 |
+| RY | [多伦多 · 皇家银行广场](https://royalbankplaza.com/wp-content/uploads/2026/05/RBP_TenantManual_R8.pdf#page=6) | 一高一低的金色双塔 |
+| TXN | [谢尔曼 · 德州仪器晶圆厂规划](https://www.ti.com/lit/ml/szzo109e/szzo109e.pdf?ts=1781264099818#page=1) | 四座晶圆厂的总平面规划 |
+| VZ | [纽约 · 巴克利－维西大楼](https://www.nyc.gov/assets/lpc/downloads/pdf/presentation-materials/20260714/140-West-Street.pdf#page=5) | 逐层退台与装饰艺术风格塔冠 |
+| AXP | [纽约 · 原世界金融中心三号楼](https://s-media.nyc.gov/agencies/lpc/arch_reports/361.pdf#page=41) | 玻璃石材塔身和四坡锥顶 |
+| PEP | [珀切斯 · 百事公司总部园区](https://www.pepsico.com/docs/pepsico-5v9wci20/media/Files/sculpture-gardens/pepsicogardenbrochure-2022.pdf#page=1) | 向上逐层外挑的方形楼群 |
+| DE | [莫林 · 迪尔行政中心](https://sah-archipedia.org/buildings/IL-01-061-0027) | 耐候钢框架、连桥与池面 |
+| BLK | [纽约 · 哈德逊广场 50 号](https://www.fosterandpartners.com/news/50-hudson-yards-opens-in-new-york) | 白色石材包裹的结构框架 |
+| PFE | [纽约 · The Spiral](https://big.dk/projects/the-spiral-4456) | 螺旋上升的连续绿化露台 |
+| SBUX | [西雅图 · 星巴克中心](https://www.seattle.gov/documents/departments/sdot/bridgestairsprogram/bridges/lander/lander_cultural.pdf#page=59) | 沿街长翼向中央塔楼逐级升高 |
+| ADBE | [圣何塞 · Adobe 创始人塔及园区连桥](https://blog.adobe.com/en/publish/2023/11/02/honoring-creativity-community-within-adobe-san-jose) | 彩色顶篷的公共连桥 |
+| AON | [芝加哥 · 怡安中心](https://www.architecture.org/online-resources/buildings-of-chicago/aon-center/) | 连续竖柱之间的深色窗列 |
+| MET | [纽约 · 大都会人寿大楼](https://culturenow.org/site/730ff847-c5ff-4e22-9336-fe9d46975397) | 宽阔底座上拉长的八角形平面 |
+| F | [迪尔伯恩 · 福特鲁日工厂](https://www.thehenryford.org/visit/venues/ford-rouge-factory-tour?sf_culture=en) | 覆盖大跨度厂房的绿色屋顶 |
+| NVDA | [圣克拉拉 · 英伟达总部](https://www.gensler.com/uploads/document/593/file/Gensler_Design_Forecast_Shaping_the_Future_of_Cities.pdf#page=24) | 折面屋顶、三角天窗与开放楼层 |
+| MSFT | [雷德蒙德 · 微软总部园区](https://news.microsoft.com/source/features/work-life/the-workspace-of-the-future/) | 连接东西两个园区的步行与自行车桥 |
+| META | [门洛帕克 · Meta MPK 21](https://about.fb.com/news/2018/09/expanding-our-home-in-menlo-park/) | 屋顶花园、光伏板与露天阶梯庭院 |
+| TSLA | [斯帕克斯 · 特斯拉内华达超级工厂](https://www.tesla.com/ns_videos/2020-tesla-impact-report.pdf?redirect=no%3Fredirect%3Dno#page=20) | 并列的大跨度车间和屋顶光伏阵列 |
+| WMT | [本顿维尔 · 沃尔玛新总部](https://corporate.walmart.com/about/newhomeoffice/explore-the-new-campus/tour) | 多栋工程木结构办公楼组成的园区 |
+| V | [旧金山 · 使命岩 Visa 大楼](https://www.henninglarsen.com/projects/mission-rock-and-visa-building) | 折面玻璃幕墙与沿基座攀升的绿化露台 |
+| PG | [辛辛那提 · 宝洁总部](https://hardscapes.polycor.com/wp-content/uploads/2021/06/handbook.pdf#page=95) | 金属坡顶、浅石墙与冠部窄窗 |
+| HD | [亚特兰大 · 家得宝早期仓储卖场](https://corporate.homedepot.com/page/home-where-our-story-begins) | 从亚特兰大首批大开间仓储店取意 |
+| BAC | [纽约 · 布莱恩特公园一号](https://www.durst.org/properties/one-bryant-park) | 美国银行大厦的落地玻璃幕墙 |
+| BA | [埃弗里特 · 波音总装厂](https://investors.boeing.com/investors/news/press-release-details/2022/Final-Boeing-747-Airplane-Leaves-Everett-Factory/default.aspx) | 曾生产 747 的大跨度装配车间 |
+| 601398.SH、1398.HK | [北京 · 中国工商银行总行](https://www.somchina.cn/projects/industrial-and-commercial-bank-of-china-copy/) | 方形外轮廓和中轴上的圆形庭院 |
+| 600941.SH、0941.HK | [北京 · 中国移动国际信息港](https://leoadaly.com/project/international-information-port-campus) | 外窗旁的楼梯和错层相接的公共空间 |
+| 9988.HK | [杭州 · 阿里巴巴西溪园区](https://www.archdaily.com/118277/alibaba-headquarters-hassell) | 层高各异的楼群围绕公共绿地展开 |
+| 1810.HK | [北京 · 小米昌平总部设计方案](https://www.archdaily.com/977281/gmp-architects-unveils-winning-proposal-of-xiaomi-headquarters-in-beijing) | 设计竞赛中相对的研发楼和玻璃立方体 |
+| 9618.HK | [成都 · 京东西南总部](https://www.gmp.de/en/projects/688/jd-com-headquarters) | 叠放的楼层与两层公共露台 |
+| 0388.HK | [香港 · 交易广场](https://www.hkex.com.hk/News/News-Release/2026/2609282news?sc_lang=zh-HK) | 以原交易大厅与交易广场为起点 |
+| 0066.HK | [香港 · 西九龙站](https://www.highspeed.mtr.com.hk/en/about/wek.html) | 不规则玻璃幕墙、弧形钢屋面与屋顶步道 |
+| 0002.HK | [香港 · 中电钟楼](https://www.clpgroup.com/content/dam/clp-group/channels/media/document/2023/20230518_en.pdf.coredownload.pdf#page=4) | 历史钟楼的棕砖、对称侧翼与装饰艺术线条 |
+| 1113.HK | [香港 · 长江集团中心](https://www.ckah.com/hong-kong-properties/leasing/153) | 中环高层办公楼的街角布局 |
+| 0006.HK | [香港 · 南丫岛发电设施](https://www.hkelectric.com/documents/en/CorporateInformation/Documents/23_24_CIB_E_p_final.pdf#page=21) | 合并表现岛上的风力与太阳能设施 |
+| 000333.SZ、0300.HK | [佛山 · 美的总部园区](https://www.turenscape.com/project/detail/4595.html) | 桑基鱼塘、栈桥与起伏的园林 |
+| 601601.SH、2601.HK | [上海 · 太平洋新天地商业中心](https://www.cpic.com.cn/c/2023-12-19/1644678.shtml) | 一座地标塔楼、两座低塔与商业裙房 |
+| 600030.SH、6030.HK | [深圳 · 中信金融中心项目](https://www.construction.citic/uploads/2024-06-28/27afebde-ec27-4199-9d13-0ec87d5672fc1719540139381.pdf#page=24) | 规划中的高低双塔与商业裙房 |
+| 2888.HK | [香港 · 渣打银行大厦](https://web.p-t-group.com/en/project-detail.php?projects_id=3) | 阶梯塔身、花岗石和玫瑰色反射玻璃 |
+| 9633.HK | [杭州 · 农夫山泉千岛湖水厂](https://www.qdhnews.com.cn/content/content_7979529.html) | 千岛湖边的大跨度轻钢厂房 |
+| 1928.HK | [澳门 · 巴黎人](https://www.sandschina.com/properties/the-parisian-macao.html) | 度假村的缩尺铁塔和低层商场 |
+| 0101.HK | [上海 · 恒隆广场](https://www.hanglung.com/en-us/properties/mainland-properties/shanghai/plaza-66) | 商场与 66 层、48 层两座办公楼 |
+| 0010.HK | [上海 · 港汇恒隆广场](https://www.hanglung.com/getmedia/a55df852-8eb3-4686-ba16-8dec03419ce6/20210601_GG66-Award_EN_Final.pdf#page=2) | 蓝色双塔与弧形冠顶 |
+| 1997.HK | [香港 · 海运大厦扩建部分](https://www.wharfreic.com/storage/fm/SustainabilityReport/PDF/20190621_Wharf_REIC_SR_FullSet_Eng%20v2.pdf#page=25) | 挑出遮阳的露台与屋顶阶梯 |
+| 0004.HK | [成都 · 国际金融中心](https://wharfholdings.com/storage/fm/PresentationAndOther/2018-02/1h13-whl-ppt-final.pdf#page=23) | 商场上方的双塔和过渡楼翼 |
+| 0293.HK | [香港 · 国泰城](https://careers.cathaypacific.com/en/work-at-cathay) | 办公、员工酒店及公共配套组成的园区 |
+| 3968.HK、600036.SH | [深圳 · 招商银行全球总部方案](https://www.archdaily.com/908893/foster-plus-partners-unveil-plans-for-soaring-shenzhen-towers) | 规划中的临湾广场和双塔联系 |
+| 0019.HK、0087.HK | [香港 · 太古坊二座](https://www.swirepacific.com/en/investor-relations/updates-to-our-shareholders/press-releases/two-taikoo-place-wins-top-industry-award-2024-uli-asia-pacific-awards-for-excellence) | 水景与绿地呼应太古船坞的历史 |
+| AVGO | [尔湾 · 博通办公园区一期](https://www.dpr.com/projects/phase-i-new-corporate-headquarters) | 两座五层和两座四层的办公实验楼 |
+| TSM | [新竹 · 台积电十二厂](https://esg.tsmc.com/file/public/2002_ESH_Annual_Repor_e.pdf#page=7) | 十二厂照片中的水平分带和深色竖向分隔 |
+| LLY | [印第安纳波利斯 · 礼来总部](https://images.indianahistory.org/digital/collection/p16797coll53/id/986/) | 高楼向园区低层建筑过渡的阶梯外形 |
+| MU | [博伊西 · 美光 42 号楼](https://www.cityofboise.org/media/19475/micron-b42-office-green-building-summary.pdf#page=1) | 七层办公楼和两条人行连廊 |
+| SKHY | [利川 · SK 海力士 M16 晶圆厂](https://news.skhynix.com/en/sk-hynix-announces-the-completion-of-m16-plant-construction/) | 厂房长 336 米、宽 163 米的横向比例 |
+| 688825.SH | [合肥 · 长鑫研发楼设计方案](https://www.ph-alpha.com/awards-detail.php?id=86&lang=zh) | 交错的楼体、横向线条和中庭，依据公开设计方案 |
+| 601857.SH、0857.HK | [北京 · 中国石油集团总部大厦](https://www.zxdarchitects.com/zh/projects/5d1c81d84587c10015cda686) | 两组相对的 L 形办公翼在高处相连 |
+| 002594.SZ、1211.HK | [深圳 · 比亚迪六角大楼](https://zjj.sz.gov.cn/xxgk/gzdt/content/post_12746366.html) | 六个外立面、六个楼层与中空的六角形平面 |
+| 601899.SH、2899.HK | [上杭 · 紫金矿业总部办公楼](https://www.zjky.cn/news/news-detail-94923.htm) | 总部办公楼共二十一层，模型用三组七层带概括 |
+| 601288.SH | [北京 · 中国农业银行总行大厦](https://www.sinodecor.com/project_list/1676518105735782400.html) | 建国门内大街的十七层办公楼，模型强调宽檐横带 |
+| 1288.HK | [香港 · 干诺道中 50 号](https://www.ramsa.com/expertise/project/50-connaught-road-central) | 石灰岩外墙、简化的古典细部和高门厅 |
+| 300750.SZ | [肇庆 · 瑞庆时代电池工厂](https://www.catl.com/news/7362.html) | 储能电池厂的分布式光伏，模型用并排的厂房表达 |
+| 3750.HK | [图林根 · 宁德时代德国工厂](https://www.catl.com/news/6335.html) | 洁净车间和厂房屋面的太阳能板 |
+| 600519.SH | [仁怀 · 茅台中国酒文化城](https://www.moutai.com.cn/mtjt/attachDir/2024/01/2024012217211317187.pdf#page=47) | 入口照片中的传统门楼和两侧的展馆 |
 
 运行 `pnpm exec vitest run packages/city-engine/src/stockShapes.test.ts` 可检查 1,590 条挂牌的身份、模型构件上限和结构重复。远景测试先统一楼高与楼宽，忽略颜色、楼牌和朝向，再按八等分记录各构件的位置、尺寸、轮廓和形状。通过此项只表示结构组合有区别。能否凭剪影认出公司，需要另做[真人盲测](LANDMARK_STUDY.md)。
 
