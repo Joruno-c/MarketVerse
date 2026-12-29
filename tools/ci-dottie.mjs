@@ -206,53 +206,30 @@ export function intelStudyJob(job, mode) {
   return { ...job, args, env }
 }
 
-// Bound the *format* of this small classifier response without removing
-// any possible category. Keep the full question, model and generation settings.
-// The identifier is deliberately inside an object, never a forced first token.
-export function compactAnswerJob(job) {
-  const i = job.args.indexOf('--json-schema')
-  if (i < 0 || job.args.includes('--grammar')) throw Error('缺少唯一的输出约束')
-  const schema = JSON.parse(job.args[i + 1])
-  const ids = schema.properties?.id?.enum
-  assert(
-    Array.isArray(ids) &&
-      ids.length >= 2 &&
-      ids.length <= 9 &&
-      ids.every((id, index) => id === index + 1),
+// Qwen3 0.6B on Intel selected the first option for a free-ranking
+// question when the experiment constrained JSON whitespace. Preserve the
+// full object schema and every prompt byte across all supported trials.
+export function assertIntelClassifier(job, input) {
+  const option = job.args.indexOf('--json-schema')
+  assert(option >= 0 && job.args.lastIndexOf('--json-schema') === option)
+  for (const key of ['--grammar', '--grammar-file', '--json-schema-file'])
+    assert(!job.args.includes(key))
+  const schema = input.response_format.json_schema.schema
+  assert.deepEqual(JSON.parse(job.args[option + 1]), schema)
+  assert.equal(schema.type, 'object')
+  assert.deepEqual(schema.required, ['id'])
+  assert.equal(schema.additionalProperties, false)
+  assert.equal(schema.properties.id.type, 'integer')
+  const ids = schema.properties.id.enum
+  assert(ids.length >= 1 && ids.length <= 9)
+  assert.deepEqual(
+    ids,
+    ids.map((_, i) => i + 1),
   )
-  assert.deepEqual(schema, {
-    type: 'object',
-    required: ['id'],
-    additionalProperties: false,
-    properties: { id: { type: 'integer', enum: ids } },
-  })
-  const grammar = 'root ::= ' + JSON.stringify('{"id":') + ' [' + ids.join('') + '] "}"'
-  const args = [...job.args]
-  args.splice(i, 2, '--grammar', grammar)
-  return { ...job, args }
-}
-
-export const answerModes = ['standard', 'question', 'grammar', 'both']
-
-// An experimental arm for the hosted Intel test only. Copy the existing
-// short instruction from the Apple Silicon path, without changing threads,
-// packing, the model, response schema or the question supplied on stdin.
-export function answerJob(job, mode, shorter) {
-  assert(answerModes.includes(mode))
-  let spec = job
-  if (mode === 'question' || mode === 'both') {
-    const args = [...job.args]
-    const index = args.indexOf('--system-prompt')
-    const from = shorter.args.indexOf('--system-prompt')
-    assert(index >= 0 && from >= 0)
-    if (shorter.stdin !== job.stdin) {
-      assert(job.stdin.endsWith('  ' + shorter.stdin))
-      assert.equal(shorter.args[from + 1], '按问句选最匹配的类别编号 id，返回 JSON。')
-      args[index + 1] = shorter.args[from + 1]
-      spec = { ...job, args, stdin: shorter.stdin }
-    }
-  }
-  return mode === 'grammar' || mode === 'both' ? compactAnswerJob(spec) : spec
+  assert.equal(
+    job.stdin,
+    input.messages.map((m) => m.content.replace(/[\r\n\u2028\u2029]+/g, '  ')).join('  ') + '\n',
+  )
 }
 
 async function digest(file) {
@@ -382,6 +359,7 @@ async function compareNative() {
   const times = { baseline: [], candidate: [] }
   if (intel) {
     const describe = (profile) => policies[profile].completion('fixture.gguf', prompt)
+    assertIntelClassifier(describe('candidate'), prompt)
     log(
       'DOTTIE_INTEL_PROFILE',
       JSON.stringify(intelThreadPolicy(describe('baseline'), describe('candidate'))),
@@ -473,92 +451,35 @@ async function compareNative() {
         JSON.stringify(pairedTimings({ baseline: study.current, candidate: study[mode] })),
       )
     }
-    // The earlier policy experiment compares workers and tensor packing.
-    // Hold both fixed here. Compare the full JSON field in all four arms.
-    const formatTimes = Object.fromEntries(answerModes.map((k) => [k, []]))
-    const experiment = (mode) =>
-      new LocalRuntime({
-        ...modelStartup,
-        completion: (file, input) =>
-          answerJob(
-            modelStartup.completion(file, input),
-            mode,
-            completionJob(file, input, smallMac, false, true),
-          ),
-      })
-    for (const [block, order] of intelBlocks.entries()) {
-      for (const label of order) {
-        const mode = answerModes[intelBlocks[0].indexOf(label)]
-        const runtime = experiment(mode)
-        try {
-          const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
-          const signal = globalThis.AbortSignal.timeout(420000)
-          const start = performance.now()
-          const raw = await runtime.complete(prompt, signal, timing)
-          const totalMs = Math.round(performance.now() - start)
-          const selection = evidenceSelection(raw, reading)
-          assert.equal(selection?.focus, 1)
-          assert(
-            reading
-              .render(selection)
-              ?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')),
-          )
-          const verifyMs = Math.round(timing.verifyMs)
-          const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
-          assert.equal(attempts.length, 1)
-          assert(verifyMs > 0 && totalMs > verifyMs)
-          formatTimes[mode].push(totalMs)
-          log(
-            'DOTTIE_INTEL_FORMAT',
-            JSON.stringify({
-              block: block + 1,
-              mode,
-              totalMs,
-              verifyMs,
-              engineMs: totalMs - verifyMs,
-              attempt: attempts[0],
-              selection,
-            }),
-          )
-        } finally {
-          runtime.close()
-        }
+    // Repeat the critical topic checks in the actual CLI. The ranking
+    // example deliberately places the correct option third. A syntactically
+    // valid ID cannot substitute for the correct semantic choice.
+    const runtime = new LocalRuntime(modelStartup)
+    try {
+      for (const [name, example] of Object.entries({
+        daily,
+        weekly,
+        intraday,
+        portfolio,
+        ranking,
+        stepAndMean,
+        concentrationAndSector,
+      })) {
+        const info = chartReading(example)
+        const answerInput = chartPrompt(example, info, false)
+        assertIntelClassifier(modelStartup.completion('fixture.gguf', answerInput), answerInput)
+        const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
+        const selection = evidenceSelection(raw, info)
+        log(
+          'DOTTIE_INTEL_FOCUS',
+          JSON.stringify({ mode: 'standard', name, selection: selection ?? null }),
+        )
+        assert.equal(selection?.focus, example === ranking ? 3 : 1)
+        if (example === ranking) assert.equal(selection.related, 3)
+        assert(info.render(selection)?.points.length)
       }
-    }
-    for (const mode of answerModes.slice(1)) {
-      log(
-        'DOTTIE_INTEL_FORMAT_PAIR',
-        mode,
-        JSON.stringify(
-          pairedTimings({ baseline: formatTimes.standard, candidate: formatTimes[mode] }),
-        ),
-      )
-    }
-    // A faster engine must still choose the correct topic without discarding
-    // the free ranking, sub-topic, question or negation. Log IDs only.
-    for (const mode of answerModes) {
-      const runtime = experiment(mode)
-      try {
-        for (const [name, example] of Object.entries({
-          daily,
-          weekly,
-          intraday,
-          portfolio,
-          ranking,
-          stepAndMean,
-          concentrationAndSector,
-        })) {
-          const info = chartReading(example)
-          const answerInput = chartPrompt(example, info, false)
-          const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
-          const selection = evidenceSelection(raw, info)
-          log('DOTTIE_INTEL_FOCUS', JSON.stringify({ mode, name, selection: selection ?? null }))
-          assert.equal(selection?.focus, example === ranking ? 3 : 1)
-          assert(info.render(selection)?.points.length)
-        }
-      } finally {
-        runtime.close()
-      }
+    } finally {
+      runtime.close()
     }
   }
   if (intel) {

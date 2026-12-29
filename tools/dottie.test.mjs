@@ -24,9 +24,7 @@ import { fileURLToPath } from 'node:url'
 import {
   checkedAttempts,
   intelThreadPolicy,
-  compactAnswerJob,
-  answerModes,
-  answerJob,
+  assertIntelClassifier,
   pairedTimings,
   intelStudyJob,
   intelBlocks,
@@ -45,58 +43,48 @@ import {
 
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
 
-test('Intel 输出对照组只缩短固定指令或收紧 JSON 空白，不暴露问题，不替模型选编号', () => {
+test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位类别', () => {
   const schema = {
     type: 'object',
     required: ['id'],
     additionalProperties: false,
     properties: { id: { type: 'integer', enum: [1, 2, 3, 4] } },
   }
-  const question = '先不看现金，再看看行业。\n'
-  const full = {
-    stdin: '把问句分到以下类别，返回最匹配的类别编号 id。  ' + question,
-    args: [
-      '--system-prompt',
-      '原始指令',
-      '--json-schema',
-      JSON.stringify(schema),
-      '--threads',
-      '3',
-    ],
-    env: { VECLIB_MAXIMUM_THREADS: '3' },
+  const messages = [
+    { content: '分类' },
+    {
+      content:
+        '选项一\n选项二\n均价\n选项四\n上问：分时有几个点？\n问句：各个采样值平均起来是多少？',
+    },
+  ]
+  const input = { messages, response_format: { json_schema: { schema } } }
+  const job = {
+    args: ['--json-schema', JSON.stringify(schema)],
+    stdin:
+      '分类  选项一  选项二  均价  选项四  上问：分时有几个点？  问句：各个采样值平均起来是多少？\n',
   }
-  const short = {
-    stdin: question,
-    args: ['--system-prompt', '按问句选最匹配的类别编号 id，返回 JSON。', '--no-repack'],
-  }
-  const original = JSON.stringify(full)
-  assert.equal(answerJob(full, 'standard', short), full)
-  for (const mode of answerModes) {
-    const result = answerJob(full, mode, short)
-    assert.equal(result.env, full.env)
-    assert(!result.args.includes('--no-repack'))
-    assert.equal(result.args.at(-1), '3')
-    assert(!result.args.join(' ').includes('现金'))
-    assert.equal(result.stdin, mode === 'both' || mode === 'question' ? question : full.stdin)
-    if (mode === 'both' || mode === 'grammar') {
-      assert(!result.args.includes('--json-schema'))
-      assert.equal(
-        result.args[result.args.indexOf('--grammar') + 1],
-        'root ::= ' + JSON.stringify('{"id":') + ' [1234] "}"',
-      )
-    } else assert(result.args.includes('--json-schema'))
-    assert.equal(answerJob(full, mode, full).stdin, full.stdin)
-  }
-  assert.equal(JSON.stringify(full), original)
-  assert.throws(() => answerJob(full, 'novel', short))
-  assert.throws(() => answerJob(full, 'question', { ...short, stdin: '被篡改的问题' }))
-  for (const ids of [[1], [1, 3], [2, 1], ['1', '2'], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]]) {
-    const invalid = { ...schema, properties: { id: { type: 'integer', enum: ids } } }
+  assertIntelClassifier(job, input)
+  for (const flag of ['--grammar', '--grammar-file', '--json-schema-file', '--json-schema']) {
     assert.throws(() =>
-      compactAnswerJob({ ...full, args: ['--json-schema', JSON.stringify(invalid)] }),
+      assertIntelClassifier({ ...job, args: [...job.args, flag, 'override'] }, input),
     )
   }
-  assert.throws(() => compactAnswerJob({ ...full, args: ['--grammar', '1'] }))
+  for (const stdin of [
+    job.stdin.slice(4),
+    job.stdin.replace('均价  ', ''),
+    job.stdin.replace('上问：分时有几个点？  ', ''),
+  ]) {
+    assert.throws(() => assertIntelClassifier({ ...job, stdin }, input))
+  }
+  const invalid = { ...schema, properties: { id: { type: 'integer', enum: [1, 2, 4] } } }
+  const altered = { ...job, args: ['--json-schema', JSON.stringify(invalid)] }
+  assert.throws(() => assertIntelClassifier(altered, input))
+  assert.throws(() =>
+    assertIntelClassifier(altered, {
+      messages,
+      response_format: { json_schema: { schema: invalid } },
+    }),
+  )
 })
 
 test('Intel 参数对照覆盖全部顺序，保持问题、批次、采样和基线原样', () => {
