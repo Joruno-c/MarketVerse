@@ -264,6 +264,38 @@ header .mobile-assistant {
   font-size: 12px;
   display: none;
 }
+.asset-rank {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 10px;
+  margin: 8px 0;
+  gap: 9px;
+  text-align: left;
+  border-radius: 8px;
+  color: #f8cd89;
+  background: linear-gradient(106deg, #e6a14e18, #d3976010);
+  border: 1px solid #fdc67442;
+}
+.asset-rank:hover,
+.asset-rank:focus-visible {
+  background: #e5aa4e24;
+  border-color: #ffc77498;
+}
+.asset-rank span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.asset-rank small {
+  display: block;
+  margin-top: 2px;
+  color: #c0ccd9;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .quick-restore {
   gap: 5px;
   border: 1px solid #8fbdff30;

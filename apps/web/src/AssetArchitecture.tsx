@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { Box, History } from 'lucide-react'
-import { architectureProfile, type Tower } from '@marketverse/city-engine'
+import { Box, ChevronRight, History, Landmark } from 'lucide-react'
+import { architectureProfile, companyDesign, type Tower } from '@marketverse/city-engine'
+import { landmarkFor, rankDate } from './world/landmarkRank'
 import { explainGrowth } from './growth/explain'
 import type { Quote } from '@marketverse/shared'
 import { GrowthExplanation } from './growth/GrowthExplanation'
@@ -16,6 +17,7 @@ export function AssetArchitecture({
   chart,
   cap,
   observe,
+  landmarks,
   frozen,
 }: {
   q: Quote
@@ -23,9 +25,12 @@ export function AssetArchitecture({
   tower: Tower
   cap: boolean
   observe: (history: boolean) => void
+  landmarks: (id: string) => void
   frozen: boolean
 }) {
   const model = architectureProfile(tower)
+  const entry = landmarkFor(q)
+  const study = entry ? companyDesign({ ...tower, siteStudy: true }) : undefined
   const view = useMarkets().get(tower.id)
   const data = explainGrowth(q, view, cap, frozen)
   const { activity } = data
@@ -52,6 +57,23 @@ export function AssetArchitecture({
           Lv.{model.level} · {model.stage}
         </b>
       </div>
+      {entry && q.market !== 'CRYPTO' && (
+        <button
+          className="asset-rank"
+          data-testid="asset-rank"
+          aria-label={'在市值 500 定位 ' + q.symbol + ' 的建筑'}
+          onClick={() => landmarks(entry.id)}
+        >
+          <Landmark size={18} />
+          <span>
+            <strong>{study?.site ?? '在市值 500 查看街区'}</strong>
+            <small>
+              {entry.companies ? '公司' : '挂牌'} #{entry.rank} · {rankDate[q.market]} 快照
+            </small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+      )}
       <div className="at-model">
         <Suspense fallback={<p role="status">正在绘制模型…</p>}>
           <Preview key={tower.id} tower={tower} title={model.title} />

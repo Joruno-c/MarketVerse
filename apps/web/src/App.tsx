@@ -640,8 +640,8 @@ function Markets() {
       ))}
     </div>
   )
-  function landmarks() {
-    if (lookup && returnToLandmark()) return
+  function landmarks(target?: string, panelExpanded = false) {
+    if (lookup && (!target || target === lookup.id) && returnToLandmark()) return
     openLandmarks(
       market,
       visitId,
@@ -658,9 +658,11 @@ function Markets() {
             selected: currentId,
             focused,
             sheet,
+            expanded: panelExpanded,
             tableOpen: pop === '行情表',
             table: real ? tablePoint.current : undefined,
           },
+      target,
     )
   }
   const lostListing =
@@ -1026,6 +1028,9 @@ function Markets() {
                       key={active.id}
                       q={active}
                       sheet={sheet}
+                      resumeExpanded={
+                        saved?.selected === active.id && saved.expanded && sheet === '建筑'
+                      }
                       setSheet={setSheet}
                       unavailable={missing?.symbol}
                       frozen={real && !available.some((q) => q.id === active.id)}
@@ -1050,6 +1055,7 @@ function Markets() {
                       ask={askDottie}
                       invitation={invitation}
                       observe={(history) => show(history ? '建筑历史' : '独立观察')}
+                      landmarks={landmarks}
                       focused={focused && !missing && (!phoneBuild || towers.length > 1)}
                       release={clearFocus}
                       insights={

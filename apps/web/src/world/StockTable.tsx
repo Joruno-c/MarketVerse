@@ -18,6 +18,7 @@ import { type PanelState, stockSnapshot, personalSnapshot, supplementStocks, lat
 import { stockGap, type StockBook } from './stockBook'
 import { byFacet, priorPrint, stockFacets } from './stockSources'
 import { StockStream } from './StockStream'
+import { searchedLandmark } from './landmarkRank'
 import './stockTable.css'
 
 const pageSize = 50
@@ -49,7 +50,7 @@ export default function StockTable({
   choose: (q: Quote) => void
   retry: () => void
   cursor: MutableRefObject<TablePoint | undefined>
-  landmarks: () => void
+  landmarks: (id?: string) => void
   search: string
   changeMarket: (m: Market) => void
   selected: string
@@ -106,6 +107,10 @@ export default function StockTable({
     if (!loading && totalReady && !active && facet) setFacet('')
   }, [active, facet, loading, totalReady])
   const results = useMemo(() => byFacet(matching, active), [matching, active])
+  const destination = useMemo(
+    () => (lookup ? undefined : searchedLandmark(query, results)),
+    [lookup, query, results],
+  )
   const pages = Math.max(1, Math.ceil(results.length / pageSize))
   const page = Math.min(pages - 1, at)
   const visible = results.slice(page * pageSize, (page + 1) * pageSize)
@@ -272,16 +277,23 @@ export default function StockTable({
           ))}
         </div>
         <button
-          className="stk-refresh"
+          className={'stk-refresh' + (destination ? ' stk-tower' : '')}
           onClick={() => {
             if (cursor.current && scroll.current && restored.current)
               cursor.current = { ...cursor.current, scrollTop: scroll.current.scrollTop }
-            landmarks()
+            landmarks(destination?.id)
           }}
           data-testid="stock-landmarks"
-          title={lookup ? '返回市值街区，继续查看 ' + lookup.symbol : undefined}
+          aria-label={destination ? '在市值 500 定位 ' + destination.symbol + ' 的建筑' : undefined}
+          title={
+            lookup
+              ? '返回市值街区，继续查看 ' + lookup.symbol
+              : destination
+                ? '打开 ' + destination.symbol + ' 所在的市值 500 街区，查看收盘快照'
+                : undefined
+          }
         >
-          {lookup ? '返回市值 500' : '市值 500'}
+          {lookup ? '返回市值 500' : destination ? '定位大楼' : '市值 500'}
         </button>
         {!phoneBuild && (
           <span className="stk-state">

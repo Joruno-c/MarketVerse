@@ -22,6 +22,7 @@ export type ReturnPoint = {
   cap: boolean
   focused: boolean
   sheet: AssetSheet
+  expanded?: boolean
   tableOpen: boolean
   table?: TablePoint
 }
@@ -84,6 +85,7 @@ export function landmarkEntry() {
   const token = history.state?.mvEntry
   return {
     view: trips.city(history.state, location.hash),
+    target: visits.target(history.state, location.hash),
     key: typeof token === 'string' ? token : crypto.randomUUID(),
   }
 }
@@ -109,7 +111,7 @@ export function taggedState(state: unknown, id: string) {
 }
 export class ReturnStack {
   private records = new Map<string, { hash: string; point: ReturnPoint }>()
-  private origins = new Map<string, string>()
+  private origins = new Map<string, { from: string; target?: string }>()
   constructor(private limit = 12) {}
   save(id: string, hash: string, point: ReturnPoint) {
     if (hash !== '' && !/^#stocks-(US|HK|CN)$/.test(hash)) return
@@ -122,16 +124,34 @@ export class ReturnStack {
     const visit = typeof id === 'string' ? this.records.get(id) : undefined
     if (visit?.hash === hash) return visit.point
   }
-  visit(id: string, from: string) {
+  visit(id: string, from: string, target?: string) {
     if (!this.records.has(from)) return
-    this.origins.set(id, from)
+    this.origins.set(id, { from, target })
     if (this.origins.size > this.limit) this.origins.delete(this.origins.keys().next().value!)
   }
   origin(state: State, hash: string) {
     if (!/^#landmarks(?:-(US|HK|CN))?$/.test(hash)) return
     const id = state?.mvEntry
-    const from = typeof id === 'string' ? this.origins.get(id) : undefined
+    const from = typeof id === 'string' ? this.origins.get(id)?.from : undefined
     if (from && this.records.has(from)) return from
+  }
+  target(state: State, hash: string) {
+    const from = this.origin(state, hash)
+    const id = state?.mvEntry
+    if (
+      !from ||
+      typeof id !== 'string' ||
+      hash !== '#landmarks-' + this.records.get(from)?.point.market
+    )
+      return
+    return this.origins.get(id)?.target
+  }
+  clearTarget(state: State) {
+    const id = state?.mvEntry
+    if (typeof id === 'string') {
+      const visit = this.origins.get(id)
+      if (visit) delete visit.target
+    }
   }
 }
 const visits = new ReturnStack()
@@ -147,12 +167,12 @@ export function currentVisit() {
 function notifyRoute() {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
-export function openLandmarks(market: Market, id: string, point?: ReturnPoint) {
+export function openLandmarks(market: Market, id: string, point?: ReturnPoint, target?: string) {
   const token = crypto.randomUUID()
   if (point) {
     visits.save(id, location.hash, point)
     history.replaceState(taggedState(history.state, id), '')
-    visits.visit(token, id)
+    visits.visit(token, id, target)
   }
   history.pushState(
     taggedState(null, token),
@@ -165,6 +185,7 @@ export function switchLandmarks(market: Market) {
   const hash = '#landmarks-' + market
   if (location.hash === hash) return
   trips.forget(history.state)
+  visits.clearTarget(history.state)
   // A tab switch keeps the same verified origin one entry back.
   history.replaceState(history.state, '', hash)
   notifyRoute()

@@ -55,6 +55,64 @@ async function directory(page: Page) {
   })
   return mode
 }
+
+for (const width of [1360, 360]) {
+  test('从个股的建筑直达原型与邻楼，返回后仍为同一股的建筑页 ' + width, async ({ page }) => {
+    const calls: string[] = []
+    await page.route('**/api/**', (r) => {
+      calls.push(new URL(r.request().url()).pathname)
+      return r.abort()
+    })
+    await page.setViewportSize({ width, height: width === 360 ? 760 : 852 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?renderer=cpu')
+    const panel = page.locator('#market-asset-panel')
+    const tab = panel.getByRole('tab', { name: '建筑', exact: true })
+    await tab.click()
+    const link = panel.getByTestId('asset-rank')
+    await expect(link).toContainText('英伟达总部')
+    await expect(link).toContainText('2026-12-15 快照')
+    await expect(link).toBeInViewport({ ratio: 0.98 })
+    await link.click()
+    await expect(page.locator('.lm-issuer small')).toHaveText('NASDAQ · NVDA')
+    await expect(page.getByTestId('model-origin')).toContainText('英伟达总部')
+    await expect(page.getByTestId('city')).toHaveAttribute('data-count', '25')
+    await expect(page.getByTestId('city')).toHaveAttribute('data-other-opacity', '0.5')
+    await expect(page.getByTestId('landmark-list').locator('[aria-pressed="true"]')).toContainText(
+      'NVDA',
+    )
+    expect(await page.evaluate(() => location.hash + JSON.stringify(history.state))).not.toMatch(
+      /NVDA|英伟达/,
+    )
+    await page.getByTitle('返回市场').click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    if (width === 360) await expect(panel).toHaveClass(/quote-expanded/)
+    await expect(link).toBeInViewport({ ratio: 0.98 })
+    await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(calls).toEqual([])
+  })
+}
+test('缺价股票能按搜索结果定位建筑，保留查询并且不伪造报价', async ({ page }) => {
+  const state = await directory(page)
+  state.missing = true
+  await page.goto('/?renderer=cpu#stocks-HK')
+  const table = page.getByTestId('stock-table')
+  const search = table.getByLabel('搜索全部股票')
+  const link = table.getByTestId('stock-landmarks')
+  await expect(link).toHaveText('市值 500')
+  await search.fill('腾讯控股')
+  await expect(link).toHaveAccessibleName('在市值 500 定位 0700.HK 的建筑')
+  await link.click()
+  await expect(page.locator('.lm-issuer small')).toHaveText('HKEX · 0700.HK')
+  await expect(page.getByTestId('model-origin')).toContainText('腾讯滨海大厦')
+  await page.getByTitle('返回市场').click()
+  await expect(search).toHaveValue('腾讯控股')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table.locator('tbody tr')).not.toContainText('万亿')
+  await search.fill('无匹配代码')
+  await expect(link).toHaveText('市值 500')
+})
 for (const renderer of ['cpu', 'webgl']) {
   test(renderer + ' · 从实景楼查同一挂牌再返回，保留楼栋、筛选和镜头', async ({ page }) => {
     const mobile = renderer === 'cpu'

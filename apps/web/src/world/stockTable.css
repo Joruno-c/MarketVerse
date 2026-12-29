@@ -46,6 +46,14 @@
 .stk-state {
   flex: 1;
 }
+.stk-refresh.stk-tower {
+  background: #e2a0501a;
+  color: #ffcf8b;
+  box-shadow: inset 0 0 0 1px #f3be6d4a;
+}
+.stk-refresh.stk-tower:is(:hover, :focus-visible) {
+  background: #c0893d47;
+}
 .stk-summary {
   gap: 28px;
   position: relative;

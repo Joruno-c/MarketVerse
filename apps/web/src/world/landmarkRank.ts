@@ -1,0 +1,86 @@
+import { topCompanies } from '@marketverse/city-engine/rankings'
+import type { AssetKind, Market, WorldItem } from '@marketverse/shared'
+
+type Venue = Exclude<Market, 'CRYPTO'>
+export const rankCurrency = { US: 'USD', CN: 'CNY', HK: 'HKD' } as const
+export const rankDate = { US: '2026-12-15', CN: '2026-12-16', HK: '2026-12-16' } as const
+const slots = 25
+// Only the highest-ranked share class represents its issuer in company mode.
+// Do not merge a parent and a subsidiary by name or by website. See TOP500.md.
+const secondary = new Set(['GOOG', 'BRK.A', 'PBR.A', 'HEI.A', 'FOX', 'FWONA', 'BBDO', '0087.HK'])
+function buildDirectory() {
+  const counts = { US: 0, CN: 0, HK: 0 }
+  return topCompanies.map(([symbol, exchange, theme, , , intro, name, rank, kind, cap]) => {
+    const market: Venue =
+      exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
+    const currency = rankCurrency[market]
+    const id = [exchange, kind, symbol.replaceAll('$', '_'), currency].join(':')
+    const companyRank = secondary.has(symbol) ? undefined : ++counts[market]
+    return {
+      market,
+      id,
+      symbol,
+      exchange,
+      kind,
+      currency,
+      theme,
+      intro,
+      name,
+      rank,
+      companyRank,
+      cap,
+    }
+  })
+}
+type Listing = ReturnType<typeof buildDirectory>[number]
+let entries: readonly Listing[] | undefined
+export function rankDirectory() {
+  return (entries ??= buildDirectory())
+}
+let index: Map<string, Listing> | undefined
+function lookup(id: string) {
+  index ??= new Map(rankDirectory().map((x) => [x.id, x]))
+  return index.get(id)
+}
+
+export function rankLanding(id: string | undefined, market: Market) {
+  if (!id) return
+  const item = lookup(id)
+  if (!item || item.market !== market || item.kind !== 'stock') return
+  const companies = !!item.companyRank && item.companyRank <= 500
+  const rank = companies ? item.companyRank! : item.rank
+  if (rank < 1 || rank > 500) return
+  return { id, rank, companies, page: Math.floor((rank - 1) / slots), size: slots }
+}
+
+type ListingKey = Pick<WorldItem, 'market' | 'symbol' | 'currency' | 'exchange' | 'id'> & {
+  kind: AssetKind | 'security'
+}
+export function landmarkFor(q: ListingKey) {
+  if (q.kind !== 'stock' || q.market === 'CRYPTO') return
+  const item = lookup(q.id)
+  // Require exact identity even when search returns a single same-name result.
+  if (
+    !item ||
+    item.symbol !== q.symbol ||
+    item.exchange !== q.exchange ||
+    item.currency !== q.currency
+  )
+    return
+  return rankLanding(q.id, q.market)
+}
+// A short code such as V or F also matches unrelated company names.
+// Prefer an exact symbol, never silently choose the first fuzzy result.
+export function searchedLandmark(query: string, results: readonly ListingKey[]) {
+  const term = query.normalize('NFKC').trim().toUpperCase()
+  if (!term || !results.length) return
+  let chosen = results.length === 1 ? results[0] : undefined
+  if (!chosen) {
+    for (const item of results)
+      if (item.symbol === term) {
+        if (chosen) return
+        chosen = item
+      }
+  }
+  if (chosen && landmarkFor(chosen)) return chosen
+}

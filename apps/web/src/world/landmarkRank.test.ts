@@ -1,0 +1,61 @@
+import { expect, it } from 'vitest'
+import { rankDirectory, landmarkFor, rankLanding, searchedLandmark } from './landmarkRank'
+
+const all = rankDirectory()
+const symbol = (wanted: string) => all.find((s) => s.symbol === wanted)!
+
+it('按挂牌和按公司两种口径都能进入正确的街区，不把榜外项目冒充前 500', () => {
+  expect(all.length).toBe(1590)
+  expect(new Set(all.map((s) => s.id)).size).toBe(1590)
+  for (const market of ['US', 'HK', 'CN']) {
+    const rows = all.filter((s) => s.market === market)
+    const companies = rows.filter((s) => s.companyRank).slice(0, 500)
+    expect(companies.length).toBe(500)
+    for (const row of rows) {
+      const actual = landmarkFor(row)
+      const rank = companies.indexOf(row)
+      if (row.kind !== 'stock' || (rank < 0 && row.rank > 500)) {
+        expect(actual).toBeUndefined()
+        continue
+      }
+      expect(actual).toBeDefined()
+      const list = actual!.companies ? companies : rows
+      expect(actual!.companies).toBe(rank >= 0)
+      expect(list[actual!.rank - 1].id).toBe(row.id)
+      const start = actual!.page * actual!.size
+      expect(list.slice(start, start + actual!.size).includes(row)).toBe(true)
+    }
+  }
+  expect(landmarkFor(symbol('GOOG'))).toMatchObject({ companies: false, rank: 3, page: 0 })
+  expect(landmarkFor(symbol('GOOGL'))).toMatchObject({ companies: true })
+  expect(landmarkFor(symbol('0087.HK'))).toMatchObject({ companies: false, rank: 227, page: 9 })
+  expect(landmarkFor(symbol('1117.HK'))).toMatchObject({ companies: true, rank: 500, page: 19 })
+})
+it('不凭名称跳到另一交易所、币种、证券类型或另一市场', () => {
+  const q = symbol('0700.HK')
+  for (const dif of [
+    { market: 'US' as const },
+    { id: q.id.replace('HKD', 'USD') },
+    { currency: 'USD' as const },
+    { exchange: 'NASDAQ' },
+    { symbol: '00700.HK' },
+    { kind: 'security' as const },
+    { kind: 'cash' as const },
+  ]) {
+    expect(landmarkFor({ ...q, ...dif })).toBeUndefined()
+  }
+  expect(rankLanding(q.id, 'US')).toBeUndefined()
+  expect(rankLanding('__proto__', 'HK')).toBeUndefined()
+  expect(rankLanding(undefined, 'HK')).toBeUndefined()
+})
+it('搜索可用一个唯一的结果，只有明确的短代码才在多条结果中定位', () => {
+  const visa = symbol('V'),
+    others = [symbol('NVDA'), symbol('AVGO')]
+  expect(searchedLandmark(' v ', [...others, visa])).toBe(visa)
+  expect(searchedLandmark(' Ｖ ', [visa, ...others])).toBe(visa)
+  expect(searchedLandmark('V', others)).toBeUndefined()
+  expect(searchedLandmark('V', [visa, visa])).toBeUndefined()
+  expect(searchedLandmark('Visa', [visa])).toBe(visa)
+  expect(searchedLandmark('', [visa])).toBeUndefined()
+  expect(searchedLandmark('V', [])).toBeUndefined()
+})

@@ -258,6 +258,8 @@ export function AssetPanel({
   ask,
   invitation,
   observe,
+  landmarks,
+  resumeExpanded,
   focused,
   release,
   unavailable,
@@ -277,6 +279,8 @@ export function AssetPanel({
   ask: () => void
   invitation?: ReactNode
   observe: (history: boolean) => void
+  landmarks: (id: string, expanded: boolean) => void
+  resumeExpanded?: boolean
   focused: boolean
   release: () => void
   unavailable?: string
@@ -298,11 +302,13 @@ export function AssetPanel({
   const bar = sessionBar(q, daily)
   const panel = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  const [expanded, expand] = useState(false)
+  const [expanded, expand] = useState(
+    () => !!resumeExpanded && matchMedia('(max-width: 800px)').matches,
+  )
   // The collapsed phone card has its own summary. Hold off constructing
   // charts and detailed studies until first opened, then preserve the range.
   const [detailsReady, allowDetails] = useState(
-    () => !phoneBuild || !matchMedia('(max-width: 800px)').matches,
+    () => expanded || !phoneBuild || !matchMedia('(max-width: 800px)').matches,
   )
   function setExpanded(next: boolean) {
     if (next) allowDetails(true)
@@ -479,6 +485,7 @@ export function AssetPanel({
               }}
               tower={tower}
               observe={observe}
+              landmarks={(id) => landmarks(id, expanded)}
               cap={cap}
               frozen={frozen}
             />

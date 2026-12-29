@@ -97,3 +97,19 @@ it('演示、持仓及直达链接无返回权限，仅沿可信记录退回', (
   expect(visits.origin({ mvEntry: 'L' }, '#landmarks-US')).toBe('B')
   expect(visits.origin({ mvEntry: 'L' }, '#growth')).toBeUndefined()
 })
+
+it('单栋位置只在匹配的本次浏览中保留，切市可清除目标并保留返回位置', () => {
+  const stack = new ReturnStack(1)
+  const state = { mvEntry: 'A' }
+  stack.save('origin', '#stocks-HK', page)
+  stack.visit('A', 'origin', page.selected)
+  expect(stack.target(state, '#landmarks-HK')).toBe(page.selected)
+  expect(stack.target(state, '#landmarks-US')).toBeUndefined()
+  expect(stack.target({ mvEntry: 'other' }, '#landmarks-HK')).toBeUndefined()
+  stack.clearTarget(state)
+  expect(stack.target(state, '#landmarks-HK')).toBeUndefined()
+  expect(stack.origin(state, '#landmarks-HK')).toBe('origin')
+  stack.visit('A', 'origin', page.selected)
+  stack.save('next', '', page)
+  expect(stack.target(state, '#landmarks-HK')).toBeUndefined()
+})

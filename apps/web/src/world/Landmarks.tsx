@@ -31,30 +31,23 @@ import {
   companyDesign,
   markSource,
   seedOf,
-  topCompanies,
   type CameraAction,
   type Tower,
 } from '@marketverse/city-engine'
 import { BrandMark, Flag } from '../Controls'
 import { cities, compact, usePrefs } from '../state'
 import { coordinate } from './mapModel'
+import { rankCurrency as currency, rankDate, rankDirectory, rankLanding } from './landmarkRank'
 import Preview from './BuildingPreview'
 import './BuildingStudy.css'
 import './Landmarks.css'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
-const currency = { US: 'USD', CN: 'CNY', HK: 'HKD' } as const
 const units = { US: '美元', CN: '元', HK: '港元' }
 const styles = ['简约', '标准', '精装', '高阶', '旗舰']
-// Only the highest-ranked share class of an issuer represents it in company mode.
-// See docs/TOP500.md. Do not merge holding companies or subsidiaries by website.
-const secondary = new Set(['GOOG', 'BRK.A', 'PBR.A', 'HEI.A', 'FOX', 'FWONA', 'BBDO', '0087.HK'])
-const catalogue = topCompanies.map(
-  ([symbol, exchange, theme, , , intro, name, rank, kind, cap]) => {
-    const market: Venue =
-      exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
-    const id = [exchange, kind, symbol.replaceAll('$', '_'), currency[market]].join(':')
+const catalogue = rankDirectory().map(
+  ({ id, market, symbol, exchange, theme, intro, name, rank, companyRank, kind, cap }) => {
     const listing = { id, symbol, kind, market, sector: theme, industry: theme }
     const design = companyDesign({ ...listing, siteStudy: true })
     const original = design?.site ? companyDesign(listing) : design
@@ -62,6 +55,7 @@ const catalogue = topCompanies.map(
       id,
       market,
       rank,
+      companyRank,
       name,
       exchange,
       theme,
@@ -215,20 +209,23 @@ const cameras = [
 
 export default function Landmarks({ market }: { market: Venue }) {
   const preferences = usePrefs()
-  const [{ view, key }] = useState(landmarkEntry)
+  const [{ view, key, target }] = useState(landmarkEntry)
+  const [arrival] = useState(() => (view ? undefined : rankLanding(target, market)))
   const [day, light] = useState(view?.day ?? preferences.day)
   const [labels, tag] = useState(view?.labels ?? preferences.labels)
   const [query, search] = useState(view?.query ?? ''),
     [theme, filter] = useState(view?.theme ?? '')
-  const [size, limit] = useState(view?.size ?? 25),
-    [page, turn] = useState(view?.page ?? 0)
-  const [selected, pick] = useState(view?.id ?? '')
-  const [focused, isolate] = useState(view?.focused ?? false)
-  const [command, move] = useState<{ action: CameraAction; filter?: boolean }>()
-  const [info, show] = useState(view?.info ?? false)
+  const [size, limit] = useState(view?.size ?? arrival?.size ?? 25),
+    [page, turn] = useState(view?.page ?? arrival?.page ?? 0)
+  const [selected, pick] = useState(view?.id ?? arrival?.id ?? '')
+  const [focused, isolate] = useState(view?.focused ?? !!arrival)
+  const [command, move] = useState<{ action: CameraAction; filter?: boolean } | undefined>(
+    arrival ? { action: 'focus' } : undefined,
+  )
+  const [info, show] = useState(view?.info ?? !!arrival)
   const list = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLDivElement>(null)
-  const [companies, group] = useState(view?.companies ?? true)
+  const [companies, group] = useState(view?.companies ?? arrival?.companies ?? true)
   const [onlySites, selectSites] = useState(view?.onlySites ?? false)
   const [businessId, setBusinessId] = useState(view?.businessId)
   useLayoutEffect(() => {
@@ -239,7 +236,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   const marketRows = useMemo(
     () =>
       catalogue
-        .filter((q) => q.market === market && (!companies || !secondary.has(q.symbol)))
+        .filter((q) => q.market === market && (!companies || !!q.companyRank))
         .slice(0, 500)
         .map((q, i) => ({ ...q, rank: i + 1 })),
     [market, companies],
@@ -379,7 +376,7 @@ export default function Landmarks({ market }: { market: Venue }) {
           ))}
         </nav>
         <small>
-          {market === 'US' ? '2026-12-15' : '2026-12-16'} 收盘快照 · {currency[market]} · 离线可用
+          {rankDate[market]} 收盘快照 · {currency[market]} · 离线可用
         </small>
       </div>
       <div className="lm-directory">
