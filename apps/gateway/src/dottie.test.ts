@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { deferred } from './testDeferred'
 import { createServer, type RequestListener } from 'node:http'
 import { chartReading, type DottieRequest } from '@marketverse/shared'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -69,12 +70,13 @@ async function listen(handle: RequestListener, close: () => void) {
   }
 }
 
-async function setup(supported = true, cached = 0) {
+async function setup(supported = true, cached = 0, prepare?: LocalModel['prepare']) {
   vi.stubEnv('MARKETVERSE_TEST', '0')
   vi.spyOn(installer, 'installerInfo').mockReturnValue({ supported, total: 100 })
   vi.spyOn(installer, 'pendingBytes').mockReturnValue(cached)
   const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
+    prepare,
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
     complete: vi.fn<LocalModel['complete']>().mockResolvedValue('{"id":1}'),
     close: vi.fn<LocalModel['close']>(),
@@ -95,6 +97,63 @@ async function verify(response: Response, status: number, expected: unknown) {
   expect(response.status).toBe(status)
   expect(await response.json()).toEqual(expected)
 }
+
+it('提前检查只接受本机空对象，禁止读取客户端指定文件，用户提交问题无须排队', async () => {
+  const finish = deferred<void>()
+  const entered = deferred<AbortSignal>()
+  const prepare = vi.fn(async (signal: AbortSignal) => {
+    entered.resolve(signal)
+    await finish.promise
+  })
+  const api = await setup(true, 0, prepare)
+  const post = (payload: unknown, headers = api.json) =>
+    fetch(api.url + 'check', { method: 'POST', headers, body: JSON.stringify(payload) })
+  const advertised = await api.status()
+  expect((await advertised.json()).earlyCheck).toBe(true)
+  expect(prepare).not.toHaveBeenCalled()
+  expect((await post({}, { ...api.json, origin: 'https://example.org' })).status).toBe(403)
+  for (const data of [
+    [],
+    null,
+    { question: 'hello' },
+    { path: 'file' },
+    { digest: '' },
+    { market: ['示例'] },
+    { etc: 'x'.repeat(67) },
+  ])
+    expect((await post(data)).status).toBe(400)
+  expect(prepare).not.toHaveBeenCalled()
+  const pending = post({})
+  await entered.promise
+  expect((await post({})).status).toBe(429)
+  expect((await api.start()).status).toBe(429)
+  expect(api.complete).not.toHaveBeenCalled()
+  await verify(await api.ask(), 200, response)
+  expect(prepare).toHaveBeenCalledTimes(1)
+  finish.resolve()
+  await verify(await pending, 200, { checked: true, elapsedMs: expect.any(Number) })
+  prepare.mockRejectedValueOnce(Error('private filename'))
+  await verify(await post({}), 503, { code: 'unavailable' })
+  await verify(await api.ask(), 200, response)
+  expect(api.download).not.toHaveBeenCalled()
+})
+
+it('不支持提前检查时不会启用，关闭本机服务时终止在途校验', async () => {
+  const absent = await setup()
+  const request = (api: typeof absent) =>
+    fetch(api.url + 'check', { method: 'POST', headers: api.json, body: '{}' })
+  expect((await request(absent)).status).toBe(403)
+  const ready = deferred<AbortSignal>()
+  const live = await setup(true, 0, async (signal) => {
+    ready.resolve(signal)
+    await once(signal, 'abort')
+  })
+  const result = request(live)
+  const signal = await ready.promise
+  live.stop()
+  expect(signal.aborted).toBe(true)
+  await verify(await result, 503, { code: 'unavailable' })
+})
 
 it('本机网关拒绝跨源请求，测试环境永不启动模型，安装检查故障仅返回错误码', async () => {
   vi.stubEnv('MARKETVERSE_TEST', '1')

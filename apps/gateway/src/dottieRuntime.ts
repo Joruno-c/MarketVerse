@@ -9,6 +9,7 @@ import { availableParallelism, homedir, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import { VerifiedWeights } from './dottieWeights'
 import { selectedModel } from '../../../tools/dottie.mjs'
 const { sha: modelHash, bytes: modelBytes } = selectedModel
 export const engineVersion =
@@ -35,6 +36,7 @@ export type CliAttempt = {
 export type StartupTiming = { verifyMs: number; loadMs: number; cliAttempts?: CliAttempt[] }
 export interface LocalModel {
   installed(): Promise<boolean>
+  prepare?: (signal: AbortSignal) => Promise<void>
   complete(input: LocalPrompt, signal: AbortSignal, timing?: StartupTiming): Promise<string>
   close(): void
 }
@@ -352,31 +354,35 @@ export const modelStartup = {
 }
 
 export class LocalRuntime implements LocalModel {
-  private verified = ''
+  private readonly weights: VerifiedWeights
   private completion?: ChildProcess
   private instance?: Instance
   private idle?: NodeJS.Timeout
 
-  constructor(private readonly startup = modelStartup) {}
+  constructor(private readonly startup = modelStartup) {
+    this.weights = new VerifiedWeights(startup.digest, modelHash)
+  }
+
+  // Only opening the analysis panel on a supported Intel Mac opts into an
+  // early file check. No prompt, model process or download is involved.
+  readonly prepare = lightIntelMac()
+    ? async (signal: AbortSignal) => {
+        signal.throwIfAborted()
+        const files = await installation()
+        if (!files) throw Error('missing')
+        await this.weights.verify(files.model, signal)
+      }
+    : undefined
 
   async installed() {
     return !!(await installation())
-  }
-  private async verify(model: string, signal: AbortSignal, timing: StartupTiming) {
-    const stat = await lstat(model, { bigint: true })
-    const fingerprint = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/')
-    if (this.verified === fingerprint) return
-    const started = performance.now()
-    if ((await this.startup.digest(model, signal)) !== modelHash) throw Error('weights')
-    timing.verifyMs += performance.now() - started
-    this.verified = fingerprint
   }
   private async connect(signal: AbortSignal, timing: StartupTiming) {
     if (this.instance && alive(this.instance.proc)) return this.instance
     const files = await installation()
     if (!files) throw Error('missing')
     const { engine, model } = files
-    await this.verify(model, signal, timing)
+    await this.weights.verify(model, signal, timing)
     const started = performance.now()
     const port = await reservePort()
     const alias = 'dottie-' + randomBytes(16).toString('hex')
@@ -452,7 +458,7 @@ export class LocalRuntime implements LocalModel {
     if (!files) throw Error('missing')
     const { engine, model } = files
     const verifiedBefore = timing.verifyMs
-    await this.verify(model, signal, timing)
+    await this.weights.verify(model, signal, timing)
     signal.throwIfAborted()
     const { args, stdin, env } = this.startup.completion(model, input)
     const attempts = timing.cliAttempts
@@ -541,6 +547,7 @@ export class LocalRuntime implements LocalModel {
   }
 
   close = () => {
+    this.weights.cancel()
     clearTimeout(this.idle)
     if (this.completion && alive(this.completion)) this.completion.kill()
     this.completion = undefined

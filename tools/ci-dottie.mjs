@@ -425,6 +425,60 @@ async function compareNative() {
       )
     }
   }
+  if (intel) {
+    // Supplement the untouched cold API measurement. Start each test in a fresh
+    // runtime. The wait is scripted and reported, not data about human typing.
+    for (const gap of [0, 1500, 'verified']) {
+      let reads = 0
+      const runtime = new LocalRuntime({
+        ...modelStartup,
+        digest: async (path, signal) => {
+          reads++
+          return modelStartup.digest(path, signal)
+        },
+      })
+      try {
+        const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+        const signal = globalThis.AbortSignal.timeout(420000)
+        const start = performance.now()
+        const ready = runtime.prepare(signal).then(() => performance.now() - start)
+        async function submit() {
+          if (gap === 'verified') await ready
+          else if (gap) await wait(gap)
+          const sent = performance.now()
+          const raw = await runtime.complete(prompt, signal, timing)
+          const end = performance.now()
+          const selection = evidenceSelection(raw, reading)
+          assert.equal(selection?.focus, 1)
+          assert(
+            reading
+              .render(selection)
+              ?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')),
+          )
+          const totalMs = Math.round(end - sent),
+            verifyMs = Math.round(timing.verifyMs)
+          const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
+          assert.equal(attempts.length, 1)
+          if (gap === 'verified') assert.equal(verifyMs, 0)
+          return {
+            sentAtMs: Math.round(sent - start),
+            submitToAnswerMs: totalMs,
+            openToAnswerMs: Math.round(end - start),
+            remainingVerifyMs: verifyMs,
+            selection,
+          }
+        }
+        const [finished, result] = await Promise.all([ready, submit()])
+        assert.equal(reads, 1)
+        log(
+          'DOTTIE_INTEL_EARLY',
+          JSON.stringify({ gap, reads, checkedAtMs: Math.round(finished), ...result }),
+        )
+      } finally {
+        runtime.close()
+      }
+    }
+  }
 }
 
 async function checkModel({ address, target, archive, home }) {
@@ -514,7 +568,13 @@ async function checkModel({ address, target, archive, home }) {
   const weights = lstatSync(modelFile)
   assert(weights.isFile())
   assert.equal(weights.size, modelBytes)
-  assert.deepEqual(await api('status'), { installed: true, busy: false, model })
+  const installedStatus = {
+    installed: true,
+    busy: false,
+    model,
+    ...(target === 'macos-x64' && { earlyCheck: true }),
+  }
+  assert.deepEqual(await api('status'), installedStatus)
   const build = target === 'macos-x64' ? 'b13000' : 'b13410'
   const engine = join(home, '.marketverse', 'dottie', build)
   const executable = target.startsWith('macos-') ? 'llama-completion' : 'llama-server'
@@ -582,7 +642,15 @@ async function checkModel({ address, target, archive, home }) {
   const clarification = await api('ask', exclusionOnly, [422])
   assert.deepEqual(clarification, { code: 'clarify' })
   log('DOTTIE_CLARIFY_PASS', target, 'HTTP 422', clarification.code)
-  assert.deepEqual(await api('status'), { installed: true, busy: false, model })
+  assert.deepEqual(await api('status'), installedStatus)
+  if (target === 'macos-x64') {
+    // Hit the product endpoint only after all cold and follow-up API measurements.
+    const result = await api('check', {})
+    assert.deepEqual(Object.keys(result).sort(), ['checked', 'elapsedMs'])
+    assert(
+      result.checked === true && Number.isSafeInteger(result.elapsedMs) && result.elapsedMs >= 0,
+    )
+  } else assert.deepEqual(await api('check', {}, [403]), { code: 'forbidden' })
   // Set HOME before any modules resolve the local model. Never reuse a
   // developer's process environment, credentials, or a preloaded runtime.
   execFileSync(process.execPath, [import.meta.filename, '--compare-installed'], {

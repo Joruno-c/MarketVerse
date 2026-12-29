@@ -195,6 +195,12 @@
 .da-result {
   min-height: 154px;
 }
+.da-result .da-file-check {
+  color: #9dc8d7;
+  line-height: 1.55;
+  font-size: 12px;
+  margin: 0 0 10px;
+}
 .da-asked {
   margin-bottom: 14px;
   border-left: 2px solid #6487e1;

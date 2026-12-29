@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useLocalWeightCheck } from './useLocalWeightCheck'
 import { phoneBuild } from './phone/runtime'
 import {
   ChartCandlestick,
@@ -322,6 +323,8 @@ export default function DottieAI(props: Props) {
   const [selected, select] = useState(props.q?.id ?? '')
   const [focus, include] = useState<PortfolioFocus>()
   const [model, setModel] = useState<ModelStatus>()
+  // File verification belongs to the panel, independent of the selected ticker.
+  const checkNote = useLocalWeightCheck(!phoneBuild && !!model?.earlyCheck)
   const { data } = props.analysis
   const allowed = new Set([...props.rows.map((row) => row.id), ...(focus?.ids ?? []), props.q?.id])
   const rows = data.filter((row) => allowed.has(row.id))
@@ -338,6 +341,7 @@ export default function DottieAI(props: Props) {
       focus={focus}
       include={include}
       model={model}
+      checkNote={checkNote}
       setModel={setModel}
     />
   )
@@ -356,12 +360,14 @@ function Session({
   focus,
   include,
   model,
+  checkNote,
   setModel,
 }: Props & {
   select: (id: string) => void
   focus?: PortfolioFocus
   include: (focus?: PortfolioFocus) => void
   model?: ModelStatus
+  checkNote: string
   setModel: (model?: ModelStatus) => void
 }) {
   const [message, alert] = useState('')
@@ -674,6 +680,7 @@ function Session({
         {ready && (
           <>
             <div className="da-result" aria-live="polite">
+              {checkNote && <p className="da-file-check">{checkNote}</p>}
               {snapshot ? (
                 <div className="da-asked">
                   <small>

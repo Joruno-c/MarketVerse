@@ -119,10 +119,12 @@ export function createDottie(
 ) {
   let closed = false
   let running: AbortController | undefined
+  let checking: AbortController | undefined
   return {
     close() {
       closed = true
       installer.cancel()
+      checking?.abort()
       running?.abort()
       runtime.close()
     },
@@ -138,20 +140,53 @@ export function createDottie(
       )
         return reject(403, 'forbidden')
       if (req.url === '/api/dottie/status' && req.method === 'GET') {
+        const installed = await runtime.installed()
         return send(200, {
-          installed: await runtime.installed(),
+          installed,
+          ...(installed &&
+            runtime.prepare &&
+            !running &&
+            !checking &&
+            !installer.active() && { earlyCheck: true }),
           model: selectedModel.label,
           busy: !!running,
         })
       }
       const setup = req.url === '/api/dottie/install'
       if (setup && req.method === 'GET') return send(200, installer.status())
-      if (!setup && req.url !== '/api/dottie/ask') return reject(404, 'missing')
+      const check = req.url === '/api/dottie/check'
+      if (!setup && !check && req.url !== '/api/dottie/ask') return reject(404, 'missing')
       if (req.method !== 'POST') return reject(405, 'method')
       if (req.headers.origin !== 'http://127.0.0.1:' + req.socket.localPort)
         return reject(403, 'forbidden')
       if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''))
         return reject(415, 'invalid')
+      if (check) {
+        if (!runtime.prepare || process.env.MARKETVERSE_TEST === '1')
+          return reject(403, 'forbidden')
+        // Never accept a filename, digest, question or quote from this endpoint.
+        const payload = await requestBody(req, 64).catch(() => undefined)
+        if (!z.strictObject({}).safeParse(payload).success) return reject(400, 'invalid')
+        if (closed || res.destroyed) return reject(503, 'unavailable')
+        if (running || checking || installer.active()) return reject(429, 'busy')
+        const ctrl = new AbortController()
+        checking = ctrl
+        const stop = () => ctrl.abort()
+        res.once('close', stop)
+        try {
+          const start = performance.now()
+          const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(60000)])
+          await runtime.prepare(signal)
+          signal.throwIfAborted()
+          return send(200, { checked: true, elapsedMs: Math.round(performance.now() - start) })
+        } catch {
+          if (!res.destroyed) return reject(503, 'unavailable')
+          return
+        } finally {
+          res.off('close', stop)
+          checking = undefined
+        }
+      }
       if (setup) {
         if (process.env.MARKETVERSE_TEST === '1') return reject(403, 'forbidden')
         const parsed = actionBody.safeParse(await requestBody(req, 128).catch(() => undefined))
@@ -159,7 +194,7 @@ export function createDottie(
         if (closed || res.destroyed) return reject(503, 'unavailable')
         if (parsed.data.action === 'cancel') installer.cancel()
         else {
-          if (running) return reject(429, 'busy')
+          if (running || checking) return reject(429, 'busy')
           if (!installer.status().supported) return reject(400, 'unsupported')
           installer.start()
         }

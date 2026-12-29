@@ -257,6 +257,61 @@ test('安装失败不回显底层错误，未确认安装前不开放解读，�
   expect(calls.filter((c) => c === 'start')).toHaveLength(1)
 })
 
+test('Intel Mac 打开 AI 后只核验文件，问答和操作向导不等待校验', async ({ page }) => {
+  const calls: string[] = []
+  let done!: () => void
+  const wait = new Promise<void>((resolve) => {
+    done = resolve
+  })
+  await page.route('**/api/dottie/**', async (r) => {
+    const req = r.request(),
+      u = new URL(req.url())
+    expect(u.origin).toBe(new URL(page.url()).origin)
+    calls.push(u.pathname)
+    if (u.pathname === '/api/dottie/status')
+      return r.fulfill({
+        json: { model: fastModel, installed: true, busy: false, earlyCheck: true },
+      })
+    expect(u.pathname).toBe('/api/dottie/check')
+    expect(req.method()).toBe('POST')
+    expect(req.postData()).toBe('{}')
+    expect(req.headers()['x-marketverse']).toBe('1')
+    expect(req.headers()['cookie']).toBeUndefined()
+    expect(req.headers()['referer']).toBeUndefined()
+    await wait
+    return r.fulfill({ json: { checked: true, elapsedMs: 1234 } })
+  })
+  await page.goto('/?renderer=cpu')
+  await button(page, 'Dottie').click()
+  await expect(button(page, 'AI 解读')).toBeVisible()
+  expect(calls).toEqual([])
+  await button(page, 'AI 解读').click()
+  await expect(page.getByText('正在本机校验模型文件，可以直接提问。')).toBeVisible()
+  await expect.poll(() => calls.length).toBe(2)
+  await input(page).fill('解读当前股票')
+  await expect(button(page, '开始解读')).toBeEnabled()
+  await page.getByLabel('解读证券').selectOption('NASDAQ:stock:AAPL:USD')
+  done()
+  await expect(page.getByText('本机模型文件已核验 · 1234 毫秒')).toBeVisible()
+  await button(page, '操作向导').click()
+  await expect(page.getByLabel('向 Dottie 提问')).toBeVisible()
+  expect(calls).toEqual(['/api/dottie/status', '/api/dottie/check'])
+})
+
+test('提前核验返回异常时隐藏诊断文本，保持可提问', async ({ page }) => {
+  await page.route('**/api/dottie/status', (r) =>
+    r.fulfill({ json: { model: fastModel, installed: true, busy: false, earlyCheck: true } }),
+  )
+  await page.route('**/api/dottie/check', (r) =>
+    r.fulfill({ json: { checked: true, elapsedMs: 'private data' } }),
+  )
+  await page.goto('/?renderer=cpu')
+  await open(page)
+  await expect(page.getByTestId('dottie')).toContainText('提前校验未完成')
+  await expect(page.getByTestId('dottie')).not.toContainText('private data')
+  await expect(input(page)).toBeEnabled()
+})
+
 test('已安装时只查本机状态，切换证券不查询安装进度，不支持的系统保留向导', async ({ page }) => {
   const service = await localService(page)
   service.installed = true
