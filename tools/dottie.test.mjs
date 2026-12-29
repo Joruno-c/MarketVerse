@@ -28,6 +28,8 @@ import {
   pairedTimings,
   intelStudyJob,
   intelBlocks,
+  intelReadBlocks,
+  intelStudyReader,
 } from './ci-dottie.mjs'
 import {
   download,
@@ -85,6 +87,34 @@ test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位�
       response_format: { json_schema: { schema: invalid } },
     }),
   )
+})
+
+test('Intel 校验试验轮换四种读取位置，逐项沿用文件、取消信号和完整校验', async () => {
+  const options = {
+    stream: [true],
+    read256: [false, 256],
+    read1024: [false, 1024],
+    read4096: [false, 4096],
+  }
+  const names = Object.keys(options).sort()
+  const token = new globalThis.AbortController().signal
+  const adjacencies = new Set()
+  assert.equal(intelReadBlocks.length, 4)
+  for (const order of intelReadBlocks) {
+    assert.deepEqual([...order].sort(), names)
+    for (const [i, name] of order.entries()) {
+      assert.deepEqual(intelReadBlocks.map((row) => row[i]).sort(), names)
+      if (i) adjacencies.add(order[i - 1] + '/' + name)
+      const read = intelStudyReader(async (file, signal, ...rest) => {
+        assert.equal(file, 'sample')
+        assert.equal(signal, token)
+        return rest
+      }, name)
+      assert.deepEqual(await read('sample', token), options[name])
+    }
+  }
+  assert.equal(adjacencies.size, 12)
+  assert.throws(() => intelStudyReader(() => {}, 'read0'))
 })
 
 test('Intel 参数对照覆盖全部顺序，保持问题、批次、采样和基线原样', () => {

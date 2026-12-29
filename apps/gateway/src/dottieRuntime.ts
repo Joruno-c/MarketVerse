@@ -308,6 +308,8 @@ export async function modelDigest(
   path: string,
   signal: AbortSignal,
   stream = process.platform === 'darwin' && process.arch === 'x64',
+  // Only the isolated native benchmark supplies a different buffer size.
+  readAheadKiB: 256 | 1024 | 4096 = 1024,
 ) {
   signal.throwIfAborted()
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
@@ -325,7 +327,8 @@ export async function modelDigest(
         hash.update(part)
       return hash.digest('hex')
     }
-    const blocks = [Buffer.allocUnsafe(1024 * 1024), Buffer.allocUnsafe(1024 * 1024)]
+    const size = readAheadKiB * 1024
+    const blocks = [Buffer.allocUnsafe(size), Buffer.allocUnsafe(size)]
     let index = 0
     let reading = file.read(blocks[index])
     for (;;) {

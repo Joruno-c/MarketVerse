@@ -186,6 +186,68 @@ export const intelBlocks = [
   ['combined', 'current', 'pair', 'weights'],
 ]
 
+// Probe file I/O separately from thread counts or prompt edits. Keep the
+// standard classifier and a fresh runtime so every trial verifies every byte.
+const readers = ['stream', 'read256', 'read1024', 'read4096']
+export const intelReadBlocks = intelBlocks.map((order) =>
+  order.map((mode) => readers[intelBlocks[0].indexOf(mode)]),
+)
+export function intelStudyReader(digest, mode) {
+  assert(readers.includes(mode))
+  return (file, signal) =>
+    mode === 'stream'
+      ? digest(file, signal, true)
+      : digest(file, signal, false, Number(mode.slice(4)))
+}
+
+async function inspectIntelReads(Runtime, policy, prompt, check) {
+  const samples = new Map(readers.map((name) => [name, { verifyMs: [], totalMs: [] }]))
+  for (const [block, order] of intelReadBlocks.entries()) {
+    for (const name of order) {
+      let reads = 0
+      const digest = intelStudyReader(policy.digest, name)
+      const runtime = new Runtime({
+        ...policy,
+        digest: (file, signal) => {
+          reads++
+          return digest(file, signal)
+        },
+      })
+      try {
+        const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+        const signal = globalThis.AbortSignal.timeout(420000)
+        const start = performance.now()
+        const answer = await runtime.complete(prompt, signal, timing)
+        const totalMs = Math.round(performance.now() - start)
+        const verifyMs = Math.round(timing.verifyMs)
+        const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
+        assert.equal(reads, 1)
+        assert.equal(attempts.length, 1)
+        assert(verifyMs > 0 && totalMs > verifyMs)
+        check(answer)
+        samples.get(name).verifyMs.push(verifyMs)
+        samples.get(name).totalMs.push(totalMs)
+        log(
+          'DOTTIE_INTEL_READ',
+          JSON.stringify({ block: block + 1, name, reads, verifyMs, totalMs }),
+        )
+      } finally {
+        runtime.close()
+      }
+    }
+  }
+  for (const name of readers.slice(1)) {
+    for (const metric of ['verifyMs', 'totalMs']) {
+      const baseline = samples.get('stream')[metric]
+      const candidate = samples.get(name)[metric]
+      log(
+        'DOTTIE_INTEL_IO',
+        JSON.stringify({ name, metric, ...pairedTimings({ baseline, candidate }) }),
+      )
+    }
+  }
+}
+
 export function intelStudyJob(job, mode) {
   assert(intelBlocks[0].includes(mode))
   const args = [...job.args],
@@ -451,6 +513,12 @@ async function compareNative() {
         JSON.stringify(pairedTimings({ baseline: study.current, candidate: study[mode] })),
       )
     }
+    await inspectIntelReads(LocalRuntime, modelStartup, prompt, (raw) => {
+      const selection = evidenceSelection(raw, reading)
+      assert.equal(selection?.focus, 1)
+      const answer = reading.render(selection)
+      assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
+    })
     // Repeat the critical topic checks in the actual CLI. The ranking
     // example deliberately places the correct option third. A syntactically
     // valid ID cannot substitute for the correct semantic choice.

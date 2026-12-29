@@ -376,27 +376,29 @@ it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，�
   }
 })
 
-it.each([true, false])(
-  '完整校验覆盖整块、非整块尾部与取消，采用 Intel 流式读取 %s',
-  async (stream) => {
-    const path = join(root, 'sample.bin')
-    const mb = 1024 * 1024
-    for (const bytes of [0, 1, mb - 1, mb, mb + 1, 4 * mb, 4 * mb + 9]) {
-      const data = Buffer.alloc(bytes)
-      for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
-      writeFileSync(path, data)
-      const expected = createHash('sha256').update(data).digest('hex')
-      expect(await modelDigest(path, new AbortController().signal, stream)).toBe(expected)
-    }
-    const controller = new AbortController()
-    const reading = modelDigest(path, controller.signal, stream)
-    controller.abort()
-    await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
-    await expect(modelDigest(path, controller.signal, stream)).rejects.toMatchObject({
-      name: 'AbortError',
-    })
-  },
-)
+it.each([
+  [true, 1024],
+  [false, 256],
+  [false, 1024],
+  [false, 4096],
+] as const)('完整校验覆盖整块、非整块尾部与取消，流式 %s，预读块 %i KiB', async (stream, kib) => {
+  const path = join(root, 'sample.bin')
+  const mb = 1024 * 1024
+  for (const bytes of [0, 1, kib * 1024 - 1, kib * 1024, kib * 1024 + 1, 4 * mb, 4 * mb + 9]) {
+    const data = Buffer.alloc(bytes)
+    for (let i = 0; i < data.length; i += mb) data.fill(1 + i / mb, i, Math.min(i + mb, bytes))
+    writeFileSync(path, data)
+    const expected = createHash('sha256').update(data).digest('hex')
+    expect(await modelDigest(path, new AbortController().signal, stream, kib)).toBe(expected)
+  }
+  const controller = new AbortController()
+  const reading = modelDigest(path, controller.signal, stream, kib)
+  controller.abort()
+  await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(modelDigest(path, controller.signal, stream, kib)).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+})
 
 it('引擎启动前拒绝尺寸正确但摘要不符的权重，不缓存失败的校验', async () => {
   fixture()
