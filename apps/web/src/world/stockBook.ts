@@ -139,6 +139,9 @@ export function mergeStocks(base: ReturnType<typeof catalogue>, feed: Quote[] = 
       }
     : base.prices
   return {
+    // Quote overlays replace individual rows in the same slots. A directory
+    // revision (including a withdrawal) invalidates the table's ordering.
+    directory: base,
     items,
     prices,
     rows,

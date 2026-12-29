@@ -1,4 +1,6 @@
 import { newerSnapshot } from './data'
+import { matches, initial } from './mapModel'
+import { stockSearch, scopes } from './stockSearch'
 import { describe, expect, it } from 'vitest'
 import type { Quote, RealRow, WorldItem } from '@marketverse/shared'
 import { supportsReferenceBars } from '@marketverse/shared'
@@ -87,6 +89,75 @@ describe('股票目录和报价', () => {
     expect(mergeStocks(replaced)).toMatchObject({ daily: 1, priced: 1, missing: 2 })
     expect(replaced.prices.has(items[0].id)).toBe(false)
     expect(first.prices.has(items[0].id)).toBe(true)
+  })
+
+  it('逐笔覆盖及回撤后，搜索结果、置顶、缺价、自选和各类排序与全量重算逐行相同', () => {
+    const items = [
+      priced(listing('XNEW')),
+      listing('AAPL', '软件'),
+      priced(listing('EXM')),
+      listing('NEW'),
+      priced(listing('ABC', '软件'), { change: -1 }),
+    ]
+    const base = catalogue('US', items)
+    const tick = live({ change: 2, marketCap: 600000 })
+    const firstQuote = live({ id: items[3].id, symbol: 'NEW', change: -5, marketCap: 10000 })
+    const revisions = [
+      mergeStocks(base),
+      mergeStocks(base, [tick, firstQuote]),
+      mergeStocks(base, [{ ...tick, change: -7 }]),
+      mergeStocks(base),
+      mergeStocks(catalogue('US', [items[3], items[0], items[2]])),
+    ]
+    const stars = [items[1].id, items[2].id, items[3].id]
+    for (const order of ['stable', 'code', 'gainers', 'losers', 'cap'] as const)
+      for (const scope of scopes)
+        for (const [query, sector, fromTower] of [
+          ['', ''],
+          ['ＮＥＷ', ''],
+          ['测试', '软件'],
+          ['AAPL', '', items[1].id],
+          ['EXM', '', items[3].id],
+          ['', '', 'NYSE:stock:GONE:USD'],
+        ]) {
+          const read = stockSearch(base, { order, scope, query, sector, stars, fromTower })
+          for (const next of revisions) {
+            const wanted = matches(
+              fromTower ? next.items.filter((q) => q.id === fromTower) : next.items,
+              {
+                ...initial,
+                order,
+                query,
+                sector,
+                stars: scope === '自选',
+                availability: scope === '有报价' ? 'priced' : scope === '缺价' ? 'missing' : 'all',
+              },
+              stars,
+            )
+            const actual = read(next)
+            expect(actual).toHaveLength(wanted.length)
+            for (const [idx, row] of actual.entries()) expect(row).toBe(wanted[idx])
+          }
+        }
+    const hot = stockSearch(base, {
+      order: 'gainers',
+      scope: '有报价',
+      sector: '',
+      query: '',
+      stars,
+    })
+    expect(hot(revisions[1])[0].quote?.change).toBe(2)
+    expect(hot(revisions[2]).at(-1)?.quote?.change).toBe(-7)
+    const missing = stockSearch(base, {
+      order: 'stable',
+      scope: '缺价',
+      sector: '',
+      query: 'NEW',
+      stars,
+    })
+    expect(missing(revisions[0])).toEqual([items[3]])
+    expect(missing(revisions[1])).toHaveLength(0)
+    expect(missing(revisions[3])).toEqual([items[3]])
   })
 
   it('同一批多次更新仅改一行，保留行序和原始收盘，撤回后恢复目录', () => {

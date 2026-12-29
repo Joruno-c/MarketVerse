@@ -13,7 +13,8 @@ import {
   type WorldItem,
 } from '@marketverse/shared'
 import { cities, money, pct, sign, compact, usePrefs } from '../state'
-import { matches, initial, type Order } from './mapModel'
+import type { Order } from './mapModel'
+import { stockSearch, scopes, type Scope } from './stockSearch'
 import { type PanelState, stockSnapshot, personalSnapshot, supplementStocks, later } from './data'
 import { stockGap, type StockBook } from './stockBook'
 import { byFacet, priorPrint, stockFacets } from './stockSources'
@@ -27,8 +28,6 @@ const precisePrice = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 8,
 })
 const displayPrice = (price: number) => (price < 1 ? money(price) : precisePrice.format(price))
-const scopes = ['全部', '有报价', '缺价', '自选'] as const
-type Scope = (typeof scopes)[number]
 const venue: Record<Market, string> = { US: '美股', HK: '港股', CN: 'A 股', CRYPTO: '加密资产' }
 export default function StockTable({
   market,
@@ -67,8 +66,8 @@ export default function StockTable({
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const industries = useMemo(
-    () => Array.from(new Set(book.items.map((i) => i.sector))).sort(),
-    [book.items],
+    () => Array.from(new Set(book.directory.ordered.map((i) => i.sector))).sort(),
+    [book.directory],
   )
   const [expanded, expand] = useState(false)
   const [facet, setFacet] = useState(initialPoint?.facet ?? '')
@@ -79,22 +78,11 @@ export default function StockTable({
     lookup?.market === market && query.trim().toUpperCase() === lookup.symbol
       ? lookup.id
       : undefined
-  const matching = useMemo(
-    () =>
-      matches(
-        fromTower ? book.items.filter((i) => i.id === fromTower) : book.items,
-        {
-          ...initial,
-          order,
-          query,
-          sector,
-          stars: scope === '自选',
-          availability: scope === '有报价' ? 'priced' : scope === '缺价' ? 'missing' : 'all',
-        },
-        stars,
-      ),
-    [book.items, order, query, sector, scope, stars, fromTower],
+  const selectRows = useMemo(
+    () => stockSearch(book.directory, { order, query, sector, scope, stars, fromTower }),
+    [book.directory, order, query, sector, scope, stars, fromTower],
   )
+  const matching = useMemo(() => selectRows(book), [selectRows, book])
   const facets = useMemo(() => stockFacets(matching), [matching])
   const available =
     facet === 'prior'
@@ -208,10 +196,14 @@ export default function StockTable({
     () => (day ? book.items.filter((i) => !i.quote && canCheckSnapshot(i, day)).length : 0),
     [book.items, day],
   )
-  const single =
-    day && query.trim()
-      ? book.items.find((i) => i.symbol === query.trim().toUpperCase() && canCheckSnapshot(i, day))
-      : undefined
+  const requestedSymbol = query.trim().toUpperCase()
+  const single = useMemo(
+    () =>
+      day && requestedSymbol
+        ? book.items.find((i) => i.symbol === requestedSymbol && canCheckSnapshot(i, day))
+        : undefined,
+    [book.items, day, requestedSymbol],
+  )
   const supplement = async (item?: WorldItem) => {
     if (request.current || !day || (market !== 'HK' && market !== 'US')) return
     const controller = new AbortController()
@@ -684,7 +676,7 @@ export default function StockTable({
           <p className="stk-empty">
             {loading
               ? '正在核对挂牌名单和报价…'
-              : fromTower && total && !book.items.some((i) => i.id === fromTower)
+              : fromTower && total && !book.directory.listings.has(fromTower)
                 ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
                 : total
                   ? '没有符合条件的股票'

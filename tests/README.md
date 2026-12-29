@@ -21,7 +21,10 @@ GitHub 在四台独立的 Linux 标准运行器上分组运行完整浏览器测
 | 独立公网展馆的临时副本与跨浏览器撤回           | `pnpm test:e2e tests/exhibit.spec.ts`             |
 | 社区发布、访问和撤回                           | `pnpm test:e2e tests/community.spec.ts`           |
 | 断网打开单文件试玩                             | `pnpm test:e2e tests/preview.spec.ts`             |
+| 三地行情表按相同合成报价检查固定排序与搜索耗时 | `pnpm benchmark tests/stock-search.bench.ts`       |
 | 测量街区拖动、缩放和绘制速度                   | `pnpm benchmark`                                  |
+
+单独测量行情表时，在当前终端把环境变量 `MARKETVERSE_LOOKUP_BENCH` 设为 `1`。每次更新六行，先校验全量排序和新路径的挂牌、报价以及来源统计，再交替运行两种算法。计时仅包含本机筛选、排序和来源汇总，使用合成数据，不含网络、浏览器绘制和首次输入。默认不执行这组计时。
 
 浏览器场景使用 [Playwright 配置](../playwright.config.ts) 匹配 `*.spec.ts`。性能测试通过[独立配置](../playwright.bench.ts)匹配 `*.bench.ts`，对比结果时请记录浏览器、渲染器和分辨率，详见[性能记录](../docs/PERFORMANCE.md)。
 
