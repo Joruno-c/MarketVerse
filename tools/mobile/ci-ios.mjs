@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { projectName, projectZip } from './ios.mjs'
 import { identity, root } from './web.mjs'
-import { checkFrame } from './ci-frame.mjs'
+import { prepareFrameCheck } from './ci-frame.mjs'
 
 if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
   throw Error('本脚本只在 GitHub 的一次性 Mac 上创建模拟器。')
@@ -106,6 +106,7 @@ try {
   const production = xcode('production')
   copyFileSync(join(root, 'tools/mobile/device-check.js'), join(source, 'City/device-check.js'))
   const tests = xcode('instrumented', true)
+  const checkFrame = prepareFrameCheck()
   const list = JSON.parse(sim('list', 'devices', 'available', '--json')).devices
   const targets = Object.keys(list)
     .filter(
@@ -135,12 +136,14 @@ try {
     sim('terminate', id, identity)
   }
   sim('install', id, production)
+  const launched = Date.now()
   sim('launch', id, identity)
   let visible = false
   for (let i = 0; i < 6 && !visible; i++) {
     await delay(i === 0 ? 7000 : 3000)
     const photo = join(folder, 'preview-' + i + '.png')
     sim('io', id, 'screenshot', photo)
+    log('独立冷启动后截图', i + 1, Date.now() - launched, 'ms')
     visible = checkFrame(readFileSync(photo))
   }
   if (!visible) throw Error('系统截图没有显示完整的城市街区')

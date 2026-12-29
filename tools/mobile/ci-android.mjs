@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { env } from 'node:process'
 import { log } from 'node:console'
 import { apkName, identity, root } from './web.mjs'
-import { checkFrame } from './ci-frame.mjs'
+import { prepareFrameCheck } from './ci-frame.mjs'
 
 if (
   env.GITHUB_ACTIONS !== 'true' ||
@@ -28,6 +28,7 @@ const sh = (...args) => adb(['shell', ...args])
 if (sh('getprop', 'ro.kernel.qemu') !== '1' && sh('getprop', 'ro.boot.qemu') !== '1')
   throw Error('拒绝操作真实设备')
 if (sh('pm', 'list', 'packages', identity).includes(identity)) throw Error('需要全新模拟器')
+const checkFrame = prepareFrameCheck()
 log('Android', sh('getprop', 'ro.build.version.sdk'), 'ABI', sh('getprop', 'ro.product.cpu.abi'))
 // The two full installs can outlast the default AVD screen timeout.
 // Configure this clean, disposable emulator only, before installing anything.
@@ -115,7 +116,9 @@ for (let i = 0; i < 4 && !visible; i++) {
   const awake = sh('dumpsys', 'power').match(/mWakefulness=(\w+)/)?.[1]
   const inFront = focus?.includes(identity + '/') === true && focus.includes('.CityActivity')
   log('桌面前台', { awake, inFront, focus: focus?.trim().slice(0, 150) })
-  const painted = checkFrame(adb(['exec-out', 'screencap', '-p'], true))
+  const frame = adb(['exec-out', 'screencap', '-p'], true)
+  log('独立冷启动后截图', i + 1, Date.now() - launched, 'ms')
+  const painted = checkFrame(frame)
   if (sh('pidof', identity) !== processId) throw Error('城市进程在首屏后发生重启')
   visible = inFront && awake === 'Awake' && painted
 }
