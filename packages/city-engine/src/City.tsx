@@ -251,7 +251,7 @@ function Scene(props: ViewProps) {
   const captured = useRef<PhotoRequest | undefined>(undefined)
   const lastLabel = useRef('')
   useLayoutEffect(() => {
-    if (!el.current || !(props.capView || (showGrowth && panel)) || !labels || photo) return
+    if (!el.current || !labels || photo) return
     return watchLabelPanel(el.current, () => {
       lastLabel.current = ''
       invalidate()

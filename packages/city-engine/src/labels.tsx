@@ -43,13 +43,17 @@ export function measureControls(root: HTMLElement) {
     ) ?? [],
     (node) => node.getBoundingClientRect(),
   )
+  const flag = root.querySelector<HTMLElement>('.vwap-flag')
+  if (flag?.style.visibility === 'visible') boxes.push(flag.getBoundingClientRect())
   return { bounds, boxes }
 }
 
 // Floating controls can change size without moving the camera or resizing
 // the city. Wake even a reduced-motion view.
 export function watchLabelPanel(root: HTMLElement, refresh: () => void) {
-  const panels = root.parentElement?.querySelectorAll('.lab-panel,.lm-heading,.lm-toggle,.lm-dock')
+  const panels = root.parentElement?.querySelectorAll(
+    '.city-title,.detail,.camera,.lab-panel,.lm-heading,.lm-toggle,.lm-dock',
+  )
   if (!panels?.length) return
   const observer = new ResizeObserver(refresh)
   panels.forEach((panel) => observer.observe(panel))
@@ -165,6 +169,56 @@ export function arrange(
     let px = anchorX,
       py = anchorY
     let show = fits(px, py)
+    let side = 0
+    let distance = 0
+    // The default market roof can sit behind the filters. Keep its price
+    // next to the same visible facade, never pinned to an edge of the page.
+    // The search is bounded and runs only for the selected quote.
+    if (
+      !show &&
+      !showGrowth &&
+      props.quotes?.length &&
+      t.id === selected &&
+      level !== 'district' &&
+      anchorX > 0 &&
+      anchorX < size.width &&
+      height > 0
+    ) {
+      const top = project(t, height - 1.52).anchorY
+      const bottom = (base ?? project(t, -1.52)).anchorY
+      const width = Math.min(126, ((bottom - top) / height) * t.width)
+      const gap = Math.max(40, width * 0.71 + 14)
+      const inset = Math.max(4, width * 0.34)
+      const direction = anchorX <= size.width / 2 ? -1 : 1
+      // The endpoint must hit a visible part of the building. If the whole
+      // facade is covered or clipped, omit the label instead of guessing.
+      outer: for (const y of [top + 10, top + 40, top + 70, top + 100]) {
+        if (y >= bottom || y < 25 || y > size.height - 34) continue
+        for (const sign of [direction, -direction]) {
+          const x = anchorX + sign * (half + gap)
+          const anchor = anchorX + sign * inset + bounds.left
+          const center = y + bounds.top
+          if (!fits(x, y + 16)) continue
+          if (
+            boxes.some(
+              (b) =>
+                b.width > 0 &&
+                center >= b.top - 4 &&
+                center <= b.bottom + 4 &&
+                Math.min(anchor, x + bounds.left) <= b.right + 4 &&
+                Math.max(anchor, x + bounds.left) >= b.left - 4,
+            )
+          )
+            continue
+          px = x
+          py = y + 16
+          side = sign
+          distance = Math.round(half + gap - inset)
+          show = true
+          break outer
+        }
+      }
+    }
     // A short leader lets the two rear callouts remain legible even when
     // the front pair have just grown taller in the four-building study.
     if (!show && square && px > 0 && px < size.width && py > 0 && py < size.height) {
@@ -184,6 +238,16 @@ export function arrange(
       const button = layer.children[i] as HTMLElement
       if (!button) continue
       if (!previous?.delete(button)) button.style.display = 'flex'
+      if (side) {
+        const edge = side > 0 ? 'left' : 'right'
+        if (button.dataset.edge !== edge) button.dataset.edge = edge
+        const value = distance + 'px'
+        if (button.style.getPropertyValue('--facade') !== value)
+          button.style.setProperty('--facade', value)
+      } else if (button.dataset?.edge) {
+        delete button.dataset.edge
+        button.style.removeProperty('--facade')
+      }
       if (level === 'quote' || (props.rooftopMark && t.id === selected)) markLabel(button, t)
       current.add(button)
       if (level === 'district') districts.add(t.sector)
@@ -229,6 +293,7 @@ export function Labels({ props, priority }: { props: CityProps; priority: Tower[
             key={t.id}
             data-grid={t.x + ',' + t.z}
             data-height={t.height}
+            data-site-study={t.siteStudy || undefined}
             data-busy={t.busy}
             data-grade={t.grade}
             data-luxury={t.luxury}

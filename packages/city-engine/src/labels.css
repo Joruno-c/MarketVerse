@@ -46,6 +46,30 @@
   border-color: #a7d7ff;
   background: #0d1929ee;
 }
+.city-labels .tower-label[data-edge]::before,
+.city-labels .tower-label[data-edge]::after {
+  top: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.city-labels .tower-label[data-edge]::before {
+  height: 1px;
+  width: max(0px, calc(var(--facade) - 50%));
+  background: #90d6ffdf;
+}
+.city-labels .tower-label[data-edge='left']::before {
+  right: 100%;
+}
+.city-labels .tower-label[data-edge='right']::before {
+  left: 100%;
+}
+.city-labels .tower-label[data-edge='left']::after {
+  right: calc(50% + var(--facade) - 2.5px);
+}
+.city-labels .tower-label[data-edge='right']::after {
+  left: calc(50% + var(--facade) - 2.5px);
+}
 .city[data-moving] .tower-label:not(.chosen, :focus-visible) {
   visibility: hidden;
 }

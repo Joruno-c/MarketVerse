@@ -77,6 +77,88 @@ it('标签达到上限后停止遍历，换序、遮挡、收紧上限时正确�
   expect(visible()).toEqual([third])
 })
 
+it('屋顶被筛选区挡住时把选中报价挪到楼旁，避免碰到详情、VWAP 和画面之外的楼', () => {
+  const selected: Tower = {
+    id: 'a',
+    symbol: 'NVDA',
+    market: 'US',
+    kind: 'stock',
+    sector: '电子',
+    x: 0,
+    z: 0,
+    height: 10,
+    width: 2.5,
+    change: 1,
+    activity: 1,
+  }
+  const towers = [selected]
+  const props: CityProps = {
+    towers,
+    scene: 'US',
+    selected: 'a',
+    onSelect: () => {},
+    day: false,
+    high: true,
+    reverse: false,
+    reduced: true,
+    labels: true,
+    panel: true,
+    quotes: [{} as NonNullable<CityProps['quotes']>[number]],
+  }
+  const frame = new TowerMotion()
+  frame.retarget(props.scene, towers, false, true)
+  const style = {
+    display: 'none',
+    getPropertyValue: vi.fn(),
+    setProperty: vi.fn(),
+    removeProperty: vi.fn(),
+  }
+  const button = { dataset: {} as Record<string, string>, style }
+  const layer = { children: [button] }
+  const root = { querySelector: () => layer } as unknown as HTMLElement
+  const place = (x: number, y: number, boxes: DOMRect[], withQuotes = true) => {
+    arrange(
+      root,
+      { ...props, quotes: withQuotes ? props.quotes : undefined },
+      towers,
+      frame,
+      { width: 390, height: 610 },
+      (_, h) => ({ anchorX: x, anchorY: y + 16 * (10 - h - 1.52) }),
+      { bounds: { left: 32, top: 74 } as DOMRect, boxes },
+    )
+  }
+  const blocker = (left: number, right: number, top: number, bottom: number) =>
+    ({
+      left: left + 32,
+      right: right + 32,
+      width: right - left,
+      top: top + 74,
+      bottom: bottom + 74,
+    }) as DOMRect
+  const toolbar = blocker(0, 390, 0, 130)
+  place(195, 132, [toolbar])
+  expect(button.dataset.edge).toBe('right')
+  expect(style.display).toBe('flex')
+  const left = blocker(4, 150, 130, 600)
+  place(195, 132, [toolbar, left])
+  expect(button.dataset.edge).toBe('left')
+  expect(style.setProperty).toHaveBeenCalledWith('--facade', expect.stringMatching(/^\d+px$/))
+  place(195, 132, [toolbar, left, blocker(245, 390, 130, 600)])
+  expect(style.display).toBe('none')
+  place(195, 132, [toolbar], false)
+  expect(style.display).toBe('none')
+  place(195, 230, [])
+  expect(button.dataset.edge).toBeUndefined()
+  expect(style.removeProperty).toHaveBeenCalledWith('--facade')
+  expect(style.display).toBe('flex')
+  for (const x of [-20, 410]) {
+    place(x, 132, [toolbar])
+    expect(style.display).toBe('none')
+  }
+  place(195, -190, [])
+  expect(style.display).toBe('none')
+})
+
 it('调试面板变高或收起时通知标签重新排版，退出城市后停止监听', () => {
   const panel = { name: '.lab-panel' }
   const toggle = { name: '.lm-toggle' }
