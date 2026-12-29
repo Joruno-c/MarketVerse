@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
-import { mkdirSync, mkdtempDisposableSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { URL } from 'node:url'
 import { approved, checkedPath, inspectSource } from './source.mjs'
+
+test('建筑资料表与交付文档通过发布时的原文检查，链接不豁免', () => {
+  for (const file of ['BUILDINGS', 'MOBILE', 'DOTTIE', 'HK_LIVE_PILOT']) {
+    const path = 'docs/' + file + '.md'
+    inspectSource(path, readFileSync(new URL('../' + path, import.meta.url)))
+  }
+})
 
 test('源码只纳入明确目录下的程序、配置、示例和已引用截图', () => {
   const picture = 'docs/screenshots/example.png'
