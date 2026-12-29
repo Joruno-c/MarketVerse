@@ -274,6 +274,37 @@ export function intelStudyJob(job, mode) {
   return { ...job, args, env }
 }
 
+// Separate prompt processing from one-token-at-a-time generation. The
+// Williams order balances positions without changing which prompt is tested.
+const batches = ['current', 'wide', 'widePair', 'promptPair']
+export const intelBatchBlocks = intelBlocks.map((row) =>
+  row.map((mode) => batches[intelBlocks[0].indexOf(mode)]),
+)
+export function intelBatchJob(job, mode) {
+  assert(batches.includes(mode))
+  const args = [...job.args]
+  const value = (key) => {
+    const i = args.indexOf(key)
+    assert(i >= 0 && i === args.lastIndexOf(key))
+    const n = Number(args[i + 1])
+    assert(Number.isSafeInteger(n) && n > 0)
+    return n
+  }
+  const physical = value('--ubatch-size')
+  const batch = value('--batch-size')
+  assert((physical === 64 || physical === 128) && batch === physical * 4)
+  const threads = value('--threads-batch')
+  assert(
+    threads >= 3 &&
+      threads === value('--threads') &&
+      String(threads) === job.env.VECLIB_MAXIMUM_THREADS,
+  )
+  if (mode === 'wide' || mode === 'widePair')
+    args[args.indexOf('--ubatch-size') + 1] = String(physical * 2)
+  if (mode === 'promptPair' || mode === 'widePair') args[args.indexOf('--threads-batch') + 1] = '2'
+  return { ...job, args, env: { ...job.env } }
+}
+
 // Qwen3 0.6B on Intel selected the first option for a free-ranking
 // question when the experiment constrained JSON whitespace. Preserve the
 // full object schema and every prompt byte across all supported trials.
@@ -471,14 +502,22 @@ async function compareNative() {
     log(tag + 'MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
   }
   if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
-  if (intel && process.env.MARKETVERSE_INTEL_STUDY === '1') {
-    const study = Object.fromEntries(intelBlocks[0].map((k) => [k, []]))
-    for (const [block, order] of intelBlocks.entries()) {
+  const batchStudy = process.env.MARKETVERSE_INTEL_STUDY === 'batch'
+  if (intel && (batchStudy || process.env.MARKETVERSE_INTEL_STUDY === '1')) {
+    const blocks = batchStudy ? intelBatchBlocks : intelBlocks
+    const trialPolicy = (mode) => ({
+      ...modelStartup,
+      completion: (file, input) => {
+        const job = modelStartup.completion(file, input)
+        return batchStudy ? intelBatchJob(job, mode) : intelStudyJob(job, mode)
+      },
+    })
+    const study = Object.fromEntries(blocks[0].map((k) => [k, { totalMs: [], engineMs: [] }]))
+    for (const [block, order] of blocks.entries()) {
       for (const mode of order) {
-        const runtime = new LocalRuntime({
-          ...modelStartup,
-          completion: (file, input) => intelStudyJob(modelStartup.completion(file, input), mode),
-        })
+        const policy = trialPolicy(mode)
+        assertIntelClassifier(policy.completion('fixture.gguf', prompt), prompt)
+        const runtime = new LocalRuntime(policy)
         try {
           const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
           const signal = globalThis.AbortSignal.timeout(420000)
@@ -495,7 +534,8 @@ async function compareNative() {
           const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
           assert.equal(attempts.length, 1)
           assert(verifyMs > 0 && totalMs > verifyMs)
-          study[mode].push(totalMs)
+          study[mode].totalMs.push(totalMs)
+          study[mode].engineMs.push(totalMs - verifyMs)
           log(
             'DOTTIE_INTEL_STUDY',
             JSON.stringify({
@@ -512,48 +552,60 @@ async function compareNative() {
         }
       }
     }
-    for (const mode of intelBlocks[0].slice(1)) {
-      log(
-        'DOTTIE_INTEL_COMPARE',
-        mode,
-        JSON.stringify(pairedTimings({ baseline: study.current, candidate: study[mode] })),
-      )
+    for (const mode of blocks[0].slice(1)) {
+      for (const metric of ['totalMs', 'engineMs']) {
+        log(
+          metric === 'totalMs' ? 'DOTTIE_INTEL_COMPARE' : 'DOTTIE_INTEL_ENGINE',
+          mode,
+          JSON.stringify(
+            pairedTimings({ baseline: study.current[metric], candidate: study[mode][metric] }),
+          ),
+        )
+      }
     }
-    await inspectIntelReads(LocalRuntime, modelStartup, prompt, (raw) => {
-      const selection = evidenceSelection(raw, reading)
-      assert.equal(selection?.focus, 1)
-      const answer = reading.render(selection)
-      assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
-    })
+    if (!batchStudy)
+      await inspectIntelReads(LocalRuntime, modelStartup, prompt, (raw) => {
+        const selection = evidenceSelection(raw, reading)
+        assert.equal(selection?.focus, 1)
+        const answer = reading.render(selection)
+        assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
+      })
     // Repeat the critical topic checks in the actual CLI. The ranking
     // example deliberately places the correct option third. A syntactically
     // valid ID cannot substitute for the correct semantic choice.
-    const runtime = new LocalRuntime(modelStartup)
-    try {
-      for (const [name, example] of Object.entries({
-        daily,
-        weekly,
-        intraday,
-        portfolio,
-        ranking,
-        stepAndMean,
-        concentrationAndSector,
-      })) {
-        const info = chartReading(example)
-        const answerInput = chartPrompt(example, info, false)
-        assertIntelClassifier(modelStartup.completion('fixture.gguf', answerInput), answerInput)
-        const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
-        const selection = evidenceSelection(raw, info)
-        log(
-          'DOTTIE_INTEL_FOCUS',
-          JSON.stringify({ mode: 'standard', name, selection: selection ?? null }),
-        )
-        assert.equal(selection?.focus, example === ranking ? 3 : 1)
-        if (example === ranking) assert.equal(selection.related, 3)
-        assert(info.render(selection)?.points.length)
+    for (const mode of batchStudy ? batches : ['current']) {
+      const policy = trialPolicy(mode)
+      const runtime = new LocalRuntime(policy)
+      try {
+        for (const [name, example] of Object.entries({
+          daily,
+          weekly,
+          intraday,
+          portfolio,
+          ranking,
+          stepAndMean,
+          concentrationAndSector,
+        })) {
+          const info = chartReading(example)
+          const answerInput = chartPrompt(example, info, false)
+          assertIntelClassifier(policy.completion('fixture.gguf', answerInput), answerInput)
+          const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
+          const selection = evidenceSelection(raw, info)
+          log(
+            'DOTTIE_INTEL_FOCUS',
+            JSON.stringify({
+              mode: batchStudy ? mode : 'standard',
+              name,
+              selection: selection ?? null,
+            }),
+          )
+          assert.equal(selection?.focus, example === ranking ? 3 : 1)
+          if (example === ranking) assert.equal(selection.related, 3)
+          assert(info.render(selection)?.points.length)
+        }
+      } finally {
+        runtime.close()
       }
-    } finally {
-      runtime.close()
     }
   }
   if (intel) {
@@ -791,7 +843,12 @@ async function checkModel({ address, target, archive, home }) {
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       LANG: 'en_US.UTF-8',
       MARKETVERSE_CI_COMPARE: '1',
-      MARKETVERSE_INTEL_STUDY: process.env.MARKETVERSE_INTEL_STUDY === '1' ? '1' : '0',
+      MARKETVERSE_INTEL_STUDY:
+        process.env.MARKETVERSE_INTEL_STUDY === 'batch'
+          ? 'batch'
+          : process.env.MARKETVERSE_INTEL_STUDY === '1'
+            ? '1'
+            : '0',
     },
     stdio: 'inherit',
     timeout: 600000,

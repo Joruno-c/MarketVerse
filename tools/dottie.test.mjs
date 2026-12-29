@@ -27,6 +27,8 @@ import {
   assertIntelClassifier,
   pairedTimings,
   intelStudyJob,
+  intelBatchJob,
+  intelBatchBlocks,
   intelBlocks,
   intelReadBlocks,
   intelStudyReader,
@@ -159,6 +161,62 @@ test('Intel 参数对照覆盖全部顺序，保持问题、批次、采样和�
   assert.throws(() => intelStudyJob(job, 'external'))
   assert.throws(() => intelStudyJob({ ...job, args: [] }, 'pair'))
   assert.throws(() => intelStudyJob({ ...job, args: [...job.args, '--no-repack'] }, 'weights'))
+})
+
+test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约束、环境和提示词', () => {
+  const variants = ['current', 'wide', 'widePair', 'promptPair']
+  const order = new Set()
+  assert.equal(intelBatchBlocks.length, 4)
+  for (const row of intelBatchBlocks) {
+    assert.deepEqual([...row].sort(), [...variants].sort())
+    for (const [i, mode] of row.entries()) {
+      if (i) order.add(row[i - 1] + '/' + mode)
+      assert.equal(new Set(intelBatchBlocks.map((r) => r[i])).size, 4)
+    }
+  }
+  assert.equal(order.size, 12)
+  for (const n of [64, 128]) {
+    const job = {
+      args: [
+        '--threads',
+        '3',
+        '--threads-batch',
+        '3',
+        '--ubatch-size',
+        String(n),
+        '--batch-size',
+        String(n * 4),
+        '--json-schema',
+        '{"type":"object"}',
+        '--poll-batch',
+        '0',
+      ],
+      env: { VECLIB_MAXIMUM_THREADS: '3', LANG: 'en_US.UTF-8' },
+      stdin: '主力资金与净流入  选择三\n',
+    }
+    const old = globalThis.structuredClone(job)
+    for (const mode of variants) {
+      const expected = globalThis.structuredClone(old)
+      if (['wide', 'widePair'].includes(mode)) expected.args[5] = String(2 * n)
+      if (['promptPair', 'widePair'].includes(mode)) expected.args[3] = '2'
+      const trial = intelBatchJob(job, mode)
+      assert.deepEqual(trial, expected)
+      assert.notEqual(trial.env, job.env)
+      assert.notEqual(trial.args, job.args)
+    }
+    assert.deepEqual(job, old)
+    assert.throws(() => intelBatchJob(job, 'experimental'))
+    assert.throws(() => intelBatchJob({ ...job, args: [] }, 'current'))
+    assert.throws(() => intelBatchJob({ ...job, env: {} }, 'current'))
+    for (const key of ['--ubatch-size', '--batch-size', '--threads', '--threads-batch']) {
+      assert.throws(() => intelBatchJob({ ...job, args: [...job.args, key, '3'] }, 'promptPair'))
+      for (const value of ['1', '0', '3.5', '-1', '1024', 'nan']) {
+        const args = [...job.args]
+        args[args.indexOf(key) + 1] = value
+        assert.throws(() => intelBatchJob({ ...job, args }, 'wide'))
+      }
+    }
+  }
 })
 
 test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒绝用作对照', () => {
