@@ -152,3 +152,23 @@ test('根据快照与报价来源解释分时缺失，隐私问题不链接到�
   ).toBe('chart')
   expect(explain('privacy', context).link).toBeUndefined()
 })
+
+test('多股查价与多股对比分开，引导不打开模拟行情或组合', () => {
+  for (const q of [
+    '怎么一次查几只股票',
+    '多股查价在哪',
+    '手机上怎么同时查两只股票',
+    'AShareAPI 在哪用',
+  ])
+    expect(operationTopic(q), q).toBe('groupQuote')
+  for (const q of ['多股对比', '比较两只股票涨幅', '一次对比几只股票'])
+    expect(matchTopic(q)).toBe('compare')
+  expect(operationTopic('不要批量查询股票，分析一下日线')).toBeUndefined()
+  expect(explain('groupQuote', context).link).toBeUndefined()
+  expect(explain('groupQuote', { ...context, real: true, empire: true }).link).toBeUndefined()
+  expect(explain('groupQuote', { ...context, real: true, market: 'CRYPTO' }).link).toBeUndefined()
+  const reply = explain('groupQuote', { ...context, real: true })
+  expect(reply.link?.[0]).toBe('table')
+  expect(reply.text).toContain('2 至 5 只')
+  expect(reply.text).toContain('可能延迟')
+})

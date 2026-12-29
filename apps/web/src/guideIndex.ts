@@ -1,7 +1,7 @@
 import { matchTopic, topics, type Topic } from './dottieGuide'
 
 const sections = [
-  ['市场与数据', ['start', 'table', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
+  ['市场与数据', ['start', 'table', 'groupQuote', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
   ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
   ['城市与视角', ['landmarks', 'street', 'building', 'focus', 'camera', 'settings']],
   ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
@@ -13,6 +13,7 @@ const sections = [
 const hints: Record<Topic, string> = {
   start: '入门 新手 初次 第一次 帮助 上手 教程',
   table: '行情表 查股 查价 查询 公司 搜索 排序 代码 选股 手机选股',
+  groupQuote: '多股查价 批量取价 一次查几只股票 一起查 同时查 AShareAPI',
   feed: '数据源 延迟 缺价 行情源 联网 停牌 断线 网络 报价 刷新 更新 汇率 外汇 美股 加密货币 A股',
   hkStream: '港股 行情 OpenD 富途 权限 逐笔 推送 延时 日终',
   heat: '热图 市场 热力 分布 色块 板块',

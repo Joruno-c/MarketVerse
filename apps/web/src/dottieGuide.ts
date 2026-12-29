@@ -61,6 +61,10 @@ const intents = [
     'flow',
     /资金流|流入|流出|主力|主动买|主动卖|资金面|净额|净占比|行业资金|板块资金|资金去|钱去|资金|flow/,
   ],
+  [
+    'groupQuote',
+    /多股查价|(?:多股|多只股票|几只股票|两只股票|[2-5]只股票).{0,5}(?:查价|取价|查报价|一起查|批量查)|(?:一次|一键|同时|批量|一起).{0,4}查(?:询)?(?:多只|几只|两只|[2-5]只|股票|行情|报价|价)|批量取价|ashareapi/,
+  ],
   ['compare', /多股|对比|比较|谁涨|跑赢|相对表现|compare|vs\b/],
   ['watch', /自选|提醒|盯盘|监控|星标|收藏|预警|关注|到价|watch/],
   ['intraday', /分时|盘中|分钟|日内|均价|intraday/],
@@ -94,6 +98,7 @@ export const topics: Record<Topic, string> = {
   settings: '画面卡顿怎么调？',
   assistant: '怎么用 AI 解读？',
   table: '怎么找一只股票？',
+  groupQuote: '怎么一次查几只股票？',
   chart: '怎么看 K 线？',
   intraday: '分时为什么没线？',
   heat: '热力图怎么看？',
@@ -128,7 +133,7 @@ export function operationTopic(input: string) {
   )
     return
   if (
-    !/(本机核对(?:怎么|怎样|如何)用|港股(?:现在)?是实时行情吗|在哪|去哪里|哪儿|哪里|哪个按钮|(?:怎么|怎样|如何)(?:在(?:手机|电脑|安卓|android|mac|windows|iphone|linux)上?)?(?:把实景|把总部|把图鉴|打开|进入|设置|开启|关闭|取消|导入|导出|备份|切换|找到|添加|调整|安装|升级|下载|使用|用本机核对|操作|旋转|移动视角|缩放|恢复全城|看市值(?:前)?500)|找不到|新手|操作指南|操作索引)/.test(
+    !/(本机核对(?:怎么|怎样|如何)用|港股(?:现在)?是实时行情吗|在哪|去哪里|哪儿|哪里|哪个按钮|(?:怎么|怎样|如何)(?:在(?:手机|电脑|安卓|android|mac|windows|iphone|linux)上?)?(?:把实景|把总部|把图鉴|一次查|同时查|一起查|批量查|打开|进入|设置|开启|关闭|取消|导入|导出|备份|切换|找到|添加|调整|安装|升级|下载|使用|用本机核对|操作|旋转|移动视角|缩放|恢复全城|看市值(?:前)?500)|找不到|新手|操作指南|操作索引)/.test(
       question,
     )
   )
@@ -235,13 +240,25 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         link: ['heat', '从热力图出发'],
         related: ['chart', 'watch', 'portfolio'],
       }
+    case 'groupQuote': {
+      const ready = c.real && !c.empire && c.market !== 'CRYPTO'
+      return {
+        text:
+          (ready ? '' : '回到市场，选择美股、港股或 A 股，切到「真实行情」。') +
+          '在「' +
+          (phoneBuild ? '手机选股' : '行情表') +
+          '」点「多股查价」，搜索并勾选同一市场的 2 至 5 只股票。点查询后才会把所选代码发给 AShareAPI。每分钟最多两次，结果是可能延迟的日线。遇到缺价，先看这一行的原因。',
+        link: ready ? ['table', phoneBuild ? '打开手机选股' : '打开行情表'] : undefined,
+        related: ['compare', 'feed', 'table'],
+      }
+    }
     case 'table':
       return {
         text: phoneBuild
           ? '点顶部的放大镜，输入公司名称或代码。联网后在「手机选股」点查报价。核验通过后，点股票代码回到那栋楼。'
           : '在首页按 /，输入代码或公司名。也可以在行情表里点击列名排序，点一行就能定位到那栋楼。表格沿用首页行业筛选，想看更多标的可打开全市场版图。',
         link: ['table', '打开行情表'],
-        related: ['heat', 'compare', 'watch'],
+        related: ['groupQuote', 'compare', 'watch'],
       }
     case 'chart':
       return missing
@@ -339,7 +356,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
     case 'feed':
       if (phoneBuild)
         return {
-          text: '点「真实行情」后会读取欧洲央行参考汇率。股票只在你点查报价时发送公开代码，每分钟最多查两次。手机日线只有交易日期，盘中数据可能延迟。加密资产使用 Kraken 美元现货，离开市场后断开。',
+          text: '点「真实行情」后会读取欧洲央行参考汇率。点「查报价」或确认「多股查价」才发送所选股票代码，每分钟最多查两次。手机日线只有交易日期，盘中数据可能延迟。加密资产使用 Kraken 美元现货，离开市场后断开。',
           link: c.real && c.market !== 'CRYPTO' ? ['table', '打开手机选股'] : status,
           related: ['table', 'privacy'],
         }
