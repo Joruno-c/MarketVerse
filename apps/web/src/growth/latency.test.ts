@@ -39,3 +39,57 @@ it('去重、时钟回拨、基准重设、失效、隐藏和切换模式独立�
     mode: 1,
   })
 })
+
+it('时钟不同步时保留本机目标计时，来源负时差单列，无有效样本时留空', () => {
+  const m = new LatencyWindow()
+  const tick = (seq: number, delta: number) =>
+    m.apply(
+      {
+        ...event,
+        seq,
+        price: seq,
+        receivedAtMs: time + seq,
+        timestamp: new Date(time + seq - delta).toISOString(),
+      },
+      seq,
+      'a',
+      time + seq + 12,
+    )
+  tick(1, -2)
+  tick(2, -1)
+  tick(2, -1)
+  expect(m.report()).toMatchObject({
+    count: 1,
+    providerCount: 0,
+    provider: undefined,
+    p95: 12,
+    negativeProvider: 2,
+    duplicate: 1,
+  })
+  for (let i = 3; i <= 25; i++) tick(i, -12)
+  tick(26, 0)
+  expect(m.report()).toMatchObject({ count: 25, provider: 0, providerCount: 1, p95: 12 })
+  tick(27, 542)
+  expect(m.report()).toMatchObject({ count: 26, provider: 542, providerCount: 2, p95: 12 })
+  for (let i = 28; i < 2076; i++) tick(i, -1)
+  expect(m.report()).toMatchObject({
+    count: 2048,
+    providerCount: 0,
+    provider: undefined,
+    negativeProvider: 2073,
+  })
+})
+it('无法解析的来源时间不污染分位值，非有限的本机时钟不能给出计时', () => {
+  const m = new LatencyWindow()
+  m.apply(event, 10, 'a', time)
+  m.apply({ ...event, seq: 2, price: 101, timestamp: 'unavailable' }, 11, 'a', time + 1)
+  m.apply({ ...event, seq: 3, price: 102 }, 12, 'a', Number.NaN)
+  expect(m.report()).toMatchObject({
+    count: 1,
+    p95: 1,
+    providerCount: 0,
+    provider: undefined,
+    negativeProvider: 0,
+    clock: 1,
+  })
+})

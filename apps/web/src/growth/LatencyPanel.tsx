@@ -99,16 +99,20 @@ export function LatencyPanel({
       }}
       data-testid="feed-latency"
       data-count={stats.count}
+      data-provider-count={stats.providerCount}
     >
       <summary>
         本机诊断 · {stats.count} 次{stats.count < 100 ? '（观察值）' : ''} · 目标 P95{' '}
         {ms(stats.p95)}
       </summary>
-      供应商到收件 P95 {ms(stats.provider)} · 最近完成的场景收敛 {ms(visual)}
+      供应商到收件 P95 {ms(stats.provider)} · 有效时差 {stats.providerCount}/{stats.count}
+      <br />
+      最近完成的场景收敛 {ms(visual)}
       <br />
       合并 {stats.merged} · 重复提交 {stats.duplicate} · 无变化 {stats.unchanged} · 隐藏{' '}
       {stats.hidden} · 基准 {stats.basis} · 模式 {stats.mode} · 失效 {stats.expired} · 时钟异常{' '}
-      {stats.clock} · 来源负时差 {stats.negativeProvider}
+      {stats.clock} · 来源负时差 {stats.negativeProvider}（会话累计）
+      {stats.providerCount < stats.count && <div>来源时差异常已排除。本机目标计时仍有效。</div>}
     </details>
   )
 }

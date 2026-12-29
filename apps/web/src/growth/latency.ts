@@ -72,7 +72,7 @@ export class LatencyWindow {
     const ms = at - u.receivedAtMs
     const provider = u.receivedAtMs - Date.parse(u.timestamp)
     if (provider < 0) this.skipped.negativeProvider++
-    if (ms < 0) skip = 'clock'
+    if (!Number.isFinite(ms) || ms < 0) skip = 'clock'
     this.last.set(u.id, { u, height, basis, skip })
     if (skip) this.skipped[skip]++
     else if (!same || prior.skip) return false
@@ -86,11 +86,17 @@ export class LatencyWindow {
     return false
   }
   report() {
+    // The two clocks can disagree. Keep the local receipt-to-target sample
+    // even then. Zero is a valid reading. Never round a negative delta to zero.
+    const providers = this.samples
+      .map((s) => s.provider)
+      .filter((n) => Number.isFinite(n) && n >= 0)
     return {
       ...this.skipped,
       count: this.samples.length,
       p95: p95(this.samples.map((s) => s.ms)),
-      provider: p95(this.samples.map((s) => s.provider)),
+      provider: p95(providers),
+      providerCount: providers.length,
     }
   }
 }
