@@ -14,7 +14,9 @@
 
 选中一栋楼，邻楼会淡到 50%。显示排名时，公司标识会移到楼顶的排名牌，方便观察中庭和入口。按 Esc 取消淡化，点「重置视角」回到街区全景。
 
-**同一家公司，两种造型。** 在美股搜 `NVDA`，图鉴先显示从英伟达总部取材的折面屋顶。点击「业务意象」换成带有散热鳍片的芯片塔，再切回「实景取材」比较。两种造型共用相同的楼高、市值、地块与观察角度。在个股详情的「建筑」、展开的「建筑图鉴」和持仓的图鉴里，有两套造型的公司也可以切换。标注「仅预览」的造型只在图鉴内显示，回到街区仍能看到原先的楼。图鉴按统一高度绘制，切换不改变持仓数据。输入完整的股票代码可以直接定位一只股票，也可以按城市搜索多家公司的建筑。
+**同一家公司，两种造型。** 在美股搜 `NVDA`，图鉴先显示从英伟达总部取材的折面屋顶。点击「业务意象」换成带有散热鳍片的芯片塔，再切回「实景取材」比较。两种造型共用相同的楼高、市值、地块与观察角度。在个股详情的「建筑」、展开的「建筑图鉴」和持仓的图鉴里，有两套造型的公司也可以切换。标注「仅预览」的造型只在图鉴内显示。
+
+**将实景造型用到街区。** 打开个股的「建筑图鉴」，在模型下勾选「街区优先实景取材」。也能从「显示设置」切换。该偏好保存在本机，适用于市场、全市场版图、我的帝国和回放。只有存在两种造型且交易所、代码、资产类别与币种匹配的挂牌才切换。取消勾选即可恢复。市值 500 图鉴仍可独立比较，匿名展馆不包含这项偏好。图鉴按统一高度绘制，切换不改变持仓数据。输入完整的股票代码可以直接定位一只股票，也可以按城市搜索多家公司的建筑。
 
 **从建筑查行情。** 先选公司，手机上再点「图鉴」。点「查看真实行情」会打开对应市场的行情表，只匹配同一交易所、代码、证券种类和币种。没有匹配时保留缺项提示。点「返回市值 500」可以继续看原来的楼。筛选、街区位置和镜头只在这次浏览期间保留。只读证券保留快照，不提供单股查询。
 
@@ -25,7 +27,7 @@
 
 ### 取材记录
 
-按[本次榜单](TOP500.md)，美股、A 股和港股的前 50 名都可查看实景取材，两种排名口径均覆盖。三地 1,590 条设计记录中，193 条提供实景取材（美股 71、A 股 54、港股 68）。同一处原型可能出现在多个柜台。其余 1,397 条从行业、产品和工艺取材。只读凭证也能看楼，例如在美股搜索 TSM 可以俯看新竹的厂房，图鉴不会为凭证开通股票行情。
+按[本次榜单](TOP500.md)，美股、A 股和港股的前 50 名都可查看实景取材，两种排名口径均覆盖。三地 1,590 条设计记录中，212 条提供实景取材（美股 90、A 股 54、港股 68）。同一处原型可能出现在多个柜台。其余 1,378 条从行业、产品和工艺取材。只读凭证也能看楼，例如在美股搜索 TSM 可以俯看新竹的厂房，图鉴不会为凭证开通股票行情。
 
 | 挂牌               | 原型与资料                                                                                                                                                                                                                   | 建筑里可以找的细节                                       |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -100,7 +102,7 @@
 | BA                 | [埃弗里特 · 波音总装厂](https://investors.boeing.com/investors/news/press-release-details/2022/Final-Boeing-747-Airplane-Leaves-Everett-Factory/default.aspx)                                                                | 曾生产 747 的大跨度装配车间                              |
 | 601398.SH、1398.HK | [北京 · 中国工商银行总行](https://www.somchina.cn/projects/industrial-and-commercial-bank-of-china-copy/)                                                                                                                    | 方形外轮廓和中轴上的圆形庭院                             |
 | 600941.SH、0941.HK | [北京 · 中国移动国际信息港](https://leoadaly.com/project/international-information-port-campus)                                                                                                                              | 外窗旁的楼梯和错层相接的公共空间                         |
-| 9988.HK            | [杭州 · 阿里巴巴西溪园区](https://www.archdaily.com/118277/alibaba-headquarters-hassell)                                                                                                                                     | 层高各异的楼群围绕公共绿地展开                           |
+| 9988.HK、BABA      | [杭州 · 阿里巴巴西溪园区](https://www.archdaily.com/118277/alibaba-headquarters-hassell)                                                                                                                                     | 层高各异的楼群围绕公共绿地展开                           |
 | 1810.HK            | [北京 · 小米昌平总部设计方案](https://www.archdaily.com/977281/gmp-architects-unveils-winning-proposal-of-xiaomi-headquarters-in-beijing)                                                                                    | 设计竞赛中相对的研发楼和玻璃立方体                       |
 | 9618.HK            | [成都 · 京东西南总部](https://www.gmp.de/en/projects/688/jd-com-headquarters)                                                                                                                                                | 叠放的楼层与两层公共露台                                 |
 | 0388.HK            | [香港 · 交易广场](https://www.hkex.com.hk/News/News-Release/2026/2609282news?sc_lang=zh-HK)                                                                                                                                  | 以原交易大厅与交易广场为起点                             |
@@ -184,10 +186,28 @@
 | 600150.SH          | [上海 · 江南长兴造船厂](https://www.shcm.gov.cn/shcm/b3b98117-2b8e-4654-a63c-eb4283dfeb19/371adc56-3ea9-4c6b-bba7-a1f238606ead/%E7%8E%AF%E5%A2%83%E5%BD%B1%E5%93%8D%E5%AF%B9%E7%AD%96%E5%8F%8A%E6%8E%AA%E6%96%BD.pdf#page=2) | 一号船坞接长改造及船舶建造空间，框架为演绎               |
 | 603993.SH          | [栾川 · 洛阳钼业三道庄矿区](https://www.cmoc.com/html/2025/TheGlobalDynamic_1218/364.html)                                                                                                                                   | 三道庄矿区的采矿调度与露天台阶                           |
 | 3993.HK            | [栾川 · 洛阳钼业选矿三公司](https://www.cmoc.com/html/2025/TheGlobalDynamic_1218/364.html)                                                                                                                                   | 选矿三公司的数智中心和破碎、磨选、排尾流程               |
-| 601211.SH          | [上海 · 原国泰君安证券博华广场办公空间](https://www.cf-expovip.com/h-nd-222.html)                                                                                                                                            | 原国泰君安项目二十六楼的转换大堂和室内旋梯，露台为转译   |
+| 601211.SH          | [上海 · 原国泰君安证券博华广场办公空间](https://pb.gtja.com/pb/gtja/nologin/hotline.jsp)                                                                                                                                     | 原国泰君安项目二十六楼的转换大堂和室内旋梯，露台为转译   |
 | 9999.HK            | [广州 · 网易总部](https://www.gooood.cn/netease-guangzhou-headquarters-atelier-y.htm)                                                                                                                                        | 山地上沿场地排列的方形建筑和铰链般的连接方式             |
 | 2259.HK            | [苏里南 · 罗斯贝尔金矿](https://en.zijingoldintl.com/global/saprogram-detail-71992.htm)                                                                                                                                      | 矿区与选矿设施，模型将分散场地并置                       |
 | 0669.HK            | [安德森 · 创科实业创新中心](https://www.brittpeters.com/britt-peters-projects/tti-corporate-innovation-center-)                                                                                                              | 南卡罗来纳州园区的创新中心、测试设施和钢及预制墙板       |
+| CAT                | [皮奥里亚 · 卡特彼勒访客中心](https://www.caterpillar.com/en/company/visitors-center.html)                                                                                                                                   | 由矿用卡车车斗改成的体验空间，金色檐口为意象             |
+| ANET               | [圣克拉拉 · Arista 研发总部](https://www.arista.com/en/company/contact-us)                                                                                                                                                   | 总部与研发在同一地址，机柜、跳线是业务意象               |
+| NFLX               | [洛杉矶 · 日落大道 ICON 办公楼](https://www.mccarthy.com/projects/sunset-bronson-studios-icon-office-tower)                                                                                                                  | 错位楼板形成室外露台，顶段偏移最大                       |
+| CRWD               | [奥斯汀 · 东九街 206 号办公点](https://ir.crowdstrike.com/resources/investor-faqs)                                                                                                                                           | 公开办公地址，护墙和竖线为安全业务意象                   |
+| AMAT               | [硅谷 · 应用材料 EPIC 中心](https://investor.appliedmaterials.com/news-releases/news-release-details/applied-materials-unveils-5-billion-epic-center-silicon-valley)                                                         | 覆盖洁净室的大跨度屋顶桁架，数量简化                     |
+| SAP                | [纽敦广场 · SAP 美洲总部](https://www.fxcollaborative.com/projects/6/sap-americas-headquarters/)                                                                                                                             | 顺应地形的双翼与玻璃幕墙中庭                             |
+| LIN                | [拉斯拉凡 · Pearl GTL 空分装置](https://www.linde-engineering.com/en/products-and-services/process-plants/air-separation-plants)                                                                                             | 八列空分装置，冷箱与管廊布置为示意                       |
+| GS                 | [纽约 · 西街 200 号](https://www.adamson-associates.com/project/goldman-sachs-global-headquarters/)                                                                                                                          | 面向河流的弧形西立面与不锈钢、玻璃表皮                   |
+| DIS                | [伯班克 · 迈克尔·艾斯纳大楼](https://thewaltdisneycompany.com/press-releases/disney-board-honors-former-ceo-michael-eisner-by-dedicating-the-iconic-team-disney-building-in-his-honor/)                                      | 后现代古典立面，以几何支柱表现山墙下的七个支点           |
+| WFC                | [欧文 · 富国银行拉斯科利纳斯园区](https://www.corgan.com/projects/wells-fargo)                                                                                                                                               | 镜像办公楼、带天窗的大厅与桁架步道                       |
+| SHOP               | [渥太华 · 埃尔金街 150 号原总部](https://www.shopify.com/news/shopify-moves-ottawa-headquarters-to-150-elgin-street)                                                                                                         | 原总部跨六个办公楼层，展架形挑台为意象                   |
+| LRCX               | [图阿拉丁 · 泛林俄勒冈园区](https://www.lamresearch.com/company/locations/)                                                                                                                                                  | 官网列出图阿拉丁园区，净室、风机与晶圆为工艺意象         |
+| MUFG               | [东京 · 三菱日联新总部方案](https://www.mufg.jp/dam/pressrelease/2024/pdf/news-20240315-001_en.pdf#page=1)                                                                                                                   | 公布方案中的空中步道、开放露台和屋顶空间                 |
+| MCD                | [芝加哥 · 北卡彭特街 110 号总部](https://sterlingbay.com/properties/mcdonalds-global-hq/)                                                                                                                                    | 九层总部楼与兰道夫街一侧的商业空间                       |
+| GILD               | [福斯特城 · 吉利德技术开发中心项目](https://www.mccarthy.com/insights/mccarthy-building-companies-tops-out-gilead-sciences-new-technical-development-center-in)                                                              | 项目封顶时的五层体量和规划中的中试实验空间               |
+| GEV                | [格林维尔 · GE Vernova 技术中心](https://www.gevernova.com/gas-power/services/gas-turbines/rotor-life-extension/rotor-management-service-centers)                                                                            | 燃机制造与试验用途，导流板为意象                         |
+| DELL               | [朗德罗克 · 戴尔总部园区](https://i.dell.com/sites/content/corporate/corp-comm/en/Documents/dell-fy11-cr-report.pdf#page=18)                                                                                                 | 公开报告里的总部光伏阵列                                 |
+| WELL               | [托莱多 · Welltower 总部](https://centerbrook.com/project/health-care-reit-inc-national-headquarters)                                                                                                                        | 天窗、绿色屋顶、蓄水池和步道                             |
 
 运行 `pnpm exec vitest run packages/city-engine/src/stockShapes.test.ts` 可检查 1,590 条挂牌的身份、模型构件上限和结构重复。远景测试先统一楼高与楼宽，忽略颜色、楼牌和朝向，再按八等分记录各构件的位置、尺寸、轮廓和形状。通过此项只表示结构组合有区别。能否凭剪影认出公司，需要另做[真人盲测](LANDMARK_STUDY.md)。
 
