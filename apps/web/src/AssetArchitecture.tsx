@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { BuildingComparison } from './world/BuildingStudy'
 import { Box, ChevronRight, History, Landmark } from 'lucide-react'
 import { architectureProfile, companyDesign, type Tower } from '@marketverse/city-engine'
 import { landmarkFor, rankDate } from './world/landmarkRank'
@@ -8,8 +8,6 @@ import { GrowthExplanation } from './growth/GrowthExplanation'
 import { useMarkets } from './growth/store'
 import { EarningsNote } from './earnings/EarningsNote'
 import { volumeBand } from './volumeBand'
-
-const Preview = lazy(() => import('./world/BuildingPreview'))
 
 export function AssetArchitecture({
   tower,
@@ -75,9 +73,7 @@ export function AssetArchitecture({
         </button>
       )}
       <div className="at-model">
-        <Suspense fallback={<p role="status">正在绘制模型…</p>}>
-          <Preview key={tower.id} tower={tower} title={model.title} />
-        </Suspense>
+        <BuildingComparison tower={tower} key={tower.id} />
       </div>
       <div className="model-actions">
         <button onClick={() => observe(false)}>
@@ -112,7 +108,7 @@ export function AssetArchitecture({
       {tower.kind === 'stock' && tower.market !== 'CRYPTO' && (
         <EarningsNote key={tower.id} id={tower.id} market={tower.market} />
       )}
-      <h4>设计灵感</h4>
+      <h4>街区设计灵感</h4>
       {model.site && <p>实景取材 · {model.site}</p>}
       <p>{model.inspiration}</p>
       <h4>建筑材料</h4>

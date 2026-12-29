@@ -1,3 +1,55 @@
+.lm-editions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: #081426;
+  border: 1px solid #293f59;
+  border-radius: 10px;
+}
+.lm-editions button {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #b8cce6;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lm-editions button[aria-pressed='true'] {
+  color: #fff;
+  background: #254767;
+  border-color: #446e96;
+}
+.lm-editions button:focus-visible {
+  outline: 2px solid #ffd79c;
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .lm-editions button {
+    min-height: 44px;
+  }
+}
+
+.at-model:not(.lm-detail .at-model) .lm-editions {
+  margin: 10px 0 6px;
+}
+.at-model p.study-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+.study-name b {
+  color: #def1ff;
+  font-size: 14px;
+}
+.study-name span {
+  font-size: 11px;
+  color: #a7d9ff;
+  flex: none;
+}
 .at-model {
   border-block: 1px solid var(--edge, var(--line, #2b4058));
   font-size: 13px;
@@ -36,6 +88,7 @@
 .at-angles {
   margin: 8px 0;
   justify-content: space-around;
+  flex-wrap: wrap;
   gap: 3px;
 }
 .at-angles output {
@@ -98,6 +151,7 @@
   flex: none;
 }
 .at-model .at-angles button {
+  font-size: 12px;
   padding: 0;
   flex: none;
 }

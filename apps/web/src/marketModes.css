@@ -355,6 +355,56 @@ header .mobile-assistant {
 .asset-architecture .at-model {
   border: 0;
 }
+/* A fixed quote header takes up as much as a quarter of a short screen.
+   Keep the shape switcher, study and controls together in the remaining area. */
+@media (max-width: 800px) and (max-height: 710px) {
+  #market-asset-panel .asset-architecture .at-model {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+    column-gap: 7px;
+    row-gap: 4px;
+    margin-block: 6px;
+    scroll-margin-block: 0 8px;
+  }
+  #market-asset-panel .asset-architecture .at-model > * {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+  #market-asset-panel .asset-architecture .at-model .lm-editions {
+    margin-block: 0;
+  }
+  #market-asset-panel .asset-architecture .at-model p.study-name {
+    grid-column: 1;
+    display: grid;
+    gap: 2px;
+    align-self: center;
+    justify-content: start;
+    overflow-wrap: anywhere;
+  }
+  #market-asset-panel .asset-architecture .at-model .study-name + canvas {
+    grid-column: 2;
+  }
+  #market-asset-panel .asset-architecture .at-model canvas {
+    max-width: min(100%, 32dvh);
+    margin-inline: auto;
+  }
+  #market-asset-panel .asset-architecture .at-model .at-angles {
+    margin: 0;
+    gap: 2px;
+  }
+  #market-asset-panel .asset-architecture .at-model .at-angles button {
+    width: 40px;
+    height: 40px;
+  }
+  #market-asset-panel .asset-architecture .model-caption {
+    margin-top: 7px;
+  }
+}
+@media (max-width: 800px) and (min-height: 711px) {
+  #market-asset-panel .asset-architecture .at-model canvas {
+    max-width: min(100%, 34dvh);
+  }
+}
 .model-caption {
   margin-top: 16px;
   align-items: flex-start;

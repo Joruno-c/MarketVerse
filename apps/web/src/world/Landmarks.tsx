@@ -39,7 +39,7 @@ import { cities, compact, usePrefs } from '../state'
 import { coordinate } from './mapModel'
 import { rankCurrency as currency, rankDate, rankDirectory, rankLanding } from './landmarkRank'
 import Preview from './BuildingPreview'
-import './BuildingStudy.css'
+import { EditionSwitch } from './BuildingStudy'
 import './Landmarks.css'
 
 const venues = ['US', 'CN', 'HK'] as const
@@ -171,16 +171,7 @@ function View({
         <p className="lm-note lm-readonly">仅供查看市值快照，未接入单股查询。</p>
       )}
       <div className="at-model">
-        {q.hasChoice && (
-          <div className="lm-editions" role="group" aria-label="建筑造型">
-            <button type="button" aria-pressed={!!t.siteStudy} onClick={() => setStudy(true)}>
-              实景取材
-            </button>
-            <button type="button" aria-pressed={!t.siteStudy} onClick={() => setStudy(false)}>
-              业务意象
-            </button>
-          </div>
-        )}
+        {q.hasChoice && <EditionSwitch site={!!t.siteStudy} setStudy={setStudy} />}
         <h3 aria-live="polite">
           <Landmark size={16} />
           {design.title}

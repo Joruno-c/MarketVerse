@@ -14,6 +14,7 @@ export function paintStudy(
   step: number,
   day: boolean,
   marks: boolean,
+  aerial = false,
 ) {
   // A study is a still, repainted only on user input. Keep its raster path
   // stable when a visitor compares the same angle after a full turn.
@@ -50,10 +51,12 @@ export function paintStudy(
   }
   const f = projection(w, h, p, {
     ...home(),
-    tilt: 0.52,
+    tilt: aerial ? 1.309 : 0.52,
     yaw: 0.6 + (Math.PI / 4) * step,
-    y: 2.25,
-    zoom: 3.32,
+    // Raise the camera above the court without crushing the model or
+    // cropping a corner of the plinth at diagonal yaw.
+    y: aerial ? 1.8 : 2.25,
+    zoom: aerial ? 3.8 : 3.32,
   })
   // The size reset already clears any previous clip and transform. Keep this
   // dedicated canvas at its default drawing state for subsequent consumers.

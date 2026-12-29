@@ -163,38 +163,6 @@
 .lm-basis.from-site span {
   background: #352b22;
 }
-.lm-editions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  background: #081426;
-  border: 1px solid #293f59;
-  border-radius: 10px;
-}
-.lm-editions button {
-  min-height: 34px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  color: #b8cce6;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 550;
-}
-.lm-editions button[aria-pressed='true'] {
-  color: #fff;
-  background: #254767;
-  border-color: #446e96;
-}
-.lm-editions button:focus-visible {
-  outline: 2px solid #ffd79c;
-  outline-offset: -2px;
-}
-@media (pointer: coarse) {
-  .lm-editions button {
-    min-height: 44px;
-  }
-}
 .lm-list {
   position: relative;
   min-height: 0;

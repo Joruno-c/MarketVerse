@@ -77,6 +77,13 @@ test('三页详情复用本地行情、模型和成长档案，支持键盘切�
   await expect(panel).toContainText('起始楼高')
   await panel.getByTitle('向右旋转 45 度').click()
   await expect(panel.getByRole('img')).toHaveAccessibleName(/45 度/)
+  const style = panel.getByRole('group', { name: '建筑造型' })
+  const front = panel.getByRole('img')
+  await style.getByText('实景取材').click()
+  await expect(front).toHaveAccessibleName(/三角天窗谷.*45 度/)
+  await panel.getByRole('button', { name: '俯看建筑' }).click()
+  await style.getByText('业务意象').click()
+  await expect(front).toHaveAccessibleName(/并行算芯塔.*俯看.*45 度/)
   for (const [action, title] of [
     ['独立观察', '独立观察'],
     ['查看历史', '建筑历史'],
@@ -115,6 +122,9 @@ test('手机底栏仅有五项，更多入口和行情详情在 320 像素宽度
   await page.getByRole('tab', { name: '建筑', exact: true }).click()
   await expect(page.getByRole('button', { name: '收起行情' })).toBeVisible()
   await expect(page.locator('.asset-architecture canvas')).toBeVisible()
+  const gallery = page.locator('.asset-architecture .at-model')
+  await expect(gallery.getByRole('button', { name: '俯看建筑' })).toBeInViewport({ ratio: 0.99 })
+  await expect(gallery.getByRole('img')).toBeInViewport({ ratio: 0.99 })
   expect(
     await page.locator('#market-asset-panel').evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true)
