@@ -13,9 +13,9 @@ on:
         type: boolean
         default: false
       device:
-        description: 选择平台、完整构建验收或单独进行公开行情观察
+        description: 选择平台。intel-study 单测 Intel，勾选本机模型后加测启动参数。mac-arm 单测 Apple 芯片
         type: choice
-        options: [desktop, android, ios, ios-arm, mobile, all, public]
+        options: [desktop, android, ios, ios-arm, mobile, all, public, intel-study, mac-arm]
         default: desktop
 
 permissions:
@@ -27,17 +27,19 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'desktop' || inputs.device == 'all'
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'desktop' || inputs.device == 'all' || inputs.device == 'intel-study' || inputs.device == 'mac-arm'
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel && 60 || matrix.os == 'ubuntu-24.04' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+        # A targeted manual check uses a single standard runner. Nothing
+        # supplied by the caller can become an arbitrary runner label.
+        os: ${{ fromJSON(inputs.device == 'intel-study' && '["macos-15-intel"]' || inputs.device == 'mac-arm' && '["macos-26"]' || '["ubuntu-24.04","windows-2025","macos-15","macos-15-intel"]') }}
         # Intel Mac time is opt-in, never an extra job on pushes or PRs.
         intel:
-          - ${{ github.event_name == 'workflow_dispatch' && inputs.macos_intel }}
+          - ${{ github.event_name == 'workflow_dispatch' && (inputs.macos_intel || inputs.device == 'intel-study') }}
         exclude:
           - os: macos-15-intel
             intel: false
@@ -91,6 +93,8 @@ jobs:
         run: node tools/ci-smoke.mjs
       - name: 验证 Unix 安装包与 Dottie 本机模型推理
         if: runner.os != 'Windows' && github.event_name == 'workflow_dispatch' && inputs.macos_intel
+        env:
+          MARKETVERSE_INTEL_STUDY: ${{ inputs.device == 'intel-study' && '1' || '0' }}
         run: node tools/ci-dottie.mjs --install-and-ask
 
       - name: 安装 Playwright 无头 Chromium

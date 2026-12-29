@@ -176,6 +176,36 @@ export function intelThreadPolicy(previous, current) {
   return { slots, threads: Number(budget), poll: 0, autoFit: false }
 }
 
+// A balanced Williams design puts each policy in each slot once, with
+// every ordered transition occurring exactly once within a block. This is
+// opt-in and runs after the normal cold-start and matched baseline checks.
+export const intelBlocks = [
+  ['current', 'weights', 'combined', 'pair'],
+  ['weights', 'pair', 'current', 'combined'],
+  ['pair', 'combined', 'weights', 'current'],
+  ['combined', 'current', 'pair', 'weights'],
+]
+
+export function intelStudyJob(job, mode) {
+  assert(intelBlocks[0].includes(mode))
+  const args = [...job.args],
+    env = { ...job.env }
+  if (mode === 'pair' || mode === 'combined') {
+    for (const option of ['--threads', '--threads-batch']) {
+      const i = args.indexOf(option)
+      assert(i >= 0 && args[i + 1] === env.VECLIB_MAXIMUM_THREADS)
+      assert(Number(args[i + 1]) >= 3, '需要至少三个可用模型线程做双线程对照')
+      args[i + 1] = '2'
+    }
+    env.VECLIB_MAXIMUM_THREADS = '2'
+  }
+  if (mode === 'weights' || mode === 'combined') {
+    assert(!args.includes('--no-repack'))
+    args.push('--no-repack')
+  }
+  return { ...job, args, env }
+}
+
 async function digest(file) {
   const hash = createHash('sha256')
   // Baseline uses v2.2.1's streaming checksum and read buffer size.
@@ -346,6 +376,55 @@ async function compareNative() {
     log(tag + 'MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
   }
   if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
+  if (intel && process.env.MARKETVERSE_INTEL_STUDY === '1') {
+    const study = Object.fromEntries(intelBlocks[0].map((k) => [k, []]))
+    for (const [block, order] of intelBlocks.entries()) {
+      for (const mode of order) {
+        const runtime = new LocalRuntime({
+          ...modelStartup,
+          completion: (file, input) => intelStudyJob(modelStartup.completion(file, input), mode),
+        })
+        try {
+          const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+          const signal = globalThis.AbortSignal.timeout(420000)
+          const start = performance.now()
+          const raw = await runtime.complete(prompt, signal, timing)
+          const totalMs = Math.round(performance.now() - start)
+          const selection = evidenceSelection(raw, reading)
+          assert.equal(selection?.focus, 1)
+          const answer = reading.render(selection)
+          assert(
+            answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')),
+          )
+          const verifyMs = Math.round(timing.verifyMs)
+          const attempts = checkedAttempts(timing.cliAttempts, verifyMs, totalMs)
+          assert.equal(attempts.length, 1)
+          assert(verifyMs > 0 && totalMs > verifyMs)
+          study[mode].push(totalMs)
+          log(
+            'DOTTIE_INTEL_STUDY',
+            JSON.stringify({
+              block: block + 1,
+              mode,
+              totalMs,
+              engineMs: totalMs - verifyMs,
+              attempt: attempts[0],
+              selection,
+            }),
+          )
+        } finally {
+          runtime.close()
+        }
+      }
+    }
+    for (const mode of intelBlocks[0].slice(1)) {
+      log(
+        'DOTTIE_INTEL_COMPARE',
+        mode,
+        JSON.stringify(pairedTimings({ baseline: study.current, candidate: study[mode] })),
+      )
+    }
+  }
 }
 
 async function checkModel({ address, target, archive, home }) {
@@ -513,6 +592,7 @@ async function checkModel({ address, target, archive, home }) {
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       LANG: 'en_US.UTF-8',
       MARKETVERSE_CI_COMPARE: '1',
+      MARKETVERSE_INTEL_STUDY: process.env.MARKETVERSE_INTEL_STUDY === '1' ? '1' : '0',
     },
     stdio: 'inherit',
     timeout: 600000,

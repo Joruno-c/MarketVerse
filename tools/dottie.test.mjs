@@ -21,7 +21,13 @@ import { join } from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkedAttempts, intelThreadPolicy, pairedTimings } from './ci-dottie.mjs'
+import {
+  checkedAttempts,
+  intelThreadPolicy,
+  pairedTimings,
+  intelStudyJob,
+  intelBlocks,
+} from './ci-dottie.mjs'
 import {
   download,
   installDottie,
@@ -35,6 +41,50 @@ import {
 } from './dottie.mjs'
 
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
+
+test('Intel 参数对照覆盖全部顺序，保持问题、批次、采样和基线原样', () => {
+  const job = {
+    args: [
+      '--threads',
+      '3',
+      '--threads-batch',
+      '3',
+      '--batch-size',
+      '512',
+      '--temp',
+      '0',
+      '--fit',
+      'off',
+    ],
+    env: { VECLIB_MAXIMUM_THREADS: '3' },
+    stdin: 'private\n',
+  }
+  const old = globalThis.structuredClone(job)
+  const sequence = new Set()
+  for (const row of intelBlocks) {
+    assert.equal(row.length, 4)
+    assert.equal(new Set(row).size, 4)
+    for (const [i, mode] of row.entries()) {
+      if (i > 0) sequence.add(row[i - 1] + '/' + mode)
+      assert.equal(new Set(intelBlocks.map((r) => r[i])).size, 4)
+      const result = intelStudyJob(job, mode)
+      const count = ['pair', 'combined'].includes(mode) ? '2' : '3'
+      assert.deepEqual(result.args.slice(0, 4), ['--threads', count, '--threads-batch', count])
+      assert.deepEqual(result.args.slice(4, 10), job.args.slice(4))
+      assert.deepEqual(
+        result.args.slice(10),
+        ['weights', 'combined'].includes(mode) ? ['--no-repack'] : [],
+      )
+      assert.equal(result.env.VECLIB_MAXIMUM_THREADS, count)
+      assert.equal(result.stdin, job.stdin)
+    }
+  }
+  assert.equal(sequence.size, 12)
+  assert.deepEqual(job, old)
+  assert.throws(() => intelStudyJob(job, 'external'))
+  assert.throws(() => intelStudyJob({ ...job, args: [] }, 'pair'))
+  assert.throws(() => intelStudyJob({ ...job, args: [...job.args, '--no-repack'] }, 'weights'))
+})
 
 test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒绝用作对照', () => {
   const baseline = { args: ['--offline'], env: {}, stdin: 'synthetic' }
