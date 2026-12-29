@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
-import { expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
+import { prepareStudyModels } from './studyModels'
 import { building, curveFlag, surfaces, type Piece } from './architecture'
 import { companyDesign, companyPlan, modelTitle, streetArchitecture } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
@@ -9,6 +10,8 @@ import { topCompanies, type LandmarkRow } from './topCompanies'
 import { isSitePlan, newSites } from './sites'
 import { isSecondSitePlan, secondSite } from './secondSites'
 import { modelKey } from './towerMotion'
+
+beforeAll(prepareStudyModels)
 
 function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
   const market =
@@ -249,6 +252,30 @@ it('只读凭证也能查看厂区，不改变上市身份或开放同代码的�
     expect(companyDesign({ ...t, id })?.site).toBeUndefined()
   }
   expect(companyDesign({ ...t, market: 'HK' })).toBeUndefined()
+})
+
+it('实景造型升级时只在临街低处增设花池和灯柱，保留原来楼群的轮廓与采光井', () => {
+  for (const row of topCompanies) {
+    if (!isSecondSitePlan(row[0])) continue
+    const t = { ...listing(row), siteStudy: true, grade: 4, luxury: 1, height: 18.72 }
+    const pieces = building(t, false, false, false)
+    const extras = pieces.filter((p) => p.stage && p.mount !== 'base')
+    expect(new Set(pieces.map((p) => p.stage).filter(Boolean)), t.symbol).toEqual(
+      new Set([1, 2, 3, 4, 5]),
+    )
+    expect(extras.length, t.symbol).toBeGreaterThan(0)
+    const [floor, peak] = extras[0].rest!
+    expect(
+      extras.every(
+        ({ pos: [x, y, , w, h], mount }) =>
+          mount === 'body' &&
+          y + h / 2 <= floor + 0.1 * (peak - floor) &&
+          Math.abs(x) - w / 2 > 0.25 * t.width,
+      ),
+      t.symbol,
+    ).toBe(true)
+    expect(building(t, false, false, true).some((p) => p.stage)).toBe(false)
+  }
 })
 
 it('同一挂牌的两种造型有独立的绘制缓存，建筑切换仅在正确上市身份下生效', () => {

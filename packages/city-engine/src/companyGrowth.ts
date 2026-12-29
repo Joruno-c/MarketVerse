@@ -1,6 +1,7 @@
 import type { ShapeBuilder } from './industryShapes'
 import type { CompanyPlan } from './companyDesign'
 import { glazing } from './companyShapes'
+import { studyLocation } from './sites'
 
 // Leave the signature roof open. New work follows existing architecture
 // (eaves on the brewery, a cooling manifold on the chip factory). The six
@@ -136,6 +137,26 @@ export function companyGrowth(plan: CompanyPlan | 'MSFT' | undefined, b: ShapeBu
       return true
     }
     default:
-      return false
+      if (!plan || (typeof plan === 'string' && !studyLocation(plan))) return false
+      // A generic annex can turn an airport, an open courtyard or a five-tower
+      // campus into a different site. Add only low forecourt features. Keep
+      // the upper floors, skylights and central passage clear at every grade.
+      for (const side of sides) {
+        const x = side * 0.385,
+          z = 0.443
+        const bed = { x, z, wing: [1, x, z] as const }
+        const post = { ...bed, x: side * 0.459, round: true }
+        volume(0, 0.016, 0.196, 0.112, { ...bed, ...slate, stage: 2 })
+        volume(0.016, 0.038, 0.127, 0.094, {
+          ...bed,
+          x: 0.358 * side,
+          ...garden,
+          profile: taper(0.78, 0.7),
+          stage: 3,
+        })
+        volume(0.016, 0.075, 0.023, 0.023, { ...post, ...brass, stage: 4 })
+        volume(0.075, 0.091, 0.06, 0.06, { ...post, skin: s.edge, color: bronze, stage: 5 })
+      }
+      return true
   }
 }

@@ -1,3 +1,19 @@
+.study-unavailable {
+  position: absolute;
+  inset: auto 12px 72px;
+  z-index: 4;
+  margin: 0 auto;
+  max-width: 25rem;
+  padding: 9px 12px;
+  border: 1px solid #6e6445;
+  background: #192134;
+  border-radius: 10px;
+  color: #f6d097;
+  pointer-events: none;
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+}
 .city-labels .tower-label {
   font-variant-numeric: tabular-nums;
   align-items: center;

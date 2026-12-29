@@ -3,7 +3,7 @@ import type { CompanyPlan } from './companyDesign'
 import type { ShapeBuilder } from './industryShapes'
 import { isSitePlan } from './sites'
 import { siteShape } from './siteShapes'
-import { secondShape } from './secondShapes'
+import { drawStudyModel } from './studyModels'
 import { siteParts } from './siteParts'
 
 // Material codes 0–3 are the standard office walls. These three glazings
@@ -13,7 +13,7 @@ export const glazing = { lattice: 4, ribbon: 5, circuit: 6 }
 // Widths and offsets here are fractions of plot width. The top of the
 // highest occupied part is always 1, including the simplified model.
 export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
-  if (typeof plan === 'object') return secondShape(plan.alternate, siteParts(b, glazing))
+  if (typeof plan === 'object') return drawStudyModel(plan.alternate, siteParts(b, glazing))
   if (isSitePlan(plan)) return siteShape(plan, b, glazing)
   const { volume, belt, light, simple, taper, flare, surfaces: s } = b
   const { lattice, ribbon, circuit } = glazing

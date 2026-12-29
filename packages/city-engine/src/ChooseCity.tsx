@@ -4,12 +4,14 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { useRenderState, overrideMode, pauseGraphics, type RenderChoice } from './renderMode'
 import type { CityProps } from './City'
+import { useStudyModels } from './useStudyModels'
 import './labels.css'
 const WebCity = lazy(() => import('./City'))
 const loadCanvas = () => import('./LiteCity')
@@ -63,8 +65,20 @@ export function City(input: CityProps & { renderer?: RenderChoice }) {
       setPicked({ scene, id: selected })
   }, [scene, selected, cameraAction, focusSelected])
   const focused = focusSelected ?? (picked?.scene === scene && picked?.id === selected)
+  // Keep the renderer and camera mounted while the visitor changes the
+  // models. One missing optional file must never disable market quotes.
+  const needed = useMemo(() => input.towers.some((t) => t.siteStudy === true), [input.towers])
+  const models = useStudyModels(needed)
+  const towers = useMemo(
+    () =>
+      models === 'ready'
+        ? input.towers
+        : input.towers.map((t) => (t.siteStudy ? { ...t, siteStudy: undefined } : t)),
+    [input.towers, models],
+  )
   const props = {
     ...input,
+    towers,
     onSelect: select,
     onClearFocus: clear,
     focusSelected:
@@ -82,12 +96,24 @@ export function City(input: CityProps & { renderer?: RenderChoice }) {
     </Suspense>
   )
   const { actual } = useRenderState(choice)
-  if (actual === 'cpu') return lite
+  const city =
+    actual === 'cpu' ? (
+      lite
+    ) : (
+      <SceneBoundary key={choice} fallback={lite}>
+        <Suspense fallback={<div className="glass no-matches">正在载入城市…</div>}>
+          <WebCity {...props} onLost={() => pauseGraphics('context')} />
+        </Suspense>
+      </SceneBoundary>
+    )
   return (
-    <SceneBoundary key={choice} fallback={lite}>
-      <Suspense fallback={<div className="glass no-matches">正在载入城市…</div>}>
-        <WebCity {...props} onLost={() => pauseGraphics('context')} />
-      </Suspense>
-    </SceneBoundary>
+    <>
+      {city}
+      {models === 'failed' && (
+        <div className="study-unavailable" role="status">
+          实景模型未能载入，暂用原有造型。行情仍可查看。
+        </div>
+      )}
+    </>
   )
 }

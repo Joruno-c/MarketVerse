@@ -225,8 +225,10 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
     assert(Number(initial.height) > 0 && Number(initial.height) !== 6.5)
   }
   assert(
-    ![...loadedCode].some((n) => /^assets\/(?:charts|three-core|three-webgl|react-three)-/.test(n)),
-    '手机首次绘制不应加载图表或 WebGL 引擎',
+    ![...loadedCode].some((n) =>
+      /^assets\/(?:charts|three-core|three-webgl|react-three|secondShapes)-/.test(n),
+    ),
+    '手机首次绘制不应加载图表、WebGL 引擎或可选实景几何',
   )
   assert.equal(streams.opened, 0)
   assert.deepEqual(calls, [])
@@ -358,6 +360,68 @@ async function lateFrame() {
   )
   await page.close()
   log('手机模拟缺少首个动画回调，仍能先绘制城市，恢复后使用正常帧循环')
+}
+
+async function offlineStudy() {
+  const { page, calls, city } = await open(390, 844)
+  await page.getByRole('button', { name: '展开行情' }).click()
+  const label = page.getByTestId('label-NVDA')
+  const study = page.getByTestId('building-study')
+  const edition = study.getByRole('group', { name: '建筑造型' })
+  const pref = study.getByRole('checkbox', { name: '街区优先实景取材' })
+  const camera = await city.getAttribute('data-camera')
+  const height = await label.getAttribute('data-height')
+  let requests = 0
+  const release = Promise.withResolvers()
+  await page.route(/\/assets\/secondShapes-[\w-]+\.js$/, async (route) => {
+    requests++
+    await release.promise
+    await route.fallback()
+  })
+  try {
+    await study.locator('summary').click()
+    await expect(study.getByRole('img')).toHaveAccessibleName(/并行算芯塔/)
+    assert.equal(requests, 0)
+    await edition.getByText('实景取材').click()
+    await expect.poll(() => requests).toBe(1)
+    await expect(study.getByText('正在打开实景模型…')).toBeVisible()
+    await pref.check()
+    await expect(label).not.toHaveAttribute('data-site-study', 'true')
+    await pref.uncheck()
+    await edition.getByText('业务意象').click()
+  } finally {
+    release.resolve()
+  }
+  await expect(study.getByRole('img')).toHaveAccessibleName(/并行算芯塔/)
+  await pref.check()
+  await expect(label).toHaveAttribute('data-site-study', 'true')
+  await expect(study.getByRole('img')).toHaveAccessibleName(/三角天窗谷/)
+  await expect(city).toHaveAttribute('data-camera', camera)
+  await expect(label).toHaveAttribute('data-height', height)
+  assert.equal(requests, 1)
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('实景造型从安装包按需读取一次，等待期间切换造型可撤回，镜头与行情不变')
+}
+
+async function missingStudy() {
+  const { page, city, calls } = await open(390, 844)
+  await page.route(/\/assets\/secondShapes-[\w-]+\.js$/, (route) => route.abort('failed'))
+  await page.getByRole('button', { name: '展开行情' }).click()
+  const study = page.getByTestId('building-study')
+  await study.locator('summary').click()
+  const pref = study.getByRole('checkbox', { name: '街区优先实景取材' })
+  await pref.check()
+  await expect(study).toContainText('实景模型未能载入')
+  await expect(page.locator('.study-unavailable')).toBeVisible()
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(page.getByTestId('label-NVDA')).not.toHaveAttribute('data-site-study', 'true')
+  await pref.uncheck()
+  await expect(study.getByRole('img')).toHaveAccessibleName(/并行算芯塔/)
+  await expect(page.locator('.study-unavailable')).toHaveCount(0)
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('缺少可选模型包时，保留行情和原有造型，不写入实景标签')
 }
 
 async function landmarkQuote() {
@@ -615,6 +679,8 @@ async function crypto() {
 try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
+  await offlineStudy()
+  await missingStudy()
   await landmarkQuote()
   await onboard()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')

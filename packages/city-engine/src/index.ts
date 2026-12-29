@@ -8,6 +8,8 @@ export {
 export { miniature } from './miniature'
 export { paintCityPair } from './cityPair'
 export { paintStudy } from './modelStudy'
+export { prepareStudyModels } from './studyModels'
+export { useStudyModels } from './useStudyModels'
 export { companyDesign, modelTitle, streetArchitecture, type CompanyDesign } from './companyDesign'
 export { topCompanies, type LandmarkRow } from './topCompanies'
 export * from './layout'

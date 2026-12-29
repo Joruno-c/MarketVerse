@@ -56,6 +56,8 @@ export default defineConfig({
           ) {
             this.error('轻量模式不应静态加载 WebGL 依赖，请检查 ' + file)
           }
+          if (chunk.moduleIds.some((id) => id.endsWith('/secondShapes.ts')))
+            this.error('普通行情首屏不应载入可选的实景造型，请检查 ' + file)
           for (const dependency of chunk.imports) visit(dependency)
         }
         for (const chunk of Object.values(bundle)) {

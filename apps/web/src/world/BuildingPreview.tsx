@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { paintStudy, type Tower } from '@marketverse/city-engine'
+import { paintStudy, useStudyModels, type Tower } from '@marketverse/city-engine'
 import { Moon, RotateCcw, RotateCw, Sun, Tag } from 'lucide-react'
 
 export default function Preview({ tower, title }: { tower: Tower; title: string }) {
@@ -33,8 +33,9 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
         ?.scrollIntoView({ block: 'start' })
   }, [])
   const { id, kind, market, symbol, name, sector, industry, seed, siteStudy } = tower
+  const models = useStudyModels(siteStudy === true)
   useEffect(() => {
-    if (!canvas.current) return
+    if (!canvas.current || models !== 'ready') return
     const plot = {
       id,
       kind,
@@ -51,12 +52,27 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
     } catch {
       fail(true)
     }
-  }, [id, kind, market, symbol, name, sector, industry, seed, siteStudy, step, day, marks, aerial])
+  }, [
+    id,
+    kind,
+    market,
+    symbol,
+    name,
+    sector,
+    industry,
+    seed,
+    siteStudy,
+    step,
+    day,
+    marks,
+    aerial,
+    models,
+  ])
   const rotate = (by: number) => turn((v) => (v + by + 8) % 8)
   return (
     <>
       <canvas
-        hidden={failed}
+        hidden={failed || models !== 'ready'}
         ref={canvas}
         className="study-drag"
         title="左右拖动或按左右键旋转，上键俯看，下键看立面，Home 复位"
@@ -109,7 +125,11 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
         }
         role="img"
       />
-      {failed ? (
+      {models !== 'ready' ? (
+        <p role="status">
+          {models === 'failed' ? '实景模型未能载入，可以切换到业务意象。' : '正在打开实景模型…'}
+        </p>
+      ) : failed ? (
         <p role="status">此设备暂时无法绘制单栋模型。</p>
       ) : (
         <div className="at-angles" role="group" aria-label="建筑图鉴视角">
