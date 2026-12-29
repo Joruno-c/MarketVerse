@@ -193,7 +193,7 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
     await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
   }
   await loaded()
-  // Only this case runs without Playwright's simulated performance clock.
+  // The no-frame test uses native performance marks.
   if (holdFrames) {
     const marks = await page.evaluate(() =>
       [
@@ -247,7 +247,9 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
   }
 }
 
-async function startupRecovery() {
+const launchCheck =
+  readFileSync(new URL('./device-check.js', import.meta.url), 'utf8') + '\n;void 0;'
+async function startupRecovery(stalled = false, boundary = false) {
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width: 320, height: 568 },
@@ -256,7 +258,8 @@ async function startupRecovery() {
   })
   let interrupt = true
   let failed = 0
-  await page.clock.install()
+  // The clock shim drops User Timing marks. Keep this page on real timers
+  // so a mounted canvas can be distinguished from a missing JS bundle.
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
     const file = url.pathname.slice(1) || 'index.html'
@@ -275,14 +278,66 @@ async function startupRecovery() {
   await expect(page.locator('#arrival')).toBeVisible()
   await expect(page.locator('#arrival details')).toBeHidden()
   await page.evaluate(() => localStorage.setItem('startup-sentinel', '保留'))
-  await page.clock.fastForward(19000)
+  if (stalled)
+    await page.evaluate(() => {
+      // A renderer may mount successfully without getting a first frame.
+      window.performance.mark('city-modules')
+      window.performance.mark('city-assets')
+      const shell = document.createElement('div')
+      shell.setAttribute('data-testid', 'city')
+      shell.appendChild(document.createElement('canvas'))
+      shell.appendChild(document.createTextNode('这段页面内容不能进入测试日志'))
+      document.getElementById('root').replaceChildren(shell)
+    })
+  await page.evaluate(launchCheck)
+  await page.waitForFunction(() => !!window.__cityResult, null, { timeout: 50000, polling: 200 })
+  const check = await page.evaluate(() => window.__cityResult)
+  assert(check && !check.includes('这段页面内容') && !check.includes('保留'))
+  const failure = JSON.parse(check)
+  assert.equal(failure.ok, false)
+  assert.equal(failure.phase, stalled ? 'canvas-wait' : 'modules')
+  assert.equal(failure.canvas, stalled)
+  assert.equal(failure.retry, true)
+  assert.equal(failure.phases.length, 5)
   const retry = page.locator('#launch-help')
   await expect(retry).toContainText('重试不会删除已保存的城市')
+  if (stalled) {
+    await expect(retry).toContainText('城市画面还没准备好')
+    if (boundary) {
+      await page.evaluate(() => {
+        const title = document.createElement('h1')
+        title.id = 'mv-view-title'
+        title.textContent = '当前页面未能打开'
+        document.getElementById('root').replaceChildren(title)
+      })
+      await expect(retry).toHaveCount(0)
+      await expect(page.locator('#mv-view-title')).toBeVisible()
+      assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
+      await page.close()
+      log('手机页面错误由应用接管，收起重复的重试提示')
+      return
+    }
+    await page.getByTestId('city').evaluate((el) => el.setAttribute('data-ready', 'true'))
+    await expect(retry).toHaveCount(0)
+    assert.equal(
+      await page.evaluate(() => window.performance.getEntriesByName('city-first-draw').length),
+      1,
+    )
+    assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
+    await page.close()
+    log('手机挂载后首帧停滞，恢复时自动收起重试提示，启动诊断只记录阶段与时间')
+    return
+  }
   interrupt = false
   await retry.getByRole('button', { name: '重新打开' }).click()
   await expect(page.getByTestId('city')).toHaveAttribute('data-ready', 'true', { timeout: 25000 })
   assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
   await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
+  await page.evaluate(() => window.performance.clearMarks('city-first-draw'))
+  await page.evaluate(launchCheck)
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(window.__cityResult || '{}').phase))
+    .toBe('first-draw-mark')
   await page.close()
   log('手机脚本中断后仅允许本机资源，重新打开保留已保存的城市')
 }
@@ -558,7 +613,7 @@ async function crypto() {
 }
 
 try {
-  await startupRecovery()
+  await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
   await landmarkQuote()
   await onboard()

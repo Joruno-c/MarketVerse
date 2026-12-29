@@ -2,7 +2,7 @@
 // Test harness only. Run on freshly provisioned simulators, twice across an
 // in-place reinstall. Never inspect a private database or forward its contents.
 ;(async function () {
-  let phase = 'page'
+  let phase = 'city-wait'
   const start = performance.now()
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   const must = (what) => {
@@ -41,9 +41,22 @@
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => reject(Error(phase))
     })
+  // Only fixed timing marks and booleans. Never include URLs, user text,
+  // storage values, HTML, stack traces or model output in a simulator log.
+  const time = (name) => Math.round(performance.getEntriesByName(name)[0]?.startTime ?? -1)
+  const milestones = () =>
+    ['city-modules', 'city-assets', 'city-app', 'city-mounted', 'city-first-draw'].map(time)
+  const startupPhase = () => {
+    if (document.getElementById('mv-view-title')) return 'recovery'
+    if (time('city-modules') < 0) return 'modules'
+    if (time('city-assets') < 0) return 'assets-wait'
+    if (!id('city')) return 'mount'
+    return 'canvas-wait'
+  }
   try {
     await until(() => id('city')?.dataset.ready === 'true')
-    const ready = Math.round(performance.getEntriesByName('city-first-draw')[0]?.startTime ?? -1)
+    phase = 'first-draw-mark'
+    const ready = time('city-first-draw')
     const nav = performance.getEntriesByType('navigation')[0]
     const dom = Math.round(nav?.domContentLoadedEventStart ?? -1)
     const injected = Math.round(start)
@@ -122,21 +135,32 @@
         Math.round(Math.max(0, ...modules.map((e) => e.duration))),
         Math.round(Math.max(0, ...modules.map((e) => e.responseEnd))),
       ],
-      phases: ['city-modules', 'city-assets', 'city-app', 'city-mounted', 'city-first-draw'].map(
-        (k) => Math.round(performance.getEntriesByName(k)[0]?.startTime ?? -1),
-      ),
+      phases: milestones(),
       layers: ['start', 'ground', 'street', 'towers', 'effects'].map((k) =>
         Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
       ),
-      ground: Object.fromEntries(['layout','blocks','brushes','paving','gardens','plots','trees'].map(k=>[
-        k,Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1)
-      ])),
+      ground: Object.fromEntries(
+        ['layout', 'blocks', 'brushes', 'paving', 'gardens', 'plots', 'trees'].map((k) => [
+          k,
+          Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
+        ]),
+      ),
       delayedFrame: performance.getEntriesByName('paint-fallback').length > 0,
       viewport: innerWidth,
       switchMs: times,
       elapsed: Math.round(performance.now() - start),
     })
   } catch {
-    window.__cityResult = JSON.stringify({ ok: false, phase })
+    window.__cityResult = JSON.stringify({
+      ok: false,
+      phase: phase === 'city-wait' ? startupPhase() : phase,
+      phases: milestones(),
+      injected: Math.round(start),
+      elapsed: Math.round(performance.now() - start),
+      hidden: document.hidden,
+      retry: !!document.getElementById('launch-help'),
+      canvas: !!query('[data-testid="city"] canvas'),
+      delayedFrame: time('paint-fallback') >= 0,
+    })
   }
 })()

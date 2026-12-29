@@ -39,9 +39,11 @@
     if (!started && root && root.childElementCount && !document.getElementById('arrival')) {
       started = true
       window.performance.mark('city-app')
-      var warning = document.getElementById('launch-help')
-      if (warning) warning.remove()
     }
+    // The error boundary can take over even after the canvas has mounted.
+    // Avoid showing two recovery controls or covering its message.
+    var fallback = document.getElementById('launch-help')
+    if (fallback && document.getElementById('mv-view-title')) fallback.remove()
     if (!mounted && document.querySelector('[data-testid="city"]')) {
       window.performance.mark('city-mounted')
       mounted = true
@@ -50,6 +52,7 @@
     check.disconnect()
     painted = true
     window.performance.mark('city-first-draw')
+    if (fallback) fallback.remove()
     window.requestAnimationFrame(localReady)
   }
   check = new window.MutationObserver(firstPaint)
@@ -62,20 +65,29 @@
   window.addEventListener('DOMContentLoaded', function () {
     firstPaint()
     setTimeout(function () {
-      if (!root || started || document.getElementById('launch-help')) return
+      if (!root || painted || document.getElementById('launch-help')) return
+      // A loaded JS bundle does not prove that the canvas has been painted.
+      // Respect deliberate non-city screens and the existing React recovery UI.
+      var stalled = mounted && document.querySelector('[data-testid="city"]')
+      if (started && (!stalled || document.getElementById('mv-view-title'))) return
       var loading = document.getElementById('arrival')
       if (loading) loading.remove()
       var message = document.createElement('section')
       message.id = 'launch-help'
+      message.setAttribute('role', 'alert')
       message.style.cssText =
-        'margin:12vh auto;max-width:440px;font:16px/1.6 sans-serif;padding:24px;color:#e3ecff;background:#101e31;border-radius:20px'
+        'position:fixed;inset:auto 12px max(16px,env(safe-area-inset-bottom)) 12px;z-index:9999;margin:auto;max-width:440px;font:15px/1.55 system-ui,sans-serif;padding:16px 20px;color:#e3ecff;background:#101e31;border:1px solid #365170;border-radius:16px;box-shadow:0 12px 42px #01081280'
       var note = document.createElement('p')
+      note.style.margin = '0 0 12px'
       note.textContent =
-        '金融城市还没启动。请更新系统和手机浏览器组件，或关闭其他应用后重试。重试不会删除已保存的城市。'
+        (stalled
+          ? '城市画面还没准备好。可以继续等待，或关闭其他应用后重新打开。'
+          : '金融城市还没启动。请更新系统和手机浏览器组件，或关闭其他应用后重试。') +
+        '重试不会删除已保存的城市。'
       var retry = document.createElement('button')
       retry.textContent = '重新打开'
       retry.style.cssText =
-        'font:inherit;padding:9px 16px;border:0;border-radius:8px;background:#8ce5ff'
+        'font:inherit;min-height:44px;padding:9px 16px;border:0;border-radius:8px;background:#8ce5ff'
       retry.onclick = function () {
         location.reload()
       }
