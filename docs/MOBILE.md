@@ -51,4 +51,5 @@ pnpm package:ios
 - `verify:phone` 构建生产网页并在全新的浏览器配置中运行。测试拦截网络，用固定样本检查首次指引、日线、分时提示、多股比较、限流恢复、加密订阅与导出。该命令不能证明真实行情可达或真机性能。
 - Android 构建需要 JDK 21、Android SDK Platform 36 和 Build Tools 36.0.0。设置 `JAVA_HOME` 与 `ANDROID_HOME`。默认生成一次性测试签名，另一次构建无法直接覆盖。若要持续升级，在仓库外单独保存 PKCS#12 密钥库，别名为 `marketverse-preview`，通过本机环境变量 `MARKETVERSE_ANDROID_KEYSTORE` 和 `MARKETVERSE_ANDROID_STOREPASS` 传入绝对路径及口令。密钥库与口令都不要提交。
 - iOS 构建命令生成自含资源的 Xcode 工程，真正编译需要 macOS 和 Xcode。两种产物都输出到 `dist/mobile/`，不进入桌面发行清单。
+- iPhone 验收在编译时查询实际选择的模拟器 SDK，优先在同版本 iOS 上新建设备。[Xcode 16.4 对应 iOS 18.5 SDK](https://developer.apple.com/documentation/xcode-release-notes/xcode-16_4-release-notes)。若托管镜像没有对应系统，选不高于 SDK 的最新可用系统，其次是相邻的新系统，最低为 17.5。日志会同时显示实际系统和 SDK，并将系统启动、安装、启动进程与网页绘制分开计时。分配不到运行器或任一步骤超时均不算通过。
 - 跨平台工作流可单独选 Android 或 iPhone。检查在临时模拟器中执行，包含首次启动、同版本覆盖安装、测试标记保留、Dottie、切换市场、拒绝非法请求和最终截图。它不会连接你的设备。请将模拟器结果、签名和[实体设备测试](PERFORMANCE.md)分开记录。

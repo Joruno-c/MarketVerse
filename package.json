@@ -29,7 +29,7 @@
     "setup:dottie": "node tools/dottie.mjs",
     "verify:feeds": "tsx apps/gateway/src/verifyFeeds.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test tools/compare-city-perf.test.mjs tools/dottie.test.mjs tools/launcher.test.mjs tools/unix/build.test.mjs tools/source.test.mjs tools/release.test.mjs",
+    "test": "vitest run && node --test tools/compare-city-perf.test.mjs tools/dottie.test.mjs tools/launcher.test.mjs tools/unix/build.test.mjs tools/source.test.mjs tools/release.test.mjs tools/mobile/simulator.test.mjs",
     "lint": "eslint .",
     "test:e2e": "playwright test",
     "benchmark": "playwright test --config playwright.bench.ts"

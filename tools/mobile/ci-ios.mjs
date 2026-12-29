@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { projectName, projectZip } from './ios.mjs'
 import { identity, root } from './web.mjs'
 import { prepareFrameCheck } from './ci-frame.mjs'
+import { simulatorFor } from './simulator.mjs'
 
 if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
   throw Error('本脚本只在 GitHub 的一次性 Mac 上创建模拟器。')
@@ -34,6 +35,7 @@ function command(path, args, timeout = 130000) {
       path +
         ' ' +
         args[0] +
+        (args[0] === 'simctl' ? ' ' + args[1] : '') +
         ' ' +
         String(r.error?.message || '') +
         ' ' +
@@ -49,8 +51,18 @@ function command(path, args, timeout = 130000) {
   }
   return r.stdout.trim()
 }
-const sim = (...args) =>
-  command('xcrun', ['simctl', ...args], args[0] === 'bootstatus' ? 480000 : 260000)
+const sim = (...args) => {
+  const begin = Date.now()
+  let ok = false
+  try {
+    const data = command('xcrun', ['simctl', ...args], args[0] === 'bootstatus' ? 480000 : 260000)
+    ok = true
+    return data
+  } finally {
+    // Only record the operation name. Paths and device identifiers stay local.
+    log('IOS_DEVICE_STEP', JSON.stringify({ action: args[0], ok, elapsedMs: Date.now() - begin }))
+  }
+}
 const xcode = (kind, check = false) => {
   const sdk = kind === 'device' ? 'iphoneos' : 'iphonesimulator'
   const output = join(folder, 'build-' + kind)
@@ -109,17 +121,16 @@ try {
   const tests = xcode('instrumented', true)
   const checkFrame = prepareFrameCheck()
   const list = JSON.parse(sim('list', 'devices', 'available', '--json')).devices
-  const targets = Object.keys(list)
-    .filter(
-      (k) =>
-        k.includes('SimRuntime.iOS-') &&
-        list[k].some((d) => d.name.startsWith('iPhone') && d.deviceTypeIdentifier),
-    )
-    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-  if (!targets.length) throw Error('运行器上没有 iPhone 模拟器运行时')
-  const os = targets[0]
-  const profile = list[os].find((d) => d.name.startsWith('iPhone') && d.deviceTypeIdentifier)
-  log('模拟器', os, profile.name)
+  const sdk = command('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version'])
+  const { os, profile, matched } = simulatorFor(list, sdk)
+  log(
+    '模拟器',
+    os,
+    profile.name,
+    'SDK',
+    sdk,
+    matched ? '系统与 SDK 版本一致' : '当前运行器未装同版本系统',
+  )
   id = sim('create', 'MarketVerseTest', profile.deviceTypeIdentifier, os)
   if (!/^[A-F0-9-]{36}$/i.test(id)) throw Error('未获取到新模拟器的标识符')
   // The new iOS image migrates system data before our app is installed.
@@ -129,6 +140,7 @@ try {
   sim('bootstatus', id, '-b')
   log('模拟器系统启动完成，尚未安装应用', Date.now() - booting, 'ms')
   for (const updated of [false, true]) {
+    log('iPhone 安装检查', updated ? '保留本地数据覆盖安装' : '首次安装')
     sim('install', id, tests)
     const data = sim('get_app_container', id, identity, 'data')
     const status = join(data, 'Library/Caches', updated ? 'after.json' : 'first.json')
@@ -140,6 +152,7 @@ try {
     if (!info.ok || info.updated !== updated) throw Error('未通过离线、存储或四市场检查')
     sim('terminate', id, identity)
   }
+  log('iPhone 安装检查', '未注入测试脚本的正式构建')
   sim('install', id, production)
   const launched = Date.now()
   sim('launch', id, identity)
