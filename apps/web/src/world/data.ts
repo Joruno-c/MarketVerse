@@ -512,6 +512,13 @@ export async function personalSnapshot(item: WorldItem, signal: AbortSignal, int
   if (!signal.aborted && !preserved) state.patch(key, [row])
   return { quote: row, preserved }
 }
+/** Only use a group explicitly selected by the user. No automatic retries. */
+export const readStockGroup = (market: Market, ids: string[], signal: AbortSignal) =>
+  local<import('@marketverse/shared').StockGroup>(
+    base(market, 'public', 'stocks') + '&ids=' + encodeURIComponent(ids.join(',')),
+    signal,
+  )
+
 export async function stockSnapshot(item: WorldItem, source: WorldSource, signal: AbortSignal) {
   const result = await local<import('@marketverse/shared').StockSnapshot>(
     base(item.market, source, 'stock') + '&ids=' + encodeURIComponent(item.id),

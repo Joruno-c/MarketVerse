@@ -676,7 +676,12 @@ export function Modal({
       ref={dialog}
       aria-label={title}
       className={'glass modal ' + className + ' ' + (wide ? 'wide' : '')}
-      onCancel={close}
+      onCancel={(e) => {
+        // A portal dialog still has a React parent. Escape or Android Back
+        // should close just the top sheet, leaving the underlying table open.
+        e.stopPropagation()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === dialog.current) close()
       }}

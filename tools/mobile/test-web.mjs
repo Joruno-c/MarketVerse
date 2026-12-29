@@ -113,12 +113,29 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
       return r.fulfill({ path: assertFile(join(webOutput, 'web'), name) })
     }
     const route = name.slice('__feed/'.length)
-    if (!name.startsWith('__feed/') || !routes.has(route)) return blocked()
+    const group = route.split('/').slice(1)
+    const grouped =
+      route.startsWith('stocks/') &&
+      group.length >= 2 &&
+      group.length <= 5 &&
+      group.every((s) => routes.has('stock/' + s) && s.startsWith('us')) &&
+      new Set(group).size === group.length
+    if (!name.startsWith('__feed/') || !(routes.has(route) || grouped)) return blocked()
     if (['cookie', 'authorization', 'referer'].some((k) => request.headers()[k])) return blocked()
     calls.push(route)
     if (route === 'ecb')
       return r.fulfill({
         body: '<gesmes:Envelope><Cube><Cube time="2026-12-18"><Cube currency="USD" rate="1.14"/><Cube currency="HKD" rate="8.87"/><Cube currency="CNY" rate="7.83"/></Cube></Cube></gesmes:Envelope>',
+      })
+    if (grouped)
+      return r.fulfill({
+        json: {
+          ok: true,
+          endpoint: 'quote',
+          data: group.flatMap((symbol) =>
+            days('stock/' + symbol).map((row) => ({ ...row, symbol })),
+          ),
+        },
       })
     if (route.startsWith('stock/')) {
       if (settings.retry > 0)
@@ -438,6 +455,42 @@ async function single(width, height, index, symbol, route, currency) {
   log('手机日线、单楼镜头、分时缺口和无障碍操作通过', symbol, width, height)
 }
 
+async function manualGroup() {
+  const { page, table, quoted, calls } = await open(320, 568)
+  await page.getByTestId('live').click()
+  const launch = table.getByRole('button', { name: '多股查价' })
+  await launch.click()
+  const modal = page.getByRole('dialog', { name: '美股 · 多股查价' })
+  await expect(modal).toBeVisible()
+  assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
+  await expect(modal).toHaveCount(0)
+  await expect(table).toBeVisible()
+  await launch.click()
+  for (const symbol of ['AAPL', 'MSFT']) {
+    await modal.getByLabel('搜索待查股票').fill(symbol)
+    await modal.locator('.sg-options button').filter({ hasText: symbol }).first().click()
+  }
+  assert(!calls.some((c) => c.startsWith('stock')))
+  await modal.getByRole('button', { name: '查询 2 只' }).click()
+  await expect(modal).toContainText('本次采用 2 / 2')
+  await expect(modal).toContainText('108.62 USD')
+  await expect(modal).toContainText('102.00 USD')
+  assert(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await modal.getByRole('button', { name: '返回行情表' }).click()
+  for (const code of ['AAPL', 'MSFT']) {
+    await table.getByLabel('搜索全部股票').fill(code)
+    await expect(quoted(code)).toBeVisible()
+  }
+  assert.deepEqual(
+    calls.filter((s) => s.startsWith('stock')),
+    ['stocks/usAAPL/usMSFT'],
+  )
+  await quoted('MSFT').click()
+  await expect(page.getByTestId('city')).toHaveAttribute('data-count', '2')
+  await expect(page.getByTestId('phone-snapshot')).toContainText('102.00 USD')
+  await page.close()
+  log('手机手动多股询价、返回、两楼更新、单次请求验证通过')
+}
 async function compare() {
   const { page, panel, table, ask, quoted, venue, calls, back } = await open()
   await page.getByTestId('live').click()
@@ -512,6 +565,7 @@ try {
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
   await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')
+  await manualGroup()
   await compare()
   await throttle()
   await crypto()

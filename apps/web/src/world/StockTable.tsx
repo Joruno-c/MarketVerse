@@ -20,6 +20,7 @@ import { stockGap, type StockBook } from './stockBook'
 import { byFacet, priorPrint, stockFacets } from './stockSources'
 import { StockStream } from './StockStream'
 import { searchedLandmark } from './landmarkRank'
+import { GroupPicker } from './GroupPicker'
 import './stockTable.css'
 
 const pageSize = 50
@@ -69,9 +70,22 @@ export default function StockTable({
     () => Array.from(new Set(book.directory.ordered.map((i) => i.sector))).sort(),
     [book.directory],
   )
+  const loading = !!record.status?.loading || (!record.status && !record.error)
+  const [groupOpen, showGroup] = useState(false)
+  const groupButton = useRef<HTMLButtonElement>(null)
+  const groupAction = (
+    <button
+      ref={groupButton}
+      className="sg-open"
+      aria-haspopup="dialog"
+      onClick={() => showGroup(true)}
+      disabled={!!busy || !!record.error || loading || book.items.length < 2}
+    >
+      多股查价
+    </button>
+  )
   const [expanded, expand] = useState(false)
   const [facet, setFacet] = useState(initialPoint?.facet ?? '')
-  const loading = !!record.status?.loading || (!record.status && !record.error)
   // A rank is from a historical snapshot. Exact listing identity must
   // survive the handoff. A search hit with a similar name is not enough.
   const fromTower =
@@ -312,6 +326,7 @@ export default function StockTable({
             已核对 <b>{book.priced}</b> 只 ·{' '}
             {total ? ((book.priced / total) * 100).toFixed(2) : '—'}%
           </span>
+          {groupAction}
         </div>
       ) : (
         <div className="stk-summary">
@@ -328,6 +343,7 @@ export default function StockTable({
           <span>
             缺价 <b>{book.missing}</b>
           </span>
+          {groupAction}
           <div className="stk-progress">
             <i style={{ width: (total ? (100 * book.priced) / total : 0) + '%' }} />
           </div>
@@ -688,7 +704,9 @@ export default function StockTable({
         {phoneBuild ? (
           <span>AShareAPI · 日线</span>
         ) : (
-          <span aria-live="polite">{feedback || '点代码查看建筑。公开单股查询限每分钟两次。'}</span>
+          <span aria-live="polite">
+            {feedback || '点代码查看建筑。单股与多股查价共用每分钟两次额度。'}
+          </span>
         )}
         <div className="stk-pages">
           <span>{results.length} 项</span>
@@ -734,6 +752,18 @@ export default function StockTable({
           <p key={n}>{v}</p>
         ))}
       </details>
+      {groupOpen && (
+        <GroupPicker
+          key={market}
+          name={venue[market]}
+          book={book}
+          close={() => {
+            showGroup(false)
+            requestAnimationFrame(() => groupButton.current?.focus({ preventScroll: true }))
+          }}
+          choose={choose}
+        />
+      )}
     </section>
   )
 }
