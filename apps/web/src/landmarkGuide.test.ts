@@ -10,6 +10,8 @@ it('问原型时可以直接按代码定位三地不同柜台，回答明确快�
   for (const [term, company] of [
     ['英伟达总部在哪里', 'NVDA'],
     ['港股００７００的建筑原型', '0700.HK'],
+    ['港股 700 的建筑原型', '0700.HK'],
+    ['700.HK 的建筑原型', '0700.HK'],
     ['我想参观 600519 的大楼', '600519.SH'],
     ['V 的总部', ' · V · '],
     ['带我去F的大楼', ' · F · '],
@@ -42,6 +44,7 @@ it('相同名称先列出市场，明确限定后只显示对应的挂牌', () =
 it('不以当前证券替代陌生代码，不从单个字母或否定提问误跳', () => {
   for (const term of [
     '哪里看市值500',
+    '港股市值500',
     'A股的地标在哪',
     '不要去NVDA的总部',
     '查找XYZXYZ的总部',
@@ -63,3 +66,30 @@ it('所有可见股票的完整代码都可直达同一挂牌，榜外和只读�
   }
   expect(bad).toEqual([])
 }, 20000)
+
+it('按完整公司名选择子公司，名称中含集团简称时也不替换柜台', () => {
+  for (const [phrase, symbol] of [
+    ['腾讯音乐总部', '1698.HK'],
+    ['京东物流的大楼', '2618.HK'],
+    ['京东健康', '6618.HK'],
+    ['网易云音乐', '9899.HK'],
+    ['比亚迪电子', '0285.HK'],
+    ['港股阿里巴巴', '9988.HK'],
+    ['在 A 股找中车', '601766.SH'],
+    ['NVIDIA的总部', 'NVDA'],
+    ['港股 BYD 大楼', '1211.HK'],
+    ['APPLE总部', 'AAPL'],
+    ['港股腾讯', '0700.HK'],
+    ['港股百度', '9888.HK'],
+  ]) {
+    expect(label(phrase), phrase).toHaveLength(1)
+    expect(label(phrase)?.[0]).toContain(' · ' + symbol + ' · ')
+  }
+  expect(label('GOOGLE 的大楼')).toHaveLength(2)
+  expect(label('腾讯音乐和腾讯的总部')).toHaveLength(2)
+  expect(label('京东和京东物流')).toHaveLength(3)
+  expect(label('美股京东物流的总部')).toBeUndefined()
+  expect(label('美股这栋腾讯音乐的原型')).toBeUndefined()
+  expect(label('新APPLEPARK的原型')).toBeUndefined()
+  expect(label('A 股腾讯的总部')).toBeUndefined()
+})

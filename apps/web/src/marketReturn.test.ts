@@ -118,3 +118,18 @@ it('单栋位置只在匹配的本次浏览中保留，切市可清除目标并�
   stack.save('next', '', page)
   expect(stack.target(state, '#landmarks-HK')).toBeUndefined()
 })
+
+it('向导跨市只在当前导航记录中定位，不覆盖上层行情表或泄露到其他市场', () => {
+  const seen = new LandmarkTrips(1)
+  const key = taggedState(null, 'city')
+  seen.aim('city', 'HK', 'HKEX:stock:0700.HK:HKD')
+  expect(seen.target(key, '#landmarks-HK')).toBe('HKEX:stock:0700.HK:HKD')
+  expect(seen.target(key, '#landmarks-US')).toBeUndefined()
+  expect(seen.target(taggedState(null, 'new'), '#landmarks-HK')).toBeUndefined()
+  expect(seen.lookup(key, '#stocks-HK')).toBeUndefined()
+  expect(seen.city(key, '#landmarks-HK')).toBeUndefined()
+  seen.aim('new', 'CN', 'other')
+  expect(seen.target(key, '#landmarks-HK')).toBeUndefined()
+  seen.forget({ mvEntry: 'new' })
+  expect(seen.target({ mvEntry: 'new' }, '#landmarks-CN')).toBeUndefined()
+})

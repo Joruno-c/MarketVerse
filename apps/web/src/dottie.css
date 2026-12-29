@@ -220,6 +220,34 @@
   border-color: #679cd9;
   background: #223f69;
 }
+.dt-find {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 10px;
+  min-height: 42px;
+  margin-top: 12px;
+  color: #9abde8;
+  background: #091627;
+  border-radius: 9px;
+  border: 1px solid #38567e;
+}
+.dt-find:focus-within {
+  border-color: #9dcaff;
+  outline: 1px solid #9dcaff;
+}
+.dt-find input[type='search'] {
+  width: 1px;
+  line-height: 1.5;
+}
+.dt-find input::placeholder {
+  font-size: 13px;
+}
+.dt-find span {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .dt-index {
   margin-top: 12px;
   overflow: auto;

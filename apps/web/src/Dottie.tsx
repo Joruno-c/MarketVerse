@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bot,
   SendHorizontal,
+  Search,
   Sparkles,
   ListChecks,
   Compass,
@@ -15,6 +16,7 @@ import {
   ChevronLeft,
 } from 'lucide-react'
 import { steps, type Progress } from './firstSteps'
+import { guideMatches } from './guideIndex'
 import type { AnalysisContext } from './DottieAI'
 import { cities } from './state'
 import type { Quote } from '@marketverse/shared'
@@ -165,13 +167,56 @@ function Tour(props: Props & { end: () => void }) {
   )
 }
 
-const sections = [
-  ['市场与数据', ['table', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
-  ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
-  ['城市与视角', ['landmarks', 'street', 'building', 'focus', 'camera', 'settings']],
-  ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
-  ['设备', ['install']],
-] as const
+function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
+  const [term, filter] = useState('')
+  const results = guideMatches(term)
+  const keys = results.flatMap((group) => group.keys)
+  return (
+    <div aria-label="操作索引" role="region">
+      <label className="dt-find">
+        <Search size={17} aria-hidden />
+        <input
+          type="search"
+          aria-label="筛选操作索引"
+          autoComplete="off"
+          value={term}
+          maxLength={60}
+          onChange={(e) => filter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter' && keys.length === 1) {
+              e.preventDefault()
+              pick(keys[0])
+            }
+            if (e.key === 'Escape' && term) {
+              e.preventDefault()
+              e.stopPropagation()
+              filter('')
+            }
+          }}
+          placeholder="搜功能，例如「自选」"
+        />
+        <span role="status" aria-live="polite">
+          {keys.length} 项
+        </span>
+      </label>
+      <div className="dt-index" key={term}>
+        {results.map(({ label, keys }) => (
+          <section key={label}>
+            <h3>{label}</h3>
+            {keys.map((k) => (
+              <button key={k} onClick={() => pick(k)}>
+                {topics[k]}
+                <ArrowRight size={14} />
+              </button>
+            ))}
+          </section>
+        ))}
+        {!keys.length && <p>没有找到这项操作。试试短一点的关键词，或在下方直接提问。</p>}
+      </div>
+    </div>
+  )
+}
 
 function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin: () => void }) {
   const [text, edit] = useState('')
@@ -226,19 +271,7 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
         </button>
       </div>
       {index ? (
-        <div className="dt-index" aria-label="操作索引" role="region">
-          {sections.map(([label, items]) => (
-            <section key={label}>
-              <h3>{label}</h3>
-              {items.map((k) => (
-                <button key={k} onClick={() => pick(k)}>
-                  {topics[k]}
-                  <ArrowRight size={14} />
-                </button>
-              ))}
-            </section>
-          ))}
-        </div>
+        <OperationIndex pick={pick} />
       ) : (
         <>
           <div role="status" className="dg-reply">

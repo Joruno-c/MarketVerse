@@ -11,21 +11,92 @@ const venues = {
   HK: /港股|香港市场|港交所/,
   CN: /(?:^|[^A-Z0-9])A股|沪市|深市|沪深|上交所|深交所|北交所/,
 }
-const aliases = new Map([
+const aliases: ReadonlyArray<readonly [string, ...string[]]> = [
   ['腾讯', '0700.HK'],
   ['茅台', '600519.SH'],
-  ['英伟达', 'NVDA'],
   ['辉达', 'NVDA'],
   ['特斯拉', 'TSLA'],
-])
+  ['京东', 'JD', '9618.HK'],
+  ['小米', '1810.HK'],
+  ['百度', '9888.HK'],
+  ['阿里', 'BABA', '9988.HK'],
+  ['汇丰', 'HSBC', '0005.HK'],
+  ['工行', '601398.SH', '1398.HK'],
+  ['建行', '601939.SH', '0939.HK'],
+  ['中车', '601766.SH', '1766.HK'],
+  ['比亚迪', '002594.SZ', '1211.HK'],
+  ['中石油', '601857.SH', '0857.HK'],
+  ['中石化', '600028.SH', '0386.HK'],
+  ['APPLE', 'AAPL'],
+  ['NVIDIA', 'NVDA'],
+  ['TSMC', 'TSM'],
+  ['AMAZON', 'AMZN'],
+  ['TESLA', 'TSLA'],
+  ['MICROSOFT', 'MSFT'],
+  ['GOOGLE', 'GOOG', 'GOOGL'],
+  ['ALPHABET', 'GOOG', 'GOOGL'],
+  ['TENCENT', '0700.HK'],
+  ['BYD', '002594.SZ', '1211.HK'],
+  ['XIAOMI', '1810.HK'],
+  ['ALIBABA', 'BABA', '9988.HK'],
+  ['BAIDU', '9888.HK'],
+]
 const fold = (s: string) => s.normalize('NFKC').toUpperCase()
 type Row = ReturnType<typeof rankDirectory>[number]
-function candidates(text: string, current?: Quote) {
+type Current = Pick<Row, 'id' | 'symbol' | 'market' | 'currency' | 'exchange' | 'kind'> | Quote
+const index = new Map<string, string[]>()
+function addName(term: string, symbol: string) {
+  const list = index.get(term)
+  if (list) {
+    if (!list.includes(symbol)) list.push(symbol)
+  } else index.set(term, [symbol])
+}
+const allCodes = new Set<string>()
+function namesIn(compact: string, parts: Set<string>) {
+  if (!index.size) {
+    for (const row of rankDirectory()) {
+      allCodes.add(row.symbol)
+      const name = fold(row.name)
+        .replace(/\s/g, '')
+        .replace(/-(?:SW|W|S|B|A|C)$/, '')
+      if (name.length >= 2) addName(name, row.symbol)
+    }
+    for (const [name, ...ids] of aliases) for (const id of ids) addName(name, id)
+  }
+  // Match the longest name at each position before applying venue filters.
+  // A subsidiary (京东物流) cannot silently become its parent (京东).
+  const matches = new Map<number, string>()
+  const symbols = new Set<string>()
+  for (const [term, ids] of index) {
+    if (!/[\u3400-\u9fff]/.test(term)) {
+      if (parts.has(term) && !allCodes.has(term)) for (const id of ids) symbols.add(id)
+      continue
+    }
+    for (let i = compact.indexOf(term); i >= 0; i = compact.indexOf(term, i + 1)) {
+      if ((matches.get(i)?.length ?? 0) < term.length) matches.set(i, term)
+    }
+  }
+  for (let i = 0; i < compact.length;) {
+    const term = matches.get(i)
+    if (term) for (const id of index.get(term)!) symbols.add(id)
+    i += term?.length ?? 1
+  }
+  return symbols
+}
+function candidates(text: string, current?: Current) {
   const compact = text.replace(/\s/g, '')
   const selected = Object.keys(venues).filter((k) => venues[k as Venue].test(compact))
   const parts = new Set(
     text.replace(/(^|[^A-Z0-9])A\s*股/g, '$1 ').match(/[A-Z0-9]+(?:[.-][A-Z0-9]+)*/g) ?? [],
   )
+  for (const part of [...parts]) {
+    const short = /^(\d{1,3})\.HK$/.exec(part)
+    if (short) parts.add(short[1].padStart(4, '0') + '.HK')
+  }
+  // Shortened codes need an HK symbol suffix or a directly attached venue.
+  // “港股市值 500” is the directory, not a request for counter 0500.
+  for (const match of compact.matchAll(/(?:港股|港交所)(\d{1,3})(?![A-Z0-9.])/g))
+    parts.add(match[1].padStart(4, '0') + '.HK')
   const allowed = (row: Row) => !selected.length || selected.includes(row.market)
   const rows = rankDirectory().filter(allowed)
   // Never infer a venue from the tab being viewed. The user must be able to
@@ -39,24 +110,15 @@ function candidates(text: string, current?: Quote) {
         (row.market === 'HK' && (parts.has('0' + code) || parts.has('0' + row.symbol))))
     )
   })
-  const named = rows.filter((row) => {
-    const match = fold(row.name)
-      .replace(/\s/g, '')
-      .replace(/-(?:SW|W|S|B|A|C)$/, '')
-    return (
-      match.length >= 2 &&
-      (/[\u3400-\u9fff]/.test(match) ? compact.includes(match) : parts.has(match))
-    )
-  })
-  const shortcuts = new Set(
-    [...aliases].filter(([word]) => compact.includes(word)).map(([, id]) => id),
-  )
-  const aliasesFound = rows.filter((r) => shortcuts.has(r.symbol))
-  const hits = [...new Set([...exact, ...named, ...aliasesFound])]
+  const mentioned = namesIn(compact, parts)
+  const named = rows.filter((row) => mentioned.has(row.symbol))
+  const hits = [...new Set([...exact, ...named])]
   if (
     !hits.length &&
     current &&
     !parts.size &&
+    !mentioned.size &&
+    !selected.length &&
     /(?:这家公司|当前|这只|这座|这栋|选中|正在看)/.test(compact)
   ) {
     const row = rows.find(
@@ -75,7 +137,7 @@ function candidates(text: string, current?: Quote) {
 
 // A local index for architecture questions only. No quote request, inferred
 // investment advice, automatic context switch or persistence of input.
-export function landmarkGuide(input: string, q?: Quote): LandmarkGuide | undefined {
+export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undefined {
   const text = fold(input)
   if (!text.trim() || /不要|别带|不想|除(?:去|了)|并非|不是|排除|不看|不要看/.test(text)) return
   const hits = candidates(text, q)

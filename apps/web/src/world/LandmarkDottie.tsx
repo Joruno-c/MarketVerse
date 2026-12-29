@@ -1,0 +1,247 @@
+import { useState } from 'react'
+import { ArrowRight, Bot, Landmark, SendHorizontal } from 'lucide-react'
+import { Modal } from '../Controls'
+import { landmarkGuide, type LandmarkGuide } from '../landmarkGuide'
+import { matchTopic } from '../dottieGuide'
+import { phoneBuild } from '../phone/runtime'
+import { rankDate, rankLanding } from './landmarkRank'
+import './LandmarkDottie.css'
+
+type Venue = keyof typeof rankDate
+export type Stop = {
+  name: string
+  symbol: string
+  id: string
+  rank: number
+  companies: boolean
+  amount: string
+  height: number
+  title: string
+  origin: string
+  story: string
+  site: boolean
+  canLookup: boolean
+  choice: boolean
+}
+type Move = 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
+type Answer = {
+  heading: string
+  text: string
+  command?: 'inspect' | 'focus' | 'lookup'
+  visit?: LandmarkGuide['choices']
+}
+type Props = {
+  close: () => void
+  market: Venue
+  current?: Stop
+  jump: (id: string, market: Venue) => void
+  act: (action: 'inspect' | 'focus' | 'lookup') => void
+}
+const prompts = [
+  ['origin', '这栋楼的原型'],
+  ['scale', '楼高和排名'],
+  ['price', '查实际股价'],
+  ['camera', '移动镜头'],
+] as const
+const commands = { inspect: '打开建筑图鉴', focus: '聚焦这栋楼', lookup: '去真实行情表' }
+const names = { US: '美股', CN: 'A 股', HK: '港股' }
+
+// Use the on-screen counter and rank. No account, quote endpoint or
+// stored question is needed to explain this historical directory.
+function explain(move: Move, q?: Stop): Answer {
+  if (move === 'advice')
+    return {
+      heading: '这是历史街区',
+      text: '榜单只说明快照当时的相对规模，不能预测涨跌。我可以帮你查找建筑和行情入口，不提供买卖建议。',
+    }
+  if (move === 'camera')
+    return {
+      heading: '换一个角度',
+      text: '在街区用方向键、WASD 或鼠标拖动来平移，按住 Shift 拖动可旋转。触屏用单指旋转，双指缩放。选楼后邻楼淡至一半，点「重置视角」恢复。',
+      command: q ? 'focus' : undefined,
+    }
+  if (move === 'filter' || !q)
+    return {
+      heading: '找一家公司',
+      text: '切换到相应市场，再按公司名称、代码、建筑或城市搜索。输入 #25 可直达第 25 名。只想看有出处的设计，点「实景取材」。没有结果时先清空筛选。',
+    }
+  switch (move) {
+    case 'origin':
+      return {
+        heading: q.name + ' · ' + q.title,
+        text:
+          (q.site ? '取材于' + q.origin + '。' : '当前是业务意象。') +
+          q.story +
+          (q.choice ? ' 在图鉴里还能切换另一种造型。' : ''),
+        command: 'inspect',
+      }
+    case 'scale':
+      return {
+        heading: q.symbol + ' · ' + (q.companies ? '公司' : '挂牌') + '第 ' + q.rank + ' 名',
+        text:
+          '快照总市值为 ' +
+          q.amount +
+          '，街区里的相对高度是 ' +
+          q.height.toFixed(2) +
+          '。楼高按同市场市值做非线性缩放，图鉴中的小模型统一高度。按公司只取该市场排名最高的股类，按挂牌会分别列出，请勿相加。',
+        command: 'focus',
+      }
+    case 'price':
+      return q.canLookup
+        ? {
+            heading: '核对 ' + q.symbol + ' 的股价',
+            text:
+              '这里展示历史市值。点下方按钮会联网并定位同一挂牌。' +
+              (phoneBuild
+                ? '点「查报价」才会请求公开日线。'
+                : '再看价格、来源和时间，缺价时可点「查报价」。') +
+              '通过「返回市值 500」回到当前街区。',
+            command: 'lookup',
+          }
+        : {
+            heading: '这条记录只供参观',
+            text: '该挂牌未接入单股查询。不会用另一股类、同名公司或历史市值代替最新股价。',
+            command: 'inspect',
+          }
+    case 'unknown':
+      return {
+        heading: '还没找到匹配项',
+        text: '试试公司名称或完整代码，例如「港股 0700.HK 的总部」。也可以问楼高、查看股价或移动视角。',
+      }
+    default:
+      return {
+        heading: q.title,
+        text: q.site
+          ? '取材于' + q.origin + '。想知道它为何这样设计，或是去看另一家公司？'
+          : '这栋楼从公司业务取材。想了解它的造型、查股价，或去另一家公司的街区？',
+        command: 'inspect',
+      }
+  }
+}
+function ask(raw: string, q?: Stop): Answer {
+  const topic = matchTopic(raw)
+  if (topic === 'safety') return explain('advice', q)
+  const text = raw.normalize('NFKC').replace(/\s/g, '')
+  if (/不要|别带|不想|除(?:去|了)|并非|不是|排除|不看/.test(text))
+    return {
+      heading: '请只说要看的那一栋',
+      text: '我会保留当前视角。请再给我一个公司名称或股票代码。',
+    }
+  const hit = landmarkGuide(raw)
+  if (hit && (!q || hit.choices.length !== 1 || hit.choices[0].id !== q.id)) {
+    const price = /股价|实时|价格|行情|报价|多少钱/.test(text)
+    return {
+      heading: '市值 500 · 查找建筑',
+      text: hit.text + (price && hit.choices.length ? ' 选中后可检查是否支持单股查询。' : ''),
+      visit: hit.choices,
+    }
+  }
+  if (!hit && /[a-z]{2,}|\d{3,}/i.test(text.replace(/wasd|shift|500|3d/gi, '')))
+    return explain('unknown', q)
+  if (topic === 'camera' || topic === 'focus' || /转动|换角度|放大|缩小/.test(text))
+    return explain('camera', q)
+  // A named company outside this directory must not borrow the visible
+  // building's price button or appear to share its tower.
+  if (!hit && !/(?:这座|这只|这栋|当前|选中|这家|本楼|正在看)/.test(text)) {
+    const subject = text.replace(
+      /^(?:我想|请问|请|帮我|告诉我|能否|可以|怎么|怎样|如何|为什么|为啥|去哪里|在哪|查看|查询|看|查|找)+/,
+      '',
+    )
+    if (
+      !/^(?:楼|大楼|建筑|总部|原型|造型|设计|图鉴|实景|业务意象|市值|排名|股类|股价|价格|行情|报价|实时|多少钱|最新|现价|联网|实际|真实|筛选|搜索|街区|行业|挂牌|多高|多大|高度|体量|总值|换一)/.test(
+        subject,
+      )
+    )
+      return explain('unknown', q)
+  }
+  if (/股价|价格|报价|行情|实时|多少钱|查价|现价|最新|联网/.test(text)) return explain('price', q)
+  if (/排名|市值|多高|多大|高低|高度|楼高|这么高|这么矮|总值|体量|挂牌|股类|高楼/.test(text))
+    return explain('scale', q)
+  if (/查找|筛选|搜索|换一|行业|街区/.test(text)) return explain('filter', q)
+  if (hit || topic === 'landmarks' || /原型|来历|造型|设计|图鉴|这栋|实景/.test(text))
+    return explain('origin', q)
+  return explain('unknown', q)
+}
+export default function LandmarkDottie({ close, current: q, market, jump, act }: Props) {
+  const [message, edit] = useState('')
+  const [reply, set] = useState(() => explain('help', q))
+  const [selected, choose] = useState<Move>()
+  return (
+    <Modal title="Dottie · 街区向导" close={close} className="lm-assistant">
+      <div className="ld-meta">
+        <Bot size={21} aria-hidden />
+        <span>
+          {names[market]}
+          {q ? ' · ' + q.symbol : ''}
+        </span>
+        <span>{rankDate[market]} 收盘快照</span>
+      </div>
+      <div className="ld-keys" role="group" aria-label="街区操作索引">
+        {prompts.map(([move, title]) => (
+          <button
+            key={move}
+            aria-pressed={selected === move}
+            disabled={!q && move !== 'camera'}
+            onClick={() => {
+              edit('')
+              choose(move)
+              set(explain(move, q))
+            }}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <section role="status" aria-atomic="true" className="ld-reply">
+        <h3>{reply.heading}</h3>
+        <p>{reply.text}</p>
+        {reply.command && (
+          <button
+            onClick={() => {
+              if (reply.command) act(reply.command)
+            }}
+          >
+            {commands[reply.command]}
+            <ArrowRight size={16} />
+          </button>
+        )}
+        {reply.visit?.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => {
+              if (rankLanding(c.id, c.market)) jump(c.id, c.market)
+            }}
+          >
+            <Landmark size={16} />
+            <span>{c.label}</span>
+            <ArrowRight size={15} />
+          </button>
+        ))}
+      </section>
+      <form
+        className="ld-ask"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!message.trim()) return
+          set(ask(message, q))
+          choose(undefined)
+          edit('')
+        }}
+      >
+        <input
+          type="text"
+          aria-label="向 Dottie 询问街区"
+          placeholder="试试「带我看腾讯的总部」"
+          maxLength={120}
+          value={message}
+          onChange={(e) => edit(e.target.value)}
+        />
+        <button type="submit" aria-label="向街区向导提问" disabled={!message.trim()}>
+          <SendHorizontal size={17} />
+        </button>
+      </form>
+      <small className="ld-note">在本机匹配图鉴和操作说明，提问不会联网或保存。</small>
+    </Modal>
+  )
+}

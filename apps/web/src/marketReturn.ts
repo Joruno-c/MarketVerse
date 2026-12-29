@@ -50,12 +50,24 @@ export type LandmarkPoint = {
 // A trip to the stock table keeps its two neighbouring history entries
 // separate from the trading desk which originally opened the city. Never
 // write symbols, searches or layout preferences into a URL/history.state.
+type Trip = { to: string; point: LandmarkPoint } | { id: string; market: StockMarket }
 export class LandmarkTrips {
-  private points = new Map<string, { to: string; point: LandmarkPoint }>()
+  private points = new Map<string, Trip>()
   constructor(private readonly limit = 12) {}
   set(from: string, to: string, point: LandmarkPoint) {
+    this.store(from, { to, point })
+  }
+  aim(from: string, market: StockMarket, id: string) {
+    this.store(from, { market, id })
+  }
+  target(state: State, hash: string) {
+    const key = state?.mvEntry
+    const aim = typeof key === 'string' ? this.points.get(key) : undefined
+    if (aim && 'id' in aim && hash === '#landmarks-' + aim.market) return aim.id
+  }
+  private store(from: string, trip: Trip) {
     this.points.delete(from)
-    this.points.set(from, { to, point })
+    this.points.set(from, trip)
     if (this.points.size > this.limit) this.points.delete(this.points.keys().next().value!)
   }
   forget(state: State) {
@@ -64,7 +76,8 @@ export class LandmarkTrips {
   city(state: State, hash: string) {
     const from = state?.mvEntry
     if (typeof from !== 'string') return
-    const view = this.points.get(from)?.point
+    const saved = this.points.get(from)
+    const view = saved && 'point' in saved ? saved.point : undefined
     if (
       view &&
       (hash === '#landmarks-' + view.market || (hash === '#landmarks' && view.market === 'US'))
@@ -74,8 +87,9 @@ export class LandmarkTrips {
   lookup(state: State, hash: string) {
     const token = state?.mvEntry
     if (typeof token !== 'string') return
-    for (const { to, point } of this.points.values()) {
-      if (to === token && hash === '#stocks-' + point.market) return point
+    for (const trip of this.points.values()) {
+      if ('to' in trip && trip.to === token && hash === '#stocks-' + trip.point.market)
+        return trip.point
     }
   }
 }
@@ -85,7 +99,8 @@ export function landmarkEntry() {
   const token = history.state?.mvEntry
   return {
     view: trips.city(history.state, location.hash),
-    target: visits.target(history.state, location.hash),
+    target:
+      trips.target(history.state, location.hash) ?? visits.target(history.state, location.hash),
     key: typeof token === 'string' ? token : crypto.randomUUID(),
   }
 }
@@ -176,6 +191,15 @@ export function openLandmarks(market: Market, id: string, point?: ReturnPoint, t
     '',
     '#landmarks-' + (market === 'CRYPTO' ? 'US' : market),
   )
+  notifyRoute()
+}
+// Preserve the desk's Back entry on a guided visit to another city. The
+// target stays in memory, with the same lifetime as its parent navigation.
+export function aimLandmark(key: string, market: StockMarket, id: string) {
+  if (!/^#landmarks(?:-(US|CN|HK))?$/.test(location.hash)) return
+  visits.clearTarget(history.state)
+  trips.aim(key, market, id)
+  history.replaceState(taggedState(history.state, key), '', '#landmarks-' + market)
   notifyRoute()
 }
 export function switchLandmarks(market: Market) {

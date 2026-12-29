@@ -1,0 +1,186 @@
+.lm-top .lm-guide {
+  border: 1px solid #655c93;
+  border-radius: 9px;
+  background: #2a274b;
+  color: #ded8ff;
+  font-size: 13px;
+  gap: 7px;
+  padding-inline: 12px;
+}
+.lm-top .lm-guide:hover {
+  background: #423870;
+}
+.lm .modal.lm-assistant {
+  width: min(458px, 94vw);
+  max-height: 93dvh;
+  scroll-padding-block: 52px 12px;
+}
+.lm-assistant .panel-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #101a2c;
+  padding-block: 6px;
+  margin-bottom: 10px;
+  box-shadow: 0 -12px 0 #101a2c;
+}
+.ld-meta,
+.ld-ask,
+.ld-keys,
+.ld-reply button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ld-meta {
+  color: #cbc3ff;
+  font-size: 13px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.ld-meta span:last-child {
+  margin-left: auto;
+  color: #aec1d7;
+  font-size: 12px;
+  font-weight: 400;
+}
+.ld-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 16px 0 12px;
+}
+.ld-keys button,
+.ld-reply button,
+.ld-ask button {
+  min-height: 40px;
+  border: 1px solid #344d6f;
+  background: #172942;
+  color: #c7e0ff;
+  border-radius: 8px;
+  padding: 6px;
+  font-size: 13px;
+}
+.ld-keys button[aria-pressed='true'] {
+  border-color: #719dde;
+}
+.ld-reply {
+  border-radius: 4px 13px 13px;
+  background: #1b304b;
+  padding: 14px 16px;
+}
+.ld-reply h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+  color: #ecf4ff;
+  line-height: 1.55;
+}
+.modal .ld-reply p {
+  font-size: 14px;
+  line-height: 1.72;
+  color: #d4e1f2;
+  margin: 0;
+}
+.ld-reply button {
+  color: #aeedff;
+  width: 100%;
+  margin-top: 10px;
+  justify-content: space-between;
+  background: #10263d;
+  min-height: 42px;
+  text-align: left;
+  padding-inline: 10px;
+  border-color: #345e80;
+}
+.ld-reply button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ld-reply button svg {
+  flex: none;
+}
+.ld-ask {
+  padding: 3px 4px 3px 12px;
+  border: 1px solid #506581;
+  background: #0a1726;
+  border-radius: 10px;
+  margin-top: 14px;
+}
+.ld-ask:focus-within {
+  outline: 2px solid #9dccff;
+}
+.ld-ask input {
+  min-width: 0;
+  flex: 1;
+  height: 40px;
+  color: #f3f8ff;
+  font-size: 14px;
+}
+.ld-ask input:focus {
+  outline: 0;
+}
+.ld-ask button {
+  width: 40px;
+  color: #cce7ff;
+  background: #254e80;
+}
+.ld-note {
+  display: block;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #9fb5d1;
+  margin-top: 9px;
+}
+@media (max-width: 800px) {
+  .lm-top .lm-guide span {
+    display: none;
+  }
+  .lm-top .lm-guide {
+    padding: 0;
+    min-width: 34px;
+    height: 34px;
+  }
+  .lm-top nav button {
+    padding-inline: 5px;
+  }
+  .ld-keys button,
+  .ld-reply button {
+    min-height: 44px;
+  }
+  .ld-ask input {
+    font-size: 16px;
+  }
+  .ld-ask input::placeholder {
+    font-size: 13px;
+  }
+}
+@media (max-width: 462px) {
+  .lm-top nav button {
+    padding-inline: 6px;
+  }
+  .lm-top h1 {
+    font-size: 15px;
+  }
+}
+@media (max-width: 400px) {
+  .lm-top .flag {
+    display: none;
+  }
+  .lm-top nav button {
+    padding-inline: 5px;
+  }
+  .lm-top {
+    column-gap: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .lm-top {
+    padding-inline: 5px;
+  }
+  .lm-top nav {
+    padding-inline: 2px;
+    gap: 1px;
+  }
+  .lm-top nav button {
+    padding-inline: 3px;
+  }
+}

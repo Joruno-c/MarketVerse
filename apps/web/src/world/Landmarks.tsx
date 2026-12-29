@@ -1,4 +1,5 @@
 import {
+  aimLandmark,
   landmarkEntry,
   leaveLandmarks,
   lookupFromLandmarks,
@@ -11,6 +12,7 @@ import { matchesInstrument, type Instrument } from '@marketverse/shared'
 import { phoneBuild } from '../phone/runtime'
 import {
   ArrowLeft,
+  Bot,
   ChartNoAxesCombined,
   ChevronLeft,
   ChevronRight,
@@ -41,6 +43,7 @@ import { rankCurrency as currency, rankDate, rankDirectory, rankLanding } from '
 import Preview from './BuildingPreview'
 import { EditionSwitch } from './BuildingStudy'
 import './Landmarks.css'
+import LandmarkDottie from './LandmarkDottie'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
@@ -209,6 +212,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   const [size, limit] = useState(view?.size ?? arrival?.size ?? 25),
     [page, turn] = useState(view?.page ?? arrival?.page ?? 0)
   const [selected, pick] = useState(view?.id ?? arrival?.id ?? '')
+  const [asking, ask] = useState(false)
   const [focused, isolate] = useState(view?.focused ?? !!arrival)
   const [command, move] = useState<{ action: CameraAction; filter?: boolean } | undefined>(
     arrival ? { action: 'focus' } : undefined,
@@ -277,6 +281,11 @@ export default function Landmarks({ market }: { market: Venue }) {
   const q = visible[index],
     t = towers[index]
   const rooftop = labels && (visible.length === 1 || focused)
+  const design = asking && t ? companyDesign(t) : undefined
+  function readGuide() {
+    show(true)
+    if (detail.current) detail.current.scrollTop = 0
+  }
   function lookup() {
     if (!q || !canLookup(q)) return
     lookupFromLandmarks(key, {
@@ -317,7 +326,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     move({ action: 'focus' })
   }
   useEffect(() => {
-    if (!focused) return
+    if (!focused || asking) return
     const cancel = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
@@ -328,7 +337,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     }
     window.addEventListener('keydown', cancel)
     return () => window.removeEventListener('keydown', cancel)
-  }, [focused])
+  }, [focused, asking])
   useEffect(() => {
     const root = list.current,
       active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
@@ -369,7 +378,59 @@ export default function Landmarks({ market }: { market: Venue }) {
         <small>
           {rankDate[market]} 收盘快照 · {currency[market]} · 离线可用
         </small>
+        <button
+          className="lm-guide"
+          aria-label="问 Dottie"
+          title="问 Dottie"
+          aria-haspopup="dialog"
+          onClick={() => ask(true)}
+        >
+          <Bot size={18} />
+          <span>问 Dottie</span>
+        </button>
       </div>
+      {asking && (
+        <LandmarkDottie
+          market={market}
+          close={() => ask(false)}
+          current={
+            q && t && design
+              ? {
+                  name: q.name,
+                  symbol: q.symbol,
+                  id: q.id,
+                  rank: q.rank,
+                  companies,
+                  amount: compact(q.cap) + ' ' + units[market],
+                  height: t.height,
+                  title: design.title,
+                  origin: design.site ?? q.theme,
+                  story: design.inspiration,
+                  site: !!design.site,
+                  canLookup: canLookup(q),
+                  choice: q.hasChoice,
+                }
+              : undefined
+          }
+          jump={(id, to) => {
+            if (!rankLanding(id, to)) return
+            ask(false)
+            if (to === market && visible.some((item) => item.id === id)) {
+              choose(id)
+              readGuide()
+            } else aimLandmark(key, to, id)
+          }}
+          act={(action) => {
+            ask(false)
+            if (!q) return
+            if (action === 'lookup') lookup()
+            else if (action === 'focus') {
+              show(false)
+              choose(q.id)
+            } else readGuide()
+          }}
+        />
+      )}
       <div className="lm-directory">
         <div className="lm-query">
           <label>
