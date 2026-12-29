@@ -5,6 +5,19 @@
 .modal:has(.dottie) .panel-top {
   margin-bottom: 12px;
 }
+@media (max-width: 690px) and (min-height: 430px) {
+  .modal:has(.dottie) {
+    scroll-padding-top: 54px;
+  }
+  .modal:has(.dottie) .panel-top {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding-block: 4px;
+    background: #0f192a;
+    box-shadow: 0 -10px 0 #0f192a;
+  }
+}
 .dg-welcome,
 .dg-topics,
 .dottie form {
@@ -156,6 +169,16 @@
 }
 .dt-tabs button:hover {
   color: white;
+}
+@media (max-width: 440px) {
+  .dt-tabs:has(button:nth-child(3)) button {
+    padding-inline: 3px;
+    font-size: 13px;
+    min-height: 40px;
+  }
+  .dt-tabs:has(button:nth-child(3)) button svg {
+    display: none;
+  }
 }
 .dt-index-bar,
 .dt-tour-map,

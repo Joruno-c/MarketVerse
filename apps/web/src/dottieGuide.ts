@@ -1,6 +1,6 @@
 import type { Market, Quote } from '@marketverse/shared'
 import type { Tool } from './AnalysisDesk'
-import { hkVendorFor } from './hkQuotes'
+import { hkVendorFor, type HkVendor } from './hkQuotes'
 import { phoneBuild } from './phone/runtime'
 import { guideChart, dailyGuide } from './guideChart'
 import { worldHistoryNotice } from './ChartData'
@@ -24,6 +24,7 @@ export type Context = {
   frozen: boolean
   empire: boolean
   stars: number
+  hkVendor?: HkVendor
   error?: string
 }
 export type Answer = { text: string; link?: [Destination, string]; related?: Topic[] }
@@ -37,9 +38,13 @@ const intents = [
     'landmarks',
     /市值(?:前|top)?(?:500|五百)|地标|(?:建筑|楼|楼房)(?:的)?原型|总部|建筑图鉴|实景取材|业务意象|(?:建筑|大楼|楼房)(?:的)?造型|双造型|(?:定位|参观|找到|带我去|带我看).*(?:大楼|建筑)|(?:大楼|建筑|这栋楼)(?:在|是)?(?:哪|怎么找)/,
   ],
+  [
+    'hkStream',
+    /opend|富途|(?:港股|港元柜台).{0,10}(?:逐笔|推送|实时|延迟|日终|有成交吗)|(?:逐笔|实时|延迟|推送).{0,8}(?:港股|港元柜台)/,
+  ],
   ['focus', /半透明|恢复全城|取消聚焦|遮挡|看清.*楼|聚焦|挡住/],
   ['settings', /卡顿|掉帧|流畅|不流畅|轻量|画质|关.*动效|减少动效|显示设置|反转.*颜色|颜色.*反转/],
-  ['assistant', /安装.*(?:模型|dottie)|本地模型|本机模型|ai解读|怎么问你|操作索引/],
+  ['assistant', /安装.*(?:模型|dottie)|本地模型|本机模型|ai解读|本机核对|怎么问你|操作索引/],
   [
     'install',
     /安装包|安装(?:应用|软件|程序|到)|(?:手机|安卓|android|iphone|ios|ipad|mac|电脑|windows|linux).*(?:安装|下载|启动|运行|升级)|(?:升级|安装|下载|启动).*(?:新版|程序|客户端|手机|marketverse)|xcode|apk|打不开.*(?:应用|软件|程序)/,
@@ -91,6 +96,7 @@ export const topics: Record<Topic, string> = {
   compare: '怎么对比多只股票？',
   watch: '如何设置到价提醒？',
   feed: '如何看真实行情？',
+  hkStream: '港股现在是实时行情吗？',
   portfolio: '怎么开始建城？',
   replay: '如何回放建造过程？',
   building: '楼高代表什么？',
@@ -117,7 +123,7 @@ export function operationTopic(input: string) {
   )
     return
   if (
-    !/(在哪|去哪里|哪儿|哪里|哪个按钮|(?:怎么|怎样|如何)(?:在(?:手机|电脑|安卓|android|mac|windows|iphone|linux)上?)?(?:打开|进入|设置|开启|关闭|取消|导入|导出|备份|切换|找到|添加|调整|安装|升级|下载|使用|操作|旋转|移动视角|缩放|恢复全城|看市值(?:前)?500)|找不到|新手|操作指南|操作索引)/.test(
+    !/(本机核对(?:怎么|怎样|如何)用|港股(?:现在)?是实时行情吗|在哪|去哪里|哪儿|哪里|哪个按钮|(?:怎么|怎样|如何)(?:在(?:手机|电脑|安卓|android|mac|windows|iphone|linux)上?)?(?:打开|进入|设置|开启|关闭|取消|导入|导出|备份|切换|找到|添加|调整|安装|升级|下载|使用|用本机核对|操作|旋转|移动视角|缩放|恢复全城|看市值(?:前)?500)|找不到|新手|操作指南|操作索引)/.test(
       question,
     )
   )
@@ -203,7 +209,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       return {
         text: phoneBuild
           ? '操作向导离线可用。点「本机核对」，选好公司和周期，再问具体数据。手机上按规则逐项核对，不调用大模型。想要本地模型解读，可在桌面版安装。'
-          : '操作向导随时可以离线回答「功能在哪里」。要读行情，到个股图表点「询问 Dottie」，选「AI 解读」，核对证券和周期。桌面版可按提示安装本地模型。只有主动勾选后才会结合组合。',
+          : '操作向导可离线帮你找功能。到个股图表点「询问 Dottie」，确认证券和周期。想查涨跌或成交量，选「本机核对」，无需下载模型。想让模型帮你选重点，选「AI 解读」。只有主动勾选后才会结合组合。',
         related: ['privacy', 'chart', 'intraday'],
       }
     case 'start':
@@ -290,6 +296,35 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         link: ['watch', '设置自选提醒'],
         related: ['feed', 'table'],
       }
+    case 'hkStream': {
+      if (phoneBuild)
+        return {
+          text: '手机港股按需查询日线，盘中参考可能延迟。手机没有逐笔推送。要检验单笔成交，请在桌面版查看「行情与外汇」里的来源和时间。',
+          related: ['feed', 'table', 'intraday'],
+        }
+      const current =
+        c.real && c.market === 'HK' && !c.frozen && c.q?.market === 'HK' ? c.q : undefined
+      const vendor = current && hkVendorFor(current)
+      const first = !c.real
+        ? '现在是模拟行情。'
+        : c.market !== 'HK'
+          ? '请先切到港股，核对选中柜台的来源和成交时间。'
+          : !current
+            ? '当前没有选中可核实的港股报价。'
+            : vendor === 'live'
+              ? current.symbol +
+                ' 显示本次会话收到的港元成交。只看这笔不能确认全部成交，也不能推算分钟成交量。'
+              : vendor === 'tushare'
+                ? current.symbol + ' 采用 Tushare 日终收盘。'
+                : vendor === 'eodhd'
+                  ? current.symbol + ' 采用 EODHD 延迟报价。'
+                  : current.symbol + ' 来自另一条报价路径。请看它自己的来源和日期。'
+      const next =
+        c.hkVendor === 'live' && c.real
+          ? '已选择港股推送试点。请在「行情与外汇」核对连接、权限和收到的标的。连接成功不代表已有成交。'
+          : '查看实时成交需要本人已有权限。桌面试点支持本机富途 OpenD 和五只港元股票，默认关闭。普通日线和延迟快照不会补成实时成交。'
+      return { text: first + next, link: status, related: ['feed', 'intraday', 'privacy'] }
+    }
     case 'feed':
       if (phoneBuild)
         return {
@@ -303,7 +338,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
           : (c.error || (c.frozen ? '当前证券缺少新报价。' : '先看个股价格下方的来源和时间。')) +
             ' 打开「行情与外汇」查看连接状态与可用刷新方式。密钥请只填在本机配置里。',
         link: status,
-        related: ['intraday', 'privacy'],
+        related: c.market === 'HK' ? ['hkStream', 'intraday', 'privacy'] : ['intraday', 'privacy'],
       }
     case 'portfolio':
       return {

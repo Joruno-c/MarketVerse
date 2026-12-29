@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { confirmedObservations } from './confirmedObservations'
 import { useLocalWeightCheck } from './useLocalWeightCheck'
 import { phoneBuild } from './phone/runtime'
 import {
@@ -11,6 +12,7 @@ import {
   Square,
   WalletCards,
   ArrowUpRight,
+  ArrowDown,
   RotateCcw,
 } from 'lucide-react'
 import {
@@ -54,6 +56,7 @@ export type AnalysisContext = {
   currentPortfolio: () => PortfolioFocus | undefined
 }
 type Props = Context & {
+  localOnly: boolean
   guide: (topic: Topic, question: string) => void
   rows: Quote[]
   navigate: (to: Destination, q?: Quote) => void
@@ -65,6 +68,7 @@ type Snapshot = {
   q?: Quote
   time: string
   brief: ReturnType<typeof marketBrief>
+  early?: ReturnType<typeof confirmedObservations>
   result?: {
     answer: DottieAnswer
     inferenceMs: number
@@ -261,22 +265,30 @@ function Evidence({ lines, refs }: { lines: string[]; refs?: number[] }) {
 }
 function Insights({
   result,
+  early,
   lines,
   marketCount,
 }: {
-  result: NonNullable<Snapshot['result']>
+  result?: Snapshot['result']
+  early?: Snapshot['early']
   lines: string[]
   marketCount: number
 }) {
-  const { answer, label, inferenceMs, timing } = result
+  const { answer, inferenceMs = 0, timing } = result ?? {}
+  const points = answer?.points ?? early?.points
+  if (!points) return null
   return (
-    <div className="da-answer" data-testid="dottie-answer">
-      <div className="da-reading" data-testid="dottie-chart-reading">
+    <div className="da-answer" data-testid={result ? 'dottie-answer' : 'dottie-checked'}>
+      <div className="da-reading" data-testid={result ? 'dottie-chart-reading' : undefined}>
         <span>
           <Check size={15} />
-          按快照核对 · {answer.points.length} 项
+          按快照核对 · {points.length} 项
         </span>
-        {timing ? (
+        {!result ? (
+          <span role="status" className="da-checking">
+            本机模型正在选择补充信息…
+          </span>
+        ) : timing ? (
           <details className="da-timing" data-testid="dottie-timing">
             <summary title="展开查看用时明细">
               本机用时 {inferenceMs < 100 ? '不足 0.1' : (inferenceMs / 1000).toFixed(1)} 秒
@@ -297,13 +309,13 @@ function Insights({
           <span>直接核对 · 未调用模型</span>
         )}
       </div>
-      <div className="da-focus" data-testid="dottie-focus">
-        解读重点 · {label}
+      <div className="da-focus" data-testid={result ? 'dottie-focus' : undefined}>
+        {result ? '解读重点' : '已核对'} · {result?.label ?? early?.label}
       </div>
-      <strong>{answer.overview}</strong>
-      {answer.points.map(({ text, refs }) => (
+      {answer && <strong>{answer.overview}</strong>}
+      {points.map(({ text, refs }) => (
         <section key={refs[0]}>
-          {text.trim() !== answer.overview.trim() && <p>{text}</p>}
+          {text.trim() !== answer?.overview.trim() && <p>{text}</p>}
           <details>
             <summary>查看依据 · {refs[0]}</summary>
             <small>{refs[0] > marketCount ? '已授权的组合摘要' : '提问时的行情与图表'}</small>
@@ -311,10 +323,12 @@ function Insights({
           </details>
         </section>
       ))}
-      <div className="da-guide">
-        <Check size={16} />
-        {answer.guide}
-      </div>
+      {answer && (
+        <div className="da-guide">
+          <Check size={16} />
+          {answer.guide}
+        </div>
+      )}
     </div>
   )
 }
@@ -324,7 +338,7 @@ export default function DottieAI(props: Props) {
   const [focus, include] = useState<PortfolioFocus>()
   const [model, setModel] = useState<ModelStatus>()
   // File verification belongs to the panel, independent of the selected ticker.
-  const checkNote = useLocalWeightCheck(!phoneBuild && !!model?.earlyCheck)
+  const checkNote = useLocalWeightCheck(!props.localOnly && !!model?.earlyCheck)
   const { data } = props.analysis
   const allowed = new Set([...props.rows.map((row) => row.id), ...(focus?.ids ?? []), props.q?.id])
   const rows = data.filter((row) => allowed.has(row.id))
@@ -349,6 +363,7 @@ export default function DottieAI(props: Props) {
 
 function Session({
   analysis,
+  localOnly,
   guide,
   rows,
   q,
@@ -378,6 +393,8 @@ function Session({
   const [snapshot, save] = useState<Snapshot>()
   const controller = useRef<AbortController | undefined>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
+  const replyStart = useRef<HTMLDivElement>(null)
+  const warning = useRef<HTMLDivElement>(null)
   const previewId = useId()
   const { data, monitor, models, rates, currentPortfolio, chart } = analysis
   const live = marketBrief(q?.mode === 'live' ? { ...q, recent: monitor.minutes.get(q.id) } : q, {
@@ -399,7 +416,7 @@ function Session({
     (line) => line.startsWith('当前标的占总资产') || line.startsWith('组合未持有'),
   )
   const top = summary.find((line) => line.startsWith('按持仓市值计算'))
-  const ready = phoneBuild || (!!model && model.state !== 'pending')
+  const ready = localOnly || (!!model && model.state !== 'pending')
   const enabled = ready && !loading && !busy
   const unavailable = !live.period && !focus
   const previous = snapshot?.result?.topic
@@ -415,6 +432,17 @@ function Session({
     </option>
   ))
   useEffect(() => () => controller.current?.abort(), [])
+  // On a phone the quote, consent and evidence can fill a screen on their own.
+  // Advance once per submitted question. A slower AI supplement must not
+  // interrupt someone already reading the sources or using the keyboard.
+  useEffect(() => {
+    if (snapshot?.input && window.matchMedia('(max-width: 690px)').matches)
+      replyStart.current?.scrollIntoView({ block: 'start' })
+  }, [snapshot?.input])
+  useEffect(() => {
+    if (message && window.matchMedia('(max-width: 690px)').matches)
+      warning.current?.scrollIntoView({ block: 'nearest' })
+  }, [message])
   function clear() {
     controller.current?.abort()
     controller.current = undefined
@@ -471,6 +499,8 @@ function Session({
       }
     }
     const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    // Old observations never stand in for the new question while we recheck consent.
+    save(undefined)
     run(true)
     alert('')
     try {
@@ -501,9 +531,8 @@ function Session({
       if (!plan) return alert(issues.invalid)
       if (plan.clarification) return alert(plan.clarification)
       const current = { q, input, time, brief: live }
-      if (phoneBuild) {
-        // The phone has no desktop model server. Never invent a model decision
-        // for an open question. Only show the explicitly requested facts.
+      if (localOnly) {
+        // No gateway call or guessed model ranking in the on-device checker.
         if (!plan.focusLabel && plan.options.length > 1)
           return alert(
             '请说清想核对哪一项，例如「' +
@@ -526,7 +555,7 @@ function Session({
         return
       }
       if (!model) return
-      save(current)
+      save({ ...current, early: confirmedObservations(plan, input) })
       const res = await fetch('/api/dottie/ask', {
         ...options,
         method: 'POST',
@@ -571,6 +600,20 @@ function Session({
         <div className="da-title">
           <ChartCandlestick size={17} />
           解读范围
+          {ready && (
+            <button
+              type="button"
+              className="da-jump"
+              disabled={!enabled}
+              onClick={() => {
+                field.current?.focus({ preventScroll: true })
+                field.current?.scrollIntoView({ block: 'center' })
+              }}
+            >
+              {snapshot?.result ? '继续追问' : '直接提问'}
+              <ArrowDown size={14} />
+            </button>
+          )}
         </div>
         <select aria-label="解读证券" value={q?.id ?? ''} onChange={(e) => select(e.target.value)}>
           <option value="">{frozen ? '报价已失效' : '选择证券'}</option>
@@ -658,10 +701,10 @@ function Session({
         </details>
       </aside>
       <div className="da-main">
-        <div className="da-head">
+        <div className="da-head" ref={replyStart}>
           <span>
             <Cpu size={16} />
-            本机 · {phoneBuild ? '逐项核对，无需模型' : (model?.name ?? 'Dottie')}
+            本机 · {localOnly ? '逐项核对，无需模型' : (model?.name ?? 'Dottie')}
           </span>
           {snapshot && (
             <button disabled={busy} onClick={clear}>
@@ -699,23 +742,26 @@ function Session({
                     <p>
                       {focus
                         ? '可以单独问现金占比、持仓集中度或估值缺项。每条观察都能展开核对。'
-                        : live.period === 'intraday' && live.points
-                          ? '试着比较末点和首个观测点，再看它与前一个点的涨跌方向是否相同。'
-                          : '选下方的问题或直接输入。提问前可查看解读重点，回答后可逐条核对依据。'}
+                        : localOnly
+                          ? '选一个问题，或直接问「比上一期涨了多少」。按当前快照查证，无需安装模型。'
+                          : live.period === 'intraday' && live.points
+                            ? '试着比较末点和首个观测点，再看它与前一个点的涨跌方向是否相同。'
+                            : '选下方的问题或直接输入。提问前可查看解读重点，回答后可逐条核对依据。'}
                     </p>
                   </div>
                 </div>
               )}
-              {busy && (
+              {busy && !snapshot?.early && (
                 <p role="status">
-                  {phoneBuild
+                  {localOnly
                     ? '正在核对所选资料…'
                     : '正在本机核对资料。若需调用模型，首次加载会稍久一些…'}
                 </p>
               )}
-              {snapshot?.result && (
+              {snapshot && (snapshot.result || (busy && snapshot.early)) && (
                 <Insights
                   result={snapshot.result}
+                  early={snapshot.early}
                   lines={lines}
                   marketCount={snapshot.input.market.length}
                 />
@@ -804,7 +850,7 @@ function Session({
           </>
         )}
         {message && (
-          <div role="alert" className="da-warning">
+          <div role="alert" className="da-warning" ref={warning}>
             {message}
           </div>
         )}
@@ -813,7 +859,9 @@ function Session({
             <LockKeyhole size={13} />
             {phoneBuild
               ? '在手机上按规则核对，关闭后清空。大模型解读请用桌面版。'
-              : '仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。'}
+              : localOnly
+                ? '只在本页按规则核对，关闭后清空。要让模型选择重点，请切到「AI 解读」。'
+                : '仅在本机处理，关闭后清空。AI 可能出错，请核对原始数据，不构成投资建议。'}
           </small>
         )}
       </div>

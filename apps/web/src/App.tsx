@@ -1329,7 +1329,8 @@ function Markets() {
                     currentPortfolio: () => portfolioView.current,
                   }}
                   empire={empire}
-                  error={snapshot?.error}
+                  error={feeds.markets[subject?.market ?? market]?.error}
+                  hkVendor={real ? feeds.markets.HK?.hkVendor : undefined}
                   stars={stars.length}
                   navigate={(target, focus) => {
                     if (target === 'building') {

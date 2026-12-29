@@ -191,6 +191,103 @@ test('分时按问题区分首尾、相邻、均价与成交量，小屏可核�
   }
 })
 
+test('桌面本机核对无需下载，窄屏可查分时、取消追问或按问题打开向导', async ({ page }) => {
+  const traffic: string[] = []
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path.startsWith('/api/dottie/')) traffic.push(path)
+  })
+  await page.setViewportSize({ width: 320, height: 680 })
+  await page.goto('/?renderer=cpu')
+  await button(page, '专业 K 线').click()
+  await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
+  await page.getByTitle('询问 Dottie').click()
+  for (const name of ['操作向导', '本机核对', 'AI 解读'])
+    await expect(button(page, name)).toBeInViewport({ ratio: 0.99 })
+  await button(page, '本机核对').click()
+  await expect(page.getByTestId('dottie')).toContainText('无需模型')
+  await expect(button(page, '直接提问')).toBeInViewport({ ratio: 0.99 })
+  await button(page, '直接提问').click()
+  await expect(query(page)).toBeFocused()
+  await expect(query(page)).toBeInViewport({ ratio: 0.99 })
+  await query(page).fill('末点相对首个观测点、前一个观测点各涨跌多少？')
+  await submit(page)
+  await expect(answer(page).locator('strong')).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByRole('dialog').getByTitle('关闭')).toBeInViewport({ ratio: 0.99 })
+  await expect(button(page, '继续追问')).toBeAttached()
+  await expect(answer(page)).toContainText('直接核对 · 未调用模型')
+  await expect(answer(page)).toContainText('分时首尾比较')
+  await expect(answer(page)).toContainText('分时相邻比较')
+  await expect(page.getByTestId('dottie-timing')).toHaveCount(0)
+  await expect(page.getByTestId('dottie-install')).toHaveCount(0)
+  const modal = page.getByRole('dialog')
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await button(page, '清空').click()
+  await query(page).fill('先看什么？')
+  await submit(page)
+  await expect(page.getByTestId('dottie').getByRole('alert')).toContainText('请说清')
+  await expect(answer(page)).toHaveCount(0)
+  await query(page).fill('怎么用本机核对？')
+  await button(page, '查看指引').click()
+  await expect(button(page, '操作向导')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('dottie')).toContainText('无需下载模型')
+  expect(traffic).toEqual([])
+})
+
+test('等待真实分类返回时仅展示锁定的原句，补充信息不破坏已打开的依据', async ({ page }) => {
+  await installed(page)
+  const unblocks: Array<() => void> = []
+  let asked = 0
+  const inputs: DottieRequest[] = []
+  await page.route('**/api/dottie/ask', async (route) => {
+    const i = asked++
+    const input: DottieRequest = route.request().postDataJSON()
+    inputs.push(input)
+    await new Promise<void>((r) => {
+      unblocks[i] = r
+    })
+    const plan = chartReading(input)!
+    const reply = chartReply(input, {
+      focus: 1,
+      related: plan.focusLabel ? plan.options.length : 1,
+    })
+    await route.fulfill({ json: reply })
+  })
+  await page.goto('/?renderer=cpu')
+  await button(page, '专业 K 线').click()
+  await page.getByTestId('pro-chart').getByRole('button', { name: '分时', exact: true }).click()
+  await page.getByTitle('询问 Dottie').click()
+  await button(page, 'AI 解读').click()
+  const first = page.getByTestId('dottie-checked')
+  try {
+    await query(page).fill('末点相对首个观测点、前一个观测点各涨跌多少？')
+    await submit(page)
+    await expect.poll(() => unblocks.length).toBe(1)
+    await expect(first).toContainText('本机模型正在选择补充信息')
+    await expect(answer(page)).toHaveCount(0)
+    await expect(first.locator('section')).toHaveCount(2)
+    await expect(page.getByTestId('dottie-timing')).toHaveCount(0)
+    const expected = await first.locator('section p').allTextContents()
+    expect(expected.every((line) => inputs[0].market.includes(line))).toBe(true)
+    await first.locator('summary').first().click()
+    unblocks[0]()
+    await expect(first).toHaveCount(0)
+    await expect(answer(page)).toContainText('本机用时 2.3 秒')
+    await expect(answer(page).locator('section details').first()).toHaveAttribute('open', '')
+    for (const line of expected) await expect(answer(page)).toContainText(line)
+    await button(page, '清空').click()
+    await query(page).fill('先看什么？')
+    await submit(page)
+    await expect.poll(() => unblocks.length).toBe(2)
+    await expect(first).toHaveCount(0)
+    await expect(answer(page)).toHaveCount(0)
+    unblocks[1]()
+    await expect(answer(page)).toBeVisible()
+  } finally {
+    for (const release of unblocks) release()
+  }
+})
+
 test('由提问时的快照决定是否需要模型，拒绝不匹配的模式、用时和选项', async ({ page }) => {
   await installed(page)
   const mean = '分时末点价格和样本算术均价相比怎样？'
@@ -488,7 +585,9 @@ test('Dottie 中断、错误恢复与无依据数字保护，输入凭证或交�
   await button(page, '量价解读').click()
   await submit(page)
   await expect.poll(() => count).toBe(1)
+  await expect(page.getByTestId('dottie-checked')).toBeVisible()
   await button(page, '停止解读').click()
+  await expect(page.getByTestId('dottie-checked')).toHaveCount(0)
   release()
   await expect(answer(page)).toBeHidden()
   await button(page, '量价解读').click()

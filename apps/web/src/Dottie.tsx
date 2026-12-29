@@ -5,6 +5,7 @@ import {
   Bot,
   SendHorizontal,
   Sparkles,
+  ListChecks,
   Compass,
   BookOpen,
   MapPinned,
@@ -40,33 +41,42 @@ type Props = Context & {
   analysis: AnalysisContext
 }
 export default function Dottie(props: Props) {
-  const [ai, choose] = useState(false)
+  const [mode, choose] = useState<'guide' | 'check' | 'model'>('guide')
+  const analysis = mode !== 'guide'
   const [tour, walk] = useState(props.tour)
   const [initial, topic] = useState<Topic>()
   const [building, showBuilding] = useState<LandmarkGuide>()
   return (
-    <div className={'dottie' + (ai ? ' ai-active' : '')} data-testid="dottie">
+    <div className={'dottie' + (analysis ? ' ai-active' : '')} data-testid="dottie">
       <div className="dt-tabs" role="group" aria-label="Dottie 功能">
-        <button aria-pressed={!ai} onClick={() => choose(false)}>
+        <button aria-pressed={!analysis} onClick={() => choose('guide')}>
           <Compass size={16} />
           操作向导
         </button>
-        <button aria-pressed={ai} onClick={() => choose(true)}>
-          <Sparkles size={16} />
-          {phoneBuild ? '本机核对' : 'AI 解读'}
+        <button aria-pressed={mode === 'check'} onClick={() => choose('check')}>
+          <ListChecks size={16} />
+          本机核对
         </button>
+        {!phoneBuild && (
+          <button aria-pressed={mode === 'model'} onClick={() => choose('model')}>
+            <Sparkles size={16} />
+            AI 解读
+          </button>
+        )}
       </div>
-      {ai ? (
+      {analysis ? (
         <Suspense fallback={<p>正在打开本机分析…</p>}>
           <DottieAI
+            key={mode}
             {...props}
+            localOnly={mode === 'check' || phoneBuild}
             guide={(key, question) => {
               showBuilding(
                 key === 'landmarks' && !props.empire ? landmarkGuide(question, props.q) : undefined,
               )
               topic(key)
               walk(false)
-              choose(false)
+              choose('guide')
             }}
           />
         </Suspense>
@@ -156,7 +166,7 @@ function Tour(props: Props & { end: () => void }) {
 }
 
 const sections = [
-  ['市场与数据', ['table', 'feed', 'heat', 'flow', 'compare']],
+  ['市场与数据', ['table', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
   ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
   ['城市与视角', ['landmarks', 'building', 'focus', 'camera', 'settings']],
   ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],

@@ -25,11 +25,52 @@ test('每条推荐问题都可输入并得到对应指南', () => {
   }
 })
 
+test('港股推送、实际选中行和只收到连接确认的情况分别解释', () => {
+  const hk = quotes.find((t) => t.symbol === '0700.HK')!
+  expect(hk.market).toBe('HK')
+  expect(matchTopic('港股实时行情在哪')).toBe('hkStream')
+  expect(matchTopic('OpenD 怎么看')).toBe('hkStream')
+  expect(operationTopic('港股现在是实时行情吗？')).toBe('hkStream')
+  expect(explain('hkStream', context).text).toContain('模拟行情')
+  const active: Context = { ...context, market: 'HK', real: true, hkVendor: 'live', q: undefined }
+  const unset = explain('hkStream', active)
+  expect(unset.text).toContain('连接成功不代表已有成交')
+  expect(unset.text).not.toContain('本次会话收到的港元成交')
+  expect(unset.link?.[0]).toBe('status')
+  const tick = { ...hk, mode: 'live' as const, source: 'HK · 授权成交' }
+  expect(explain('hkStream', { ...active, q: tick }).text).toContain(
+    '0700.HK 显示本次会话收到的港元成交',
+  )
+  for (const ctx of [
+    { ...active, q: { ...tick, currency: 'CNY' as const } },
+    { ...active, q: tick, frozen: true },
+    { ...active, q: { ...tick, source: '其他来源' } },
+    { ...active, q: tick, market: 'US' as const },
+  ]) {
+    expect(explain('hkStream', ctx).text).not.toContain('本次会话收到的港元成交')
+  }
+  const snapshot = { ...hk, mode: 'delayed' as const, source: 'EODHD · 延迟' }
+  const info = explain('hkStream', { ...active, q: snapshot })
+  expect(info.text).toContain('EODHD 延迟报价')
+  expect(info.text).toContain('已选择港股推送试点')
+  expect(
+    explain('hkStream', {
+      ...active,
+      q: { ...snapshot, source: 'Tushare · 港股日终' },
+      hkVendor: 'tushare',
+    }).text,
+  ).toContain('日终收盘')
+})
+
 test('换机安装、城市备份和成交数据操作各走各的入口', () => {
   expect(operationTopic('苹果手机怎样安装？')).toBe('install')
   expect(operationTopic('我如何备份自己的城市？')).toBe('backup')
   expect(operationTopic('在手机上怎么打开K线')).toBe('chart')
   expect(operationTopic('怎么在 Mac 上安装本机模型')).toBe('assistant')
+  expect(operationTopic('怎么用本机核对？')).toBe('assistant')
+  expect(operationTopic('本机核对如何用')).toBe('assistant')
+  expect(operationTopic('怎样在手机用本机核对')).toBe('assistant')
+  expect(operationTopic('用本机核对，前一个点跌了多少？')).toBeUndefined()
   expect(operationTopic('不是问怎么升级电脑，我的盈利是多少')).toBeUndefined()
   expect(explain('backup', context).text).toContain('创建副本')
   expect(explain('install', context).text).toContain('个人签名')

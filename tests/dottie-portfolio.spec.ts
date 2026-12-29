@@ -71,6 +71,42 @@ async function askRisk(page: Page) {
   await button(page, '开始解读').click()
 }
 
+test('切换本机核对和大模型必须重新授权，之前的组合和追问不随模式带入', async ({ page }) => {
+  const requests = await mockModel(page)
+  const routes: string[] = []
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path.startsWith('/api/dottie/')) routes.push(path)
+  })
+  await page.goto('/?renderer=cpu')
+  await enterCity(page)
+  await position(page, 'NVDA').click()
+  const held = await weight(page, 'NVDA')
+  await button(page, 'Dottie').click()
+  await button(page, '本机核对').click()
+  await expect(permission(page)).not.toBeChecked()
+  await permission(page).check()
+  await askRisk(page)
+  await expect(answer(page)).toContainText('当前标的占总资产 ' + held)
+  await expect(answer(page)).toContainText('直接核对 · 未调用模型')
+  expect(routes).toEqual([])
+  await button(page, 'AI 解读').click()
+  await expect(permission(page)).toBeEnabled()
+  await expect(permission(page)).not.toBeChecked()
+  await expect(answer(page)).toHaveCount(0)
+  await expect(question(page)).toHaveValue('')
+  await button(page, '量价解读').click()
+  await button(page, '开始解读').click()
+  await expect(answer(page)).toBeVisible()
+  expect(requests).toHaveLength(1)
+  expect(requests[0].portfolio).toBeUndefined()
+  expect(requests[0].previous).toBeUndefined()
+  await permission(page).check()
+  await button(page, '本机核对').click()
+  await expect(permission(page)).not.toBeChecked()
+  await expect(answer(page)).toHaveCount(0)
+})
+
 test('从个人城市选股解读，关闭后清空，全球市场重新授权才读取同一组合', async ({ page }) => {
   const requests = await mockModel(page)
   await page.goto('/?renderer=cpu')
@@ -334,6 +370,8 @@ test('重新载入只分析已选城市，解读过程中另一标签改账后�
     await expect.poll(() => requests.length).toBe(1)
     expect(requests[0].portfolio!.join('')).toContain('共 1 项持仓')
     expect(requests[0].portfolio!.join('')).toContain('当前标的占总资产 ' + before)
+    await expect(page.getByTestId('dottie-checked')).toHaveCount(0)
+    await expect(answer(page)).toHaveCount(0)
     for (const privateValue of [cityId, name, initial, quantity, cost])
       expect(JSON.stringify(requests[0])).not.toContain(privateValue)
     await other.bringToFront()
