@@ -46,7 +46,7 @@ function lookup(id: string) {
 export function rankLanding(id: string | undefined, market: Market) {
   if (!id) return
   const item = lookup(id)
-  if (!item || item.market !== market || item.kind !== 'stock') return
+  if (!item || item.market !== market) return
   const companies = !!item.companyRank && item.companyRank <= 500
   const rank = companies ? item.companyRank! : item.rank
   if (rank < 1 || rank > 500) return
@@ -62,6 +62,7 @@ export function landmarkFor(q: ListingKey) {
   // Require exact identity even when search returns a single same-name result.
   if (
     !item ||
+    item.kind !== 'stock' ||
     item.symbol !== q.symbol ||
     item.exchange !== q.exchange ||
     item.currency !== q.currency

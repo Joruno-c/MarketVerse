@@ -60,6 +60,31 @@
   flex-wrap: wrap;
   gap: 7px;
 }
+.dg-landmarks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dg-landmarks button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 42px;
+  padding: 8px 10px;
+  background: #111f37;
+  border: 1px solid #496183;
+  border-radius: 8px;
+  color: #ffda9c;
+}
+.dg-landmarks button:is(:hover, :focus-visible) {
+  background: #213a59;
+  border-color: #9bc8ff;
+}
+.dg-landmarks span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .dg-topics button {
   color: #bed4ff;
   border: 1px solid #7395d444;

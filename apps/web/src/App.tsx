@@ -640,10 +640,10 @@ function Markets() {
       ))}
     </div>
   )
-  function landmarks(target?: string, panelExpanded = false) {
+  function landmarks(target?: string, panelExpanded = false, destination = market) {
     if (lookup && (!target || target === lookup.id) && returnToLandmark()) return
     openLandmarks(
-      market,
+      destination,
       visitId,
       empire
         ? undefined
@@ -1311,6 +1311,7 @@ function Markets() {
             {pop === 'Dottie' && (
               <Suspense fallback={<p>正在打开本机向导…</p>}>
                 <Dottie
+                  visitTower={(id, target) => landmarks(id, false, target)}
                   tour={tour}
                   step={guide}
                   progress={progress}

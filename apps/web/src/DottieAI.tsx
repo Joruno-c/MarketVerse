@@ -53,7 +53,7 @@ export type AnalysisContext = {
   currentPortfolio: () => PortfolioFocus | undefined
 }
 type Props = Context & {
-  guide: (topic: Topic) => void
+  guide: (topic: Topic, question: string) => void
   rows: Quote[]
   navigate: (to: Destination, q?: Quote) => void
   analysis: AnalysisContext
@@ -446,7 +446,7 @@ function Session({
     include(city)
   }
   async function ask() {
-    if (!busy && help) return guide(help)
+    if (!busy && help) return guide(help, query)
     if (!enabled || unavailable || clarification) return
     const question = query.trim()
     const problem = analysisInputIssue(question)
@@ -732,7 +732,7 @@ function Session({
             </div>
             <div className="da-compose">
               {help && !busy && (
-                <button type="button" className="da-guide-link" onClick={() => guide(help)}>
+                <button type="button" className="da-guide-link" onClick={() => guide(help, query)}>
                   打开操作向导 · {topics[help]} <ArrowUpRight size={15} />
                 </button>
               )}

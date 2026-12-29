@@ -27,6 +27,7 @@ import {
   type Destination,
 } from './dottieGuide'
 import './dottie.css'
+import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
 const DottieAI = lazy(() => import('./DottieAI'))
 type Props = Context & {
@@ -35,12 +36,14 @@ type Props = Context & {
   tour: boolean
   rows: Quote[]
   navigate: (to: Destination, focus?: Quote) => void
+  visitTower: (id: string, market: Quote['market']) => void
   analysis: AnalysisContext
 }
 export default function Dottie(props: Props) {
   const [ai, choose] = useState(false)
   const [tour, walk] = useState(props.tour)
   const [initial, topic] = useState<Topic>()
+  const [building, showBuilding] = useState<LandmarkGuide>()
   return (
     <div className={'dottie' + (ai ? ' ai-active' : '')} data-testid="dottie">
       <div className="dt-tabs" role="group" aria-label="Dottie 功能">
@@ -57,7 +60,10 @@ export default function Dottie(props: Props) {
         <Suspense fallback={<p>正在打开本机分析…</p>}>
           <DottieAI
             {...props}
-            guide={(key) => {
+            guide={(key, question) => {
+              showBuilding(
+                key === 'landmarks' && !props.empire ? landmarkGuide(question, props.q) : undefined,
+              )
               topic(key)
               walk(false)
               choose(false)
@@ -76,6 +82,7 @@ export default function Dottie(props: Props) {
         <Guide
           {...props}
           initial={initial}
+          building={initial === 'landmarks' ? building : undefined}
           begin={() => {
             topic(undefined)
             walk(true)
@@ -156,11 +163,13 @@ const sections = [
   ['设备', ['install']],
 ] as const
 
-function Guide(props: Props & { initial?: Topic; begin: () => void }) {
+function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin: () => void }) {
   const [text, edit] = useState('')
+  const [visit, setVisit] = useState(props.building)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(false)
   const pick = (key?: Topic) => {
+    setVisit(undefined)
     setTopic(key)
     focus(undefined)
     edit('')
@@ -223,7 +232,25 @@ function Guide(props: Props & { initial?: Topic; begin: () => void }) {
       ) : (
         <>
           <div role="status" className="dg-reply">
-            {reply ? (
+            {visit && !empire ? (
+              <>
+                <b>市值 500 · 建筑图鉴</b>
+                <p>{visit.text}</p>
+                <div className="dg-landmarks">
+                  {visit.choices.map((c) => (
+                    <button
+                      type="button"
+                      key={c.id}
+                      onClick={() => props.visitTower(c.id, c.market)}
+                    >
+                      <Landmark size={16} />
+                      <span>{c.label}</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : reply ? (
               <>
                 <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
                 <p>{reply.text}</p>
@@ -287,6 +314,7 @@ function Guide(props: Props & { initial?: Topic; begin: () => void }) {
           if (!text.trim()) return
           browse(false)
           const intent = matchTopic(text)
+          setVisit(intent === 'landmarks' && !empire ? landmarkGuide(text, q) : undefined)
           const match =
             (!intent || ['table', 'chart', 'intraday', 'watch'].includes(intent)) &&
             mentionedQuote(text, props.rows)

@@ -111,7 +111,7 @@ export function taggedState(state: unknown, id: string) {
 }
 export class ReturnStack {
   private records = new Map<string, { hash: string; point: ReturnPoint }>()
-  private origins = new Map<string, { from: string; target?: string }>()
+  private origins = new Map<string, { from: string; target?: string; market: Market }>()
   constructor(private limit = 12) {}
   save(id: string, hash: string, point: ReturnPoint) {
     if (hash !== '' && !/^#stocks-(US|HK|CN)$/.test(hash)) return
@@ -124,9 +124,10 @@ export class ReturnStack {
     const visit = typeof id === 'string' ? this.records.get(id) : undefined
     if (visit?.hash === hash) return visit.point
   }
-  visit(id: string, from: string, target?: string) {
-    if (!this.records.has(from)) return
-    this.origins.set(id, { from, target })
+  visit(id: string, from: string, target?: string, market?: Market) {
+    const origin = this.records.get(from)
+    if (!origin) return
+    this.origins.set(id, { from, target, market: market ?? origin.point.market })
     if (this.origins.size > this.limit) this.origins.delete(this.origins.keys().next().value!)
   }
   origin(state: State, hash: string) {
@@ -138,11 +139,7 @@ export class ReturnStack {
   target(state: State, hash: string) {
     const from = this.origin(state, hash)
     const id = state?.mvEntry
-    if (
-      !from ||
-      typeof id !== 'string' ||
-      hash !== '#landmarks-' + this.records.get(from)?.point.market
-    )
+    if (!from || typeof id !== 'string' || hash !== '#landmarks-' + this.origins.get(id)?.market)
       return
     return this.origins.get(id)?.target
   }
@@ -172,7 +169,7 @@ export function openLandmarks(market: Market, id: string, point?: ReturnPoint, t
   if (point) {
     visits.save(id, location.hash, point)
     history.replaceState(taggedState(history.state, id), '')
-    visits.visit(token, id, target)
+    visits.visit(token, id, target, market)
   }
   history.pushState(
     taggedState(null, token),
