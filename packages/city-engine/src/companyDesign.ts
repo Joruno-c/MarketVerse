@@ -6,8 +6,9 @@ import { matchesListing } from './markIdentity'
 import { stockFeatures, stockSection } from './stockThemes'
 import { topCompanies } from './topCompanies'
 import { isSitePlan, newSites, studyLocation, type SitePlan } from './sites'
+import { isSecondSitePlan, secondSite, type SecondSitePlan } from './secondSites'
 
-type Listing = Pick<Tower, 'id' | 'market' | 'symbol' | 'sector' | 'industry'> & {
+type Listing = Pick<Tower, 'id' | 'market' | 'symbol' | 'sector' | 'industry' | 'siteStudy'> & {
   kind: Tower['kind'] | 'security'
 }
 export type CompanyDesign = Readonly<{
@@ -166,6 +167,7 @@ export type CompanyPlan =
     }[Key]
   | StudioPlan
   | SitePlan
+  | { readonly alternate: SecondSitePlan }
 
 // These are entries in the larger exchange snapshot. Keep the listing and
 // display names in the snapshot rather than making a second directory.
@@ -231,6 +233,17 @@ export function companyPlan(t: Listing) {
     return
   }
   if (!stockListing(t)) return
+  if (t.siteStudy && isSecondSitePlan(t.symbol) && themes.get(t.id)?.symbol === t.symbol) {
+    const [title, , inspiration] = secondSite[t.symbol]
+    return {
+      title,
+      inspiration,
+      form: undefined,
+      bespoke: true,
+      plan: { alternate: t.symbol },
+      theme: undefined,
+    }
+  }
   const key = t.symbol as Key
   if (Object.hasOwn(companyPlans, key) && matchesListing(key, t.kind, t.id, t.market)) {
     const [title, inspiration, form] = companyPlans[key]
@@ -260,6 +273,8 @@ export function companyDesign(t: Listing): CompanyDesign | undefined {
   const design = companyPlan(t)
   if (design) {
     const { title, inspiration, bespoke } = design
+    if (typeof design.plan === 'object')
+      return { title, inspiration, bespoke, site: secondSite[design.plan.alternate][1] }
     const site = bespoke && themes.has(t.id) ? studyLocation(t.symbol) : undefined
     if (site) return { title, inspiration, bespoke, site }
     if (design.theme)

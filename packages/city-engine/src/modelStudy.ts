@@ -9,7 +9,7 @@ export function paintStudy(
   canvas: HTMLCanvasElement,
   source: Pick<
     Tower,
-    'id' | 'kind' | 'market' | 'symbol' | 'name' | 'sector' | 'industry' | 'seed'
+    'id' | 'kind' | 'market' | 'symbol' | 'name' | 'sector' | 'industry' | 'seed' | 'siteStudy'
   >,
   step: number,
   day: boolean,

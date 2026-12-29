@@ -18,7 +18,7 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
         ?.querySelector('summary')
         ?.scrollIntoView({ block: 'start' })
   }, [])
-  const { id, kind, market, symbol, name, sector, industry, seed } = tower
+  const { id, kind, market, symbol, name, sector, industry, seed, siteStudy } = tower
   useEffect(() => {
     if (!canvas.current) return
     const plot = {
@@ -30,13 +30,14 @@ export default function Preview({ tower, title }: { tower: Tower; title: string 
       sector,
       industry,
       seed,
+      siteStudy,
     }
     try {
       fail(!paintStudy(canvas.current, plot, step, day, marks))
     } catch {
       fail(true)
     }
-  }, [id, kind, market, symbol, name, sector, industry, seed, step, day, marks])
+  }, [id, kind, market, symbol, name, sector, industry, seed, siteStudy, step, day, marks])
   const rotate = (by: number) => turn((v) => (v + by + 8) % 8)
   return (
     <>

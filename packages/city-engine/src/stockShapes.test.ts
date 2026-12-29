@@ -7,6 +7,8 @@ import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
 import { topCompanies, type LandmarkRow } from './topCompanies'
 import { isSitePlan, newSites } from './sites'
+import { isSecondSitePlan, secondSite } from './secondSites'
+import { modelKey } from './towerMotion'
 
 function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
   const market =
@@ -155,11 +157,15 @@ it('全名单按施工、常规、最高成长和真实市值四档检查楼高�
       { ...t, height: 18.72, grade: 4, luxury: 1, level: 5 },
       { ...t, ...capDimensions(t.market, row[9]) },
     ]
+    if (isSecondSitePlan(t.symbol))
+      states.push(...states.map((state) => ({ ...state, siteStudy: true })))
     for (const simple of [true, false])
       for (const state of states)
         expect(
           validGeometry(state, simple),
-          [state.id, simple, state.height, state.width].join(' '),
+          [state.id, state.siteStudy ? '实景' : '原型', simple, state.height, state.width].join(
+            ' ',
+          ),
         ).toBe(true)
   }
 })
@@ -179,8 +185,11 @@ it('主题参数在 4096 种组合内可逆，连续方案同时变化基座、�
 // places. It does not measure whether a person can recognise a silhouette.
 it('远景不靠标识、颜色或细微浮点差别区分公司，八等分量化后仍无重复组合', () => {
   const sections = new Map<string, string>()
-  for (const row of topCompanies) {
-    const tower = listing(row)
+  const towers = topCompanies.map(listing)
+  towers.push(
+    ...towers.filter((t) => isSecondSitePlan(t.symbol)).map((t) => ({ ...t, siteStudy: true })),
+  )
+  for (const tower of towers) {
     const signature = building(tower, false, false, true)
       .map(({ pos, profile, round, ring }) =>
         [
@@ -197,7 +206,7 @@ it('远景不靠标识、颜色或细微浮点差别区分公司，八等分量�
     expect(sections.get(signature), tower.id).toBeUndefined()
     sections.set(signature, tower.id)
   }
-  expect(sections.size).toBe(topCompanies.length)
+  expect(sections.size).toBe(topCompanies.length + Object.keys(secondSite).length)
 })
 
 it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和同名基金不能借用原型', () => {
@@ -227,6 +236,36 @@ it('实景取材只绑定已核对的市场挂牌，切换标的、错币种和�
   expect(sites.has('NVDA')).toBe(false)
 })
 
+it('同一挂牌的两种造型有独立的绘制缓存，建筑切换仅在正确上市身份下生效', () => {
+  for (const [symbol, [title, site, inspiration]] of Object.entries(secondSite)) {
+    const base = listing(topCompanies.find((t) => t[0] === symbol)!)
+    const alternate = { ...base, siteStudy: true }
+    expect(companyDesign(base)?.site, symbol).toBeUndefined()
+    expect(companyDesign(alternate), symbol).toMatchObject({
+      title,
+      site,
+      inspiration,
+      bespoke: true,
+    })
+    expect(modelTitle(alternate), symbol).not.toBe(modelTitle(base))
+    const key = modelKey([alternate])
+    expect(key).not.toBe(modelKey([base]))
+    expect(key).toBe(modelKey([{ ...alternate, height: 11, change: 2.5 }]))
+    expect(companyDesign(JSON.parse(key)[0])?.site).toBe(site)
+    expect(companyDesign({ ...alternate, kind: 'etf' })?.site).toBeUndefined()
+    expect(
+      companyDesign({ ...alternate, id: alternate.id.replace(/:[A-Z]+$/, ':EUR') })?.site,
+    ).toBeUndefined()
+    expect(
+      companyDesign({ ...alternate, symbol: symbol === 'NVDA' ? 'MSFT' : 'NVDA' })?.site,
+    ).toBeUndefined()
+    expect(
+      companyDesign({ ...alternate, market: base.market === 'CN' ? 'HK' : 'CN' })?.site,
+    ).toBeUndefined()
+    expect(companyDesign({ ...base, siteStudy: false })).toEqual(companyDesign(base))
+  }
+})
+
 it('实景楼的资料表逐条对应挂牌，共用资料时也保留独立的模型', () => {
   const text = readFileSync(new URL('../../../docs/BUILDINGS.md', import.meta.url), 'utf8')
   const record = text.split('### 取材记录')[1].split('\n\n运行 ')[0]
@@ -244,12 +283,14 @@ it('实景楼的资料表逐条对应挂牌，共用资料时也保留独立的�
       expect(match, symbol).toBeDefined()
       expect(cited.has(symbol), symbol).toBe(false)
       cited.add(symbol)
-      const site = companyDesign(listing(match!))?.site
+      const site = companyDesign({ ...listing(match!), siteStudy: true })?.site
       expect(site, symbol).toBeTruthy()
       locations.add(site!)
     }
     expect(locations.size, source).toBe(1)
   }
-  const sites = topCompanies.filter((row) => companyDesign(listing(row))?.site)
+  const sites = topCompanies.filter(
+    (row) => companyDesign({ ...listing(row), siteStudy: true })?.site,
+  )
   expect(cited).toEqual(new Set(sites.map((row) => row[0])))
 })

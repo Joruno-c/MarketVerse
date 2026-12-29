@@ -5,6 +5,53 @@ test.beforeEach(async ({ page }) => {
 })
 
 for (const renderer of ['cpu', 'webgl']) {
+  test(renderer + ' · 同一家公司可切换两种造型，保留市值、识别码和镜头', async ({ page }) => {
+    const small = renderer === 'cpu'
+    await page.setViewportSize(small ? { width: 390, height: 844 } : { width: 1280, height: 832 })
+    await page.goto('/?renderer=' + renderer + '#landmarks-US')
+    const city = page.getByTestId('city')
+    const term = page.getByLabel('搜索公司或排名')
+    await term.fill('ｖ')
+    await expect(city).toHaveAttribute('data-count', '1')
+    await expect(page.locator('.lm-issuer small')).toHaveText('NYSE · V')
+    await term.fill('nvda')
+    if (small) await page.locator('.lm-toggle').click()
+    const options = page.getByRole('group', { name: '建筑造型' })
+    const site = options.getByRole('button', { name: '实景取材' })
+    const product = options.getByRole('button', { name: '业务意象' })
+    const study = page.locator('canvas.study-drag')
+    const price = page.locator('.lm-value')
+    const range = page.locator('.lm-grade')
+    const origin = page.getByTestId('model-origin')
+    await expect(site).toHaveAttribute('aria-pressed', 'true')
+    await expect(city).toHaveAttribute('data-ready', 'true')
+    await expect(city).toHaveAttribute('data-settled', 'true')
+    await expect(city).toHaveAttribute('data-renderer', renderer)
+    await expect(study).toBeInViewport({ ratio: 0.95 })
+    await expect(origin).toContainText('英伟达总部')
+    await expect(page.getByTestId('landmark-lookup')).toHaveAccessibleName('在真实行情表查找 NVDA')
+    await study.press('ArrowRight')
+    await expect(study).toHaveAccessibleName(/已旋转 45 度/)
+    const snapshot = () => study.evaluate((c: HTMLCanvasElement) => c.toDataURL())
+    const original = await snapshot(),
+      camera = await city.getAttribute('data-camera')
+    const labels = await Promise.all([price.innerText(), range.innerText()])
+    await product.click()
+    await expect(product).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.lm-detail h3')).toHaveText('并行算芯塔')
+    await expect.poll(async () => (await snapshot()) !== original).toBe(true)
+    await expect(city).toHaveAttribute('data-camera', camera!)
+    expect(await Promise.all([price.innerText(), range.innerText()])).toEqual(labels)
+    await site.click()
+    await expect.poll(async () => (await snapshot()) === original).toBe(true)
+    await expect(study).toHaveAccessibleName(/已旋转 45 度/)
+    await expect(origin).toContainText('英伟达总部')
+    await expect(city).toHaveAttribute('data-camera', camera!)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}
+
+for (const renderer of ['cpu', 'webgl']) {
   test(renderer + ' · 观察楼体时把标识移到排名牌，选中街区让邻楼半透明', async ({ page }) => {
     await page.goto('/?renderer=' + renderer + '#landmarks-HK')
     const city = page.getByTestId('city')
@@ -74,6 +121,9 @@ test('按实景筛选不改排名，图鉴可拖动和单独用键盘旋转', as
   await expect(origin).toContainText('业务意象')
   await page.getByRole('button', { name: '美股', exact: true }).click()
   await query.fill('旧金山')
+  await expect(rows.filter({ hasText: 'CRM' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'Visa' })).toHaveCount(1)
+  await rows.filter({ hasText: 'CRM' }).click()
   await expect(origin).toContainText('Salesforce Tower')
 })
 
@@ -173,4 +223,22 @@ test('小屏在市值街区和独栋图鉴间切换，控件可用', async ({ pa
   await expect(page.getByLabel('搜索公司或排名')).toBeInViewport()
   await expect(page.getByTitle('下一街区')).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+})
+
+test('短屏首屏可查价、切换造型和旋转模型，代码与城市两种搜索互不干扰', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/?renderer=cpu#landmarks-US')
+  const term = page.getByLabel('搜索公司或排名')
+  for (const symbol of ['V', 'CRM', 'NVDA']) {
+    await term.fill(symbol)
+    await expect(page.getByTestId('city')).toHaveAttribute('data-count', '1')
+    await page.locator('.lm-toggle').click()
+    await expect(page.getByTestId('landmark-lookup')).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('canvas.study-drag')).toBeInViewport({ ratio: 0.98 })
+    await expect(page.getByTitle('向右旋转 45 度')).toBeInViewport({ ratio: 0.94 })
+    await expect(page.getByRole('group', { name: '建筑造型' })).toHaveCount(
+      symbol === 'CRM' ? 0 : 1,
+    )
+    await page.locator('.lm-toggle').click()
+  }
 })

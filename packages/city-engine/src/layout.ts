@@ -22,6 +22,8 @@ export interface Tower extends Grid {
   peak?: number
   growthLabel?: string
   rank?: number
+  /** Local architectural study. This changes only the shell, never a quote or a holding. */
+  siteStudy?: boolean
 }
 
 export const pitch = 4.6

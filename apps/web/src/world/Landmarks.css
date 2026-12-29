@@ -163,6 +163,38 @@
 .lm-basis.from-site span {
   background: #352b22;
 }
+.lm-editions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  background: #081426;
+  border: 1px solid #293f59;
+  border-radius: 10px;
+}
+.lm-editions button {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #b8cce6;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 550;
+}
+.lm-editions button[aria-pressed='true'] {
+  color: #fff;
+  background: #254767;
+  border-color: #446e96;
+}
+.lm-editions button:focus-visible {
+  outline: 2px solid #ffd79c;
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .lm-editions button {
+    min-height: 44px;
+  }
+}
 .lm-list {
   position: relative;
   min-height: 0;
@@ -462,7 +494,7 @@
     grid-row: 2;
   }
   .lm:has(.lm-study.open) {
-    grid-template-rows: auto minmax(216px, 36%) minmax(0, 1fr);
+    grid-template-rows: auto minmax(224px, 30%) minmax(0, 1fr);
   }
   .lm:has(.lm-study.open) .lm-directory {
     visibility: hidden;
@@ -533,6 +565,28 @@
     max-width: 460px;
     margin: 0 auto;
     padding: 13px 16px 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .lm-study.open .lm-detail > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .lm-study.open .lm-detail:has(.lm-lookup) .lm-issuer {
+    grid-area: 1 / 1;
+  }
+  .lm-study.open .lm-detail .lm-lookup {
+    grid-area: 1 / 2;
+    gap: 5px;
+    padding: 7px 8px;
+    margin-top: 0;
+    min-height: 44px;
+  }
+  .lm-study.open .lm-lookup > small,
+  .lm-study.open .lm-lookup > svg:last-child {
+    display: none;
   }
   .lm-detail .lm-issuer h2 {
     font-size: 15px;
@@ -543,10 +597,6 @@
   .lm-detail .lm-value {
     font-size: 19px;
     margin: 7px 0;
-  }
-  .lm .lm-lookup {
-    min-height: 44px;
-    margin-top: 8px;
   }
   .lm-detail .at-model {
     margin-top: 10px;
@@ -564,12 +614,93 @@
     margin: 9px 0 6px;
   }
   .lm-detail .at-model canvas {
-    max-width: min(300px, 31dvh);
+    max-width: min(280px, max(180px, calc(76dvh - 378px)));
     margin: auto;
   }
   .lm-detail .at-angles button {
     min-width: 40px;
     min-height: 40px;
+  }
+}
+/* Keep the price, rotating model and its controls together on short phones.
+   The description and market-cap notes stay readable just below the model. */
+@media (max-width: 800px) and (max-height: 775px) {
+  .lm-study.open .lm-detail {
+    padding: 8px 12px 22px;
+    column-gap: 7px;
+  }
+  .lm-study.open .lm-detail .lm-issuer {
+    gap: 7px;
+  }
+  .lm-study.open .lm-detail .lm-lookup {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .lm-study.open .lm-detail .lm-value {
+    grid-area: 2/1;
+    font-size: 17px;
+  }
+  .lm-study.open .lm-detail .lm-grade {
+    grid-area: 2/2;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.28;
+    font-size: 11px;
+  }
+  .lm-study.open .lm-detail .lm-scale {
+    grid-row: 3;
+    margin: 3px 0 0;
+  }
+  .lm-detail .at-model {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-rows: auto 1fr 1fr auto;
+    grid-template-areas:
+      'modes modes'
+      'name picture'
+      'location picture'
+      'angles angles';
+    column-gap: 9px;
+    margin-top: 7px;
+  }
+  .lm-editions {
+    grid-area: modes;
+    margin-bottom: 7px;
+  }
+  .lm-detail .lm-basis {
+    grid-area: location;
+    flex-direction: column;
+    margin-bottom: 0;
+    gap: 3px;
+  }
+  .lm-detail .at-model h3 {
+    grid-area: name;
+    align-self: end;
+    margin: 3px 0 6px;
+    gap: 5px;
+  }
+  .lm-detail .at-model h3 svg {
+    flex: none;
+  }
+  .lm-detail .at-model canvas {
+    grid-area: picture;
+    max-width: min(100%, 23dvh);
+  }
+  .lm-detail .at-angles {
+    grid-area: angles;
+    margin: 6px 0;
+  }
+  .lm-detail .at-model p {
+    grid-column: 1/-1;
+  }
+  .lm-detail .at-model p.at-inspiration {
+    grid-row: 5;
+  }
+  .lm-detail .at-model > p:last-child {
+    grid-row: 6;
+  }
+  .lm-detail .at-model > p[role='status'] {
+    grid-area: picture;
   }
 }
 @media (max-width: 370px) {

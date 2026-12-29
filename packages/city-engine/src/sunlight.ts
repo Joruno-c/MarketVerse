@@ -58,6 +58,7 @@ function sameDesign(a: Tower, b: Tower) {
       a.kind === b.kind &&
       a.sector === b.sector &&
       a.industry === b.industry &&
+      a.siteStudy === b.siteStudy &&
       a.market === b.market &&
       a.seed === b.seed)
   )

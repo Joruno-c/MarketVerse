@@ -55,7 +55,9 @@ const catalogue = topCompanies.map(
     const market: Venue =
       exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
     const id = [exchange, kind, symbol.replaceAll('$', '_'), currency[market]].join(':')
-    const design = companyDesign({ id, symbol, kind, market, sector: theme, industry: theme })
+    const listing = { id, symbol, kind, market, sector: theme, industry: theme }
+    const design = companyDesign({ ...listing, siteStudy: true })
+    const original = design?.site ? companyDesign(listing) : design
     return {
       id,
       market,
@@ -68,7 +70,18 @@ const catalogue = topCompanies.map(
       quotedStock: kind === 'stock',
       kind: 'stock' as const,
       site: design?.site,
-      key: [name, symbol, theme, exchange, intro, design?.title, design?.site, design?.section]
+      hasChoice: !!design?.site && !original?.site,
+      key: [
+        name,
+        symbol,
+        theme,
+        exchange,
+        intro,
+        design?.title,
+        design?.site,
+        original?.title,
+        original?.section,
+      ]
         .join(' ')
         .normalize('NFKC')
         .toLowerCase(),
@@ -77,9 +90,9 @@ const catalogue = topCompanies.map(
 )
 type Entry = (typeof catalogue)[number]
 
-function tower(q: Entry, i: number, rows: Entry[]): Tower {
+function tower(q: Entry, i: number, count: number, businessId?: string): Tower {
   return {
-    ...coordinate(i, rows.length, q.market === 'HK'),
+    ...coordinate(i, count, q.market === 'HK'),
     ...capDimensions(q.market, q.cap),
     id: q.id,
     symbol: q.symbol,
@@ -90,6 +103,7 @@ function tower(q: Entry, i: number, rows: Entry[]): Tower {
     market: q.market,
     seed: seedOf(q.id),
     rank: q.rank,
+    siteStudy: (q.hasChoice && businessId !== q.id) || undefined,
     changeMissing: true,
     change: 0,
     activity: 0,
@@ -111,7 +125,17 @@ function canLookup(q: Entry) {
   }
   return matchesInstrument(item) && investable(item) && (!phoneBuild || !!stockQueryCode(item))
 }
-function View({ q, t, lookup }: { q: Entry; t: Tower; lookup: () => void }) {
+function View({
+  q,
+  t,
+  lookup,
+  setStudy,
+}: {
+  q: Entry
+  t: Tower
+  lookup: () => void
+  setStudy: (site: boolean) => void
+}) {
   const design = companyDesign(t)!
   return (
     <section className="lm-detail" data-testid="landmark-detail">
@@ -153,12 +177,22 @@ function View({ q, t, lookup }: { q: Entry; t: Tower; lookup: () => void }) {
         <p className="lm-note lm-readonly">仅供查看市值快照，未接入单股查询。</p>
       )}
       <div className="at-model">
-        <h3>
+        {q.hasChoice && (
+          <div className="lm-editions" role="group" aria-label="建筑造型">
+            <button type="button" aria-pressed={!!t.siteStudy} onClick={() => setStudy(true)}>
+              实景取材
+            </button>
+            <button type="button" aria-pressed={!t.siteStudy} onClick={() => setStudy(false)}>
+              业务意象
+            </button>
+          </div>
+        )}
+        <h3 aria-live="polite">
           <Landmark size={16} />
           {design.title}
         </h3>
         <div className={'lm-basis' + (design.site ? ' from-site' : '')} data-testid="model-origin">
-          <span>{design.site ? '实景取材' : '业务意象'}</span>
+          {!q.hasChoice && <span>{design.site ? '实景取材' : '业务意象'}</span>}
           <strong>{design.site ?? [q.theme, design.section].filter(Boolean).join(' · ')}</strong>
         </div>
         <p className="at-inspiration">{design.inspiration}</p>
@@ -196,6 +230,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   const detail = useRef<HTMLDivElement>(null)
   const [companies, group] = useState(view?.companies ?? true)
   const [onlySites, selectSites] = useState(view?.onlySites ?? false)
+  const [businessId, setBusinessId] = useState(view?.businessId)
   useLayoutEffect(() => {
     if (!view) return
     if (list.current) list.current.scrollTop = view.listTop
@@ -218,12 +253,16 @@ export default function Landmarks({ market }: { market: Venue }) {
   )
   const rows = useMemo(() => {
     const term = query.normalize('NFKC').trim().toLowerCase()
-    return marketRows.filter(
+    const matches = marketRows.filter(
       (q) =>
         (!onlySites || !!q.site) &&
         (!theme || q.theme === theme) &&
         (!term || (term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term))),
     )
+    // Exact short tickers such as V, F and DE must not get buried among
+    // issuers whose English names happen to contain the same letters.
+    const exact = term && matches.find((q) => q.symbol.toLowerCase() === term)
+    return exact ? [exact] : matches
   }, [marketRows, theme, query, onlySites])
   const camera = useMemo(
     () => (command?.filter && rows.length === 1 ? { action: 'inspect' as const } : command),
@@ -239,7 +278,10 @@ export default function Landmarks({ market }: { market: Venue }) {
         : rows.slice(page * size, (page + 1) * size),
     [rows, page, size],
   )
-  const towers = useMemo(() => visible.map(tower), [visible])
+  const towers = useMemo(
+    () => visible.map((q, i) => tower(q, i, visible.length, businessId)),
+    [visible, businessId],
+  )
   const index = Math.max(
     0,
     visible.findIndex((q) => q.id === selected),
@@ -259,6 +301,7 @@ export default function Landmarks({ market }: { market: Venue }) {
       page,
       companies,
       onlySites,
+      businessId,
       focused,
       day,
       labels,
@@ -269,6 +312,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   }
   const pages = Math.max(1, size ? Math.ceil(rows.length / size) : 1)
   function reset(n = 0) {
+    setBusinessId(undefined)
     turn(n)
     pick('')
     isolate(false)
@@ -276,6 +320,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     if (list.current) list.current.scrollTop = 0
   }
   function selectBuilding(id: string) {
+    if (id !== businessId) setBusinessId(undefined)
     pick(id)
     isolate(true)
   }
@@ -529,7 +574,14 @@ export default function Landmarks({ market }: { market: Venue }) {
         )}
       </div>
       <div ref={detail} className={'lm-study' + (info ? ' open' : '')}>
-        {q && <View q={q} t={t} lookup={lookup} />}
+        {q && (
+          <View
+            q={q}
+            t={t}
+            lookup={lookup}
+            setStudy={(site) => setBusinessId(site ? undefined : q.id)}
+          />
+        )}
       </div>
     </div>
   )

@@ -22,13 +22,28 @@ export function departureTrack({
 export function modelKey(towers: Tower[]) {
   return JSON.stringify(
     towers.map(
-      ({ id, x, z, symbol, sector, industry, kind, market, width, seed, luxury, level }) => ({
+      ({
         id,
         x,
         z,
         symbol,
         sector,
         industry,
+        kind,
+        market,
+        width,
+        seed,
+        luxury,
+        level,
+        siteStudy,
+      }) => ({
+        id,
+        x,
+        z,
+        symbol,
+        sector,
+        industry,
+        siteStudy: siteStudy || undefined,
         kind,
         market,
         width,
@@ -107,6 +122,7 @@ export class TowerMotion {
         now.x === previous.x &&
         now.z === previous.z &&
         now.width === previous.width &&
+        now.siteStudy === previous.siteStudy &&
         now.seed === previous.seed
       const sameAppearance =
         samePlot &&

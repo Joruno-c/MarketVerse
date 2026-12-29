@@ -1264,7 +1264,7 @@ export function building(
     // Keep the lobby and structural awning in every state.
     // The extra frame is anchored at the edges of the original canopy.
     parts.push(...portalFrame(t, 0), ...portalFrame(t, 1))
-    const studio = company?.bespoke && t.symbol === 'MSFT' ? 'MSFT' : company?.plan
+    const studio = company?.bespoke && t.symbol === 'MSFT' && !company.plan ? 'MSFT' : company?.plan
     if (companyGrowth(studio, shapeBuilder())) return parts
 
     // These shafts start at the occupied floor. All four stay strictly

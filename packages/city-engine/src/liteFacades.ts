@@ -792,7 +792,11 @@ export class Facades {
       const company = tag ? undefined : companyPlan(t)
       const design = tag?.design ?? (company?.bespoke ? t.id : (company?.form ?? buildingDesign(t)))
       // The two resolver landmarks intentionally have opposite skylines.
-      const shape = design === '域名解析塔' ? design + '-' + t.symbol : design
+      const shape = t.siteStudy
+        ? design + '-site'
+        : design === '域名解析塔'
+          ? design + '-' + t.symbol
+          : design
       const key = shape + '-' + tint + '-' + size + '-' + Number(day)
       tag = { design, key, tint, size, day }
       this.designs.set(t, tag)
