@@ -1,11 +1,13 @@
 import { usaShape } from './usaShapes'
 import { chinaShape } from './chinaShapes'
+import { nextShape } from './nextShapes'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
   isCampusStudiesPlan,
   isUsaStudiesPlan,
   isChinaStudiesPlan,
+  isNextStudiesPlan,
   type SecondSitePlan,
 } from './secondSites'
 import { asiaAlternateShape } from './asiaAlternateShapes'
@@ -16,6 +18,7 @@ import type { SiteParts } from './siteParts'
 export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isUsaStudiesPlan(plan)) return usaShape(plan, model)
   if (isChinaStudiesPlan(plan)) return chinaShape(plan, model)
+  if (isNextStudiesPlan(plan)) return nextShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {

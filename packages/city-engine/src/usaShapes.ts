@@ -140,11 +140,13 @@ export function usaShape(plan: UsaStudiesPlan, model: SiteParts) {
       part(0, 0.235, 0.826, 0.72, { ...glass, cap: s.solid })
       for (const sign of signs) {
         const pillar = at(sign * 0.309, -0.076)
-        part(0.235, 1, 0.098, 0.212, { ...pillar, ...clear })
+        // Terminate at the soffit. A full-height pier shares three faces
+        // with the white canopy and flickers as the street camera moves.
+        part(0.235, 0.922, 0.098, 0.212, { ...pillar, ...clear })
         if (!simple) {
           const outside = at(0.318 * sign, 0.186)
-          part(0.235, 0.944, 0.047, 0.093, { ...outside, ...glass })
-          part(0.235, 0.944, 0.047, 0.093, { ...at(0.318 * sign, -0.241), ...glass })
+          part(0.235, 0.922, 0.047, 0.093, { ...outside, ...glass })
+          part(0.235, 0.922, 0.047, 0.093, { ...at(0.318 * sign, -0.241), ...glass })
           belt(0.736, 0.116, 0.254, { ...pillar, ...rail })
         }
       }

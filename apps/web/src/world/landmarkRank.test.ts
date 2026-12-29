@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { companyDesign } from '@marketverse/city-engine'
 import { rankDirectory, landmarkFor, rankLanding, searchedLandmark } from './landmarkRank'
 
 const all = rankDirectory()
@@ -31,6 +32,31 @@ it('按挂牌和按公司两种口径都能进入正确的街区，不把榜外�
   expect(landmarkFor(symbol('0087.HK'))).toMatchObject({ companies: false, rank: 227, page: 9 })
   expect(landmarkFor(symbol('1117.HK'))).toMatchObject({ companies: true, rank: 500, page: 19 })
 })
+it('三地前 50 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {
+  for (const market of ['US', 'CN', 'HK'] as const) {
+    const rows = all.filter((s) => s.market === market)
+    const sourced = new Set<string>()
+    for (const entry of rows) {
+      const design = companyDesign({
+        ...entry,
+        sector: entry.theme,
+        industry: entry.theme,
+        siteStudy: true,
+      })
+      if (design?.site) sourced.add(entry.id)
+      if (entry.kind !== 'stock') expect(landmarkFor(entry)).toBeUndefined()
+    }
+    expect(sourced.size).toBeGreaterThanOrEqual({ US: 71, CN: 54, HK: 68 }[market])
+    for (const group of [
+      rows.filter((q) => q.rank <= 50),
+      rows.filter((q) => q.companyRank && q.companyRank <= 50),
+    ]) {
+      expect(group).toHaveLength(50)
+      for (const entry of group) expect(sourced.has(entry.id), entry.id).toBe(true)
+    }
+  }
+})
+
 it('不凭名称跳到另一交易所、币种、证券类型或另一市场', () => {
   const q = symbol('0700.HK')
   for (const dif of [
