@@ -43,7 +43,22 @@ export interface CityProps {
   /** Visible native WebViews may wait a long time for the first animation callback. */
   ensureFirstPaint?: boolean
   /** Local first-frame diagnostic, never called on subsequent draws. */
-  firstLayer?: (name: 'start' | 'ground' | 'street' | 'towers' | 'effects' | 'fallback') => void
+  firstLayer?: (
+    name:
+      | 'start'
+      | 'layout'
+      | 'blocks'
+      | 'brushes'
+      | 'paving'
+      | 'gardens'
+      | 'plots'
+      | 'trees'
+      | 'ground'
+      | 'street'
+      | 'towers'
+      | 'effects'
+      | 'fallback',
+  ) => void
   viewKey?: string
   /** In the standalone architectural viewer, use the full available height. */
   study?: number

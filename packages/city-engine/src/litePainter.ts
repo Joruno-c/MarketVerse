@@ -460,7 +460,9 @@ export function mount(
       } else {
         if (fk !== floorKey) {
           floorKey = fk
-          liveLights = ground(prepare(base, w, h), f, rim, moving || retract < 1)
+          const pavement = prepare(base, w, h)
+          stage?.('layout')
+          liveLights = ground(pavement, f, rim, moving || retract < 1, stage)
         }
         // While prices or activity are easing, relight just the occupied
         // lots. Bake the final light into the terrain once, before resting.

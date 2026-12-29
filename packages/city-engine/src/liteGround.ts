@@ -611,11 +611,14 @@ function detailed(
   deferred?: RimLot[],
   live = false,
   owner?: Context,
+  stage?: CityProps['firstLayer'],
 ) {
   const { scale, p } = f
   if (scale <= 0 || f.radius <= 0) return
   const visible = plots(f)
+  stage?.('blocks')
   const tiles = atlas(ctx, p, scale > 90, owner)
+  stage?.('brushes')
   const r = f.radius + pitch * 0.5
   const coast = !inland(f, r - 2 / scale)
   ctx.save()
@@ -678,7 +681,9 @@ function detailed(
     ctx.restore()
   }
   if (p.scene === 'HK' && !p.personal) port(ctx, f)
+  stage?.('paving')
   for (const o of visible) tile(ctx, f, o, tiles)
+  stage?.('gardens')
   if (p.weather === 'snow' || p.weather === 'rain') {
     ctx.fillStyle = p.weather === 'snow' ? '#d7e3f25c' : '#3d75a71f'
     ctx.fillRect(-r, -r, 2 * r, 2 * r)
@@ -750,6 +755,7 @@ function detailed(
     )
   }
   ctx.restore()
+  stage?.('plots')
   const rim = deferred ?? []
   for (const o of visible) {
     if (o.lot && !f.quick) rim.push({ x: o.x, z: o.z, lot: o.lot })
@@ -785,6 +791,7 @@ function detailed(
     }
   }
   if (!deferred && rim.length) drawRim(ctx, f, rim)
+  stage?.('trees')
   if (!f.quick && (coast || !inland(f, r - 2.67 * pitch))) {
     // Give the patch a shallow mist towards its outer rows. A projected
     // gradient follows the world boundary as the view turns around it.
@@ -855,9 +862,15 @@ function survey(ctx: Context, f: GroundFrame, owner?: Context) {
   surveys.set(ctx, { id, sheet })
   return sheet
 }
-export function ground(ctx: Context, f: GroundFrame, rim?: RimLot[], live = false) {
+export function ground(
+  ctx: Context,
+  f: GroundFrame,
+  rim?: RimLot[],
+  live = false,
+  stage?: CityProps['firstLayer'],
+) {
   if (rim) rim.length = 0
-  if (!f.quick) return detailed(ctx, f, rim, live)
+  if (!f.quick) return detailed(ctx, f, rim, live, undefined, stage)
   movingGround(ctx, f)
 }
 export function movingGround(ctx: Context, f: GroundFrame, owner?: Context) {

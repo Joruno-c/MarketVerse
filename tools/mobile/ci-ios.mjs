@@ -49,7 +49,8 @@ function command(path, args, timeout = 130000) {
   }
   return r.stdout.trim()
 }
-const sim = (...args) => command('xcrun', ['simctl', ...args], 260000)
+const sim = (...args) =>
+  command('xcrun', ['simctl', ...args], args[0] === 'bootstatus' ? 480000 : 260000)
 const xcode = (kind, check = false) => {
   const sdk = kind === 'device' ? 'iphoneos' : 'iphonesimulator'
   const output = join(folder, 'build-' + kind)
@@ -121,8 +122,12 @@ try {
   log('模拟器', os, profile.name)
   id = sim('create', 'MarketVerseTest', profile.deviceTypeIdentifier, os)
   if (!/^[A-F0-9-]{36}$/i.test(id)) throw Error('未获取到新模拟器的标识符')
+  // The new iOS image migrates system data before our app is installed.
+  // Keep simulator provisioning separate from the application timers.
+  const booting = Date.now()
   sim('boot', id)
   sim('bootstatus', id, '-b')
+  log('模拟器系统启动完成，尚未安装应用', Date.now() - booting, 'ms')
   for (const updated of [false, true]) {
     sim('install', id, tests)
     const data = sim('get_app_container', id, identity, 'data')

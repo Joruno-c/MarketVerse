@@ -176,6 +176,32 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
     await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
   }
   await loaded()
+  // Only this case runs without Playwright's simulated performance clock.
+  if (holdFrames) {
+    const marks = await page.evaluate(() =>
+      [
+        'start',
+        'layout',
+        'blocks',
+        'brushes',
+        'paving',
+        'gardens',
+        'plots',
+        'trees',
+        'ground',
+        'street',
+        'towers',
+        'effects',
+      ].map((name) => {
+        const items = window.performance.getEntriesByName('paint-' + name)
+        return items.length === 1 ? items[0].startTime : -1
+      }),
+    )
+    assert(
+      marks.every((t, i) => t >= 0 && (!i || t >= marks[i - 1])),
+      '首帧分层时间缺失或倒序',
+    )
+  }
   if (animated) {
     const initial = await page.evaluate(() => window.firstState)
     assert.equal(initial.settled, 'true', '首帧不应从占位楼高开始假动画')
