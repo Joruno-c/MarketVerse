@@ -8,7 +8,14 @@ import {
   stockQueryCode,
   type AShareResult,
 } from '@marketverse/market-engine/public'
-import { classified, type FxSnapshot, type RealRow, type WorldBatch } from '@marketverse/shared'
+import {
+  classified,
+  type FxSnapshot,
+  type Instrument,
+  type RealRow,
+  type WorldBatch,
+} from '@marketverse/shared'
+import { SharedReads } from './sharedReads'
 import { phoneListings, phonePairs } from './listings'
 import { limitDelay, nativeGet, publicRequest, StockBudget } from './requests'
 
@@ -32,6 +39,8 @@ export class PhoneQuotes {
   private readonly cache = new Map<string, { value: AShareResult; at: number }>()
   private readonly versions = { US: 1, HK: 1, CN: 1 }
   private readonly budget: StockBudget
+  private readonly stockReads = new SharedReads<AShareResult>()
+  private readonly currencyReads = new SharedReads<FxSnapshot>()
   private fx?: { value: FxSnapshot; at: number }
   private fxWait = 0
   private ohlcWait = 0
@@ -97,6 +106,14 @@ export class PhoneQuotes {
     this.prune(m, now)
     const cached = this.cache.get(id)
     if (cached && now - cached.at < minute) return cached.value
+    return this.stockReads.read(id, signal, (shared) => this.fetchStock(m, item, code, shared))
+  }
+
+  private async fetchStock(m: Venue, item: Instrument, code: string, signal: AbortSignal) {
+    const { id } = item
+    const now = Date.now()
+    const initial = expectedStockSession(m, now)
+    if (!initial) throw offline()
     this.budget.reserve(now)
     const response = await nativeGet('stock/' + code, signal)
     if (response.status === 429 || response.headers.has('Retry-After')) {
@@ -113,10 +130,13 @@ export class PhoneQuotes {
       throw new ProviderError('throttled', wait)
     }
     signal.throwIfAborted()
-    const value = parseAShare(item, raw, Date.now())
-    // If two views ask for the same counter, a late response cannot overwrite
-    // a request that was started later, including within the same trading day.
-    if ((this.cache.get(id)?.at ?? 0) > now) throw offline()
+    // The provider gives a date only. Never promote an intraday packet
+    // that was in flight at the close into a final daily candle.
+    const end = Date.now()
+    const session = expectedStockSession(m, end)
+    if (end < now || !session || initial.day !== session.day || initial.partial !== session.partial)
+      throw offline()
+    const value = parseAShare(item, raw, end)
     this.cache.set(id, { value, at: now })
     this.versions[m]++
     return value
@@ -125,6 +145,11 @@ export class PhoneQuotes {
   private async currency(signal: AbortSignal) {
     const now = Date.now()
     if (this.fx && now >= this.fx.at && now - this.fx.at < 5 * minute) return this.fx.value
+    return this.currencyReads.read('fx', signal, (shared) => this.fetchCurrency(shared))
+  }
+
+  private async fetchCurrency(signal: AbortSignal) {
+    const now = Date.now()
     if (now < this.fxWait) throw new ProviderError('throttled', this.fxWait - now)
     try {
       const value = await fetchFx(publicRequest(signal), now)

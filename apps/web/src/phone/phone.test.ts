@@ -160,6 +160,121 @@ describe('手机公开行情', () => {
     expect(JSON.stringify([...db.db])).not.toMatch(/AAPL|0700|600519|108\.62|asset|symbol|price/)
   })
 
+  it('两处同时查同一挂牌只占一次额度，一处退出仍允许另一处查看，目录只更新一次', async () => {
+    const db = mockStorage()
+    const client = new PhoneQuotes(db)
+    const first = new AbortController(),
+      second = new AbortController()
+    const a = client.read(stock('HK', tencent), first.signal)
+    const b = client.read(stock('HK', tencent), second.signal)
+    await Promise.resolve()
+    expect(http).toHaveBeenCalledTimes(1)
+    first.abort()
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' })
+    expect(http.mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect((await b).ok).toBe(true)
+    expect(client.board('HK', 0, at)).toMatchObject({ priced: 1, cursor: 2 })
+    expect((await client.read(stock('US', apple), second.signal)).ok).toBe(true)
+    expect((await client.read(stock('CN', cn), second.signal)).status).toBe(429)
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
+  it('同一事件内取消不发请求，全员退出中止已发请求，旧响应不能删掉后来的请求或回填报价', async () => {
+    const client = new PhoneQuotes(mockStorage()),
+      path = stock('US', apple)
+    const ctrl = new AbortController()
+    const pre = client.read(path, ctrl.signal)
+    ctrl.abort()
+    await expect(pre).rejects.toMatchObject({ name: 'AbortError' })
+    expect(http).not.toHaveBeenCalled()
+    function pending() {
+      let resolve!: (r: Response) => void
+      const promise = new Promise<Response>((done) => {
+        resolve = done
+      })
+      return { resolve, promise }
+    }
+    const late = pending(),
+      fresh = pending()
+    http.mockImplementationOnce(() => late.promise).mockImplementationOnce(() => fresh.promise)
+    const one = new AbortController(),
+      two = new AbortController(),
+      last = new AbortController()
+    const a = client.read(path, one.signal)
+    const b = client.read(path, two.signal)
+    await Promise.resolve()
+    expect(http).toHaveBeenCalledTimes(1)
+    one.abort()
+    two.abort()
+    expect(http.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    const c = client.read(path, last.signal)
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(b).rejects.toMatchObject({ name: 'AbortError' })
+    late.resolve(Response.json(packet))
+    await new Promise<void>((done) => setTimeout(done, 0))
+    expect(client.board('US', 0, at).priced).toBe(0)
+    const d = client.read(path, last.signal)
+    fresh.resolve(Response.json({ ...packet, data: packet.data.map((r) => ({ ...r, last: 111 })) }))
+    for (const res of await Promise.all([c, d])) expect((await res.json()).quote.price).toBe(111)
+    expect(client.board('US', 0, at)).toMatchObject({ priced: 1, cursor: 2 })
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
+  it('并发查价共用来源等待时限，失败后到期可重查', async () => {
+    const client = new PhoneQuotes(mockStorage())
+    const signal = new AbortController().signal
+    const ask = () => client.read(stock('CN', cn), signal)
+    http.mockResolvedValueOnce(
+      Response.json({}, { status: 429, headers: { 'Retry-After': '128' } }),
+    )
+    const failed = await Promise.all([ask(), ask(), ask()])
+    expect(failed.map((r) => r.status)).toEqual([429, 429, 429])
+    expect(http).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(at + 127999)
+    expect((await ask()).status).toBe(429)
+    vi.setSystemTime(at + 128000)
+    expect((await ask()).ok).toBe(true)
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['US', apple, '2026-12-18T21:00:00Z'],
+    ['HK', tencent, '2026-12-18T08:10:00Z'],
+    ['CN', cn, '2026-12-18T07:00:00Z'],
+    ['CN', cn, '2026-12-18T01:30:00Z'],
+  ])('%s 的请求跨开盘或收盘边界 %s %s 时丢弃旧口径，重新取价才能写入', async (m, id, iso) => {
+    const boundary = Date.parse(iso),
+      market = m as 'US' | 'CN' | 'HK'
+    vi.setSystemTime(boundary - 100)
+    const client = new PhoneQuotes(mockStorage()),
+      signal = new AbortController().signal
+    http.mockImplementationOnce(async () => {
+      vi.setSystemTime(boundary)
+      return Response.json(packet)
+    })
+    expect((await client.read(stock(m, id), signal)).status).toBe(503)
+    expect(client.board(market, 0, boundary)).toMatchObject({ priced: 0, cursor: 1 })
+    const current = await client.read(stock(m, id), signal)
+    expect(current.ok).toBe(true)
+    expect((await current.json()).quote.source).toContain(
+      iso.includes('T01:30') ? '盘中' : '交易日',
+    )
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
+  it('多次读取同一外汇源共享一次请求，取消与错误独立处理', async () => {
+    const client = new PhoneQuotes(mockStorage()),
+      ctrl = new AbortController()
+    const path = '/api/markets/FX'
+    http.mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '45' } }))
+    const [a, b] = await Promise.all([
+      client.read(path, ctrl.signal),
+      client.read(path, ctrl.signal),
+    ])
+    expect([a.status, b.status]).toEqual([429, 429])
+    expect(http).toHaveBeenCalledTimes(1)
+  })
+
   it('脚本单日额度与源端退避中较晚的一项生效', () => {
     const db = mockStorage()
     db.setItem(
