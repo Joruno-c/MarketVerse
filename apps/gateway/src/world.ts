@@ -4,6 +4,7 @@ import {
   zeroTurnoverOn,
   canCheckSnapshot,
   type MarketCheck,
+  type StockGroup,
   hkRestrictedCounter,
   restrictedUSCounter,
   calendarListing,
@@ -28,6 +29,8 @@ import {
   parseQuoteFile,
   QuoteFileError,
   ashareQuote,
+  ashareGroup,
+  sameStockSession,
   expectedStockSession,
   checkSnapshots,
   PersonalQuotes,
@@ -156,7 +159,13 @@ export class World {
     {
       until: number
       promise: Promise<
-        WorldHistory | RealRow[] | RealRow | AShareResult | DividendCalendar | CryptoVenueReport
+        | WorldHistory
+        | RealRow[]
+        | RealRow
+        | AShareResult
+        | StockGroup
+        | DividendCalendar
+        | CryptoVenueReport
       >
     }
   >()
@@ -594,11 +603,15 @@ export class World {
   async detail(
     m: Market,
     mode: WorldSource,
-    type: 'history' | 'quotes' | 'stock' | 'personal' | 'intraday' | 'calendar' | 'venues',
+    type:
+      'history' | 'quotes' | 'stock' | 'stocks' | 'personal' | 'intraday' | 'calendar' | 'venues',
     ids: string[],
   ) {
     if (mode === 'file' || mode === 'paprika' || bondDirectory(mode)) throw blocked()
     if (type === 'venues' && (mode !== 'public' || m !== 'CRYPTO')) throw blocked()
+    const stock = type === 'stock' || type === 'stocks'
+    if (type === 'stocks' && (m === 'CRYPTO' || mode !== 'public' || ids.length < 2))
+      throw blocked()
     const now = Date.now()
     const session = () => {
       if (mode !== 'kraken') return this.opened(m, mode)
@@ -616,7 +629,7 @@ export class World {
     const w = session()
     if (
       !ids.length ||
-      ids.length > (type === 'quotes' ? 100 : 1) ||
+      ids.length > (type === 'quotes' ? 100 : type === 'stocks' ? 5 : 1) ||
       new Set(ids).size !== ids.length
     )
       throw blocked()
@@ -632,9 +645,7 @@ export class World {
     const direct = type === 'personal' || type === 'intraday'
     if (type === 'intraday' && m !== 'HK') throw blocked()
     const sessionKey =
-      (direct || type === 'stock') && (m === 'HK' || m === 'US')
-        ? expectedStockSession(m, now)
-        : undefined
+      (direct || stock) && m !== 'CRYPTO' ? expectedStockSession(m, now) : undefined
     const day = sessionKey && new Date(sessionKey.day).toISOString().slice(0, 10)
     if (type === 'intraday' && (!day || !canCheckSnapshot(list[0], day))) throw blocked()
     if (direct && day && zeroTurnoverOn(list[0], day)) throw blocked()
@@ -650,7 +661,7 @@ export class World {
         (type === 'personal' && m === 'HK' && sessionKey?.partial))
     )
       throw blocked()
-    if (type === 'stock' && list[0].usNonCommon) throw blocked()
+    if (stock && list.some((i) => i.usNonCommon)) throw blocked()
     const key = JSON.stringify([
       m,
       type,
@@ -664,13 +675,16 @@ export class World {
         : null,
       direct
         ? [mode, revision, day]
-        : type === 'stock'
+        : stock
           ? [
               day ?? null,
-              list[0].hkIndication?.basis,
-              list[0].hkIndication?.date,
-              list[0].usGap?.reason,
-              list[0].usGap?.date,
+              sessionKey?.partial ?? null,
+              ...list.map((i) => [
+                i.hkIndication?.basis,
+                i.hkIndication?.date,
+                i.usGap?.reason,
+                i.usGap?.date,
+              ]),
             ]
           : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
       ...list.map((q) => [q.id, q.isin ?? null, q.ref ?? null, direct ? q.name : null]),
@@ -745,20 +759,55 @@ export class World {
           throw new ProviderError('offline')
         return row
       }
-      if (type === 'stock') {
-        const item = list[0]
-        if (!investable(item) || item.kind !== 'stock') throw blocked()
-        const reply = await ashareQuote(instrumentOf(item), this.request, now)
-        const counter = this.opened(m, mode).items.get(item.id)
-        if (
-          !counter ||
-          counter.isin !== item.isin ||
-          counter.ref !== item.ref ||
-          zeroTurnoverOn(counter, reply.day) ||
-          !trustedPrice(reply.quote, item.id)
-        )
-          throw new ProviderError('offline')
-        return reply
+      if (stock) {
+        if (!day) throw blocked()
+        const targets = list.map((i) => {
+          if (!investable(i) || i.kind !== 'stock' || i.market !== m) throw blocked()
+          return instrumentOf(i)
+        })
+        const { results: rows, gaps }: StockGroup =
+          type === 'stocks'
+            ? await ashareGroup(targets, this.request, now)
+            : { results: [await ashareQuote(targets[0], this.request, now)], gaps: [] }
+        if (!sameStockSession(m, now, Date.now())) throw new ProviderError('offline')
+        const current = this.opened(m, mode)
+        const seen = new Set<string>()
+        const checked = rows.filter((reply) => {
+          const id = reply.quote.id
+          const item = list.find((i) => i.id === id)
+          if (!item || seen.has(id)) throw new ProviderError('offline')
+          seen.add(id)
+          const counter = current.items.get(id)
+          return (
+            !!counter &&
+            counter.market === item.market &&
+            counter.kind === 'stock' &&
+            counter.exchange === item.exchange &&
+            counter.currency === item.currency &&
+            counter.symbol === item.symbol &&
+            counter.isin === item.isin &&
+            counter.ref === item.ref &&
+            !counter.usNonCommon &&
+            !hkRestrictedCounter(counter) &&
+            !restrictedUSCounter(counter) &&
+            reply.day === day &&
+            !zeroTurnoverOn(counter, day) &&
+            trustedPrice(reply.quote, id)
+          )
+        })
+        if (type === 'stocks') {
+          const omitted = [...gaps]
+          for (const gap of gaps) {
+            if (seen.has(gap.id) || !ids.includes(gap.id)) throw new ProviderError('offline')
+            seen.add(gap.id)
+          }
+          if (seen.size !== ids.length) throw new ProviderError('offline')
+          for (const r of rows)
+            if (!checked.includes(r)) omitted.push({ id: r.quote.id, reason: 'unverified' })
+          return { results: checked, gaps: omitted }
+        }
+        if (!checked.length) throw new ProviderError('offline')
+        return checked[0]
       }
       if (type === 'history') {
         if (mode === 'kraken') {
@@ -786,7 +835,7 @@ export class World {
           ? lifetime
           : type === 'intraday'
             ? 60_000
-            : type === 'stock' || type === 'personal' || type === 'venues'
+            : stock || type === 'personal' || type === 'venues'
               ? 300_000
               : 60_000)
       return value

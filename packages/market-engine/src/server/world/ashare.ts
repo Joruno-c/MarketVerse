@@ -2,6 +2,7 @@ import type { Instrument } from '@marketverse/shared'
 import { ProviderError } from '../../provider'
 import { MINUTE } from '../../session'
 import { parseAShare, stockQueryCode, type AShareResult } from '../../stockSession'
+import { parseStockGroup, stockGroupCodes } from '../../stockGroup'
 import { positive, record, worldJson } from './usTransport'
 
 export { expectedStockSession, parseAShare, type AShareResult } from '../../stockSession'
@@ -24,13 +25,7 @@ function reserve() {
   dispatched.push(ts)
 }
 
-export async function ashareQuote(
-  item: Instrument,
-  request: typeof fetch,
-  now: number,
-): Promise<AShareResult> {
-  const ticker = stockQueryCode(item)
-  if (!ticker) throw new ProviderError('unsupported')
+async function query(ticker: string, request: typeof fetch, now: number): Promise<unknown> {
   const url = new URL('https://api.ashareapi.com/v1/quote')
   url.searchParams.set('code', ticker)
   try {
@@ -45,9 +40,28 @@ export async function ashareQuote(
       blockedUntil = Math.max(blockedUntil, Date.now() + wait)
       throw new ProviderError('throttled', wait)
     }
-    return parseAShare(item, raw, now)
+    return raw
   } catch (e) {
     if (e instanceof ProviderError) throw e
     throw new ProviderError('offline')
   }
+}
+
+export async function ashareQuote(
+  item: Instrument,
+  request: typeof fetch,
+  now: number,
+): Promise<AShareResult> {
+  const ticker = stockQueryCode(item)
+  if (!ticker) throw new ProviderError('unsupported')
+  return parseAShare(item, await query(ticker, request, now), now)
+}
+
+export async function ashareGroup(
+  items: readonly Instrument[],
+  request: typeof fetch,
+  now: number,
+) {
+  const codes = stockGroupCodes(items)
+  return parseStockGroup(items, await query(codes.join(','), request, now), now)
 }

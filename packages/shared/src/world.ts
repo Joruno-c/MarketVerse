@@ -283,6 +283,10 @@ export function supportsReferenceBars(item: WorldItem) {
       (item.market === 'HK' && item.currency === 'HKD'))
   )
 }
+export interface StockGroup {
+  results: StockSnapshot[]
+  gaps: { id: string; reason: 'empty' | 'range' | 'day' | 'zero' | 'unverified' }[]
+}
 export interface StockSnapshot {
   quote: RealRow
   history: WorldHistory

@@ -71,10 +71,14 @@ export function expectedStockSession(m: Region, now: number) {
   }
 }
 
-function flagged(row: Record<string, unknown>) {
+export function stockFlagged(row: Record<string, unknown>) {
   return ['stale', 'degraded', 'suspended', 'halted', 'paused'].some(
     (key) => row[key] !== undefined && row[key] !== false,
   )
+}
+
+export function outsideRange(open: number, high: number, low: number, last: number) {
+  return Math.max(open, last) > high || Math.min(open, last) < low
 }
 
 function bar(row: Record<string, unknown>) {
@@ -93,9 +97,8 @@ function bar(row: Record<string, unknown>) {
     !amount ||
     !Number.isSafeInteger(raw) ||
     high >= 1e9 ||
-    Math.max(open, price) > high ||
-    Math.min(open, price) < low ||
-    flagged(row)
+    outsideRange(open, high, low, price) ||
+    stockFlagged(row)
   )
     return
   // Volume is documented in 100-share lots, but the US and HK responses observed
@@ -119,7 +122,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
     !record(raw) ||
     raw.ok !== true ||
     raw.endpoint !== 'quote' ||
-    flagged(raw) ||
+    stockFlagged(raw) ||
     !Array.isArray(raw.data) ||
     raw.data.length < 1 ||
     raw.data.length > 30

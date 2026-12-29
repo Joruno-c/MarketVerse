@@ -1,5 +1,6 @@
 // Public, credential-free subset. No gateway, file transport or secret reader.
 // Only the optional mobile build imports this entry.
+export { parseStockGroup, stockGroupCodes, sameStockSession } from './stockGroup'
 export {
   expectedStockSession,
   parseAShare,

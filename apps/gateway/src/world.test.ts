@@ -12,6 +12,7 @@ import type {
 import { ProviderError } from '@marketverse/market-engine'
 import {
   ashareQuote,
+  ashareGroup,
   cryptoVenues,
   dividendCalendar,
   filingReports,
@@ -41,6 +42,7 @@ vi.mock('./exchangeFiles', () => ({ readLocalFile: vi.fn(), readExchangeFiles: v
 vi.mock('@marketverse/market-engine/server', async (load) => ({
   ...(await load<typeof import('@marketverse/market-engine/server')>()),
   ashareQuote: vi.fn(),
+  ashareGroup: vi.fn(),
   cryptoVenues: vi.fn(),
   krakenHistory: vi.fn(),
   dividendCalendar: vi.fn(),
@@ -91,6 +93,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(start)
   stockRequest.mockReset()
+  vi.mocked(ashareGroup).mockReset()
   vi.mocked(cryptoVenues).mockReset()
   vi.mocked(dividendCalendar).mockReset()
   vi.mocked(filingReports).mockReset()
@@ -1416,5 +1419,73 @@ describe('按公开目录核验延迟快照和跟踪成交', () => {
       quote: undefined,
     })
     expect(observe).toHaveBeenCalledOnce()
+  })
+})
+
+describe('主动合查公开日线', () => {
+  const a = asset('AAA'),
+    b = asset('BBB')
+  const route = (...ids: string[]) =>
+    '/api/world/US/stocks?mode=public&ids=' + encodeURIComponent(ids.join(','))
+  const snap = (id: string) => ({ quote: quote(id, 14), day: '2026-12-11', history: history() })
+  it('只在已打开的同市场公开目录中按 ID 解析两至五只，不联系个人来源', async () => {
+    const { call, opened } = setup({}, { us: 'synthetic-private' })
+    const path = route(a.id, b.id)
+    vi.mocked(ashareGroup).mockResolvedValue({ gaps: [], results: [snap(b.id), snap(a.id)] })
+    expect((await call(path)).status).not.toBe(200)
+    await opened()
+    for (const invalid of [
+      route(a.id),
+      route(a.id, a.id),
+      route(a.id, b.id, asset('CCC').id),
+      route(a.id, b.id, 'x', 'y', 'z', 'w'),
+      path.replace('public', 'east'),
+      path.replace('stocks', 'stock'),
+      path.replace('/US/', '/CRYPTO/'),
+      path.replace('public', 'sample'),
+    ]) {
+      expect((await call(invalid)).status, invalid).not.toBe(200)
+    }
+    expect(ashareGroup).not.toHaveBeenCalled()
+    const [first, second] = await Promise.all([call(path), call(path)])
+    expect(first.status).toBe(200)
+    expect(first.body).toEqual({ gaps: [], results: [snap(b.id), snap(a.id)] })
+    expect(first.text).not.toContain('synthetic-private')
+    expect(second.body).toEqual(first.body)
+    expect(ashareGroup).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(ashareGroup).mock.calls[0][0].map((i) => i.id)).toEqual([a.id, b.id])
+    expect(stockRequest).not.toHaveBeenCalled()
+  })
+  it('无权核验的柜台不会整组出站，未知或重复返回不能计作成功', async () => {
+    const marked = { ...b, usNonCommon: 'preferred' as const }
+    const blocked = setup({ book: async () => book([a, marked]) })
+    await blocked.opened()
+    const path = route(a.id, b.id)
+    expect((await blocked.call(path)).status).not.toBe(200)
+    expect(ashareGroup).not.toHaveBeenCalled()
+    const { call, opened } = setup()
+    await opened()
+    vi.mocked(ashareGroup)
+      .mockResolvedValueOnce({ gaps: [], results: [snap(a.id), snap(a.id)] })
+      .mockResolvedValueOnce({ gaps: [], results: [snap(a.id), snap('wrong')] })
+    expect((await call(path)).status).not.toBe(200)
+    expect((await call(route(b.id, a.id))).status).not.toBe(200)
+    expect(ashareGroup).toHaveBeenCalledTimes(2)
+  })
+  it('收盘前的缓存和在途单股均不当成收盘行情', async () => {
+    vi.setSystemTime(start - 5000)
+    const { call, opened } = setup()
+    await opened()
+    const path = route(a.id, b.id)
+    const wait = deferred<ReturnType<typeof snap>>()
+    stockRequest.mockReturnValueOnce(wait.promise)
+    vi.mocked(ashareGroup).mockResolvedValue({ gaps: [], results: [snap(a.id), snap(b.id)] })
+    expect((await call(path)).status).toBe(200)
+    const single = call(route(a.id).replace('stocks', 'stock'))
+    await advance(6000)
+    wait.resolve(snap(a.id))
+    expect((await single).status).not.toBe(200)
+    expect((await call(path)).status).toBe(200)
+    expect(ashareGroup).toHaveBeenCalledTimes(2)
   })
 })
