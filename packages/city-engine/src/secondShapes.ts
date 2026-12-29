@@ -1,9 +1,11 @@
 import { usaShape } from './usaShapes'
+import { chinaShape } from './chinaShapes'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
   isCampusStudiesPlan,
   isUsaStudiesPlan,
+  isChinaStudiesPlan,
   type SecondSitePlan,
 } from './secondSites'
 import { asiaAlternateShape } from './asiaAlternateShapes'
@@ -13,6 +15,7 @@ import type { SiteParts } from './siteParts'
 // parcel dimensions are still supplied by the same shape builder.
 export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isUsaStudiesPlan(plan)) return usaShape(plan, model)
+  if (isChinaStudiesPlan(plan)) return chinaShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
