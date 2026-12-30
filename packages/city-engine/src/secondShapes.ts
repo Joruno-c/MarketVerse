@@ -11,6 +11,12 @@ import { orchardShape } from './orchardShapes'
 import { viaductShape } from './viaductShapes'
 import { harbourShape } from './harbourShapes'
 import { quayShape } from './quayShapes'
+import { crescentShape } from './crescentShapes'
+import { isCrescentStudiesPlan } from './crescentSites'
+import { tideShape } from './tideShapes'
+import { isTideStudiesPlan } from './tideSites'
+import { crownShape } from './crownShapes'
+import { isCrownStudiesPlan } from './crownSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -49,6 +55,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isViaductStudiesPlan(plan)) return viaductShape(plan, model)
   if (isHarbourStudiesPlan(plan)) return harbourShape(plan, model)
   if (isQuayStudiesPlan(plan)) return quayShape(plan, model)
+  if (isCrescentStudiesPlan(plan)) return crescentShape(plan, model)
+  if (isTideStudiesPlan(plan)) return tideShape(plan, model)
+  if (isCrownStudiesPlan(plan)) return crownShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
