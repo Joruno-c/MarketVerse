@@ -1,3 +1,9 @@
+declare global {
+  interface Window {
+    marketVerseMarks?: Promise<ImageBitmap | undefined>
+  }
+}
+
 // Separate Vite mode, never enabled by a URL, a portfolio or local storage.
 // Rollup removes the native-only adapter from the desktop production build.
 export const phoneBuild = import.meta.env?.MODE === 'phone'

@@ -50,7 +50,13 @@ const days = (symbol) =>
     ]
   })
 
-async function open(width = 390, height = 844, animated = false, holdFrames = false) {
+async function open(
+  width = 390,
+  height = 844,
+  animated = false,
+  holdFrames = false,
+  noBitmap = false,
+) {
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width, height },
@@ -62,6 +68,11 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
   })
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => issues.push(e.message))
+  if (noBitmap)
+    await page.addInitScript(() => {
+      window.createImageBitmap = undefined
+    })
+  let sprites = 0
   const loadedCode = new Set()
   const calls = [],
     streams = { opened: 0, closed: 0, symbols: [] }
@@ -110,6 +121,7 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
       return blocked()
     if (assets.has(name)) {
       if (name.endsWith('.js')) loadedCode.add(name)
+      if (name.endsWith('.webp')) sprites++
       return r.fulfill({ path: assertFile(join(webOutput, 'web'), name) })
     }
     const route = name.slice('__feed/'.length)
@@ -193,6 +205,12 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
     await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
   }
   await loaded()
+  // The first software blit must not trigger a second sheet request.
+  if (!noBitmap) {
+    assert.equal(sprites, 1)
+    const width = await page.evaluate(async () => (await window.marketVerseMarks)?.width)
+    assert.equal(width, 36 * 48, '手机应从安装包并行解码公司标识')
+  }
   // The no-frame test uses native performance marks.
   if (holdFrames) {
     const marks = await page.evaluate(() =>
@@ -354,6 +372,14 @@ async function startupRecovery(stalled = false, boundary = false) {
   log('手机脚本中断后仅允许本机资源，重新打开保留已保存的城市')
 }
 
+async function ordinaryImage() {
+  const { page, city, calls } = await open(390, 844, false, false, true)
+  assert(await page.evaluate(() => !window.marketVerseMarks))
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('旧版 WebView 缺少位图接口时可使用本机图片启动')
+}
 async function lateFrame() {
   const { page, city } = await open(402, 874, true, true)
   const first = await page.evaluate(() => {
@@ -764,6 +790,7 @@ async function crypto() {
 try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
+  await ordinaryImage()
   await recoverCanvas()
   await offlineStudy()
   await missingStudy()

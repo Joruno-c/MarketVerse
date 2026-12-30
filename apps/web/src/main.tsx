@@ -11,7 +11,7 @@ import { phoneBuild } from './phone/runtime'
 
 if (phoneBuild) performance.mark('city-modules')
 const ready = phoneBuild
-  ? Promise.all([prepareStockMarks(), prepareLiteCity()])
+  ? Promise.all([prepareStockMarks(window.marketVerseMarks), prepareLiteCity()])
   : prepareStockMarks()
 const root = createRoot(document.getElementById('root')!)
 void ready.then(

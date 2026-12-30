@@ -3,6 +3,28 @@
 // parse the ES modules. It never sends a request or resets user data.
 ;(function () {
   'use strict'
+  // A decoded HTMLImage can still force a full WebP decode the first time
+  // the software canvas borrows one 48px mark. Decode a bitmap in parallel
+  // with module loading. Only this build's local asset can be requested.
+  var sheet = document.getElementById('local-marks')
+  var path = sheet && sheet.getAttribute('href')
+  if (
+    path && /^\/assets\/insignia-[\w-]+\.webp$/.test(path) &&
+    typeof window.createImageBitmap === 'function' && typeof window.fetch === 'function'
+  ) {
+    window.marketVerseMarks = Promise.resolve()
+      .then(function () {
+        return window.fetch(path, {redirect:'error'})
+      })
+      .then(function (file) {
+        if (!file.ok) return
+        return file.blob().then(function (data) {return window.createImageBitmap(data)})
+      })
+      .catch(function () {
+        // The renderer can still decode the original bundled image.
+        return undefined
+      })
+  }
   var root
   var output
   var painted = false

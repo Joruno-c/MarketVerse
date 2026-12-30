@@ -106,7 +106,7 @@ export async function phoneBundle(dest, ios = false) {
     page,
     doc.replace(
       '<script src="/boot.js">',
-      '<link rel="preload" as="image" href="/' +
+      '<link id="local-marks" rel="preload" as="fetch" crossorigin href="/' +
         marks +
         '" />' +
         preload +
