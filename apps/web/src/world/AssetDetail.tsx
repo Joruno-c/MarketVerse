@@ -32,6 +32,7 @@ import {
 } from '@marketverse/shared'
 import { compact, money, pct, sign, usePrefs } from '../state'
 import { DailyChart } from './DailyChart'
+import { stockChartSeries } from '../ChartData'
 import { MainlandPrevious } from './MainlandPrevious'
 import { InsightCard } from '../insights/Panel'
 import { stageInstrument } from './assets'
@@ -109,7 +110,7 @@ export function AssetDetail({
   const stored = useMarkets().get(item.id)
   const activity =
     item.quote && investable(item) ? matchingView(quoteFor(item), stored)?.info : undefined
-  const [series, read] = useState<WorldHistory>(),
+  const [separateSeries, read] = useState<WorldHistory>(),
     [error, fail] = useState(''),
     [active, go] = useState(false)
   const q = item.quote,
@@ -119,6 +120,8 @@ export function AssetDetail({
   const priorXd = reference && item.exchange === 'SSE' && item.alias?.startsWith('XD')
   const [spot, readSpot] = useState<StockSnapshot>(),
     [finding, searching] = useState(false)
+  const verified = !separateSeries && spot ? stockChartSeries(item, spot) : undefined
+  const series = separateSeries ?? (verified ? spot?.history : undefined)
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const check = async () => {
@@ -130,7 +133,6 @@ export function AssetDetail({
       const reply = await stockSnapshot(item, source, controller.signal)
       if (controller.signal.aborted) return
       readSpot(reply)
-      if (!series && reply.history.points.length >= 2) read(reply.history)
     } catch (e) {
       if (!controller.signal.aborted)
         fail(e instanceof Error && e.name === 'Error' ? e.message : '个股暂时没有可核验的行情')
@@ -604,7 +606,12 @@ export function AssetDetail({
         </p>
       )}
       {series && (
-        <DailyChart key={item.id + series.source} series={series} currency={item.currency} />
+        <DailyChart
+          key={item.id + series.source + (verified ? spot?.day : '')}
+          series={series}
+          currency={item.currency}
+          stockBars={verified?.bars}
+        />
       )}
       {shareView !== 'report' && known && filings && filingListing(item, source) && (
         <FilingPanel id={item.id} control={filings} />

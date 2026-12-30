@@ -1,4 +1,4 @@
-import type { Instrument, RealRow, WorldBar, WorldHistory } from '@marketverse/shared'
+import type { Instrument, PriceBar, RealRow, WorldBar, WorldHistory } from '@marketverse/shared'
 import { ProviderError } from './provider'
 import { marketSession, MINUTE } from './session'
 import { parseDay, positive, unsigned, record } from './publicFields'
@@ -59,6 +59,15 @@ function calendar(m: Region, day: number) {
       (m === 'CN' ? 7 : marketSession(m, day + 6 * hour) === 'Open' ? 8 : 4) * hour +
       (m === 'HK' ? 10 * MINUTE : 0)
   return { open, close }
+}
+
+// A missing provider row can mean suspension or a source gap. Only bridge
+// a gap when each intervening date is a confirmed exchange closure.
+function consecutive(m: Region, earlier: number, later: number) {
+  if (later - earlier > 18 * DAY) return false
+  for (let day = earlier + DAY; day < later; day += DAY)
+    if (calendar(m, day) !== 'closed') return false
+  return true
 }
 
 export function expectedStockSession(m: Region, now: number) {
@@ -137,6 +146,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
   }
   let latest: ReturnType<typeof bar>
   const bars: WorldBar[] = []
+  const priceBars: PriceBar[] = []
   let previous = Infinity
   // A single-code request normally has no symbol in its rows. Match any echoed
   // identities and currencies exactly, reject a mixed or unsorted response.
@@ -153,6 +163,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
       throw new ProviderError('offline')
     const time = parseDay(row.date, now)
     if (!time || time >= previous) throw new ProviderError('offline')
+    const follows = !i || consecutive(q.market, time * 1000, previous * 1000)
     previous = time
     const data = bar(row)
     if (i === 0) {
@@ -161,28 +172,25 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
       // A partial-day snapshot may be displayed as such, never as a close.
       if (session.partial) continue
     }
-    if (data && calendar(q.market, time * 1000) !== 'closed') {
-      // A candle includes volume. Only expose the unbroken, verified suffix in
-      // the market whose 100-share conversion was independently checked above.
-      if (
-        q.market === 'CN' &&
-        data.volume !== undefined &&
-        bars.length === i - Number(session.partial)
-      )
-        bars.push({
-          time,
-          open: data.open,
-          high: data.high,
-          low: data.low,
-          close: data.price,
-          volume: data.volume,
-        })
-      history.points.push({ time, value: data.price })
+    if (!data) continue
+    const hours = calendar(q.market, time * 1000)
+    if (hours === 'closed') continue
+    const prices = { time, open: data.open, high: data.high, low: data.low, close: data.price }
+    // An unconfirmed unit is not a zero. Keep two independent trailing runs:
+    // closed candles, then a (possibly shorter) suffix with known share counts.
+    const order = i - Number(session.partial)
+    if (follows && hours !== 'unknown' && priceBars.length === order) {
+      priceBars.push(prices)
+      if (q.market === 'CN' && data.volume !== undefined && bars.length === order)
+        bars.push({ ...prices, volume: data.volume })
     }
+    history.points.push({ time, value: data.price })
   }
   if (!latest) throw new ProviderError('offline')
   history.points.reverse()
   if (bars.length >= 2) history.bars = bars.reverse()
+  if (priceBars.length >= 2 && priceBars.length > bars.length)
+    history.priceBars = priceBars.reverse()
   const source = session.partial
     ? 'AShareAPI · 盘中日线（仅日期）'
     : 'AShareAPI · 交易日日线（仅日期）'

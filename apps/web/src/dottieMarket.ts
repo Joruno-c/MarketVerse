@@ -257,9 +257,9 @@ function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Per
   const priorDate = sampleTime(previous.time)
   const date = sampleTime(last.time)
   const { direction: close, suffix } = priceMovement(previous, last, '收盘价')
-  if (period === 'day' && last.bar && previous.bar) {
-    const a = last.bar
-    const b = previous.bar
+  const a = last.bar
+  const b = previous.bar
+  if (period === 'day' && a && b && known(a.volume) && known(b.volume)) {
     const volume = a.volume > b.volume ? '增加' : a.volume < b.volume ? '减少' : '持平'
     return (
       `末根日 K 较前一根，收盘价${close}，成交量${volume}。` +
@@ -470,10 +470,8 @@ export function marketBrief(
         !known(row.value) ||
         row.value <= 0 ||
         (row.bar &&
-          (row.bar.volume < 0 ||
-            ![row.bar.open, row.bar.high, row.bar.low, row.bar.close, row.bar.volume].every(
-              known,
-            ))),
+          ((row.bar.volume !== undefined && (!known(row.bar.volume) || row.bar.volume < 0)) ||
+            ![row.bar.open, row.bar.high, row.bar.low, row.bar.close].every(known))),
     )
   )
     return noChart('图表量价存在无效值。')
@@ -512,13 +510,27 @@ export function marketBrief(
   if (period === 'week' || period === 'month')
     facts.push(
       (rows[0].bar
-        ? '每根蜡烛合并周期内全部可用日线，取首日开盘、期间最高最低、末日收盘，成交量逐日相加。累计量不作整期增减比较。'
+        ? rows.some((r) => r.volume === undefined)
+          ? '每根蜡烛合并可用日线，取首日开盘、期间最高最低、末日收盘。成交量有缺口的周期不汇总，不作放量缩量判断。'
+          : '每根蜡烛合并周期内全部可用日线，取首日开盘、期间最高最低、末日收盘，成交量逐日相加。累计量不作整期增减比较。'
         : '每期只取最后一个可用样本的收盘价。') +
         '日期标注该期最后一个样本日，首尾周期可能不完整。',
     )
   if (!session && !rows[0].bar) facts.push('仅有收盘线，开高低和成交量缺失，无法判断蜡烛形态。')
+  if (!session && rows[0].bar && rows.some((row) => !known(row.volume))) {
+    const missingAtEnd = rows.slice(-2).some((row) => !known(row.volume))
+    facts.push(
+      names[period] +
+        ' 成交量 · ' +
+        (missingAtEnd
+          ? (period === 'day' ? '相邻两日' : '相邻两期') + '成交量未全部核实，无法比较放量或缩量。'
+          : '部分成交量未核实。没有量柱的样本不能当成零成交。'),
+    )
+  }
   if (!session && rows[0].bar && raw && bars && bars.length < raw.length)
-    facts.push('日线数据有缺口，仅分析末段完整量价。')
+    facts.push(
+      days ? '日线数据有缺口，仅分析末段可核实的价格。' : '日线数据有缺口，仅分析末段完整量价。',
+    )
   const cursor = focus?.cursor
   const index = cursor === undefined ? -1 : rows.findIndex((row) => row.time === cursor)
   const last = rows.length - 1

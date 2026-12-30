@@ -1,10 +1,11 @@
 import { minuteSeries, sameSeries } from '@marketverse/market-engine'
 import { dateOnly } from '@marketverse/shared'
-import type { Quote, RealPoint, WorldBar } from '@marketverse/shared'
+import type { Quote, RealPoint } from '@marketverse/shared'
+import type { ChartBar } from './ChartData'
 import { completedCrypto, demoPoints, singleDayReference } from './ChartData'
 
 export type Period = 'day' | 'week' | 'month' | 'intraday'
-export type ChartSample = RealPoint & { bar?: WorldBar; volume?: number }
+export type ChartSample = RealPoint & { bar?: ChartBar; volume?: number }
 export type Overlay = 'MA' | 'BOLL' | '均价' | '无'
 export type Subplot = '成交量' | 'MACD' | 'RSI' | '无'
 export type Measures = {
@@ -22,7 +23,7 @@ export type Measures = {
 export type Analysis = ChartSample & Measures
 
 const day = 86400
-const daily = (bar: WorldBar): ChartSample => ({
+const daily = (bar: ChartBar): ChartSample => ({
   time: bar.time,
   value: bar.close,
   volume: bar.volume,
@@ -31,7 +32,7 @@ const daily = (bar: WorldBar): ChartSample => ({
 
 export function dailySamples(
   points: RealPoint[],
-  bars: WorldBar[] | undefined,
+  bars: ChartBar[] | undefined,
   crypto: boolean,
 ): ChartSample[] {
   const completed = crypto ? completedCrypto(points, '1Y') : points
@@ -68,7 +69,9 @@ export function aggregate(samples: ChartSample[], period: Period): ChartSample[]
             close: b.close,
             high: Math.max(a.high, b.high),
             low: Math.min(a.low, b.low),
-            volume: a.volume + b.volume,
+            // Never label a partial sum as the volume for the entire period.
+            volume:
+              a.volume === undefined || b.volume === undefined ? undefined : a.volume + b.volume,
           })
         : { time: sample.time, value: sample.value }
   }

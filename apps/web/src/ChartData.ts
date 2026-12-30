@@ -5,6 +5,7 @@ import type {
   RealPoint,
   AdjustedDaily,
   WorldBar,
+  PriceBar,
   StockSnapshot,
   WorldItem,
 } from '@marketverse/shared'
@@ -108,7 +109,7 @@ type CacheEntry = {
   points: RealPoint[]
   expires: number
   adjustedDaily?: AdjustedDaily
-  bars?: WorldBar[]
+  bars?: ChartBar[]
 }
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<RealPoint[]>>()
@@ -225,20 +226,76 @@ function parsePoints(points: unknown): RealPoint[] {
   return points.map(({ time, value }) => ({ time, value }))
 }
 
-export function rememberStockDays(item: WorldItem, result: StockSnapshot) {
-  const { quote, history, day } = result
+export type ChartBar = PriceBar & { volume?: number }
+
+// This optional series belongs only to the stock snapshot. It cannot widen
+// the volume-bearing contract of provider histories, live minutes or ledgers.
+function stockCandles(
+  market: WorldItem['market'],
+  history: StockSnapshot['history'],
+  points: RealPoint[],
+): ChartBar[] | undefined {
+  const quantities = market === 'CN' ? validatedBars(history.bars, points, false) : undefined
+  const known = quantities?.every((b) => b.volume > 0 && b.high < 1e9) ? quantities : undefined
+  const prices = history.priceBars
   if (
-    item.id !== quote.id ||
-    item.kind !== 'stock' ||
-    quote.mode !== 'delayed' ||
-    !stockDaySource(quote.source) ||
-    quote.timestamp !== day + 'T00:00:00.000Z' ||
-    history?.daily !== true ||
-    history.source !== 'AShareAPI · 日线（复权口径未列）'
+    !Array.isArray(prices) ||
+    prices.length < 2 ||
+    prices.length > points.length ||
+    prices.length <= (known?.length ?? 0)
   )
-    return
-  const key = dayKey(quote)
-  cache.delete(key)
+    return known
+  const result: ChartBar[] = []
+  for (let i = 0; i < prices.length; i++) {
+    const bar = prices[i]
+    const point = points[points.length - prices.length + i]
+    if (
+      !bar ||
+      typeof bar !== 'object' ||
+      Array.isArray(bar) ||
+      'volume' in bar ||
+      bar.time !== point.time ||
+      bar.close !== point.value ||
+      ![bar.open, bar.low, bar.high, bar.close].every(
+        (v) => Number.isFinite(v) && v > 0 && v < 1e9,
+      ) ||
+      bar.high < Math.max(bar.open, bar.close) ||
+      bar.low > Math.min(bar.open, bar.close)
+    )
+      return known
+    const { time, open, high, low, close } = bar
+    const withVolume = known?.[i + known.length - prices.length]
+    if (
+      withVolume &&
+      (withVolume.time !== time ||
+        withVolume.open !== open ||
+        withVolume.high !== high ||
+        withVolume.low !== low ||
+        withVolume.close !== close)
+    )
+      return known
+    result.push(withVolume ?? { time, open, high, low, close })
+  }
+  return result
+}
+
+function matchesStockDays(item: WorldItem, { quote, history, day }: StockSnapshot) {
+  return (
+    !!quote &&
+    item.id === quote.id &&
+    item.kind === 'stock' &&
+    item.market !== 'CRYPTO' &&
+    quote.mode === 'delayed' &&
+    stockDaySource(quote.source) &&
+    quote.timestamp === day + 'T00:00:00.000Z' &&
+    history?.daily === true &&
+    history.source === 'AShareAPI · 日线（复权口径未列）'
+  )
+}
+
+export function stockChartSeries(item: WorldItem, result: StockSnapshot) {
+  if (!matchesStockDays(item, result)) return
+  const { quote, history } = result
   try {
     const points = parsePoints(history.points)
     const last = points[points.length - 1]
@@ -246,18 +303,27 @@ export function rememberStockDays(item: WorldItem, result: StockSnapshot) {
     if (
       !Number.isFinite(end) ||
       points.length > 30 ||
-      points.some((p) => p.time % 86400 !== 0) ||
+      points.some((p) => p.time % 86400 !== 0 || p.value >= 1e9) ||
       (quote.source === partialDay
         ? last.time >= end
         : last.time !== end || last.value !== quote.price)
     )
       return
-    const bars = item.market === 'CN' ? validatedBars(history.bars, points, false) : undefined
-    if (cache.size >= 64) cache.delete(cache.keys().next().value!)
-    cache.set(key, { points, expires: Date.now() + 15 * 60000, bars })
+    return { points, bars: stockCandles(item.market, history, points) }
   } catch {
-    /* A rejected optional history cannot create a chart or invalidate a good quote. */
+    // A valid latest price is still usable when optional history is invalid.
+    return
   }
+}
+
+export function rememberStockDays(item: WorldItem, result: StockSnapshot) {
+  if (!matchesStockDays(item, result)) return
+  const key = dayKey(result.quote)
+  cache.delete(key)
+  const series = stockChartSeries(item, result)
+  if (!series) return
+  if (cache.size >= 64) cache.delete(cache.keys().next().value!)
+  cache.set(key, { ...series, expires: Date.now() + 15 * 60000 })
 }
 
 function validatedAdjusted(

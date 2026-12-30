@@ -1,4 +1,5 @@
 import type { WorldBar, WorldHistory } from '@marketverse/shared'
+import type { ChartBar } from '../ChartData'
 
 export function checkedBars(history: WorldHistory): WorldBar[] | undefined {
   const { bars, points } = history
@@ -44,7 +45,7 @@ export function checkedBars(history: WorldHistory): WorldBar[] | undefined {
   return bars
 }
 
-export const dayOf = (b: WorldBar) => new Date(b.time * 1000).toISOString().slice(0, 10)
+export const dayOf = (b: ChartBar) => new Date(b.time * 1000).toISOString().slice(0, 10)
 const currency = new Intl.NumberFormat('zh-CN', {
   useGrouping: true,
   minimumFractionDigits: 2,
@@ -53,7 +54,7 @@ const currency = new Intl.NumberFormat('zh-CN', {
 export const barPrice = (v: number) => (v < 1e-8 ? v.toPrecision(5) : currency.format(v))
 
 export function chartModel(
-  series: readonly WorldBar[],
+  series: readonly ChartBar[],
   index: number,
   count: number,
   windowEnd = index + 1,
@@ -66,7 +67,7 @@ export function chartModel(
   const data = series.slice(start, end)
   const high = Math.max(...data.map((b) => b.high))
   const low = Math.min(...data.map((b) => b.low))
-  const max = Math.max(...data.map((b) => b.volume))
+  const max = Math.max(...data.map((b) => b.volume ?? 0))
   const y = (v: number) => (high === low ? 70 : 12 + 116 * ((high - v) / (high - low)))
   const step = 300 / data.length
   const body = Math.min(22, step * 0.6)
@@ -83,7 +84,12 @@ export function chartModel(
       top: (top + bottom - size) / 2,
       size,
       wick: [y(bar.high), y(bar.low)],
-      volume: bar.volume === 0 ? 0 : Math.max(1, (bar.volume / max) * 36),
+      volume:
+        bar.volume === undefined
+          ? undefined
+          : bar.volume === 0
+            ? 0
+            : Math.max(1, (bar.volume / max) * 36),
       color:
         bar.close === bar.open ? '#b9cbe3' : bar.close > bar.open ? 'var(--green)' : 'var(--red)',
     }

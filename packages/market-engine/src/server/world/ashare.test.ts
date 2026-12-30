@@ -42,7 +42,35 @@ const raw = {
 }
 const parse = (r: unknown, q = cn, now = today) => parseAShare(q, r, now)
 describe('公开单股日线与来源直接公布的换手率', () => {
-  it('A 股只展示量纲连续可核验的 K 线，港美日线和数量冲突保留价格点', () => {
+  it('未返回的交易日截断蜡烛，正常周末不截断，原收盘点可单独查看', () => {
+    const withDates = (...days: string[]) => ({
+      ...raw,
+      data: days.map((date) => ({ ...latest, date })),
+    })
+    for (const q of [cn, hk, us]) {
+      const history = parse(
+        withDates('2026-12-11', '2026-12-10', '2026-12-08', '2026-12-07'),
+        q,
+      ).history
+      expect(history.points).toHaveLength(4)
+      expect(history.bars ?? history.priceBars).toHaveLength(2)
+      const weekend = parse(
+        withDates(
+          '2026-12-11',
+          '2026-12-10',
+          '2026-12-09',
+          '2026-12-08',
+          '2026-12-07',
+          '2026-12-04',
+        ),
+        q,
+      ).history
+      expect(weekend.bars ?? weekend.priceBars).toHaveLength(6)
+      const missed = parse(withDates('2026-12-11', '2026-12-09', '2026-12-08'), q).history
+      expect(missed.bars ?? missed.priceBars).toBeUndefined()
+    }
+  })
+  it('股数另行核对，港美日线和数量冲突保留四价，绝不补成交量', () => {
     const result = parse(raw)
     expect(result.history.bars).toEqual(
       result.history.points.map(({ time, value }) => ({
@@ -54,16 +82,64 @@ describe('公开单股日线与来源直接公布的换手率', () => {
         volume: 12300,
       })),
     )
-    for (const q of [us, hk]) expect(parse(raw, q).history.bars).toBeUndefined()
+    expect(result.history.priceBars).toBeUndefined()
+    for (const q of [us, hk]) {
+      const { history } = parse(raw, q)
+      expect(history.bars).toBeUndefined()
+      expect(history.priceBars).toEqual(
+        history.points.map(({ time, value }) => ({
+          time,
+          open: 99,
+          high: 101,
+          low: 98,
+          close: value,
+        })),
+      )
+    }
     const gap = {
       ...raw,
       data: [latest, { ...raw.data[1], amount: '12300' }, { ...latest, date: '2026-12-09' }],
     }
     expect(parse(gap).history.points).toHaveLength(3)
+    expect(parse(gap).history.priceBars).toHaveLength(3)
     expect(parse(gap).history.bars).toBeUndefined()
     expect(
       parse({ ...gap, data: [...raw.data, { ...gap.data[1], date: '2026-12-09' }] }).history.bars,
     ).toHaveLength(2)
+  })
+  it('开市后不把当日未收盘的一笔纳入历史蜡烛，缺口也不跨越', () => {
+    const query = (patch = {}) =>
+      parse(
+        {
+          ...raw,
+          data: [
+            { ...latest, last: '100.1' },
+            raw.data[1],
+            { ...latest, date: '2026-12-09', last: '98.3' },
+            { ...latest, date: '2026-12-08', ...patch },
+            { ...latest, date: '2026-12-07' },
+          ],
+        },
+        hk,
+        Date.parse('2026-12-11T02:10Z'),
+      )
+    const result = query()
+    expect(result.quote.price).toBe(100.1)
+    expect(result.history.priceBars).toHaveLength(4)
+    expect(result.history.priceBars?.at(-1)?.close).toBe(99.3)
+    for (const patch of [
+      { low: '101' },
+      { high: '98' },
+      { stale: true },
+      { amount: 0 },
+      { last: 0 },
+    ]) {
+      const partial = query(patch)
+      expect(partial.history.priceBars).toHaveLength(2)
+      expect(partial.history.points).toHaveLength(3)
+      expect(partial.history.priceBars?.[0].time).toBe(Date.parse('2026-12-09') / 1000)
+    }
+    expect(parse(raw, hk, Date.parse('2026-12-11T02:10Z')).history.priceBars).toBeUndefined()
   })
   it('单代码、交易日标签、最近交易日、OHLC、百分数、手数交叉校验及日线方向', () => {
     const r = parse(raw)

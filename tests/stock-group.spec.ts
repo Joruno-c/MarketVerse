@@ -93,6 +93,55 @@ async function board(page: Page, wrong = false) {
   }
   return { group, table, open, calls, send, pick }
 }
+test('从多股日线进入专业图表，各期保留开高低收，未确认量纲时禁用成交量', async ({ page }) => {
+  const { group, send } = await board(page)
+  const quote = snapshot('NVDA')
+  const priceBars = [84.54, 91.05, 89.37].map((close, i) => ({
+    time: Date.parse(['2026-12-04', '2026-12-11', day][i]) / 1000,
+    open: close - 1,
+    high: close + 3,
+    low: close - 2,
+    close,
+  }))
+  await page.route('**/api/world/US/stocks?*', (route) =>
+    route.fulfill({
+      json: {
+        results: [
+          {
+            ...quote,
+            history: {
+              ...quote.history,
+              points: priceBars.map(({ time, close }) => ({ time, value: close })),
+              priceBars,
+            },
+          },
+          snapshot('AAPL'),
+        ],
+        gaps: [{ id: id('MSFT'), reason: 'range' }],
+      },
+    }),
+  )
+  await send()
+  await group.getByRole('button', { name: '查看 NVDA 的日线参考' }).click()
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await page.getByRole('button', { name: '专业 K 线', exact: true }).click()
+  const chart = page.getByTestId('pro-chart')
+  const plot = chart.getByRole('slider', { name: 'NVDA 开高低收' })
+  await expect(plot).toHaveAttribute('aria-valuemax', '3')
+  await expect(plot).toHaveAttribute('aria-valuetext', /开 88\.37.*高 92\.37.*低 87\.37.*收 89\.37/)
+  await plot.press('Home')
+  await expect(plot).toHaveAttribute('aria-valuetext', /2026-12-04.*收 84\.54/)
+  await plot.press('ArrowRight')
+  await expect(plot).toHaveAttribute('aria-valuetext', /2026-12-11.*收 91\.05/)
+  const volume = chart.getByRole('button', { name: '成交量', exact: true })
+  await expect(volume).toBeDisabled()
+  await chart.getByRole('button', { name: '周 K', exact: true }).click()
+  await expect(plot).toHaveAttribute('aria-valuemax', '3')
+  await expect(volume).toBeDisabled()
+  await expect(chart).toContainText('该期不汇总成交量')
+  await expect(plot).not.toHaveAttribute('aria-valuetext', /，量 /)
+})
+
 for (const width of [320, 1280]) {
   test(
     '主动查价保留时点报价、说明不合理开盘价、只应用核对通过的日线 ' + width,

@@ -39,6 +39,29 @@ it('穷举模型选择，光标与上期比较方向相反时均保留正确依�
   }
 })
 
+it('量柱缺失仍可比较相邻收盘，询问放量时每种模型选择都先给出限制', () => {
+  for (const frame of ['日 K', '周 K', '月 K']) {
+    const warning = frame + ' 成交量 · 相邻两期成交量未全部核实，无法比较放量或缩量。'
+    const market = [
+      '真实行情 · AShareAPI',
+      frame + ' · 3 根',
+      '日线数据有缺口，仅分析末段可核实的价格。',
+      warning,
+      weekly.market[6].replace('周 K', frame),
+    ]
+    for (const question of ['是不是缩量？', '末根放量了吗？', '成交量和收盘价怎么变的？']) {
+      for (const result of allPicks({ market, question })) {
+        expect(result.points[0].text).toBe(warning)
+        expect(JSON.stringify(result)).not.toMatch(/成交量增加|成交量减少|分时成交量|成交量持平/)
+      }
+    }
+    for (const result of allPicks({ market, question: '别看成交量，只看相邻收盘涨跌' })) {
+      expect(result.points[0].text).toContain('收盘价上涨')
+      expect(JSON.stringify(result)).not.toContain('成交量')
+    }
+  }
+})
+
 it('光标在末点时不制造价差，指标与前一周期的穿越是两件事', () => {
   const input = {
     question: '光标定位处的 MA5 和当前末点能确定均线上穿吗？',

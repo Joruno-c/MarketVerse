@@ -547,12 +547,25 @@ async function single(width, height, index, symbol, route, currency) {
   await expect(panel).toContainText('MA5 107.62')
   await expect(panel).toContainText('复权口径未列')
   await expect(panel).not.toContainText('未复权')
+  await button('专业 K 线').click()
+  const chart = page.getByTestId('pro-chart')
+  const slider = chart.getByRole('slider', { name: symbol + ' 开高低收' })
+  await expect(slider).toHaveAttribute('aria-valuemax', '14')
+  await expect(slider).toHaveAttribute('aria-valuetext', /开 105.*高 113.*低 95.*收 108\.62/)
+  const quantity = chart.getByRole('button', { name: '成交量', exact: true })
+  if (index === 2) await expect(quantity).toBeEnabled()
+  else {
+    await expect(quantity).toBeDisabled()
+    await expect(chart).toContainText('成交量单位未核实')
+    await expect(slider).not.toHaveAttribute('aria-valuetext', /，量 /)
+  }
+  await back()
   await button('分时').click()
   await expect(page.getByRole('dialog')).toContainText('来源未给出成交时分')
   await back()
   await button('收起行情').click()
   await expect(summary).toBeVisible()
-  if (symbol === 'AAPL' || symbol === '600519.SH') {
+  {
     await button('Dottie').first().click()
     const guide = page.getByLabel('向 Dottie 提问', { exact: true })
     await guide.fill('为什么分时不更新？')
@@ -565,8 +578,8 @@ async function single(width, height, index, symbol, route, currency) {
     const answer = page.locator('.da-answer')
     await expect(answer).toContainText('未调用模型')
     await expect(answer).toContainText('收盘价上涨')
-    if (symbol === 'AAPL') {
-      await expect(answer).toContainText('仅有收盘线')
+    if (index !== 2) {
+      await expect(answer).not.toContainText('仅有收盘线')
       await expect(answer).not.toContainText('成交量持平')
     } else {
       await expect(answer).toContainText('成交量持平')
@@ -575,6 +588,12 @@ async function single(width, height, index, symbol, route, currency) {
     await expect(answer).toContainText('108.12')
     await expect(answer).toContainText('108.62')
     await expect(answer).toContainText('涨跌幅 +0.46%')
+    if (index !== 2) {
+      await page.getByLabel('向 Dottie 提交行情问题').fill('成交量变大了还是缩量了？')
+      await button('开始解读').click()
+      await expect(answer).toContainText('无法比较放量或缩量')
+      await expect(answer).not.toContainText('成交量持平')
+    }
   }
   assert.deepEqual(calls.sort(), ['ecb', route])
   await page.close()

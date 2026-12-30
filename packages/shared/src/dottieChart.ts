@@ -40,6 +40,7 @@ const topics = {
   step: ['最近两个观测点', '前一个观测点不一定在上一分钟。请核对两个时间戳。'],
   mean: ['分时样本算术均价', '样本按观测次数平均。成交量加权均价使用不同的权重。'],
   cursorMean: ['光标处的样本算术均价', '均价只取截至光标时的样本。'],
+  barVolume: ['K 线成交量缺口', '先核对成交量单位和日期范围。价格变化不能用来补推成交量。'],
   volume: ['分时成交量', '只核对图中已有的成交量。缺失值不能当作零。'],
   vwap: ['成交量加权均价', '请分别核对加权方式和统计窗口。'],
   timeCursor: ['分时光标与末点', '光标是选定的观测点。首尾变化以首个观测点为基准。'],
@@ -95,6 +96,7 @@ export function chartReading(input: DottieRequest) {
   add('limited', /仅有收盘线|日线数据有缺口|^(?:[日周月] K|分时) · (?!\d+ )/)
   add('frame', /^(?:[日周月] K|分时) · /)
   add('pair', /^末根日 K 较前一根/)
+  if (!session) add('barVolume', /^[日周月] K 成交量 · /)
   add('period', /^相邻收盘比较/)
   add(session ? 'timeCursor' : 'cursor', /^光标与图表末点|^定位点不在/)
   add('selected', /^最近光标定位/)
@@ -301,13 +303,16 @@ export function chartReading(input: DottieRequest) {
     }
     if (!session) {
       if (cursor && !indicator) prefer('cursor')
-      if (/缺|不足|成交量|开盘|最高|最低/.test(q)) prefer('limited')
+      const volume = /量价|价量|成交量|放量|缩量/.test(q)
+      if (volume) prefer('barVolume')
+      if ((volume && !choices.has('barVolume')) || /缺|不足|开盘|最高|最低/.test(q))
+        prefer('limited')
       if (
-        (priceMove && (!indicator || /成交量|相邻|上期|前一|涨跌/.test(q))) ||
+        ((priceMove || volume) && (!indicator || volume || /相邻|上期|前一|涨跌/.test(q))) ||
         (frame !== '日 K' && cursor && /末点|最后/.test(q))
       )
         prefer('period', 'pair')
-      if (grouping || (frame !== '日 K' && /成交量/.test(q))) prefer('grouping')
+      if (grouping || (frame !== '日 K' && volume)) prefer('grouping')
       if (cursor && !indicator && !priceMove && !grouping) prefer('selected')
       if (/最近|区间/.test(q) && !/前一根|上一根/.test(q)) prefer('range')
       if (cursor && priceMove && choices.has('cursor') && choices.has('period'))

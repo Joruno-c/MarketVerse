@@ -293,19 +293,22 @@ export interface StockSnapshot {
   turnoverPct?: number
   day: string
 }
-/** One source's daily series. Volume units and adjustment depend on that source. */
-export type WorldBar = {
+/** Open, high, low and close for a completed trading date, in the same units as the close series. */
+export type PriceBar = {
   time: number
   open: number
   high: number
   low: number
   close: number
-  volume: number
 }
+/** A complete bar with source-specific volume. Price-only data never gets a zero placeholder. */
+export type WorldBar = PriceBar & { volume: number }
 export interface WorldHistory {
   points: RealPoint[]
   /** A contiguous suffix of points, matching their UTC seconds and closes. */
   bars?: WorldBar[]
+  /** Optional longer suffix of verified OHLC prices from a public stock snapshot. */
+  priceBars?: PriceBar[]
   source: string
   daily?: boolean
 }

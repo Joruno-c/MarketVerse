@@ -14,6 +14,7 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
   if (!end || rows.length < 2)
     return <p className="daily-hint">尚无日线数据。可在专业 K 线中按需查询支持的历史行情。</p>
   const hasBars = rows.every((r) => r.bar)
+  const hasVolume = hasBars && rows.some((r) => r.volume !== undefined)
   const prices = rows.flatMap((r) => [
     r.bar?.high ?? r.value,
     r.bar?.low ?? r.value,
@@ -33,7 +34,7 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
         ? '已收盘'
         : stockDaySource(q.source)
           ? '复权口径未列 · '
-          : '未复权') + (hasBars ? '日 K 与成交量' : '每日收盘价')
+          : '未复权') + (hasVolume ? '日 K 与成交量' : hasBars ? '日 K 线' : '每日收盘价')
   return (
     <section className="daily-summary" aria-label={title}>
       <div className="daily-title">
@@ -58,7 +59,7 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
           ' ' +
           q.currency
         }
-        viewBox={'0 0 288 ' + (hasBars ? '142' : '108')}
+        viewBox={'0 0 288 ' + (hasVolume ? '142' : '108')}
       >
         {[8, 54, 100].map((v) => (
           <path key={v} d={'M0 ' + v + 'H288'} stroke="var(--line)" strokeDasharray="3 3" />
@@ -68,12 +69,13 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
             if (!b) return null
             const color =
               b.close === b.open ? 'var(--muted)' : b.close > b.open ? 'var(--green)' : 'var(--red)'
-            const h = (29 * b.volume) / maxVol
+            const h = b.volume === undefined ? undefined : (29 * b.volume) / maxVol
             return (
               <g key={i} fill={color}>
                 <title>
                   {sampleTime(b.time)} · 开 {money(b.open)} · 高 {money(b.high)} · 低 {money(b.low)}{' '}
-                  · 收 {money(b.close)} · 量 {compact(b.volume)}
+                  · 收 {money(b.close)} ·{' '}
+                  {b.volume === undefined ? '成交量未核实' : '量 ' + compact(b.volume)}
                 </title>
                 <path d={'M' + x(i) + ' ' + y(b.high) + 'V' + y(b.low)} stroke={color} />
                 <rect
@@ -82,7 +84,9 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
                   width={w}
                   height={Math.max(1, Math.abs(y(b.close) - y(b.open)))}
                 />
-                <rect x={x(i) - w / 2} y={140 - h} height={h} width={w} opacity=".58" />
+                {h !== undefined && (
+                  <rect x={x(i) - w / 2} y={140 - h} height={h} width={w} opacity=".58" />
+                )}
               </g>
             )
           })
@@ -107,7 +111,13 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
       </svg>
       <div className="daily-endpoints">
         <time>{sampleTime(rows[0].time)}</time>
-        <span>{hasBars ? '最近一日成交量 ' + compact(end.volume!) : '仅提供收盘价'}</span>
+        <span>
+          {!hasBars
+            ? '仅提供收盘价'
+            : end.volume === undefined
+              ? '成交量未核实'
+              : '最近一日成交量 ' + compact(end.volume)}
+        </span>
       </div>
     </section>
   )

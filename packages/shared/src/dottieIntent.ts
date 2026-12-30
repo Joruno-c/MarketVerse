@@ -26,6 +26,7 @@ const topicPatterns = {
 type Focus = keyof typeof topicPatterns
 const patterns = Object.entries(topicPatterns) as [Focus, RegExp][]
 const aliases: Record<string, Focus> = {
+  barVolume: 'volume',
   cursorMean: 'mean',
   timeCursor: 'cursor',
   selected: 'cursor',

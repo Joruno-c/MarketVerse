@@ -137,17 +137,22 @@ async function setup(page: Page) {
             id,
             price: 42.38,
             change: 1.83,
-            source: 'AShareAPI 模拟日线',
+            source: 'AShareAPI · 交易日日线（仅日期）',
             mode: 'delayed',
-            timestamp: date,
+            timestamp: '2026-12-11T00:00:00.000Z',
           },
           day: '2026-12-11',
           turnoverPct: 0.51,
           history: {
-            source: '模拟日线',
+            daily: true,
+            source: 'AShareAPI · 日线（复权口径未列）',
             points: [
-              { time: 1796774400, value: 41.62 },
-              { time: 1796860800, value: 42.38 },
+              { time: Date.parse('2026-12-10') / 1000, value: 41.62 },
+              { time: Date.parse('2026-12-11') / 1000, value: 42.38 },
+            ],
+            priceBars: [
+              { time: Date.parse('2026-12-10') / 1000, open: 41, high: 42, low: 40, close: 41.62 },
+              { time: Date.parse('2026-12-11') / 1000, open: 42, high: 44, low: 41, close: 42.38 },
             ],
           },
         },
@@ -233,6 +238,15 @@ test('搜索、自选、缺价和手动日线更新可相互切换，不将空�
   await expect(id('stock-result')).toContainText('0.51%')
   await expect(page.locator('.at-price')).toContainText('42.38')
   await expect(page.locator('.at-series')).toContainText('2 根')
+  const chart = id('daily-candles')
+  await expect(chart).toContainText('成交量单位未核实')
+  const days = chart.getByRole('slider')
+  await expect(days).toHaveAttribute('aria-valuetext', /2026-12-11.*收盘 42\.38/)
+  await days.press('ArrowLeft')
+  await expect(days).toHaveAttribute('aria-valuetext', /2026-12-10.*收盘 41\.62/)
+  await expect(days).not.toHaveAttribute('aria-valuetext', /成交量 0/)
+  await page.getByRole('button', { name: '收盘走势', exact: true }).click()
+  await expect(chart).toHaveCount(0)
   expect(calls.filter((s) => s.includes('/stock?'))).toHaveLength(1)
   await id('atlas-enter').click()
   await expect(id('city')).toHaveAttribute('data-count', '1')

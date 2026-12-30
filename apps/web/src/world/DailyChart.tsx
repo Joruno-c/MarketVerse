@@ -1,6 +1,7 @@
 import { useMemo, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { WorldBar, WorldHistory } from '@marketverse/shared'
+import type { WorldHistory } from '@marketverse/shared'
+import type { ChartBar } from '../ChartData'
 import { Graph } from '../Chart'
 import { barPrice, chartModel, checkedBars, dayOf } from './candles'
 import './dailyChart.css'
@@ -12,7 +13,7 @@ function CandlePlot({
   currency,
   source,
 }: {
-  bars: WorldBar[]
+  bars: ChartBar[]
   currency: string
   source: string
 }) {
@@ -41,10 +42,14 @@ function CandlePlot({
   const coin = source === 'CoinLore · UTC 已完成日线'
   const kraken = source === 'Kraken · UTC 已完成日线'
   const quantity = coin ? '成交额（美元）' : kraken ? '成交量（基础币）' : '来源成交量'
+  const publicDays = source.startsWith('AShareAPI')
+  const hasVolume = bars.some((b) => b.volume !== undefined)
   const amount =
-    current.volume > 0 && current.volume < 1e-8
-      ? current.volume.toPrecision(5)
-      : volumes.format(current.volume)
+    current.volume === undefined
+      ? '未核实'
+      : current.volume > 0 && current.volume < 1e-8
+        ? current.volume.toPrecision(5)
+        : volumes.format(current.volume)
   const arialabel =
     dayOf(current) +
     '，开盘 ' +
@@ -130,7 +135,7 @@ function CandlePlot({
         <span>最低 {barPrice(low)}</span>
       </div>
       <svg
-        viewBox="0 0 300 184"
+        viewBox={hasVolume ? '0 0 300 184' : '0 0 300 142'}
         preserveAspectRatio="none"
         role="slider"
         tabIndex={0}
@@ -191,13 +196,15 @@ function CandlePlot({
               height={size}
               rx={Math.min(body / 8, 1.3)}
             />
-            <rect
-              x={x - body / 2}
-              y={181 - volume}
-              width={body}
-              height={volume}
-              opacity={selected ? 0.92 : 0.51}
-            />
+            {volume !== undefined && (
+              <rect
+                x={x - body / 2}
+                y={181 - volume}
+                width={body}
+                height={volume}
+                opacity={selected ? 0.92 : 0.51}
+              />
+            )}
           </g>
         ))}
       </svg>
@@ -219,15 +226,27 @@ function CandlePlot({
               ? '价格未复权，成交量按手换算为股。'
               : source.startsWith('EODHD')
                 ? '价格未复权，成交量仅按拆股调整。'
-                : '复权口径和成交量单位未注明。'}
+                : publicDays
+                  ? hasVolume
+                    ? '复权口径未列。只为核实过股数的日期绘制量柱。'
+                    : '复权口径未列。成交量单位未核实，仅展示开高低收。'
+                  : '复权口径和成交量单位未注明。'}
       </p>
     </div>
   )
 }
 
-export function DailyChart({ series, currency }: { series: WorldHistory; currency: string }) {
+export function DailyChart({
+  series,
+  currency,
+  stockBars,
+}: {
+  series: WorldHistory
+  currency: string
+  stockBars?: ChartBar[]
+}) {
   const [line, setLine] = useState(false)
-  const bars = useMemo(() => checkedBars(series), [series])
+  const bars = useMemo(() => stockBars ?? checkedBars(series), [series, stockBars])
   return (
     <div className="at-series">
       <p>

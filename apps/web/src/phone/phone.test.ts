@@ -8,9 +8,10 @@ import {
   cachedBars,
   loadHistory,
   rememberStockDays,
+  stockChartSeries,
 } from '../ChartData'
 import { marketBrief } from '../dottieMarket'
-import { sessionSamples } from '../proChartData'
+import { aggregate, dailySamples, sessionSamples } from '../proChartData'
 import { PhoneQuotes } from './gateway'
 import { adjacentClose } from './comparison'
 import { fixedRoute, StockBudget } from './requests'
@@ -449,6 +450,86 @@ describe('手机公开行情', () => {
       safe.replace('=5&', '=8&'),
     ])
       expect(() => fixedRoute(bad, at)).toThrow()
+  })
+
+  it.each([tencent, apple])('按价画日 K，成交量未证实时周月线和 Dottie 都不猜测 %s', async (id) => {
+    const client = new PhoneQuotes(mockStorage())
+    const item = phoneListings.get(id)!
+    const value = await client.stock(id === apple ? 'US' : 'HK', id, new AbortController().signal)
+    rememberStockDays(item, value)
+    const q = { ...quoteFor({ ...item, quote: value.quote }), worldQuote: true as const }
+    const path = historyPath(q, '1Y')
+    const raw = cachedHistory(path)!
+    const bars = cachedBars(path, raw)!
+    expect(bars).toHaveLength(4)
+    expect(bars.every((b) => !('volume' in b))).toBe(true)
+    expect(sessionSamples(q, [])).toEqual([])
+    const samples = dailySamples(raw, bars, false)
+    for (const period of ['week', 'month'] as const) {
+      const joined = aggregate(samples, period)
+      expect(joined).toHaveLength(1)
+      expect(joined[0].bar).toMatchObject({ open: 105, high: 113, low: 95, close: 108.62 })
+      expect(joined[0].volume).toBeUndefined()
+    }
+    const view = marketBrief(q, { real: true, frozen: false, observations: [] })
+    expect(view.points).toBe(4)
+    const facts = view.facts.join(' ')
+    expect(facts).toContain('108.62')
+    expect(facts).toContain('无法比较放量或缩量')
+    expect(facts).not.toMatch(
+      /量 (?:0|120|12000)\b|成交量(?:增加|减少|持平)|无效值|undefined|NaN|仅有收盘/,
+    )
+    const injected = {
+      ...value,
+      history: { ...value.history, bars: bars.map((b) => ({ ...b, volume: 25 })) },
+    }
+    expect(stockChartSeries(item, injected)?.bars).toEqual(bars)
+    for (const patch of [
+      { volume: 0 },
+      { volume: null },
+      { open: 210 },
+      { time: 1 },
+      { close: 77 },
+      { low: -1 },
+      { high: Infinity },
+    ]) {
+      const altered = {
+        ...value.history,
+        priceBars: bars.map((b, i) => (i === 1 ? { ...b, ...patch } : b)),
+      }
+      expect(stockChartSeries(item, { ...value, history: altered })?.bars).toBeUndefined()
+    }
+    rememberStockDays(item, { ...value, history: { ...value.history, priceBars: undefined } })
+    expect(cachedBars(path, raw)).toBeUndefined()
+    expect(cachedBars(path, cachedHistory(path)!)).toBeUndefined()
+    expect(http).toHaveBeenCalledTimes(1)
+  })
+
+  it('同一组收盘点可以有四根日 K 和两根量柱，周月缺一日就不报总量', async () => {
+    const client = new PhoneQuotes(mockStorage())
+    http.mockResolvedValueOnce(
+      Response.json({
+        ...packet,
+        data: packet.data.map((r, i) => (i === 2 ? { ...r, amount: 12600 } : r)),
+      }),
+    )
+    const item = phoneListings.get(cn)!
+    const value = await client.stock('CN', cn, new AbortController().signal)
+    const { points, bars } = stockChartSeries(item, value)!
+    expect(bars?.map((b) => b.volume)).toEqual([undefined, undefined, 12000, 12000])
+    const samples = dailySamples(points, bars, false)
+    for (const period of ['week', 'month'] as const) {
+      expect(aggregate(samples, period)[0].volume).toBeUndefined()
+      expect(aggregate(samples.slice(-2), period)[0].volume).toBe(24000)
+    }
+    const conflicting = {
+      ...value,
+      history: {
+        ...value.history,
+        priceBars: value.history.priceBars?.map((b) => ({ ...b, open: 106 })),
+      },
+    }
+    expect(stockChartSeries(item, conflicting)?.bars).toEqual(value.history.bars)
   })
 
   it('同源图表、Dottie 和街区按同一次报价核对，不读外部名称或拼接分时', async () => {

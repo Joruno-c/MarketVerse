@@ -433,7 +433,19 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
           <div className="pc-note">
             {!intraday && !rows[0].bar && <p>缺少完整开高低收与成交量，仅显示收盘线。</p>}
             {!intraday && raw && rows[0].bar && bars && bars.length < raw.length && (
-              <p>成交数据有缺口，仅展示末段完整量价。</p>
+              <p>
+                {publicDays
+                  ? '部分日期缺少完整价格，仅展示最近可核实的 K 线。'
+                  : '成交数据有缺口，仅展示末段完整量价。'}
+              </p>
+            )}
+            {!intraday && publicDays && rows[0].bar && rows.some((p) => p.volume === undefined) && (
+              <p>
+                {haveVolume
+                  ? '只显示可核实的成交量，缺量时不画量柱。'
+                  : '成交量单位未核实，仅展示开高低收。'}
+                {period !== 'day' ? '周期内任一日缺量，该期不汇总成交量。' : ''}
+              </p>
             )}
             {(period === 'week' || period === 'month') && (
               <p>按现有交易日合并，首尾周期可能不完整。日期为周期内最后一个样本日。</p>
