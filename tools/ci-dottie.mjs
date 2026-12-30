@@ -452,14 +452,49 @@ export function intelStudyMode(value) {
   return value
 }
 
-async function compareNative() {
+const intelExamples = {
+  daily,
+  weekly,
+  intraday,
+  portfolio,
+  ranking,
+  stepAndMean,
+  concentrationAndSector,
+}
+
+// Validate the exact route before downloading a model or timing any trial.
+// No native binary or network is required for this part.
+export async function benchmarkInputs() {
   const { tsImport } = await import('tsx/esm/api')
-  const source = (path) => tsImport('../' + path, import.meta.url)
-  const { chartReading } = await source('packages/shared/src/index.ts')
-  const { chartPrompt, evidenceSelection } = await source('apps/gateway/src/dottie.ts')
-  const { LocalRuntime, completionJob, modelStartup, candleFocus } = await source(
-    'apps/gateway/src/dottieRuntime.ts',
-  )
+  const source = await tsImport('../tests/dottieNative.ts', import.meta.url)
+  const { chartReading, chartPrompt, nativeCompletionJob, candleFocus, fixedFocus } = source
+  for (const [name, example] of Object.entries(intelExamples)) {
+    const reading = chartReading(example)
+    const input = chartPrompt(example, reading, false)
+    const eligible = example === daily || example === weekly
+    assert.equal(input[fixedFocus], !!reading.focusLabel, name)
+    assert.equal(input[candleFocus], eligible, name)
+    const job = nativeCompletionJob('fixture.gguf', input, 'darwin', 'x64', 8 * 1024 ** 3, model, 4)
+    assertIntelClassifier(job, input)
+    for (const mode of intelSmallBlocks[0]) {
+      const trial = input[candleFocus] ? intelSmallJob(job, mode) : job
+      const ubatch = trial.args[trial.args.indexOf('--ubatch-size') + 1]
+      assert.equal(ubatch, eligible && mode !== 'current' ? mode.slice(4) : '64', name)
+    }
+    assert.equal(chartPrompt(example, reading, true)[candleFocus], false, name)
+  }
+  return source
+}
+async function compareNative() {
+  const {
+    chartReading,
+    chartPrompt,
+    evidenceSelection,
+    LocalRuntime,
+    completionJob,
+    modelStartup,
+    candleFocus,
+  } = await benchmarkInputs()
   const { selectedModel } = await import('./dottie.mjs')
   assert.equal(selectedModel.label, model)
   const mac = process.platform === 'darwin'
@@ -606,15 +641,7 @@ async function compareNative() {
       const policy = trialPolicy(mode)
       const runtime = new LocalRuntime(policy)
       try {
-        for (const [name, example] of Object.entries({
-          daily,
-          weekly,
-          intraday,
-          portfolio,
-          ranking,
-          stepAndMean,
-          concentrationAndSector,
-        })) {
+        for (const [name, example] of Object.entries(intelExamples)) {
           const info = chartReading(example)
           const answerInput = chartPrompt(example, info, false)
           const trial = policy.completion('fixture.gguf', answerInput)
@@ -914,6 +941,7 @@ if (import.meta.main) {
     log('DOTTIE_COMPARE_DONE', intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY))
   } else {
     assert.deepEqual(process.argv.slice(2), ['--install-and-ask'])
+    await benchmarkInputs()
     await smoke(checkModel)
   }
 }

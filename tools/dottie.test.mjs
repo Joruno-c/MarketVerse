@@ -33,6 +33,7 @@ import {
   intelSmallJob,
   intelStudyMode,
   intelBlocks,
+  benchmarkInputs,
   intelReadBlocks,
   intelStudyReader,
 } from './ci-dottie.mjs'
@@ -47,6 +48,13 @@ import {
   setup,
   SetupError,
 } from './dottie.mjs'
+
+test('基准脚本和原生引擎共享题型标记，七类问题在计时前先核对参数', async () => {
+  const samples = await benchmarkInputs()
+  assert.equal(typeof samples.candleFocus, 'symbol')
+  assert.equal(typeof samples.fixedFocus, 'symbol')
+  assert.notEqual(samples.candleFocus, samples.fixedFocus)
+})
 
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
 
