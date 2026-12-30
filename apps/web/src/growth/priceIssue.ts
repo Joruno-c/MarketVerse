@@ -1,5 +1,5 @@
 import type { ActivityInfo, Quote } from '@marketverse/shared'
-import type { AnchorRecord } from '@marketverse/storage'
+import type { AnchorRecord } from '@marketverse/storage/anchors'
 
 // A trade can arrive after the closing bell. Validate it independently of
 // the animation clock, minute volume and the surrounding street scene.

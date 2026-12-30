@@ -89,6 +89,7 @@ export async function inspectDefault(browser, address, software) {
   try {
     const errors = []
     let webGLChunks = 0,
+      storageChunks = 0,
       requests = 0
     page.on('pageerror', (error) => errors.push(error.name))
     page.on('request', (req) => {
@@ -97,6 +98,7 @@ export async function inspectDefault(browser, address, software) {
       if (u.origin !== origin || u.pathname.startsWith('/api/')) requests++
       if (/^\/assets\/(?:City|three-webgl|three-core|react-three)-.*\.js$/.test(u.pathname))
         webGLChunks++
+      if (/^\/assets\/storage-[\w-]+\.js$/.test(u.pathname)) storageChunks++
     })
     const start = performance.now()
     await page.goto(address, { timeout: 60000 })
@@ -115,7 +117,8 @@ export async function inspectDefault(browser, address, software) {
     assert.deepEqual(errors, [])
     assert.equal(requests, 0, '默认模拟行情不得向站外或行情接口请求数据')
     if (renderer === 'cpu') assert.equal(webGLChunks, 0, '默认轻量启动不得请求精细渲染文件')
-    return { renderer, readyMs, webGLChunks, requests, focus: true }
+    assert.equal(storageChunks, 0, '行情启动和首次聚焦不应载入个人账本数据库')
+    return { renderer, readyMs, webGLChunks, storageChunks, requests, focus: true }
   } finally {
     await page.close()
   }

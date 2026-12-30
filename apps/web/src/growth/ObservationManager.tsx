@@ -10,7 +10,7 @@ import {
   removeAtlasObservation,
   type AnchorRecord,
   type AtlasObservation,
-} from '@marketverse/storage'
+} from '@marketverse/storage/anchors'
 import { Modal } from '../Controls'
 import { saveAtlasPreference, useMarkets } from './store'
 import './observationManager.css'

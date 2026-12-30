@@ -9,6 +9,9 @@
     "dexie": "^4.2.0",
     "zod": "^4.1.11"
   },
-  "exports": "./src/index.ts"
+  "exports": {
+    ".": "./src/index.ts",
+    "./anchors": "./src/anchors.ts"
+  }
 }
 

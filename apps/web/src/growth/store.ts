@@ -18,7 +18,7 @@ import {
   type AnchorPoint,
   type AnchorScope,
   type StoredAnchor,
-} from '@marketverse/storage'
+} from '@marketverse/storage/anchors'
 import {
   baseSize,
   FinishClock,

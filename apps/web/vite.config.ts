@@ -68,6 +68,14 @@ export default defineConfig({
           ) {
             this.error('轻量模式不应静态加载 WebGL 依赖，请检查 ' + file)
           }
+          // Reading a price anchor needs local settings only. Constructing
+          // the private ledger database can wait for a portfolio feature.
+          if (
+            chunk.moduleIds.some(
+              (id) => id.includes('/node_modules/dexie/') || id.endsWith('/storage/src/index.ts'),
+            )
+          )
+            this.error('普通行情首屏不应初始化个人账本数据库，请检查 ' + file)
           if (chunk.moduleIds.some((id) => id.endsWith('/secondShapes.ts')))
             this.error('普通行情首屏不应载入可选的实景造型，请检查 ' + file)
           if (chunk.moduleIds.some((id) => id.endsWith('/secondSites.ts')))

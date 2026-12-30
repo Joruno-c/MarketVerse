@@ -253,11 +253,11 @@ async function open(
   }
   assert(
     ![...loadedCode].some((n) =>
-      /^assets\/(?:charts|three-core|three-webgl|react-three|secondSites|secondShapes|AssetArchitecture|BuildingComparison)-/.test(
+      /^assets\/(?:storage|charts|three-core|three-webgl|react-three|secondSites|secondShapes|AssetArchitecture|BuildingComparison)-/.test(
         n,
       ),
     ),
-    '手机首次绘制不应加载图表、WebGL 引擎、建筑图鉴正文或可选实景几何',
+    '手机首次绘制不应加载账本数据库、图表、WebGL 引擎、建筑图鉴正文或可选实景几何',
   )
   assert.equal(streams.opened, 0)
   assert.deepEqual(calls, [])
@@ -699,7 +699,7 @@ async function landmarkQuote() {
 }
 
 async function onboard() {
-  const { page, city, panel, calls, streams, button, back, loaded } = await open(390, 844, true)
+  const { page, city, panel, calls, streams, button, back, loaded, loadedCode } = await open(390, 844, true)
   await button('跟 Dottie 三步上手').click()
   const map = page.getByRole('group', { name: '选择上手步骤' }).getByRole('button')
   const guide = page.getByTestId('dottie')
@@ -745,6 +745,8 @@ async function onboard() {
   await loaded()
   await expect(next).toHaveCount(0)
   await expect(button('跟 Dottie 三步上手')).toHaveCount(0)
+  const databaseLoaded = () => [...loadedCode].some((name) => /^assets\/storage-[\w-]+\.js$/.test(name))
+  assert(!databaseLoaded(), '三步上手、看行情和聚焦大楼无需载入账本数据库')
   await button('Dottie').first().click()
   await button('本机核对').click()
   await page.getByLabel('向 Dottie 提交行情问题').fill('怎么打开显示设置？')
@@ -771,6 +773,7 @@ async function onboard() {
   const sample = JSON.parse(Buffer.from(exported.slice(5), 'base64').toString())
   assert.equal(typeof sample, 'object')
   assert(JSON.stringify(sample).includes('AAPL'))
+  assert(databaseLoaded(), '进入个人城市后仍须可用本机账本和快照导出')
   assert.deepEqual(calls, [])
   assert.equal(streams.opened, 0)
   await page.close()
