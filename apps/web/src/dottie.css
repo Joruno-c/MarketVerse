@@ -1,6 +1,15 @@
+/* Two nested backdrop filters made every change to the answer panel and
+   underlying chart expensive on software renderers. Keep the city visible
+   without resampling the entire window while the user types. */
 .modal:has(.dottie) {
   width: min(486px, 95vw);
   max-height: 94dvh;
+  background: #0f192a;
+  backdrop-filter: none;
+}
+.modal:has(.dottie)::backdrop {
+  background: #020916df;
+  backdrop-filter: none;
 }
 .modal:has(.dottie) .panel-top {
   margin-bottom: 12px;
@@ -192,6 +201,67 @@
 .dt-index-bar {
   margin-top: 16px;
 }
+@media (max-width: 440px) {
+  .dg-welcome > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .dg-topics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 6px;
+  }
+  .dg-topics button {
+    min-height: 40px;
+    padding: 5px 4px;
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dottie:not(.ai-active) input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 365px) {
+  .dg-topics button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 440px) and (max-height: 680px) {
+  .modal:has(.dottie:not(.ai-active)) .panel-top {
+    margin-bottom: 7px;
+  }
+  .dottie:not(.ai-active) .dt-tabs {
+    margin-bottom: 9px;
+  }
+  .dg-welcome {
+    gap: 9px;
+  }
+  .dg-welcome i {
+    width: 39px;
+    height: 39px;
+  }
+  .dg-welcome strong {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+  .dt-index-bar {
+    margin-top: 10px;
+  }
+  .dg-reply {
+    margin-block: 10px;
+    padding: 8px 11px;
+  }
+  .modal .dg-reply p {
+    line-height: 1.55;
+  }
+  .dottie form {
+    margin-block: 10px 7px;
+  }
+}
+
 .dt-index-bar button,
 .dt-tour-nav button,
 .dt-tour-map button,

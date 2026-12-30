@@ -2,6 +2,31 @@ import { expect, test } from '@playwright/test'
 import { localModel } from '../packages/shared/src'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
+test('320 像素的操作向导同时露出六个常用问题和输入框，能直接问多股查价', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const calls: string[] = []
+  await page.route('**/api/**', (r) => {
+    calls.push(new URL(r.request().url()).pathname)
+    return r.abort()
+  })
+  await page.goto('/?renderer=cpu')
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  const guide = page.getByTestId('dottie')
+  const modal = page.getByRole('dialog').last()
+  const field = guide.getByLabel('向 Dottie 提问', { exact: true })
+  await expect(guide.locator('.dg-topics button')).toHaveCount(6)
+  await expect(guide.locator('.dg-topics button').last()).toBeInViewport({ ratio: 1 })
+  await expect(field).toBeInViewport({ ratio: 1 })
+  await expect(guide.locator('form button')).toBeInViewport({ ratio: 1 })
+  expect(
+    await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollTop === 0),
+  ).toBeTruthy()
+  await field.fill('怎么粘贴多行股票代码查价？')
+  await field.press('Enter')
+  await expect(guide.locator('.dg-reply')).toContainText('本机核对公司和币种')
+  await expect(guide.locator('.dg-reply')).toContainText('再点「查询」')
+  expect(calls).toEqual([])
+})
 
 test('Dottie 按原型跨市定位，双重上市先给出选择，不查询个人账户', async ({ page }) => {
   const requests: string[] = []
