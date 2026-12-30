@@ -446,6 +446,12 @@ function verifyClaims(answer, input) {
 // Run only after the packaged API has answered all seven questions. Each
 // trial constructs a fresh runtime, verifies the same weights, starts the real
 // native engine and renders the same evidence. The OS file cache may be warm.
+export function intelStudyMode(value) {
+  if (value === undefined || value === '0') return '0'
+  assert(['1', 'batch', 'small'].includes(value), '未识别的 Intel 参数实验')
+  return value
+}
+
 async function compareNative() {
   const { tsImport } = await import('tsx/esm/api')
   const source = (path) => tsImport('../' + path, import.meta.url)
@@ -520,9 +526,11 @@ async function compareNative() {
     log(tag + 'MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
   }
   if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
-  const smallStudy = process.env.MARKETVERSE_INTEL_STUDY === 'small'
-  const batchStudy = smallStudy || process.env.MARKETVERSE_INTEL_STUDY === 'batch'
-  if (intel && (batchStudy || process.env.MARKETVERSE_INTEL_STUDY === '1')) {
+  const studyMode = intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY)
+  const smallStudy = studyMode === 'small'
+  const batchStudy = smallStudy || studyMode === 'batch'
+  if (studyMode !== '0') {
+    assert(intel, '参数实验需要 Intel Mac')
     const blocks = smallStudy ? intelSmallBlocks : batchStudy ? intelBatchBlocks : intelBlocks
     const trialPolicy = (mode) => ({
       ...modelStartup,
@@ -869,23 +877,25 @@ async function checkModel({ address, target, archive, home }) {
   } else assert.deepEqual(await api('check', {}, [403]), { code: 'forbidden' })
   // Set HOME before any modules resolve the local model. Never reuse a
   // developer's process environment, credentials, or a preloaded runtime.
-  execFileSync(process.execPath, [import.meta.filename, '--compare-installed'], {
+  const requested = intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY)
+  const result = execFileSync(process.execPath, [import.meta.filename, '--compare-installed'], {
     cwd: engine,
     env: {
       HOME: home,
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       LANG: 'en_US.UTF-8',
       MARKETVERSE_CI_COMPARE: '1',
-      MARKETVERSE_INTEL_STUDY:
-        process.env.MARKETVERSE_INTEL_STUDY === 'batch'
-          ? 'batch'
-          : process.env.MARKETVERSE_INTEL_STUDY === '1'
-            ? '1'
-            : '0',
+      MARKETVERSE_INTEL_STUDY: requested,
     },
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    encoding: 'utf8',
     timeout: 600000,
   })
+  process.stdout.write(result)
+  assert(
+    result.split(/\r?\n/).includes('DOTTIE_COMPARE_DONE ' + requested),
+    '测试子进程未完成指定的对照实验',
+  )
 }
 
 if (import.meta.main) {
@@ -893,6 +903,7 @@ if (import.meta.main) {
   if (process.env.MARKETVERSE_CI_COMPARE === '1') {
     assert.deepEqual(process.argv.slice(2), ['--compare-installed'])
     await compareNative()
+    log('DOTTIE_COMPARE_DONE', intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY))
   } else {
     assert.deepEqual(process.argv.slice(2), ['--install-and-ask'])
     await smoke(checkModel)

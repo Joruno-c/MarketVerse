@@ -31,6 +31,7 @@ import {
   intelBatchBlocks,
   intelSmallBlocks,
   intelSmallJob,
+  intelStudyMode,
   intelBlocks,
   intelReadBlocks,
   intelStudyReader,
@@ -239,6 +240,13 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
       }
     }
   }
+})
+
+test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
+  assert.equal(intelStudyMode(undefined), '0')
+  for (const name of ['small', 'batch', '1', '0']) assert.equal(intelStudyMode(name), name)
+  for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
+    assert.throws(() => intelStudyMode(name))
 })
 
 test('Intel 小批量对照中所有候选各占每个顺序一次，相邻组合无重复', () => {
