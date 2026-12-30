@@ -96,13 +96,13 @@ test('手机街面使用屏内连续贴图，平移、绕楼和临水时与完�
   }
 })
 
-test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹配各市场独立重绘', async ({ page }) => {
+test('手机切区复用同一昼夜的公园、车辆和行业贴图，仍逐像素匹配各市场独立重绘', async ({ page }) => {
   const bundle = await build({
     stdin: {
       loader: 'ts',
       resolveDir: process.cwd(),
       contents: [
-        "export {ground} from './packages/city-engine/src/liteGround'",
+        "export {ground,traffic} from './packages/city-engine/src/liteGround'",
         "export {projection,home} from './packages/city-engine/src/liteProjection'",
         "export {districtCell} from './packages/city-engine/src/districtPaint'",
       ].join('\n'),
@@ -119,8 +119,9 @@ test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹�
     type Check = Surface &
       typeof import('../packages/city-engine/src/liteGround') &
       typeof import('../packages/city-engine/src/districtPaint')
-    const { home, projection, ground, districtCell } = (window as unknown as { groundCheck: Check })
-      .groundCheck
+    const { home, projection, ground, traffic, districtCell } = (
+      window as unknown as { groundCheck: Check }
+    ).groundCheck
     const context = () => {
       const c = document.createElement('canvas')
       c.width = 275
@@ -184,6 +185,10 @@ test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹�
       ground(ctx, frame, [])
       ground(ref, frame, [])
       const sheets = [...touched]
+      touched.clear()
+      const now = traffic(ctx, frame, 2.5)
+      const fresh = traffic(ref, frame, 2.5)
+      const vehicles = [...touched]
       const district = sheets.find(
         (x) => x.width === 4 * districtCell && x.height === 2 * districtCell,
       )
@@ -191,12 +196,15 @@ test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹�
       const same = ctx.canvas.toDataURL() === ref.canvas.toDataURL()
       output.push({
         same,
+        counts: JSON.stringify(now) === JSON.stringify(fresh),
+        cars: vehicles.length,
+        sharedCars: vehicles.filter((v) => last.has(v)).length,
         seen: !!district && trees.length > 0,
         shared: !!district && last.has(district),
         trees: trees.some((t) => last.has(t)),
         large: frame.scale > 90,
       })
-      last = new Set(touched)
+      last = new Set([...sheets, ...vehicles])
     }
     return output
   })
@@ -217,5 +225,11 @@ test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹�
   const reuse = [false, true, true, true, true, false, true, false, true, false, true, false]
   expect(result.map((r) => r.shared)).toEqual(reuse)
   expect(result.map((r) => r.trees)).toEqual(reuse)
-  for (const item of result) expect(item).toMatchObject({ same: true, seen: true })
+  for (const item of result) expect(item).toMatchObject({ same: true, seen: true, counts: true })
+  for (const item of result.slice(1, 5)) expect(item.sharedCars).toBeGreaterThan(0)
+  // The same models have different headlamp and brake glows at night.
+  expect(result[5].cars).toBeGreaterThan(0)
+  expect(result[5].sharedCars).toBe(0)
+  expect(result[6].sharedCars).toBeGreaterThan(0)
+  expect(result[7].sharedCars).toBe(result[7].cars)
 })

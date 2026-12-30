@@ -963,6 +963,7 @@ function vehicleImage(actor: Route, day: boolean, brake: boolean) {
 }
 type Fleet = {
   name: string
+  day: boolean
   routes: Route[]
   ordinary?: Route[]
   silent?: { sites: Tower[]; xLap: number; zLap: number; routes: Route[] }
@@ -1010,7 +1011,16 @@ export function traffic(ctx: Context, f: GroundFrame, seconds: number) {
   const name = [radius, p.day, district(p)].join('/')
   let fleet = fleets.get(ctx)
   if (!fleet || fleet.name !== name) {
-    fleet = { name, routes: dispersed(radius, district(p)), atlas: new Map(), activity: new Map() }
+    // Routes, junctions and crowd levels belong to this district. Sprite
+    // pixels depend only on lighting and the visible vehicle details below.
+    // Retain a single bounded palette for this canvas across market switches.
+    fleet = {
+      name,
+      day: p.day,
+      routes: dispersed(radius, district(p)),
+      atlas: fleet?.day === p.day ? fleet.atlas : new Map(),
+      activity: new Map(),
+    }
     fleets.set(ctx, fleet)
   }
   const { activity, atlas } = fleet
@@ -1135,7 +1145,8 @@ export function traffic(ctx: Context, f: GroundFrame, seconds: number) {
         Math.max(1.36, scale * 0.137),
       )
     } else {
-      const id = a.kind + '/' + a.tint + '/' + q.braking + '/' + (a.variation > 0.71)
+      const sunroof = a.kind === 'car' && a.variation > 0.71
+      const id = a.kind + '/' + a.tint + '/' + q.braking + '/' + sunroof
       let resolve = atlas.get(id)
       if (!resolve) {
         resolve = levels(vehicleImage(a, p.day, q.braking), 24)
