@@ -35,6 +35,8 @@
 
 四项资料的本次核查日期均为 2026 年 12 月 25 日。未取得可确认下列完整条件的合同或供应商书面授权。任一条件不明时保持完整分钟能力禁用，不增加付费，也不通过延迟行情猜测实时成交。
 
+2026 年 12 月 31 日（香港时间）补查 QOS、港交所面向企业的试用、Saxo 和 Massive，均为文档核查，不作为账户实测或新增覆盖率。
+
 2026 年 12 月 30 日补查长桥。其[定价说明](https://open.longbridge.com/zh-CN/pricing)列出港股一档推广免费，[行情概览](https://open.longbridge.com/zh-CN/docs/quote/overview)却将基础港股行情列为约 15 分钟延迟且不推送，把实时推送列在单独的行情权限下。[模拟账户说明](https://open.longbridge.com/zh-CN/docs/qa/general)区分账户地区，行情权限仍取决于应用授权。仅凭推广页、模拟账户或[推送消息格式](https://open.longbridge.com/zh-CN/docs/quote/push/trade)无法确认当前用户有五只港股的免费实时逐笔权限。未开通交易账户，未订购行情，未启用这个来源。
 同日也核对了以下不要求项目先行付费的入口，暂未找到可用当前账户验证五只港股的第二条免费逐笔路径。
 
@@ -51,6 +53,10 @@
 | [iTick 免费计划](https://itick.org/zh-cn/pricing) | 热门股票，单条连接最多订阅 3 个代码，[每 7 天需联系续期](https://docs.itick.org/zh-cn/faq/renewal) | [免费与付费比较](https://itick.org/free-market-data-api)将逐笔列为付费内容。三只的上限也无法同时覆盖五只 |
 | [Twelve Data](https://support.twelvedata.com/en/articles/12682324-end-of-day-eod-pricing-market-data) | XHKG 列在收盘行情的覆盖清单 | 这项记录只证明日末价格覆盖，不能证明免费完整逐笔推送 |
 | [NOAH](https://securities-open-api.noahgroup.com/index-mcp.html) | 文档列出经 OAuth 授权的只读逐笔查询，包含序号、时间与数量 | 尚无本机授权和连续订阅证据。一次成交查询不足以证明无遗漏 |
+| [QOS 套餐说明](https://qos.hk/) | 七天试用可选三个品种，每分钟五次批量请求，含最新成交价 | 五个柜台无法同时接入。最新价、盘口和 K 线也不能证明每笔成交与更正齐全 |
+| [港交所 OMD 试用说明](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing/Market-Data-Vendor-Licence/Licence-Agreements_Guiding-Notes/Guiding-Notes/Guiding-Note-on-Free-Trial-Programme-and-product-description-%28v202211%29.pdf#page=1) | 条款列出新企业客户内部试用实时 FullTick 的程序 | 需事前批准和使用协议，另有接入安排。个人使用不能沿用企业试用资格 |
+| [Saxo OpenAPI](https://www.developer.saxo/openapi/learn/core-business-concepts) | 文档说明免费实时价格适用于外汇和债券 | 交易所产品需要相应行情订阅，不开通付费方案 |
+| [Massive 国际覆盖范围](https://massive.com/knowledge-base/article/does-massive-offer-international-data) | 股票行情覆盖美国交易所与美国场外市场 | 即使是同一家公司的美国存托凭证，也不能替代香港柜台逐笔成交 |
 
 本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
