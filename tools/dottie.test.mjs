@@ -33,6 +33,8 @@ import {
   intelSmallJob,
   intelPollBlocks,
   intelPollJob,
+  intelLoadBlocks,
+  intelLoadJob,
   intelPromptBlocks,
   intelPromptJob,
   intelThreadBlocks,
@@ -259,7 +261,7 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
 
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['poll', 'prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
+  for (const name of ['load', 'poll', 'prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
     assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))
@@ -291,6 +293,69 @@ test('Intel 完成文件校验后，每题四组交错配对，首题和后续�
     assert.equal(modes[1], modes[2])
     assert.notEqual(modes[0], modes[1])
   }
+})
+
+test('Intel 载入与采样只改变两个实验参数，保留完整文件、问题、温度和输出约束', () => {
+  const policies = {
+    current: [],
+    readWeights: ['--load-mode', 'none'],
+    readGreedy: ['--load-mode', 'none', '--samplers', 'temperature'],
+    greedy: ['--samplers', 'temperature'],
+  }
+  assert.equal(intelLoadBlocks.length, 4)
+  const pairs = new Set()
+  for (const order of intelLoadBlocks) {
+    assert.deepEqual([...order].sort(), Object.keys(policies).sort())
+    for (const i of order.keys()) {
+      assert.equal(new Set(intelLoadBlocks.map((row) => row[i])).size, 4)
+      if (i) pairs.add(order[i - 1] + '>' + order[i])
+    }
+  }
+  assert.equal(pairs.size, 12)
+  const base = {
+    args: [
+      '--model',
+      'fixture.gguf',
+      '--temp',
+      '0',
+      '--top-p',
+      '1',
+      '--threads',
+      '3',
+      '--threads-batch',
+      '3',
+      '--batch-size',
+      '512',
+      '--ubatch-size',
+      '128',
+      '--json-schema',
+      '{}',
+    ],
+    env: { VECLIB_MAXIMUM_THREADS: '3' },
+    stdin: '模拟问句\n',
+  }
+  const original = globalThis.structuredClone(base)
+  for (const [mode, extra] of Object.entries(policies)) {
+    assert.deepEqual(intelLoadJob(base, mode), { ...original, args: [...original.args, ...extra] })
+    assert.deepEqual(base, original)
+  }
+  for (const arg of [
+    '--samplers',
+    '--sampler-seq',
+    '--load-mode=none',
+    '-lm',
+    '--temp',
+    '--mirostat',
+    '--top-p',
+    '--grammar',
+    '--dynatemp-range',
+  ]) {
+    assert.throws(() => intelLoadJob({ ...base, args: [...base.args, arg, '0'] }, 'greedy'))
+  }
+  assert.throws(() => intelLoadJob(base, 'invalid'))
+  assert.throws(() =>
+    intelLoadJob({ ...base, args: base.args.map((v) => (v === '0' ? '0.8' : v)) }, 'greedy'),
+  )
 })
 
 test('Intel 线程等待实验保持输入、线程、文件、答案格式和所有非实验设置不变', () => {
