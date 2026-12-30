@@ -1,9 +1,13 @@
+export const landmarkZoomLimit = 3.75
+
 // One isolated lot has no neighbours to occlude the facade. Show more of the
 // street elevation and keep the logo and base inside the camera on both engines.
 export function landmarkView(height: number, centered = false) {
   return {
     tilt: 0.46,
-    zoom: Math.min(2.4, 16 / (height + 1.6)),
+    // The dedicated landmarks street has room to examine short buildings.
+    // Preserve the tighter phone quote slot with its chart and controls.
+    zoom: Math.min(centered ? 2.4 : 3.25, 16 / (height + 1.6)),
     aim: height * (centered ? 0.5 : 0.36),
   }
 }

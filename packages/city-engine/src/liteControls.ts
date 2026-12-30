@@ -2,11 +2,11 @@ import type { CityProps } from './City'
 import { hit, type Aerial, type Eye, type Visible, home } from './liteProjection'
 import { pitch, type Grid } from './layout'
 import { bindCameraKeys } from './cameraKeys'
-import { landmarkView } from './landmarkView'
+import { landmarkView, landmarkZoomLimit } from './landmarkView'
 
 export type Lot = Grid & { valid: boolean }
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
-export const zoom = (n: number) => clamp(n, 0.14, 3.75)
+export const zoom = (n: number) => clamp(n, 0.14, landmarkZoomLimit)
 export function startView(p: CityProps) {
   const eye = home()
   if (p.showGrowth && p.towers.length === 4)

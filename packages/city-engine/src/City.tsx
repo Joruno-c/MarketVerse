@@ -7,7 +7,12 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 // Only load the camera controller, not the entire collection of Drei helpers.
 import { OrbitControls } from '@react-three/drei/core/OrbitControls.js'
 import { bindCameraKeys, cameraHint } from './cameraKeys'
-import { landmarkView, portraitProjection, type PortraitFrame } from './landmarkView'
+import {
+  landmarkView,
+  landmarkZoomLimit,
+  portraitProjection,
+  type PortraitFrame,
+} from './landmarkView'
 import {
   useEffect,
   useLayoutEffect,
@@ -387,6 +392,9 @@ function Scene(props: ViewProps) {
           (props.study ? 6.5 : square ? 12.5 : 18),
       ),
     )
+  const maxZoom =
+    baseline *
+    (props.capView && props.towers.length === 1 && !props.soloPortrait ? landmarkZoomLimit : 2.8)
   const tween = useRef<{ to: T.Vector3; eye: T.Vector3; zoom: number } | null>(null)
   const start = useRef(true)
   useLayoutEffect(() => {
@@ -463,11 +471,7 @@ function Scene(props: ViewProps) {
     }
     if (act === 'rotate') eye.applyAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 4)
     if (act === 'in' || act === 'out')
-      zoom = T.MathUtils.clamp(
-        zoom * (act === 'in' ? 1.28 : 1 / 1.28),
-        baseline * 0.58,
-        baseline * 2.8,
-      )
+      zoom = T.MathUtils.clamp(zoom * (act === 'in' ? 1.28 : 1 / 1.28), baseline * 0.58, maxZoom)
     if (newScene || reduced) {
       cam.position.copy(eye).add(to)
       c.target.copy(to)
@@ -481,6 +485,7 @@ function Scene(props: ViewProps) {
     cameraAction,
     cam,
     baseline,
+    maxZoom,
     target,
     reduced,
     invalidate,
@@ -958,7 +963,7 @@ function Scene(props: ViewProps) {
         enableDamping={!reduced}
         dampingFactor={0.16}
         zoomSpeed={0.85}
-        maxZoom={baseline * 2.8}
+        maxZoom={maxZoom}
         minZoom={baseline * 0.58}
         screenSpacePanning={false}
         minPolarAngle={0.25}

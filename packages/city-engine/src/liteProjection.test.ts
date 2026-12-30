@@ -33,6 +33,34 @@ const p: CityProps = {
   panel: false,
 }
 describe('轻量城市的镜头与拾取', () => {
+  it('市值榜单独查看低楼时可读，高楼、楼牌和基座仍在画面内', () => {
+    for (const [w, h] of [
+      [320, 304],
+      [390, 345],
+      [740, 658],
+      [1260, 690],
+    ])
+      for (const height of [2.72, 3.3, 5, 8, 12, 17]) {
+        const props: CityProps = {
+          ...p,
+          capView: true,
+          towers: [{ ...tower, height }],
+          cameraAction: { action: 'inspect' },
+        }
+        const eye = home()
+        command(eye, props, p)
+        const view = projection(w, h, props, eye, false, w)
+        const roof = view.project(0, height, 0).y
+        const base = view.project(0, 0, 0).y
+        if (height < 3.4) {
+          expect(eye.zoom).toBeGreaterThan(3)
+          expect(base - roof).toBeGreaterThan(h * 0.2)
+        }
+        expect(view.project(0, height + 0.8, 0).y).toBeGreaterThan(0)
+        expect(base).toBeLessThan(h - 40)
+        expect(view.project(0, height / 2, 0).x).toBeCloseTo(w / 2)
+      }
+  })
   it('单楼镜头与 WebGL 共用取景框，分辨率改变时楼顶、标识和基座保持在框内', () => {
     for (const [w, h, space] of [
       [320, 440, { x: 0.5, y: 0.33, width: 1, height: 0.38 }],
