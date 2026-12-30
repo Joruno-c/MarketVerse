@@ -1,3 +1,4 @@
+import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import { TokenSupply } from './TokenSupply'
 import { VenuePanel } from './VenuePanel'
 import { CryptoPeriods } from './CryptoPeriods'
@@ -111,7 +112,7 @@ export function AssetDetail({
   const activity =
     item.quote && investable(item) ? matchingView(quoteFor(item), stored)?.info : undefined
   const [separateSeries, read] = useState<WorldHistory>(),
-    [error, fail] = useState(''),
+    [error, fail] = useState<StockMessage>(''),
     [active, go] = useState(false)
   const q = item.quote,
     known = investable(item) && matchesInstrument(item),
@@ -134,8 +135,7 @@ export function AssetDetail({
       if (controller.signal.aborted) return
       readSpot(reply)
     } catch (e) {
-      if (!controller.signal.aborted)
-        fail(e instanceof Error && e.name === 'Error' ? e.message : '个股暂时没有可核验的行情')
+      if (!controller.signal.aborted) fail(stockProblem(e, '个股暂时没有可核验的行情'))
     } finally {
       if (!controller.signal.aborted) searching(false)
     }
@@ -604,7 +604,7 @@ export function AssetDetail({
         )}
       {error && (
         <p role="status" className="at-note">
-          {error}
+          <StockNotice text={error} />
         </p>
       )}
       {series && (

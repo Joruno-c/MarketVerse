@@ -1,3 +1,4 @@
+import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import type { GuideSearch } from '../guideQuote'
 import type { LandmarkPoint, TablePoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
@@ -71,7 +72,7 @@ export default function StockTable({
   const stars = usePrefs((s) => s.stars)
   const [at, go] = useState(initialPoint?.at ?? 0)
   const [busy, wait] = useState(''),
-    [feedback, tell] = useState('')
+    [feedback, tell] = useState<StockMessage>('')
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const industries = useMemo(
@@ -210,13 +211,9 @@ export default function StockTable({
     } catch (error) {
       if (!controller.signal.aborted)
         tell(
-          item.symbol +
-            ' · ' +
-            (noPrint
-              ? '该日成交量为零，已保留缺价说明'
-              : error instanceof Error && error.name === 'Error'
-                ? error.message
-                : '暂时无法核实，请稍后再试'),
+          noPrint
+            ? item.symbol + ' · 该日成交量为零，已保留缺价说明'
+            : stockProblem(error, '暂时无法核实，请稍后再试', item.symbol + ' · '),
         )
     } finally {
       if (!controller.signal.aborted) {
@@ -434,10 +431,13 @@ export default function StockTable({
       </div>
       {phoneBuild ? (
         <div className="phone-hint" role="status">
-          {feedback ||
-            (book.priced
-              ? '点公司或价格查看建筑和图表。'
-              : '查报价只发送该股票代码，每分钟最多两次。')}
+          {feedback ? (
+            <StockNotice text={feedback} />
+          ) : book.priced ? (
+            '点公司或价格查看建筑和图表。'
+          ) : (
+            '查报价只发送该股票代码，每分钟最多两次。'
+          )}
         </div>
       ) : (
         <div className="stk-line stk-evidence">
@@ -726,7 +726,11 @@ export default function StockTable({
           <span>AShareAPI · 日线</span>
         ) : (
           <span aria-live="polite">
-            {feedback || '点代码查看建筑。单股与多股查价共用每分钟两次额度。'}
+            {feedback ? (
+              <StockNotice text={feedback} />
+            ) : (
+              '点代码查看建筑。单股与多股查价共用每分钟两次额度。'
+            )}
           </span>
         )}
         <div className="stk-pages">

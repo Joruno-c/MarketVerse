@@ -1,3 +1,4 @@
+import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import { useEffect, useState } from 'react'
 import { ChartNoAxesCombined, RefreshCw } from 'lucide-react'
 import { expectedStockSession } from '@marketverse/market-engine/public'
@@ -98,7 +99,7 @@ function CloseLine({ rows }: { rows: Result['closes'] }) {
 export function ReferenceQuote({ id, symbol }: { id: string; symbol: string }) {
   const [reading, setReading] = useState(false)
   const [result, setResult] = useState<Result>()
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState<StockMessage>('')
   const { lookup, status, error } = useAtlas('US', 'public', 0, reading && !phoneBuild)
   const found = lookup.get(id)
   const exists =
@@ -131,7 +132,7 @@ export function ReferenceQuote({ id, symbol }: { id: string; symbol: string }) {
         if (!task.signal.aborted)
           setProblem(
             e instanceof Error && /限流|秒后/.test(e.message)
-              ? e.message
+              ? stockProblem(e, '公开来源限流，请稍后手动重试')
               : '未能核对挂牌和最新交易日，请稍后重试。',
           )
       })
@@ -163,7 +164,9 @@ export function ReferenceQuote({ id, symbol }: { id: string; symbol: string }) {
         {reading ? (
           <p className="lm-note">{wait ? '正在核对纽约证券交易所挂牌…' : '正在查询公开日线…'}</p>
         ) : problem ? (
-          <p className="lm-note lm-ref-error">{problem}</p>
+          <p className="lm-note lm-ref-error">
+            <StockNotice text={problem} />
+          </p>
         ) : result ? (
           <div className="lm-ref-result">
             <span>

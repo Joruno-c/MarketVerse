@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorldItem } from '@marketverse/shared'
+import { stockProblem } from './StockNotice'
 import { daily, readStockGroup, referenceSnapshot, stockSnapshot, stockWaitNotice } from './data'
 
 const listing: WorldItem = {
@@ -45,6 +46,24 @@ describe('匿名行情限流提示', () => {
     await expect(referenceSnapshot('NYSE:stock:EXAMPLE:USD', signal)).rejects.toThrow(message)
     await expect(readStockGroup('HK', ['1', '2'], signal)).rejects.toThrow(message)
     expect(gateway).toHaveBeenCalledTimes(3)
+  })
+  it('只认经过验证的重试间隔，保留精确截止时间，不解析错误文案或过长的等待', async () => {
+    const time = 1800000000000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(time)
+    try {
+      reject(429, 120501)
+      const err = await stockSnapshot(listing, 'public', signal).catch((e: unknown) => e)
+      expect(stockProblem(err, '失败', '查询 · ')).toEqual({
+        prefix: '查询 · ',
+        until: time + 120501,
+      })
+      expect(stockProblem(new Error(stockWaitNotice(120501)), '失败')).toBe(stockWaitNotice(120501))
+      reject(429, Number.MAX_SAFE_INTEGER)
+      const huge = await stockSnapshot(listing, 'public', signal).catch((e: unknown) => e)
+      expect(stockProblem(huge, '失败')).toBe(stockWaitNotice(Number.MAX_SAFE_INTEGER))
+    } finally {
+      clock.mockRestore()
+    }
   })
   it('演示、历史、其他错误和非法间隔不套用匿名行情限流文案', async () => {
     reject(429, 120000)

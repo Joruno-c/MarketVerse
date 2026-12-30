@@ -157,6 +157,34 @@ test('向导中的股票在目录缺失时显示原位置，不改查另一只�
   await group.getByRole('button', { name: '取消' }).click()
   expect(calls.filter((x) => !x.includes('/board'))).toEqual([])
 })
+test('公开行情等待按时更新，保留多股选择，倒计时不会替用户重试', async ({ page }) => {
+  const { group, send, calls } = await board(page)
+  const at = Date.parse('2026-12-18T21:00:00Z')
+  await page.clock.setFixedTime(at)
+  let count = 0
+  await page.route('**/api/world/US/stocks?*', (route) => {
+    if (++count > 1) return route.fallback()
+    return route.fulfill({ status: 429, json: { code: 'throttled', retryAfterMs: 122000 } })
+  })
+  await send()
+  const countdown = group.getByRole('timer')
+  await expect(countdown).toContainText('3 分钟后手动重试')
+  await expect(countdown).toHaveAttribute('aria-live', 'off')
+  // Visibility restoration and long idle periods must not replay old ticks.
+  await page.clock.setFixedTime(at + 112500)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(countdown).toContainText('10 秒后手动重试')
+  await page.clock.setFixedTime(at + 122000)
+  await expect(group).toContainText('建议等待时间已到，可手动重试')
+  await expect(countdown).toHaveCount(0)
+  await expect(group.getByLabel('移除 MSFT')).toBeVisible()
+  expect(count).toBe(1)
+  await group.getByRole('button', { name: '查询 3 只' }).click()
+  await expect(group).toContainText('本次采用')
+  expect(count).toBe(2)
+  expect(calls.filter((x) => x.includes('/stocks?'))).toHaveLength(1)
+})
+
 test('从多股日线进入专业图表，各期保留开高低收，未确认量纲时禁用成交量', async ({ page }) => {
   const { group, send } = await board(page)
   const quote = snapshot('NVDA')

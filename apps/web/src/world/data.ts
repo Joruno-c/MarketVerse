@@ -193,10 +193,11 @@ export const useAtlasCache = create<Store>((set) => ({
 }))
 
 // A large anonymous query can exhaust the returned-row budget well before
-// midnight. Always round up; this is a manual retry hint, never a timer.
+// midnight. Round up and never schedule an automatic request.
+const maxStockWait = 7 * 86400000
 export function stockWaitNotice(raw: unknown) {
   if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 1) return
-  if (raw > 7 * 86400000) return '公开行情限流，当前等待时间较长，请稍后手动重试'
+  if (raw > maxStockWait) return '公开行情限流，当前等待时间较长，请稍后手动重试'
   const minutes = Math.ceil(raw / 60000)
   const label =
     raw < 120000
@@ -205,6 +206,15 @@ export function stockWaitNotice(raw: unknown) {
         ? minutes + ' 分钟'
         : Math.floor(minutes / 60) + ' 小时' + (minutes % 60 ? ' ' + (minutes % 60) + ' 分钟' : '')
   return '公开行情限流，请在 ' + label + '后手动重试'
+}
+// Only the three anonymous quote routes below can create these hints.
+// Do not derive a deadline by parsing provider text or a rounded label.
+export class StockWaitError extends Error {
+  readonly retryAt: number
+  constructor(message: string, ms: number) {
+    super(message)
+    this.retryAt = Date.now() + ms
+  }
 }
 async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs)
@@ -222,6 +232,8 @@ async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): 
       /^\/api\/world\/(?:US|HK|CN)\/(?:stock|stocks|reference)\?mode=public&/.test(url)
     ) {
       const hint = stockWaitNotice(error?.retryAfterMs)
+      if (hint && error.retryAfterMs <= maxStockWait)
+        throw new StockWaitError(hint, error.retryAfterMs)
       if (hint) throw new Error(hint)
     }
     throw new Error(error?.error ?? '行情网关暂不可用')

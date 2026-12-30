@@ -1,3 +1,4 @@
+import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronRight, Plus, Search, X } from 'lucide-react'
@@ -96,7 +97,7 @@ export function GroupPicker({
   const [query, setQuery] = useState(() => suggestion?.map((s) => s.symbol).join('，') ?? '')
   const [items, pick] = useState<WorldItem[]>([])
   const [busy, setBusy] = useState(false)
-  const [message, tell] = useState('')
+  const [message, tell] = useState<StockMessage>('')
   const [oversize, blockPaste] = useState(false)
   const [results, show] = useState<GroupOutcome[]>()
   const request = useRef<AbortController | undefined>(undefined)
@@ -174,11 +175,7 @@ export function GroupPicker({
       if (!controller.signal.aborted) show(next)
     } catch (e) {
       if (!controller.signal.aborted)
-        tell(
-          e instanceof Error && e.name === 'Error'
-            ? e.message
-            : '暂未取得日线，请稍后再试。已保留原报价。',
-        )
+        tell(stockProblem(e, '暂未取得日线，请稍后再试。已保留原报价。'))
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false)
@@ -372,7 +369,11 @@ export function GroupPicker({
           <p className="sg-note">
             只向 AShareAPI 发送所选代码。日线约 5 分钟更新，可能延迟。每分钟最多查询两次。
           </p>
-          {message && <p role="alert">{message}</p>}
+          {message && (
+            <p role="alert">
+              <StockNotice text={message} />
+            </p>
+          )}
           <div className="sg-actions">
             <button onClick={leave}>{busy ? '停止查询' : '取消'}</button>
             <button
