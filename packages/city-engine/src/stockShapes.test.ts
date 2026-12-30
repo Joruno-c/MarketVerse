@@ -246,27 +246,39 @@ function validGeometry(t: Tower, simple: boolean) {
   return Math.abs(top - t.height) < 1e-7
 }
 
-it('全名单按施工、常规、最高成长和真实市值四档检查楼高、地块、拾取标识与实例预算', () => {
-  for (const row of topCompanies) {
-    const t = listing(row)
-    const states = [
-      { ...t, height: 0.16 },
-      t,
-      { ...t, height: 18.72, grade: 4, luxury: 1, level: 5 },
-      { ...t, ...capDimensions(t.market, row[9]) },
-    ]
-    if (isSecondSitePlan(t.symbol))
-      states.push(...states.map((state) => ({ ...state, siteStudy: true })))
-    for (const simple of [true, false])
-      for (const state of states)
-        expect(
-          validGeometry(state, simple),
-          [state.id, state.siteStudy ? '实景' : '原型', simple, state.height, state.width].join(
-            ' ',
-          ),
-        ).toBe(true)
-  }
-})
+// Exercise every listing on small CI machines under the normal per-test
+// timeout. Keep the checks for both designs and all eight state/view pairs.
+const lotSize = 200
+for (let start = 0; start < topCompanies.length; start += lotSize) {
+  const lot = topCompanies.slice(start, start + lotSize)
+  it(`第 ${start + 1} 到 ${start + lot.length} 条挂牌逐楼执行四档楼高、地块、拾取标识与实例预算检查`, () => {
+    let checked = 0
+    for (const row of lot) {
+      const t = listing(row)
+      const states = [
+        { ...t, height: 0.16 },
+        t,
+        { ...t, height: 18.72, grade: 4, luxury: 1, level: 5 },
+        { ...t, ...capDimensions(t.market, row[9]) },
+      ]
+      if (isSecondSitePlan(t.symbol))
+        states.push(...states.map((state) => ({ ...state, siteStudy: true })))
+      for (const simple of [true, false])
+        for (const state of states) {
+          expect(
+            validGeometry(state, simple),
+            [state.id, state.siteStudy ? '实景' : '原型', simple, state.height, state.width].join(
+              ' ',
+            ),
+          ).toBe(true)
+          checked++
+        }
+    }
+    expect(checked).toBe(
+      8 * (lot.length + lot.filter(([symbol]) => isSecondSitePlan(symbol)).length),
+    )
+  })
+}
 
 it('主题参数在 4096 种组合内可逆，连续方案同时变化基座、立面与设备', () => {
   const set = new Set<string>()
