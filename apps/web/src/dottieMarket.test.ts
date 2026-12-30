@@ -400,6 +400,7 @@ it('真实日 K 只读现有缓存，缺失指标不补齐，过期后不套用�
   expect(text).toContain('末根日 K 较前一根，收盘价上涨，成交量增加')
   expect(text).toContain('前一根收盘 123.00，成交量 222。末根收盘 124.00，成交量 223。')
   expect(text).toContain('收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20')
+  expect(text).toContain('MA5 高于 MA20')
   expect(text).toContain('不能据此判断支撑、阻力')
   expect(text).toContain('DIF 高于 DEA')
   expect(before.facts.find((s) => s.startsWith('定位点指标'))).not.toContain('MA5')

@@ -354,7 +354,10 @@ function indicatorComparison(row: Analysis, session: boolean, label: '图表末�
     fields.push('收盘价' + position(row.value, row.ma5) + ' MA5')
     if (known(row.ma10)) {
       fields.push('MA5 ' + position(row.ma5, row.ma10) + ' MA10')
-      if (known(row.ma20)) fields.push('MA10 ' + position(row.ma10, row.ma20) + ' MA20')
+      if (known(row.ma20)) {
+        fields.push('MA10 ' + position(row.ma10, row.ma20) + ' MA20')
+        fields.push('MA5 ' + position(row.ma5, row.ma20) + ' MA20')
+      }
       // Mixed orderings cannot be inferred from the adjacent pairs above.
       fields.push('收盘价' + position(row.value, row.ma10) + ' MA10')
       if (known(row.ma20)) fields.push('收盘价' + position(row.value, row.ma20) + ' MA20')

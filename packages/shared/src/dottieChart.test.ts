@@ -116,6 +116,47 @@ it('量柱缺失仍可比较相邻收盘，询问放量时每种模型选择都�
   }
 })
 
+it('按指定均线或 MACD 关系摘录摘要，不让模型的附带选项换掉核对提醒', () => {
+  const market = [
+    '模拟行情',
+    '日 K · 30 根',
+    '图表末点收盘价 35.00，MA5 36.00，MA10 37.00，MA20 34.00。',
+    '图表末点按显示精度比较，收盘价低于 MA5，MA5 低于 MA10，MA10 高于 MA20，MA5 高于 MA20，收盘价低于 MA10，收盘价高于 MA20，MACD 的 DIF 等于 DEA。仅描述位置。',
+    '定位点读数 · 收盘 34.00。',
+    '定位点按显示精度比较，收盘价高于 MA5，MA5 高于 MA10。仅描述位置。',
+    '光标与图表末点分属不同周期。光标 2026-12-02 收盘 34.00，末点 2026-12-11 收盘 35.00。末点收盘价高于光标处。',
+  ]
+  for (const [question, lead] of [
+    ['你别不看日 K 的均线，能说清 MA5 和 MA10 的顺序吗？', 'MA5 低于 MA10'],
+    ['MA10 比 MA5 高吗？', 'MA5 低于 MA10'],
+    ['五日均线和十日均线谁高？', 'MA5 低于 MA10'],
+    ['收盘和二十日均线比呢？', '收盘价高于 MA20'],
+    ['收盘站上 ma 10 了吗？', '收盘价低于 MA10'],
+    ['ＭＡ２０ 和 ＭＡ５ 呢？', 'MA5 高于 MA20'],
+    ['DIF 和 DEA 谁在上面？', 'MACD 的 DIF 等于 DEA'],
+    ['MACD 怎么看？', 'MACD 的 DIF 等于 DEA'],
+    ['光标那天 MA5 和 MA10 哪个更高？', 'MA5 高于 MA10'],
+  ]) {
+    const cursor = question.startsWith('光标')
+    for (const answer of allPicks({ market, question })) {
+      expect(answer.overview, question).toBe('模拟行情 · 日 K · ' + lead)
+      expect(answer.points[0].refs, question).toEqual([cursor ? 6 : 4])
+      expect(answer.points[0].text).toContain(lead)
+      expect(answer.guide).toContain(cursor ? '光标处' : '排列')
+    }
+  }
+  for (const question of ['MA50 比 MA5 高吗？', '我想看 MA200', '光标的 MA10 和 MA20 比呢？']) {
+    for (const answer of allPicks({ market, question })) {
+      expect(answer.guide, question).toContain('没有直接列出')
+      expect(answer.overview).not.toMatch(/高于|低于/)
+    }
+  }
+  for (const answer of allPicks({ market, question: '五周均线和十周均线比怎样？' })) {
+    expect(answer.guide).toContain('周期')
+    expect(answer.points[0].refs).toEqual([2])
+  }
+})
+
 it('光标在末点时不制造价差，指标与前一周期的穿越是两件事', () => {
   const input = {
     question: '光标定位处的 MA5 和当前末点能确定均线上穿吗？',

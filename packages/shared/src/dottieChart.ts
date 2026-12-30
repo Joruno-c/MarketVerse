@@ -52,7 +52,45 @@ type Topic = keyof typeof topics
 type Choice = { topic: Topic; ref: number; label: string; text: string }
 export type ChartSelection = { focus: number; related: number }
 
-function headline(item: Choice) {
+function namedAverages(question: string) {
+  const periods = new Set<string>()
+  const references = question.matchAll(
+    /MA(\d+)|(?<![0-9一二三四五六七八九十百])(\d+|五|十|二十)(?:日|天|周|月|期)均线/g,
+  )
+  for (const [, latin, spoken] of references) {
+    const term = latin ?? spoken
+    periods.add('MA' + (term === '五' ? '5' : term === '十' ? '10' : term === '二十' ? '20' : term))
+  }
+  return [...periods]
+}
+
+// Return an entire clause from this location's evidence. Never infer MA5
+// versus MA20 by chaining two comparisons, or reverse a quoted inequality.
+function positionHeadline(text: string, question: string) {
+  const clauses = text.split('比较，')[1]?.split('。')[0].split('，')
+  if (!clauses) return
+  const moving = namedAverages(question)
+  const macd = /MACD|DIF|DEA/.test(question)
+  if (
+    macd &&
+    (!moving.length || question.search(/MACD|DIF|DEA/) < question.search(/MA\d|[日天周月期]均线/))
+  )
+    return clauses.find((part) => /DIF .+ DEA/.test(part))
+  if (moving.length) {
+    const wanted = moving.slice(0, 2)
+    return clauses.find((part) => {
+      const labels: string[] = part.match(/MA\d+/g) ?? []
+      return (
+        (wanted.length === 2 || part.startsWith('收盘价')) &&
+        labels.length === wanted.length &&
+        wanted.every((label) => labels.includes(label))
+      )
+    })
+  }
+  return clauses[0]
+}
+
+function headline(item: Choice, question: string) {
   const sentences = item.text.split('。').filter(Boolean)
   switch (item.topic) {
     case 'pair':
@@ -69,7 +107,7 @@ function headline(item: Choice) {
       return sentences[1]
     case 'position':
     case 'selectedPosition':
-      return item.text.split('比较，')[1]?.split(/[，。]/)[0]
+      return positionHeadline(item.text, question)
     case 'timeCursor':
     case 'cursor':
       return sentences.at(-1)
@@ -239,7 +277,11 @@ export function chartReading(input: DottieRequest) {
       grouping && periods.some((p) => /^[周月]/.test(p))
         ? periods.filter((p) => p[0] !== '日')
         : periods
-    if (intervals.some((p) => p[0] !== frame[0])) {
+    const averageFrames = q.matchAll(/[0-9一二三四五六七八九十百]([日天周月])均线/g)
+    if (
+      intervals.some((p) => p[0] !== frame[0]) ||
+      [...averageFrames].some(([, unit]) => (unit === '天' ? '日' : unit) !== frame[0])
+    ) {
       guide = '问题中的周期与当前图表不同，请切换到相应周期再提问。'
       return prefer('frame')
     }
@@ -352,12 +394,17 @@ export function chartReading(input: DottieRequest) {
   if (!required.length && !extras.length) allow('frame', 'count')
   // Keep the stable domain order for implicit supporting observations.
   // Reorder only named topics, leaving cursor comparisons and their readings together.
-  const named = required
-    .filter((c) => Number.isFinite(intent.rank(c.topic)))
-    .sort((a, b) => intent.rank(a.topic) - intent.rank(b.topic))
+  // In “光标处的 MA5 和 MA10” the cursor identifies where to read the
+  // indicators. Its close-to-close comparison is supporting context.
+  const addressOnly = cursor && indicator && !/末点|最后|当前|光标.{0,6}(?:收盘|价格)/.test(q)
+  const rank = (c: Choice) =>
+    addressOnly && (c.topic === 'selectedPosition' || c.topic === 'selectedIndicators')
+      ? Math.min(intent.rank('cursor'), intent.rank(c.topic))
+      : intent.rank(c.topic)
+  const named = required.filter((c) => Number.isFinite(rank(c))).sort((a, b) => rank(a) - rank(b))
   let i = 0
   for (const [j, row] of required.entries())
-    if (Number.isFinite(intent.rank(row.topic))) required[j] = named[i++]
+    if (Number.isFinite(rank(row))) required[j] = named[i++]
   const clarification =
     intent.clarification ||
     (intent.constrained && !required.length
@@ -389,14 +436,24 @@ export function chartReading(input: DottieRequest) {
     const rows = [
       ...new Set([first, ...required, options[pick.focus - 1], options[pick.related - 1]]),
     ].slice(0, 3)
-    const detail = headline(first) || first.label
-    // The model's secondary topic can direct a useful verification tip,
-    // but must not replace the requested focus or a missing-data warning.
-    const tip = rows.includes(options[pick.related - 1]) ? options[pick.related - 1] : first
+    const lead = headline(first, q)
+    const detail = lead || first.label
+    const unmatched =
+      (first.topic === 'position' || first.topic === 'selectedPosition') &&
+      !lead &&
+      (namedAverages(q).length > 0 || /DIF|DEA|MACD/.test(q))
+    // The lead and its verification tip stay together. A secondary selection
+    // still supplies supporting evidence, never a change of subject.
+    const tip =
+      required[0] ?? (rows.includes(options[pick.related - 1]) ? options[pick.related - 1] : first)
     const answer = {
       overview: title + ' · ' + (session && detail.startsWith('分时') ? detail.slice(2) : detail),
       points: rows.map(({ text, ref }) => ({ text, refs: [ref] })),
-      guide: guide || topics[tip.topic][1],
+      guide:
+        guide ||
+        (unmatched
+          ? '该位置的资料没有直接列出所问的比较，请核对周期、指标和样本数。'
+          : topics[tip.topic][1]),
     }
     if (supportedAnalysis(answer, facts)) return answer
   }

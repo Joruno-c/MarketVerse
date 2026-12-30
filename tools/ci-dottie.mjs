@@ -402,6 +402,10 @@ function verifyClaims(answer, input) {
   const text = [answer.overview, ...answer.points.map((p) => p.text), answer.guide].join(' ')
   if (Object.values(additionalCandles).includes(input)) {
     assert.equal(refs[0], input.expected)
+    if (input === additionalCandles.case2) {
+      assert.equal(answer.overview, '模拟行情 · 日 K · MA5 高于 MA10')
+      assert.match(answer.guide, /排列/)
+    }
     expectPoint(
       input.expected,
       { 5: '收盘价高于 MA5', 6: '末点收盘价低于光标处', 8: '收盘价上涨，涨跌幅 +4.71%' }[
@@ -518,6 +522,8 @@ export async function benchmarkInputs() {
     const eligible = eligibleCandle(example)
     if (example.expected) {
       assert(reading.options.length > 1, name)
+      for (let related = 1; related <= reading.options.length; related++)
+        verifyClaims(reading.render({ focus: 1, related }), example)
       assert.equal(
         reading.render({ focus: 1, related: 1 }).points[0].refs[0],
         example.expected,
@@ -952,6 +958,15 @@ async function checkModel({ address, target, archive, home }) {
   await ask(cash, 'DOTTIE_SNAPSHOT_PASS')
   await ask(stepAndMean, 'DOTTIE_STEP_MEAN_PASS')
   await ask(concentrationAndSector, 'DOTTIE_CONCENTRATION_SECTOR_PASS')
+  // Follow the shipped model path as well as the optional CLI study. Only
+  // the question and evidence belong in the request. Never pass the answer key.
+  for (const [name, example] of Object.entries(additionalCandles)) {
+    const { expected, ...request } = example
+    const reply = await api('ask', request, [200])
+    const refs = verifyReply(reply, example, target)
+    assert.equal(refs[0], expected)
+    log('DOTTIE_CANDLE_PASS', target, name, reply.selection.related, refs, reply.inferenceMs + 'ms')
+  }
   const clarification = await api('ask', exclusionOnly, [422])
   assert.deepEqual(clarification, { code: 'clarify' })
   log('DOTTIE_CLARIFY_PASS', target, 'HTTP 422', clarification.code)
