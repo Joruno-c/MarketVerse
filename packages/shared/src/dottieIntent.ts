@@ -46,6 +46,22 @@ function mentions(text: string) {
   }
   return positions
 }
+// Restrict candle construction to one clause and keep moving averages,
+// returns, portfolio costs and synthetic assets separate.
+function normalizeCandles(part: string) {
+  if (!/[日周月]K|(?<![一二三四五六七八九十百0-9])[周月]线|蜡烛/.test(part)) return part
+  return part
+    .replace(
+      /(?:组合成|拼起来|拼出|拼成|合起来|汇总|合成)(?!资产|期权|策略|头寸|本|份|交|绩|员)/g,
+      '合并',
+    )
+    .replace(
+      /([周月]K(?:线)?|(?<![一二三四五六七八九十百0-9])[周月]线)(?:是)?(?:怎么|如何)(?:算出|算的|算$|得出|组成|构成)/g,
+      '$1怎么合并',
+    )
+    .replace(/(日线|日K线?)(.{0,7}?)(?:变成|拼|汇成)(?=(?:一根)?[周月](?:K|线))/g, '$1$2合并')
+    .replace(/(?<![一二三四五六七八九十百0-9])([周月])线(?=[^,。!;?]*合并)/g, '$1K')
+}
 function normalize(text: string) {
   return text
     .normalize('NFKC')
@@ -83,6 +99,7 @@ function normalize(text: string) {
     .replace(/第一笔观测|头一个点|最开始的点/g, '首个观测点')
     .replace(/昨(?:天|日)(?:的)?收盘(?:价)?/g, '昨收')
     .replace(/均线价|平均价格/g, '均价')
+    .replace(/[^,。!;?]+/g, normalizeCandles)
     .replace(/(?:成交)?量能|分钟的量/g, '成交量')
     .replace(
       /(?:不算(?:上)?|不计(?:入)?|不包括|不包含|不含有|去掉|除去)(?:这部分)?现金/g,

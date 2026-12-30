@@ -39,6 +39,60 @@ it('穷举模型选择，光标与上期比较方向相反时均保留正确依�
   }
 })
 
+it('口语合成、汇总或拼周线只解释当前周期，不夹带光标和涨跌', () => {
+  for (const question of [
+    '不要分析涨跌，单说一根周 K 怎么合成。',
+    '不看涨跌，只说周 K 怎么汇总',
+    '别看均线，单说日线如何拼成周 K？',
+    '周线怎么算的',
+    '日 K 是怎么合成周线的',
+    '周线怎么算，别看我的持仓',
+    '拿日线怎么拼出一根周线？',
+    '别看持仓，只要说说周线怎么算',
+    '别讲涨跌，只告诉我一周的日线怎么变成周 K？',
+    '拿日线拼周线，首周完整吗？',
+  ]) {
+    const reading = chartReading({ ...weekly, question })!
+    expect(reading.focusLabel, question).toBe('周期怎样合并')
+    for (const answer of allPicks({ ...weekly, question }))
+      expect(
+        answer.points.map((p) => p.refs[0]),
+        question,
+      ).toEqual([4])
+  }
+  for (const question of ['别讲周 K 怎么合成，只说上期到末点的涨幅。', '周 K 的涨跌幅怎么算的？']) {
+    for (const answer of allPicks({ ...weekly, question })) {
+      expect(answer.points[0].refs, question).toEqual([7])
+      expect(answer.points.flatMap((p) => p.refs)).not.toContain(4)
+    }
+  }
+})
+it('明确的目标周期必须和图表一致，日线可以是合并输入，均线不能被当成日线', () => {
+  for (const question of [
+    '别说涨跌，我只想知道月线是怎么构成的？',
+    '日线如何合成月 K？',
+    '月 K 和周 K 的统计有区别吗？',
+    '分时和周 K 怎么合并？',
+  ]) {
+    for (const answer of allPicks({ ...weekly, question })) {
+      expect(
+        answer.points.map((p) => p.refs[0]),
+        question,
+      ).toEqual([3])
+      expect(answer.guide).toContain('切换')
+    }
+  }
+  const monthly = {
+    question: '把日线拼成月线？',
+    market: weekly.market.map((l) => l.replaceAll('周 K', '月 K')),
+  }
+  expect(allPicks(monthly)[0].points[0].refs).toEqual([4])
+  for (const question of ['周 K 上的五日线位置', '周 K 下十日线在哪里', '看周 K 上的 5 日线']) {
+    const reading = chartReading({ ...weekly, question })!
+    expect(reading.focusLabel).not.toBe('图表范围')
+  }
+})
+
 it('量柱缺失仍可比较相邻收盘，询问放量时每种模型选择都先给出限制', () => {
   for (const frame of ['日 K', '周 K', '月 K']) {
     const warning = frame + ' 成交量 · 相邻两期成交量未全部核实，无法比较放量或缩量。'

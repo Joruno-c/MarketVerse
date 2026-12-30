@@ -231,8 +231,15 @@ export function chartReading(input: DottieRequest) {
       }
       return
     }
-    const wanted = q.match(/分时|[日周月](?:K|线)/)?.[0]
-    if (wanted && wanted[0] !== frame[0] && !grouping) {
+    // A weekly or monthly candle may be built from daily bars. Its target
+    // interval must still agree with the evidence. In particular, do not
+    // use an explanation of weeks for months (or intraday data for either).
+    const periods = q.match(/分时|[日周月]K|(?<![一二三四五六七八九十百0-9])[日周月]线/g) ?? []
+    const intervals =
+      grouping && periods.some((p) => /^[周月]/.test(p))
+        ? periods.filter((p) => p[0] !== '日')
+        : periods
+    if (intervals.some((p) => p[0] !== frame[0])) {
       guide = '问题中的周期与当前图表不同，请切换到相应周期再提问。'
       return prefer('frame')
     }
