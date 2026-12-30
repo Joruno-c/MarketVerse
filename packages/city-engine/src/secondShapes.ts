@@ -53,6 +53,12 @@ import { flintShape } from './flintShapes'
 import { isFlintStudiesPlan } from './flintSites'
 import { lagoonShape } from './lagoonShapes'
 import { isLagoonStudiesPlan } from './lagoonSites'
+import { hearthShape } from './hearthShapes'
+import { isHearthStudiesPlan } from './hearthSites'
+import { meridianShape } from './meridianShapes'
+import { isMeridianStudiesPlan } from './meridianSites'
+import { solsticeShape } from './solsticeShapes'
+import { isSolsticeStudiesPlan } from './solsticeSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -112,6 +118,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isGalleryStudiesPlan(plan)) return galleryShape(plan, model)
   if (isFlintStudiesPlan(plan)) return flintShape(plan, model)
   if (isLagoonStudiesPlan(plan)) return lagoonShape(plan, model)
+  if (isHearthStudiesPlan(plan)) return hearthShape(plan, model)
+  if (isMeridianStudiesPlan(plan)) return meridianShape(plan, model)
+  if (isSolsticeStudiesPlan(plan)) return solsticeShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
