@@ -2,59 +2,7 @@ import { ProviderError } from '@marketverse/market-engine'
 import { phonePairs } from './listings'
 
 const minute = 60000
-const day = 1440 * minute
-const key = 'marketverse.public.quota.1'
-
-// Only anonymous request times survive restart. No search terms, ticker,
-// prices or holdings are saved. Each source has its own backoff.
-export class StockBudget {
-  private times: number[] = []
-  private until = 0
-  constructor(private store?: Pick<Storage, 'getItem' | 'setItem'>) {
-    try {
-      const data = JSON.parse(store?.getItem(key) || 'null')
-      if (
-        Array.isArray(data?.times) &&
-        data.times.length <= 2000 &&
-        data.times.every((v: unknown) => Number.isSafeInteger(v)) &&
-        Number.isSafeInteger(data.until)
-      ) {
-        this.times = data.times.sort((a: number, b: number) => a - b)
-        this.until = data.until
-      }
-    } catch {
-      /* fall back to an in-memory limit */
-    }
-  }
-  private persist() {
-    try {
-      this.store?.setItem(key, JSON.stringify({ times: this.times, until: this.until }))
-    } catch {
-      /* storage may be disabled */
-    }
-  }
-  reserve(now: number) {
-    this.times = this.times.filter((t) => t > now - day)
-    const at = Math.max(
-      this.until,
-      (this.times.at(-2) ?? -minute - 100) + minute + 100,
-      this.times.length >= 2000 ? this.times[0] + day : 0,
-    )
-    if (now < at) throw new ProviderError('throttled', at - now)
-    this.times.push(now)
-    this.persist()
-  }
-  pause(now: number, wait: number) {
-    this.until = Math.max(
-      this.until,
-      now +
-        (Number.isSafeInteger(wait) && wait > 0 && Number.isSafeInteger(now + wait)
-          ? wait
-          : minute),
-    )
-    this.persist()
-  }
-}
+export { StockBudget } from '@marketverse/market-engine/public'
 
 export function limitDelay(response: Response, now: number) {
   const hint = response.headers.get('Retry-After')

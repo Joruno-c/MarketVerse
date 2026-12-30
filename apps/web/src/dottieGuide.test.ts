@@ -180,4 +180,6 @@ test('多股查价与多股对比分开，引导不打开模拟行情或组合',
   expect(reply.text).toContain('本机核对')
   expect(reply.text).toContain('再点「查询」')
   expect(reply.text).toContain('可能延迟')
+  expect(reply.text).toContain('5 分钟')
+  expect(reply.text).toContain('共用每日条数')
 })

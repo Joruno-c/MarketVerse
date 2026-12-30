@@ -173,7 +173,7 @@ export function ReferenceQuote({ id, symbol }: { id: string; symbol: string }) {
               {usd(result.price)} <small>美元</small>
             </strong>
             {result.closes.length >= 2 && <CloseLine rows={result.closes} />}
-            <small>AShareAPI · 仅含日期，可能延迟</small>
+            <small>AShareAPI · 仅含日期，可能延迟。盘中约 5 分钟更新</small>
             {result.ignored && <small>已跳过开盘前重复的日期。</small>}
             <small>仅供查阅，不计入持仓。</small>
           </div>

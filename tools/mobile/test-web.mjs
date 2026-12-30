@@ -755,7 +755,7 @@ async function compare() {
   }
   await venue(1)
   await ask('0700.HK')
-  await expect(table).toContainText('公开来源限流')
+  await expect(table).toContainText('0700.HK · 公开行情限流，请在 61 秒后手动重试')
   assert(!calls.includes('stock/hk00700'))
   await venue(0)
   await table.getByLabel('搜索全部股票').fill('AAPL')
@@ -779,12 +779,12 @@ async function throttle() {
   await page.getByTestId('live').click()
   settings.retry = 105
   await ask('AAPL')
-  await expect(table).toContainText('公开来源限流')
+  await expect(table).toContainText('AAPL · 公开行情限流，请在 105 秒后手动重试')
   settings.retry = 0
   await page.clock.setFixedTime(new Date(start + 65000))
   await venue(1)
   await ask('0700.HK')
-  await expect(table).toContainText('0700.HK · 公开来源限流')
+  await expect(table).toContainText('0700.HK · 公开行情限流，请在 40 秒后手动重试')
   assert(!calls.includes('stock/hk00700'))
   await page.clock.setFixedTime(new Date(start + 106000))
   await ask('0700.HK')

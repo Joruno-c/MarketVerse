@@ -563,7 +563,7 @@ export function AssetDetail({
               >
                 AShareAPI
               </a>{' '}
-              · 延迟日线，每分钟最多 2 次
+              · 延迟日线，盘中约 5 分钟更新。每分钟最多查 2 次
             </p>
           )}
         </div>

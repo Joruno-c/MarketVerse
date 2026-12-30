@@ -325,7 +325,8 @@ export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
             AShareAPI 发送该股票代码。公开查询每分钟最多两次。
           </p>
           <p>
-            行情只有交易日标签，可能延迟。盘中日线尚未收盘，不用于逐笔分析。股票和汇率分别核对。
+            免费行情约 5
+            分钟更新，仅含日期，可能延迟。盘中日线尚未收盘，不用于逐笔分析。股票和汇率分别核对。
           </p>
         </section>
       ) : (

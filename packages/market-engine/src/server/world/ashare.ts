@@ -1,5 +1,6 @@
 import type { Instrument } from '@marketverse/shared'
 import { ProviderError } from '../../provider'
+import { StockBudget } from '../../stockBudget'
 import { MINUTE } from '../../session'
 import {
   parseAShare,
@@ -12,38 +13,26 @@ import { parseStockGroup, stockGroupCodes } from '../../stockGroup'
 import { positive, record, worldJson } from './usTransport'
 
 export { expectedStockSession, parseAShare, type AShareResult } from '../../stockSession'
-const DAY = 1440 * MINUTE
-
-// Local gateway shared across public source modes, never called via a portfolio.
-// The documented anonymous script budget is 2/minute and 2,000/day per IP.
-// Reserve slots at dispatch, not before queuing. The transport honors HTTP Retry-After.
-let dispatched: number[] = []
-let blockedUntil = 0
-function reserve() {
-  const ts = Date.now()
-  dispatched = dispatched.filter((t) => ts - t < DAY)
-  const ready = Math.max(
-    blockedUntil,
-    dispatched.length >= 2000 ? dispatched[0] + DAY : 0,
-    dispatched.length >= 2 ? dispatched[dispatched.length - 2] + MINUTE + 100 : 0,
-  )
-  if (ts < ready) throw new ProviderError('throttled', ready - ts)
-  dispatched.push(ts)
-}
+// One process-local budget across requests, groups, tabs and source modes.
+const budget = new StockBudget()
 
 async function query(ticker: string, request: typeof fetch, now: number): Promise<unknown> {
   const url = new URL('https://api.ashareapi.com/v1/quote')
   url.searchParams.set('code', ticker)
+  let finish: ReturnType<StockBudget['reserve']> | undefined
   try {
     const raw = await worldJson({ now, request, signal: AbortSignal.timeout(9000) }, url, {
       pace: 0,
       maxBytes: 65536,
-      onDispatch: reserve,
+      onDispatch: () => {
+        finish = budget.reserve(Date.now(), ticker.split(',').length)
+      },
     })
+    finish?.(raw)
     if (record(raw) && raw.retry_after_s !== undefined) {
       const delay = positive(raw.retry_after_s)
       const wait = delay && Number.isSafeInteger(delay * 1000) ? delay * 1000 : MINUTE
-      blockedUntil = Math.max(blockedUntil, Date.now() + wait)
+      budget.pause(Date.now(), wait)
       throw new ProviderError('throttled', wait)
     }
     return raw

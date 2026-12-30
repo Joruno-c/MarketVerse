@@ -82,6 +82,10 @@ export function expectedStockSession(m: Region, now: number) {
 }
 
 export function stockFlagged(row: Record<string, unknown>) {
+  // A cache age is measured from a provider fetch, not an exchange print.
+  // A conflicting age or backoff is enough to disqualify a current quote.
+  if (row.retry_after_s !== undefined || (row.stale_age_s !== undefined && row.stale_age_s !== 0))
+    return true
   return ['stale', 'degraded', 'suspended', 'halted', 'paused'].some(
     (key) => row[key] !== undefined && row[key] !== false,
   )

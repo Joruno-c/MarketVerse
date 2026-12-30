@@ -146,7 +146,8 @@ describe('手机公开行情', () => {
   })
 
   it('合查按代码分组，图表和重叠查询复用已发包，单股读不到邻居报价', async () => {
-    const client = new PhoneQuotes(mockStorage())
+    const db = mockStorage()
+    const client = new PhoneQuotes(db)
     const second = 'NASDAQ:stock:MSFT:USD',
       third = 'NASDAQ:stock:NVDA:USD'
     const signal = new AbortController().signal
@@ -178,6 +179,11 @@ describe('手机公开行情', () => {
     ])
     expect(client.board('US', 0, at).priced).toBe(3)
     expect((await client.read(path(second, third), signal)).ok).toBe(true)
+    expect(JSON.parse(db.getItem('marketverse.public.quota.1')!)).toEqual({
+      times: [at, at],
+      rows: [8, 4],
+      until: 0,
+    })
     expect(http).toHaveBeenCalledTimes(2)
     expect((await client.read(stock('HK', tencent), signal)).status).toBe(429)
   })
@@ -337,7 +343,7 @@ describe('手机公开行情', () => {
     expect(closed.priced).toBe(0)
   })
 
-  it('查询频率和限流跨市场、跨重开生效，仅保存请求时间', async () => {
+  it('查询频率和限流跨市场、跨重开生效，仅保存请求时间、条数与退避', async () => {
     const db = mockStorage()
     const first = new PhoneQuotes(db)
     const signal = new AbortController().signal
@@ -484,10 +490,12 @@ describe('手机公开行情', () => {
       }),
     )
     const quota = new StockBudget(db)
-    expect(() => quota.reserve(at)).toThrow('throttled')
+    expect(() => quota.reserve(at, 1)).toThrow('throttled')
     quota.pause(at, 2000000)
-    expect(() => quota.reserve(at + 1900000)).toThrow('throttled')
-    quota.reserve(at + 2000000)
+    expect(() => quota.reserve(at + 1900000, 1)).toThrow('throttled')
+    // 2,000,000 ms clears the source backoff but fewer than 30 rows have expired.
+    expect(() => quota.reserve(at + 2000000, 1)).toThrow('throttled')
+    quota.reserve(at + 2_328_000, 1)
   })
 
   it('错误证券、混币种、过期日线、取消查价均不进入目录', async () => {

@@ -247,7 +247,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
           (ready ? '' : '回到市场，选择美股、港股或 A 股，切到「真实行情」。') +
           '在「' +
           (phoneBuild ? '手机选股' : '行情表') +
-          '」点「多股查价」，选同一市场的 2 至 5 只股票。可逐只勾选，也可用逗号、空格或换行分隔，粘贴股票代码。本机核对公司和币种后点「添加」，再点「查询」才会把代码发给 AShareAPI。每分钟最多两次，返回可能延迟的日线。缺价时看这一行的原因。',
+          '」点「多股查价」，选同一市场的 2 至 5 只股票。可逐只勾选，也可用逗号、空格或换行分隔，粘贴股票代码。本机核对公司和币种后点「添加」，再点「查询」才会把代码发给 AShareAPI。每分钟最多两次，返回可能延迟的日线。免费源盘中约 5 分钟更新，多股会共用每日条数。缺价时看这一行的原因。',
         link: ready ? ['table', phoneBuild ? '打开手机选股' : '打开行情表'] : undefined,
         related: ['compare', 'feed', 'table'],
       }
@@ -356,7 +356,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
     case 'feed':
       if (phoneBuild)
         return {
-          text: '点「真实行情」后会读取欧洲央行参考汇率。点「查报价」或确认「多股查价」才发送所选股票代码，每分钟最多查两次。手机日线只有交易日期，盘中数据可能延迟。加密资产使用 Kraken 美元现货，离开市场后断开。',
+          text: '点「真实行情」后会读取欧洲央行参考汇率。点「查报价」或确认「多股查价」才发送所选股票代码，每分钟最多查两次。手机日线只有交易日期，免费源盘中约 5 分钟更新，数据可能延迟。加密资产使用 Kraken 美元现货，离开市场后断开。',
           link: c.real && c.market !== 'CRYPTO' ? ['table', '打开手机选股'] : status,
           related: ['table', 'privacy'],
         }

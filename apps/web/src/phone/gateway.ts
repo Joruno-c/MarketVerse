@@ -157,7 +157,7 @@ export class PhoneQuotes {
       items.length === 1
         ? 'stock/' + stockQueryCode(items[0])
         : 'stocks/' + stockGroupCodes(items).join('/')
-    const { raw, end } = await this.requestStock(m, path, signal, now)
+    const { raw, end } = await this.requestStock(m, path, signal, now, items.length)
     const packet =
       items.length === 1
         ? { results: [parseAShare(items[0], raw, end)], gaps: [] }
@@ -167,8 +167,14 @@ export class PhoneQuotes {
     return packet
   }
 
-  private async requestStock(m: Venue, path: string, signal: AbortSignal, now: number) {
-    this.budget.reserve(now)
+  private async requestStock(
+    m: Venue,
+    path: string,
+    signal: AbortSignal,
+    now: number,
+    count: number,
+  ) {
+    const finish = this.budget.reserve(now, count)
     const response = await nativeGet(path, signal)
     if (response.status === 429 || response.headers.has('Retry-After')) {
       const wait = limitDelay(response, Date.now())
@@ -177,6 +183,7 @@ export class PhoneQuotes {
     }
     if (!response.ok) throw offline()
     const raw = await response.json()
+    finish(raw)
     if (raw?.retry_after_s !== undefined) {
       const sec = raw.retry_after_s
       const wait = Number.isSafeInteger(sec) && sec > 0 && sec < 2_147_484 ? sec * 1000 : minute
@@ -205,7 +212,7 @@ export class PhoneQuotes {
     )
       return cached.value
     const result = await this.referenceReads.read(id, signal, async (shared) => {
-      const { raw, end } = await this.requestStock('US', 'stock/' + code, shared, now)
+      const { raw, end } = await this.requestStock('US', 'stock/' + code, shared, now, 1)
       const value = parseReference(id, raw, end)
       // Do not expose a security as an investable stock to board() or history.
       this.references.set(id, { value, at: now })

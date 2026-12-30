@@ -192,6 +192,20 @@ export const useAtlasCache = create<Store>((set) => ({
     }),
 }))
 
+// A large anonymous query can exhaust the returned-row budget well before
+// midnight. Always round up; this is a manual retry hint, never a timer.
+export function stockWaitNotice(raw: unknown) {
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 1) return
+  if (raw > 7 * 86400000) return '公开行情限流，当前等待时间较长，请稍后手动重试'
+  const minutes = Math.ceil(raw / 60000)
+  const label =
+    raw < 120000
+      ? Math.ceil(raw / 1000) + ' 秒'
+      : minutes < 60
+        ? minutes + ' 分钟'
+        : Math.floor(minutes / 60) + ' 小时' + (minutes % 60 ? ' ' + (minutes % 60) + ' 分钟' : '')
+  return '公开行情限流，请在 ' + label + '后手动重试'
+}
 async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs)
   const r = await gatewayRead(url, {
@@ -203,6 +217,13 @@ async function local<T>(url: string, signal?: AbortSignal, timeoutMs = 45_000): 
   })
   if (!r.ok) {
     const error = await r.json().catch(() => null)
+    if (
+      r.status === 429 &&
+      /^\/api\/world\/(?:US|HK|CN)\/(?:stock|stocks|reference)\?mode=public&/.test(url)
+    ) {
+      const hint = stockWaitNotice(error?.retryAfterMs)
+      if (hint) throw new Error(hint)
+    }
     throw new Error(error?.error ?? '行情网关暂不可用')
   }
   return await r.json()

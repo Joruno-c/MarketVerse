@@ -362,7 +362,7 @@ export function GroupPicker({
             </div>
           )}
           <p className="sg-note">
-            只向 AShareAPI 发送所选代码，查询可能延迟的日线。每分钟最多查询两次。
+            只向 AShareAPI 发送所选代码。日线约 5 分钟更新，可能延迟。每分钟最多查询两次。
           </p>
           {message && <p role="alert">{message}</p>}
           <div className="sg-actions">
