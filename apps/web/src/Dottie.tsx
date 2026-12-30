@@ -36,7 +36,7 @@ import {
   openGuide,
   quoteRequest,
   type QuoteRequest,
-  type SearchListing,
+  type GuideSearch,
 } from './guideQuote'
 import './dottie.css'
 import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
@@ -51,7 +51,7 @@ type Props = Context & {
   tour: boolean
   rows: Quote[]
   navigate: (to: Destination, focus?: Quote) => void
-  searchListing: (listing: SearchListing) => void
+  searchListing: (listing: GuideSearch) => void
   visitTower: (id: string, market: Quote['market']) => void
   analysis: AnalysisContext
 }
@@ -321,6 +321,33 @@ function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic })
         <p>{requested.message}</p>
       </>
     )
+  const market = requested.group
+  if (market) {
+    const group = requested.choices
+    return (
+      <div className="dg-basket">
+        <b>
+          {{ US: '美股', HK: '港股', CN: 'A 股' }[market]} · 待核对 {group.length} 只
+          <span>{group[0].currency}</span>
+        </b>
+        <ol aria-label="Dottie 找到的股票">
+          {group.map((item) => (
+            <li key={item.id}>
+              <strong>{item.symbol}</strong>
+              <span>{item.name}</span>
+            </li>
+          ))}
+        </ol>
+        <p>
+          {!real && '下一步会联网。'}核对后先添加，点「查询」才向 AShareAPI 发送代码。日线可能延迟。
+        </p>
+        <button type="button" onClick={() => searchListing({ market, group })}>
+          {real ? '核对' : '切到真实行情并核对'} {group.length} 只
+          <ArrowRight size={16} aria-hidden />
+        </button>
+      </div>
+    )
+  }
   const links = requested.choices.map((item) => {
     const q = currentQuote(item, real, real ? props.rows : props.analysis.data)
     const venue = { US: '美股', HK: '港股', CN: 'A 股', CRYPTO: '加密资产' }[item.market]
@@ -445,7 +472,9 @@ function Guide(
   useLayoutEffect(() => {
     if (!request) return
     answer.current?.focus({ preventScroll: true })
-    answer.current?.scrollIntoView({ block: 'nearest' })
+    answer.current?.scrollIntoView({
+      block: answer.current?.querySelector('.dg-basket') ? 'start' : 'nearest',
+    })
   }, [request])
   const pick = (key?: Topic) => {
     setVisit(undefined)
@@ -458,6 +487,12 @@ function Guide(
   const { q, market, real, error, frozen, empire, navigate } = props
   const reply = topic && !requested && explain(topic === 'unknown' ? undefined : topic, props)
   const link = reply && reply.link
+  const groupExample =
+    market === 'HK'
+      ? '查港股腾讯和阿里'
+      : market === 'CN'
+        ? '查 A 股工行和茅台'
+        : '查美股苹果和微软'
   const suggestions: Topic[] = empire
     ? ['replay', 'building', 'portfolio', 'privacy']
     : error || frozen
@@ -526,6 +561,18 @@ function Guide(
                   <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
                   <p>{reply.text}</p>
                   {topic === 'street' && <StreetOption />}
+                  {topic === 'groupQuote' && !empire && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        focus(requestFor(groupExample, 'groupQuote', props))
+                        revealAnswer()
+                      }}
+                    >
+                      试一试 · {groupExample}
+                      <ArrowRight size={16} aria-hidden />
+                    </button>
+                  )}
                   {link && (
                     <button type="button" onClick={() => navigate(link[0])}>
                       {link[1]}

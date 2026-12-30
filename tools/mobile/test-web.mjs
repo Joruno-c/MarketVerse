@@ -714,6 +714,51 @@ async function single(width, height, index, symbol, route, currency) {
   log('手机日线、单楼镜头、分时缺口和无障碍操作通过', symbol, width, height)
 }
 
+async function guidedGroup() {
+  const { page, table, calls, button, quoted } = await open(320, 568)
+  await button('Dottie').first().click()
+  const field = page.getByLabel('向 Dottie 提问', { exact: true })
+  await field.fill('怎么一次查几只股票？')
+  await field.press('Enter')
+  await button('试一试 · 查美股苹果和微软').click()
+  const list = page.getByRole('list', { name: 'Dottie 找到的股票' })
+  await expect(list.locator('strong')).toHaveText(['AAPL', 'MSFT'])
+  assert(await list.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  assert.deepEqual(calls, [])
+  await button('切到真实行情并核对 2 只').click()
+  const modal = page.getByRole('dialog', { name: '美股 · 多股查价' })
+  await expect(modal.getByRole('list', { name: '待添加的股票' }).locator('b')).toHaveText([
+    'AAPL',
+    'MSFT',
+  ])
+  await modal.getByRole('button', { name: '添加 2 只' }).click()
+  assert(!calls.some((s) => s.startsWith('stock')))
+  await modal.getByRole('button', { name: '查询 2 只' }).click()
+  await expect(modal).toContainText('本次采用 2 / 2')
+  await modal.getByRole('button', { name: '返回行情表' }).click()
+  await table.getByLabel('搜索全部股票').fill('AAPL')
+  await quoted('AAPL').click()
+  await expect(page.getByTestId('city')).toHaveAttribute('data-count', '2')
+  await button('Dottie').first().click()
+  await field.fill('帮我查港股腾讯和阿里')
+  await field.press('Enter')
+  await expect(list.locator('strong')).toHaveText(['0700.HK', '9988.HK'])
+  await button('核对 2 只').click()
+  const hk = page.getByRole('dialog', { name: '港股 · 多股查价' })
+  await expect(hk.getByRole('list', { name: '待添加的股票' }).locator('b')).toHaveText([
+    '0700.HK',
+    '9988.HK',
+  ])
+  assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
+  await expect(hk).toHaveCount(0)
+  await expect(table).toBeVisible()
+  assert.deepEqual(
+    calls.filter((s) => s.startsWith('stock')),
+    ['stocks/usAAPL/usMSFT'],
+  )
+  await page.close()
+  log('手机向导提出双股清单，手动确认、一次查询及跨市场取消通过')
+}
 async function manualGroup() {
   const { page, table, quoted, calls } = await open(320, 568)
   await page.getByTestId('live').click()
@@ -839,6 +884,7 @@ try {
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
   await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')
+  await guidedGroup()
   await manualGroup()
   await compare()
   await throttle()

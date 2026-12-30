@@ -1,10 +1,40 @@
 import { stockQueryCode } from '@marketverse/market-engine'
 import type { WorldItem } from '@marketverse/shared'
+import type { Listing } from '../guideQuote'
 import { groupEligible } from './stockGroup'
 
 type Entry = { code: string; item: WorldItem }
 type LocalPreview = { items: WorldItem[]; error?: never } | { error: string; items?: never }
 export const maxCodeText = 180
+
+// Never accept a directory substitution just because a ticker was reused
+// on a different exchange or counter after the guide was opened.
+export function checkGuideGroup(
+  draft: readonly Pick<
+    WorldItem | Listing,
+    'id' | 'market' | 'exchange' | 'currency' | 'kind' | 'symbol'
+  >[],
+  preview: LocalPreview | undefined,
+): LocalPreview {
+  if (preview?.error) return preview
+  if (
+    !preview?.items ||
+    draft.length !== preview.items.length ||
+    preview.items.some((row, i) => {
+      const item = draft[i]
+      return (
+        row.id !== item.id ||
+        row.market !== item.market ||
+        row.symbol !== item.symbol ||
+        row.kind !== item.kind ||
+        row.exchange !== item.exchange ||
+        row.currency !== item.currency
+      )
+    })
+  )
+    return { error: '挂牌与 Dottie 的清单不符。请清空输入，按当前市场逐只核对。' }
+  return preview
+}
 
 // Aliases are generated only from queryable listings in this market's
 // immutable directory. Never infer an exchange, class or second counter.

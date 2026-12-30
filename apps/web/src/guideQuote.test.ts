@@ -72,6 +72,71 @@ test('通用功能保留上下文，指名未知、冲突、排除或太多目�
   ])
     expect(ask(s), s).toMatchObject({ choices: [], message: expect.any(String) })
 })
+test('多股查价保留顺序，明确市场后消除同名歧义，只交接挂牌身份', () => {
+  for (const [question, market, symbols] of [
+    ['帮我一起查港股腾讯和阿里的股价', 'HK', ['0700.HK', '9988.HK']],
+    ['查一下港股 00700、09988 和 1211 的行情', 'HK', ['0700.HK', '9988.HK', '1211.HK']],
+    ['港股同时查京东物流、京东', 'HK', ['2618.HK', '9618.HK']],
+    ['多股查价：AAPL, NVDA，MSFT ASML TSLA', 'US', ['AAPL', 'NVDA', 'MSFT', 'ASML', 'TSLA']],
+    ['请帮我查美股微软和苹果的价格', 'US', ['MSFT', 'AAPL']],
+    ['查 ＡＡＰＬ 和 ｂｒｋ－ｂ', 'US', ['AAPL', 'BRK.B']],
+    ['查询 A 股工行和茅台的报价', 'CN', ['601398.SH', '600519.SH']],
+    ['同时查询 600519.SH、SZ002594', 'CN', ['600519.SH', '002594.SZ']],
+  ] as const) {
+    const result = ask(question)
+    expect(result, question).toMatchObject({ real: false, group: market })
+    expect(
+      result?.choices.map((s) => s.symbol),
+      question,
+    ).toEqual(symbols)
+    for (const item of result!.choices) {
+      expect(Object.keys(item).sort()).toEqual([
+        'currency',
+        'exchange',
+        'id',
+        'kind',
+        'market',
+        'name',
+        'symbol',
+      ])
+    }
+    expect(quoteRequest(question, matchTopic(question), true, []), question).toMatchObject({
+      real: true,
+      group: market,
+    })
+  }
+})
+test('多股查价逐项确认，不漏掉未知公司、混入只读股或代选另一市场', () => {
+  for (const question of [
+    '查一下腾讯和工行',
+    '查 AAPL 和 0700.HK',
+    '查美股苹果和腾讯',
+    '查港股腾讯和腾讯控股',
+    '查 AAPL, NVDA 和苹果',
+    '批量查询美股 AAPL 以及 PBR.A',
+    '查 AAPL NVDA MSFT TSLA AMZN GOOG',
+    '查微软和火星科技',
+    '一起查苹果公司子公司和NVDA',
+    '港股一起查美股苹果和微软',
+    '多股查价 腾讯、腾讯虚构、阿里',
+    '查 NVDA 和 BTC',
+    '查美股GOOGLE和苹果',
+  ]) {
+    expect(ask(question), question).toMatchObject({ choices: [], message: expect.any(String) })
+  }
+  for (const question of [
+    '多股查价怎么用',
+    'NVDA 与 AAPL 对比',
+    '怎么同时查两只股票',
+    '你推荐我买苹果和微软的股票吗',
+    '查苹果和微软的密码',
+    '别查微软和腾讯',
+    '苹果和英伟达的分时',
+    '查 AAPL 还有 MSFT 的走势',
+  ])
+    expect(ask(question)?.group, question).toBeUndefined()
+})
+
 test('上手和索引只响应明确的操作请求', () => {
   for (const s of ['操作索引', '请帮我打开操作索引', '操作索引在哪？', '打开功能索引'])
     expect(openGuide(s)).toBe('index')

@@ -144,6 +144,35 @@ export function namedListings(input: string, active: readonly Quote[]) {
   const { hits, parts, selected, mentioned } = resolve<Key>(text, [...directory, ...extra], active)
   return { hits, parts, selected, named: mentioned.size > 0 }
 }
+// A group needs one exact identity for *each* token. A substring is
+// useful for navigation, but it cannot authorize dropping an unknown name.
+export function groupMatches(token: string, venue: Venue | undefined, active: readonly Quote[]) {
+  const term = fold(token)
+  const codes = aliases.find(([alias]) => alias === term)?.slice(1) ?? []
+  const symbols = new Set([term])
+  const hk = /^(?:HK[.:]?)?(\d{1,5})(?:\.HK)?$/.exec(term)
+  if (hk && (term.includes('HK') || venue === 'HK' || term.length >= 4))
+    symbols.add(hk[1].replace(/^0(?=\d{4}$)/, '').padStart(4, '0') + '.HK')
+  const cn = /^(SH|SZ|BJ)(\d{6})$/.exec(term)
+  if (cn) symbols.add(cn[2] + '.' + cn[1])
+  const choices = new Map<string, Key>()
+  for (const list of [rankDirectory(), active])
+    for (const item of list) {
+      if (venue && item.market !== venue) continue
+      const { market, id, exchange, currency, kind, symbol, name } = item
+      if (
+        symbols.has(symbol) ||
+        (market === 'US' && symbol.replace('.', '-') === term) ||
+        (market === 'CN' && symbol.split('.')[0] === term) ||
+        codes.includes(symbol) ||
+        fold(name) === term ||
+        fold(name).replace(/-(?:SW|W|S|B|A|C)$/, '') === term
+      )
+        choices.set(id, { market, id, exchange, currency, kind, symbol, name })
+    }
+  return [...choices.values()]
+}
+
 function candidates(text: string, current?: Current) {
   const { hits, rows, parts, mentioned, selected, compact } = resolve(text, rankDirectory())
   if (

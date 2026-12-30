@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { WorldItem } from '@marketverse/shared'
-import { localGroupPreview } from './stockCodeList'
+import { checkGuideGroup, localGroupPreview } from './stockCodeList'
 
 function item(
   symbol: string,
@@ -31,6 +31,25 @@ const us = localGroupPreview([
   item('DJI'),
   { ...item('EXA'), usNonCommon: 'preferred' },
 ])
+
+it('Dottie 清单再次核对所有代码和柜台，任一项变化不允许只添加其中几只', () => {
+  const known = [apple, b]
+  const match = us('AAPL BRK.B', [])
+  expect(checkGuideGroup(known, match)).toEqual({ items: known })
+  for (const wrong of [
+    [apple],
+    [b, apple],
+    [apple, a],
+    [apple, { ...b, exchange: 'NASDAQ' }],
+    [apple, { ...b, id: 'NYSE:stock:BRK.A:USD' }],
+    [apple, { ...b, currency: 'HKD' as const }],
+    [apple, { ...b, kind: 'security' as const }],
+    [apple, { ...b, market: 'CN' as const }],
+  ])
+    expect(checkGuideGroup(wrong, match).error).toContain('挂牌')
+  expect(checkGuideGroup(known, us('AAPL EXA', [])).error).toContain('第 2 个')
+  expect(checkGuideGroup(known, undefined).error).toContain('挂牌')
+})
 
 it('本地核对保持输入顺序，区分股类和精确代码', () => {
   expect(us('　ｂｒｋ－ｂ，ａａｐｌ、BRK.A', [])).toEqual({ items: [b, apple, a] })

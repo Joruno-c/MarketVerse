@@ -1,3 +1,4 @@
+import type { GuideSearch } from '../guideQuote'
 import type { LandmarkPoint, TablePoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
 import { QuoteRow } from '../phone/QuoteRow'
@@ -51,13 +52,18 @@ export default function StockTable({
   retry: () => void
   cursor: MutableRefObject<TablePoint | undefined>
   landmarks: (id?: string) => void
-  search: string | Pick<LandmarkPoint, 'market' | 'symbol' | 'id'>
+  search: string | GuideSearch
   changeMarket: (m: Market) => void
   selected: string
 }) {
   const [initialPoint] = useState(() => cursor.current)
+  const draft =
+    typeof search !== 'string' && 'group' in search && search.market === market && !initialPoint
+      ? search.group
+      : undefined
   const [query, setQuery] = useState(
-      initialPoint?.query ?? (typeof search === 'string' ? search : search.symbol),
+      initialPoint?.query ??
+        (typeof search === 'string' ? search : 'group' in search ? '' : search.symbol),
     ),
     [scope, filter] = useState<Scope>(initialPoint?.scope ?? '全部'),
     [sector, group] = useState(initialPoint?.sector ?? ''),
@@ -73,14 +79,21 @@ export default function StockTable({
     [book.directory],
   )
   const loading = !!record.status?.loading || (!record.status && !record.error)
-  const [groupOpen, showGroup] = useState(false)
+  const [groupView, viewGroup] = useState<'guide' | 'manual' | 'closed'>(draft ? 'guide' : 'closed')
+  const [directoryReady, setReady] = useState(!loading && !record.error)
+  // Only wait on first load. Background refreshes must not throw away edits
+  // or reopen a dialog that the user has already dismissed.
+  useEffect(() => {
+    if (!directoryReady && groupView === 'guide' && !loading && !record.error) setReady(true)
+  }, [directoryReady, groupView, loading, record.error])
+  const groupOpen = groupView === 'manual' || (groupView === 'guide' && directoryReady)
   const groupButton = useRef<HTMLButtonElement>(null)
   const groupAction = (
     <button
       ref={groupButton}
       className="sg-open"
       aria-haspopup="dialog"
-      onClick={() => showGroup(true)}
+      onClick={() => viewGroup('manual')}
       disabled={!!busy || !!record.error || loading || book.items.length < 2}
     >
       多股查价
@@ -90,7 +103,7 @@ export default function StockTable({
   const [facet, setFacet] = useState(initialPoint?.facet ?? '')
   // A rank is from a historical snapshot. Exact listing identity must
   // survive the handoff. A search hit with a similar name is not enough.
-  const exact = typeof search === 'string' ? lookup : search
+  const exact = typeof search === 'string' ? lookup : 'group' in search ? undefined : search
   const fromTower =
     exact?.market === market && query.trim().toUpperCase() === exact.symbol ? exact.id : undefined
   const selectRows = useMemo(
@@ -769,8 +782,9 @@ export default function StockTable({
           key={market}
           name={venue[market]}
           book={book}
+          suggestion={groupView === 'guide' ? draft : undefined}
           close={() => {
-            showGroup(false)
+            viewGroup('closed')
             requestAnimationFrame(() => groupButton.current?.focus({ preventScroll: true }))
           }}
           choose={choose}

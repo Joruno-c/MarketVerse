@@ -18,7 +18,7 @@ const snapshot = (symbol: string, price = 89.37) => ({
     points: [{ time: Date.parse(day) / 1000, value: price }],
   },
 })
-async function board(page: Page, wrong = false) {
+async function board(page: Page, wrong = false, question?: string) {
   const calls: string[] = []
   const group = page.getByRole('dialog', { name: '美股 · 多股查价' })
   const table = page.getByTestId('stock-table')
@@ -76,9 +76,25 @@ async function board(page: Page, wrong = false) {
       })
     return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
   })
-  await page.goto('/?renderer=cpu#stocks-US')
+  await page.goto('/?renderer=cpu' + (question ? '' : '#stocks-US'))
   const open = table.getByRole('button', { name: '多股查价' })
-  await open.click()
+  if (question) {
+    await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+    const guide = page.getByTestId('dottie')
+    const field = guide.getByLabel('向 Dottie 提问', { exact: true })
+    await field.fill(question)
+    await field.press('Enter')
+    await expect(guide.getByRole('list', { name: 'Dottie 找到的股票' })).toBeVisible()
+    await expect(guide.locator('.dg-basket')).toContainText('下一步会联网')
+    for (const container of [
+      page.getByRole('dialog').last(),
+      guide.locator('.dg-sheet'),
+      guide.locator('.dg-basket'),
+    ])
+      expect(await container.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    expect(calls).toEqual([])
+    await guide.getByRole('button', { name: /切到真实行情并核对/ }).click()
+  } else await open.click()
   await expect(group).toBeVisible()
   const pick = async (symbol: string) => {
     await group.getByLabel('搜索待查股票').fill(symbol)
@@ -93,6 +109,54 @@ async function board(page: Page, wrong = false) {
   }
   return { group, table, open, calls, send, pick }
 }
+test('320 像素从向导核对三只美股，确认添加和手动查询前不发送股票组', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const { group, calls, open } = await board(
+    page,
+    false,
+    '请帮我一起查美股微软、英伟达和苹果的股价',
+  )
+  await expect(group.getByRole('list', { name: '待添加的股票' }).locator('b')).toHaveText([
+    'MSFT',
+    'NVDA',
+    'AAPL',
+  ])
+  await expect(group.getByRole('button', { name: '查询日线' })).toBeDisabled()
+  await group.getByRole('button', { name: '添加 3 只' }).click()
+  expect(calls.filter((x) => !x.includes('/board'))).toEqual([])
+  await group.getByRole('button', { name: '查询 3 只' }).click()
+  await expect(group).toContainText('本次采用')
+  expect(calls.filter((x) => x.includes('/stocks?'))).toHaveLength(1)
+  await group.getByRole('button', { name: '返回行情表' }).click()
+  await expect(group).toHaveCount(0)
+  await open.click()
+  await expect(group.getByLabel('搜索待查股票')).toHaveValue('')
+  await expect(group.getByRole('button', { name: '查询日线' })).toBeDisabled()
+})
+test('小屏横放时清单与核对入口都在可见范围内', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.goto('/?renderer=cpu')
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  const field = page.getByLabel('向 Dottie 提问', { exact: true })
+  await field.fill('查港股腾讯、阿里和小米')
+  await field.press('Enter')
+  const list = page.getByRole('list', { name: 'Dottie 找到的股票' })
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: '切到真实行情并核对 3 只' })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(field).toBeInViewport({ ratio: 1 })
+})
+test('向导中的股票在目录缺失时显示原位置，不改查另一只股票', async ({ page }) => {
+  const { group, calls } = await board(page, false, '多股查价 AAPL 和 TSLA')
+  await expect(group.getByRole('alert')).toContainText('第 2 个代码')
+  await expect(group.getByRole('button', { name: '查询日线' })).toBeDisabled()
+  await group.getByRole('button', { name: '清空输入' }).click()
+  await group.getByLabel('搜索待查股票').fill('AAPL MSFT')
+  await expect(group.getByRole('button', { name: '添加 2 只' })).toBeEnabled()
+  await group.getByRole('button', { name: '取消' }).click()
+  expect(calls.filter((x) => !x.includes('/board'))).toEqual([])
+})
 test('从多股日线进入专业图表，各期保留开高低收，未确认量纲时禁用成交量', async ({ page }) => {
   const { group, send } = await board(page)
   const quote = snapshot('NVDA')

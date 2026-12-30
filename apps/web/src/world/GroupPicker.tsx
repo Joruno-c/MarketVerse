@@ -12,7 +12,8 @@ import {
   stockGroupSnapshot,
   type GroupOutcome,
 } from './stockGroup'
-import { localGroupPreview, maxCodeText } from './stockCodeList'
+import type { Listing } from '../guideQuote'
+import { checkGuideGroup, localGroupPreview, maxCodeText } from './stockCodeList'
 import './stockGroup.css'
 
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
@@ -80,16 +81,19 @@ function Result({
 
 export function GroupPicker({
   name,
+  suggestion,
   book,
   close,
   choose,
 }: {
   name: string
+  suggestion?: readonly Listing[]
   book: StockBook
   close: () => void
   choose: (q: Quote) => void
 }) {
-  const [query, setQuery] = useState('')
+  const [draft, review] = useState(suggestion)
+  const [query, setQuery] = useState(() => suggestion?.map((s) => s.symbol).join('，') ?? '')
   const [items, pick] = useState<WorldItem[]>([])
   const [busy, setBusy] = useState(false)
   const [message, tell] = useState('')
@@ -105,7 +109,10 @@ export function GroupPicker({
   }, [results])
   const directory = book.directory
   const preview = useMemo(() => localGroupPreview(directory.ordered), [directory])
-  const parsed = useMemo(() => preview(query, items), [preview, query, items])
+  const parsed = useMemo(() => {
+    const result = preview(query, items)
+    return draft ? checkGuideGroup(draft, result) : result
+  }, [preview, query, items, draft])
   // A company name may contain spaces or punctuation. Keep single-name
   // search available when no exact list matches that text.
   const select = useMemo(
@@ -127,11 +134,12 @@ export function GroupPicker({
   }, [book, select])
   const batch = oversize
     ? { error: '粘贴内容过长，未添加。请只粘贴 2 至 5 个代码。', items: undefined }
-    : parsed?.error && candidates.length
+    : !draft && parsed?.error && candidates.length
       ? undefined
       : parsed
   const count = items.length
   function update(value: string) {
+    review(undefined)
     blockPaste(false)
     tell('')
     setQuery(value)

@@ -1,12 +1,15 @@
 import type { Market, Quote } from '@marketverse/shared'
 import { referenceCode } from '@marketverse/market-engine'
 import type { Topic } from './dottieGuide'
-import { namedListings } from './landmarkGuide'
+import { groupMatches, namedListings } from './landmarkGuide'
 import { rankLanding } from './world/landmarkRank'
 
 export type SearchListing = { market: Exclude<Market, 'CRYPTO'>; id: string; symbol: string }
 export type Listing = ReturnType<typeof namedListings>['hits'][number]
+export type GroupSearch = { market: SearchListing['market']; group: Listing[] }
+export type GuideSearch = SearchListing | GroupSearch
 export type QuoteRequest = {
+  group?: SearchListing['market']
   choices: Listing[]
   message?: string
   real: boolean
@@ -51,15 +54,72 @@ function normalize(input: string) {
   )
 }
 
+// Only parse explicit price requests. Keep comparison, recommendation,
+// privacy, portfolio and chart questions on their original paths.
+function groupRequest(
+  input: string,
+  real: boolean,
+  rows: readonly Quote[],
+): QuoteRequest | undefined {
+  const text = input.normalize('NFKC').toUpperCase().trim()
+  if (text.length > 180) return
+  const match =
+    /^(?:请|麻烦|可以|能不能|怎么|如何)?(?:帮我|给我|替我)?\s*(?:(美股|港股|A\s*股)\s*)?(?:多股查价|(?:一次|一起|同时|批量)?(?:查一下|查一查|查询|查下|查|看看|看一下)(?:报价|股价|行情)?)\s*[:：]?\s*(?:(美股|港股|A\s*股)(?:的)?\s*)?(.+?)(?:的)?(?:股票行情|股价行情|股价|价格|报价|行情|日线参考价)?(?:吧|吗)?[?。!]*$/u.exec(
+      text,
+    )
+  if (!match) return
+  const venue = (s?: string) => (s === '美股' ? 'US' : s === '港股' ? 'HK' : s ? 'CN' : undefined)
+  const target = venue(match[1] || match[2])
+  const parts = match[3].trim().split(/\s*(?:以及|还有|加上|[,、;和与])\s*|\s+/u)
+  if (parts.length < 2 || !parts.every(Boolean)) return
+  const refuse = (message: string) => ({ choices: [], message, real })
+  if (match[1] && match[2] && venue(match[1]) !== venue(match[2]))
+    return refuse('请只指定一个市场。多股查价不能混用不同市场。')
+  if (parts.length > 5) return refuse('单次可查同一市场的 2 至 5 只股票。请分批提问。')
+  const choices: Listing[] = []
+  let group: QuoteRequest['group'] = target
+  for (const [index, token] of parts.entries()) {
+    const matches = groupMatches(token, target, rows)
+    const subject = '第 ' + (index + 1) + ' 项'
+    if (matches.length !== 1)
+      return refuse(
+        subject +
+          (matches.length ? '对应多个挂牌。' : '未在本机索引中找到。') +
+          '请指定市场和完整代码，或在行情表逐只核对。',
+      )
+    const [item] = matches
+    if (item.kind !== 'stock' || item.market === 'CRYPTO')
+      return refuse(subject + '不支持多股查价。请只选择可查询的股票。')
+    if (group && item.market !== group) return refuse('这几只股票分属不同市场，请按市场分开查询。')
+    if (choices.some((c) => c.id === item.id))
+      return refuse(subject + '重复了。请只保留一次 ' + item.symbol + '。')
+    group = item.market
+    choices.push(item)
+  }
+  return { choices, group, real }
+}
+
 export function quoteRequest(
   input: string,
   topic: Topic | undefined,
   real: boolean,
   active: readonly Quote[],
 ): QuoteRequest | undefined {
-  if (topic && !['table', 'chart', 'intraday', 'watch'].includes(topic)) return
-  const text = normalize(input)
+  if (topic && !['groupQuote', 'table', 'chart', 'intraday', 'watch'].includes(topic)) return
   const rows = active.filter((q) => (real ? q.mode !== 'demo' : q.mode === 'demo'))
+  if (!topic || topic === 'table' || topic === 'groupQuote') {
+    const group = groupRequest(input, real, rows)
+    if (group || topic === 'groupQuote') return group
+  }
+  return individualListing(input, real, rows)
+}
+
+function individualListing(
+  input: string,
+  real: boolean,
+  rows: readonly Quote[],
+): QuoteRequest | undefined {
+  const text = normalize(input)
   const { hits, parts, selected, named } = namedListings(text, rows)
   const looksNamed =
     named ||
@@ -195,7 +255,11 @@ export function analysisTarget(
       return { message: '无法确认问题中的证券。请核对市场和代码，或用「这只股票」指代当前选择。' }
     return
   }
-  const request = quoteRequest(subject, 'table', real, rows)
+  const request = individualListing(
+    subject,
+    real,
+    rows.filter((q) => (real ? q.mode !== 'demo' : q.mode === 'demo')),
+  )
   const reason =
     hits.length === 1
       ? '问题提到了 ' + hits[0].symbol + '，请先切换解读证券。'

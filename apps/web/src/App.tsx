@@ -62,7 +62,7 @@ import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
 import { publicCatalogue, mergeStocks, street } from './world/stockBook'
-import type { SearchListing } from './guideQuote'
+import type { GuideSearch } from './guideQuote'
 import { currentVisit, openLandmarks, returnToLandmark, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
 function paintLayer(stage: string) {
@@ -257,9 +257,9 @@ function Markets() {
   const [pop, show] = useState<Pop | undefined>(
     (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
   )
-  const [stockSearch, findStock] = useState<string | SearchListing>(lookup?.symbol ?? '')
+  const [stockSearch, findStock] = useState<string | GuideSearch>(lookup?.symbol ?? '')
   const [refreshBook, reloadBook] = useState(0)
-  const openBook = (query?: string | SearchListing) => {
+  const openBook = (query?: string | GuideSearch) => {
     if (query !== undefined) tablePoint.current = undefined
     findStock(query ?? '')
     show('行情表')
@@ -1308,6 +1308,10 @@ function Markets() {
               <Suspense fallback={<p>正在打开本机向导…</p>}>
                 <Dottie
                   searchListing={(item) => {
+                    if ('group' in item && !real) {
+                      play(false)
+                      switchSource(true)
+                    }
                     openMarket(item.market)
                     openBook(item)
                   }}
