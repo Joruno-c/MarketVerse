@@ -386,3 +386,84 @@ test('直达地标不回退到外部页面，返回离线市场且无默认淡�
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
   await expect(page.getByTestId('city')).toHaveAttribute('data-other-opacity', '1')
 })
+
+// These are ranks by issuer. Several are beyond row 500 in the security
+// snapshot, and the Beijing listing must never be routed to Shenzhen.
+for (const [market, exchange, currency, rank, symbol, title, name] of [
+  ['US', 'NYSE', 'USD', '500', 'DOV', '唐纳斯格罗夫泵房', '都福集团'],
+  ['CN', 'BSE', 'CNY', '491', '920045.BJ', '宝安光纤排座', '蘅东光'],
+  ['CN', 'SZSE', 'CNY', '500', '000423.SZ', '东阿晾胶院', '东阿阿胶'],
+  ['HK', 'HKEX', 'HKD', '500', '1117.HK', '马鞍山牧场', '现代牧业'],
+]) {
+  test('公司榜末段查价与返回保持交易所及原型 ' + symbol, async ({ page }) => {
+    const mobile = market === 'HK' || exchange === 'BSE'
+    const id = [exchange, 'stock', symbol, currency].join(':')
+    const requests: string[] = []
+    const asOf = '2026-12-18T21:00:00.000Z'
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      requests.push(path)
+      if (path !== '/api/world/' + market + '/board')
+        return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
+      return route.fulfill({
+        json: {
+          market,
+          asOf,
+          source: '测试目录',
+          reset: true,
+          notes: [],
+          cursor: 1,
+          loading: false,
+          count: 1,
+          classified: 1,
+          priced: 1,
+          canRefresh: false,
+          canHistory: false,
+          items: [
+            {
+              name,
+              id,
+              market,
+              symbol,
+              exchange,
+              currency,
+              kind: 'stock',
+              category: '股票',
+              sector: '其他',
+              quote: {
+                id,
+                mode: 'delayed',
+                source: 'AlphaDojo · 交易日参考价',
+                price: 23.75,
+                change: -0.5,
+                timestamp: asOf,
+              },
+            },
+          ],
+        },
+      })
+    })
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1320, height: 840 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?renderer=cpu#landmarks-' + market)
+    const query = page.getByLabel('搜索公司或排名')
+    await query.fill('#' + rank)
+    if (mobile) await page.locator('.lm-toggle').click()
+    const details = page.getByTestId('landmark-detail')
+    await expect(details).toContainText(title)
+    await expect(details).toContainText(exchange + ' · ' + symbol)
+    const lookup = page.getByRole('button', { name: '在真实行情表查找 ' + symbol })
+    await expect(lookup).toBeInViewport()
+    expect(requests).toHaveLength(0)
+    await lookup.click()
+    const table = page.getByTestId('stock-table')
+    await expect(table.getByLabel('搜索全部股票')).toHaveValue(symbol)
+    await expect(table.locator('tbody tr')).toHaveCount(1)
+    await expect(table.locator('tbody tr')).toContainText(name)
+    await expect(table.locator('tbody tr')).toContainText('23.75')
+    expect(requests).toContain('/api/world/' + market + '/board')
+    await table.getByTestId('stock-landmarks').click()
+    await expect(query).toHaveValue('#' + rank)
+    await expect(details).toContainText(title)
+  })
+}
