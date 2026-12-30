@@ -132,27 +132,27 @@ export function mount(
   let lastQuick = false
   let refine = false
   let recovery: { key: string; rows: Visible[]; cursor: number } | undefined
-  // A newly foregrounded WebView may not deliver its first animation callback
-  // promptly. Race just that first callback with one ordinary task. Never
+  // A WebView may pause animation callbacks during launch or a scene switch.
+  // Race the first frame for the new view with one ordinary task. Never
   // animate on a timer, draw while hidden, or leave two frame loops running.
   let launchTask: number | undefined
   const lost = new Set<EventTarget>()
-  let restoring = false
+  let repaintView = false
   const cancelLaunch = () => {
     if (launchTask === undefined) return
     window.clearTimeout(launchTask)
     launchTask = undefined
   }
   const schedule = () => {
-    if (ticket || disposed || document.hidden || lost.size) return
-    ticket = requestAnimationFrame(draw)
-    if (p.ensureFirstPaint && (!number || restoring) && launchTask === undefined)
+    if (disposed || document.hidden || lost.size) return
+    if (!ticket) ticket = requestAnimationFrame(draw)
+    if (p.ensureFirstPaint && (!number || repaintView) && launchTask === undefined)
       launchTask = window.setTimeout(() => {
         launchTask = undefined
-        if (!ticket || (number && !restoring) || disposed || document.hidden || lost.size) return
+        if (!ticket || (number && !repaintView) || disposed || document.hidden || lost.size) return
         cancelAnimationFrame(ticket)
         if (!number) p.firstLayer?.('fallback')
-        draw(performance.now())
+        draw(performance.now(), true)
       }, 250)
   }
   const wake = () => {
@@ -196,7 +196,7 @@ export function mount(
   function restored(e: Event) {
     if (!e.currentTarget || !lost.delete(e.currentTarget) || lost.size || disposed) return
     clear()
-    restoring = true
+    repaintView = true
     redraw()
   }
   for (const layer of layers) {
@@ -237,6 +237,15 @@ export function mount(
     if (next.panel !== p.panel || next.photo !== p.photo) {
       stopWatchingPanel?.()
       stopWatchingPanel = watchPanel()
+    }
+    // Switching views may reuse this canvas. A render queued in the old
+    // market is not evidence that this market has drawn. Keep its single
+    // request alive and allow the deadline to draw the latest target.
+    if (next.ensureFirstPaint && (next.scene !== p.scene || next.viewKey !== p.viewKey)) {
+      repaintView = true
+      root.dataset.ready = 'false'
+      root.dataset.settled = 'false'
+      root.setAttribute('aria-busy', 'true')
     }
     const track = departureTrack(next)
     if (next.animated !== p.animated || next.personal !== p.personal) frame.resetClock()
@@ -318,8 +327,8 @@ export function mount(
       fail()
     }
   }
-  function draw(now: number) {
-    if (!number || restoring) cancelLaunch()
+  function draw(now: number, fallback = false) {
+    if (!number || repaintView) cancelLaunch()
     ticket = 0
     if (disposed || document.hidden || !ctx || lost.size) return
     const width = root.clientWidth,
@@ -578,9 +587,15 @@ export function mount(
     const row = frame.byId.get(p.selected)
     const info = root.dataset
     root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
-    if (restoring) {
+    if (p.ensureFirstPaint && (!number || repaintView)) {
+      // Only bounded local diagnostics. No stock, account, or opaque view IDs.
+      info.paintedMarket = ['US', 'HK', 'CN', 'CRYPTO'].includes(p.scene) ? p.scene : 'other'
+      info.marketDrawMs = String(Math.round(performance.now() - start))
+      info.marketDrawPath = fallback ? 'timer' : 'frame'
+    }
+    if (repaintView) {
       root.removeAttribute('aria-busy')
-      restoring = false
+      repaintView = false
     }
     info.ready = 'true'
     info.camera = signature

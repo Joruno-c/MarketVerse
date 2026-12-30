@@ -109,19 +109,49 @@
     await until(() => id('dottie')?.textContent.includes('打开行情表'))
     must(window.marketVerseBack())
     await until(() => !query('dialog[open]'))
-    const times = []
+    // Observe the matching rendered market, not the previous ready flag.
+    // Keep deliberate pauses out of click-to-draw timing. Record oversleep
+    // separately to tell a blocked WebView from a slow canvas redraw.
+    must(id('city')?.dataset.paintedMarket === 'US')
+    const times = [], draws = [], pauses = [], events = [], paths = []
+    const waitForMarket = (key, market) =>
+      new Promise((done, fail) => {
+        const observer = new window.MutationObserver(check)
+        const timer = setTimeout(() => {
+          observer.disconnect()
+          fail(Error(phase))
+        }, 27000)
+        function check() {
+          const info = id('city')?.dataset
+          if (id(key)?.getAttribute('aria-pressed') !== 'true' ||
+              info?.ready !== 'true' || info.paintedMarket !== market) return
+          observer.disconnect()
+          window.clearTimeout(timer)
+          done(info)
+        }
+        observer.observe(document, {
+          subtree: true, childList: true, attributes: true,
+          attributeFilter: ['data-ready', 'data-painted-market', 'aria-pressed'],
+        })
+        check()
+      })
     for (const m of ['HK', 'CN', 'CRYPTO', 'US']) {
       phase = m
       const t = performance.now()
       const key = 'market-' + m
       id(key).click()
-      await until(
-        () =>
-          id(key)?.getAttribute('aria-pressed') === 'true' && id('city')?.dataset.ready === 'true',
-      )
+      events.push(Math.round(performance.now() - t))
+      const info = await waitForMarket(key, m)
+      const shown = performance.now()
+      const ms = Number(info.marketDrawMs)
+      must(info.renderer === 'cpu' && ['timer', 'frame'].includes(info.marketDrawPath))
+      must(Number.isSafeInteger(ms) && ms >= 0)
+      draws.push(ms)
+      paths.push(info.marketDrawPath)
+      times.push(Math.round(shown - t))
       await wait(200)
-      must(id('city')?.dataset.renderer === 'cpu')
-      times.push(Math.round(performance.now() - t))
+      pauses.push(Math.round(performance.now() - shown))
+      must(id('city')?.dataset.paintedMarket === m)
     }
     phase = 'offline'
     must(
@@ -156,6 +186,10 @@
       delayedFrame: performance.getEntriesByName('paint-fallback').length > 0,
       viewport: innerWidth,
       switchMs: times,
+      switchEventMs: events,
+      switchDrawMs: draws,
+      switchPath: paths,
+      switchPauseMs: pauses,
       elapsed: Math.round(performance.now() - start),
     })
   } catch {

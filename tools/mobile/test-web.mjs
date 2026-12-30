@@ -1,4 +1,4 @@
-/* global window, document, localStorage */
+/* global window, document, localStorage, setTimeout */
 // Exercise the exact static resources shipped to WebView. Do not open a port,
 // call a live feed, use personal credentials or reuse a browser profile.
 import assert from 'node:assert/strict'
@@ -398,6 +398,79 @@ async function lateFrame() {
   )
   await page.close()
   log('手机模拟缺少首个动画回调，仍能先绘制城市，恢复后使用正常帧循环')
+}
+
+async function switchWithoutFrames() {
+  const { page, city, calls } = await open(390, 844, true, true)
+  await expect(city).toHaveAttribute('data-painted-market', 'US')
+  await expect(city).toHaveAttribute('data-market-draw-path', 'timer')
+  const canvas = city.locator('canvas').first()
+  await canvas.evaluate((c) => {
+    window.beforeSwitch = c.toDataURL()
+  })
+  await city.evaluate((root) => {
+    window.switchStates = []
+    const watcher = new window.MutationObserver(() => {
+      if (root.dataset.ready === 'false' && root.getAttribute('aria-busy') === 'true')
+        window.switchStates.push(root.dataset.paintedMarket)
+      if (root.dataset.ready === 'true' && root.dataset.paintedMarket === 'CN') watcher.disconnect()
+    })
+    watcher.observe(root, { attributes: true, attributeFilter: ['data-ready', 'aria-busy'] })
+    document.querySelector('[data-testid="market-HK"]').click()
+    document.querySelector('[data-testid="market-CN"]').click()
+  })
+  await expect(city).toHaveAttribute('data-painted-market', 'CN')
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(city).not.toHaveAttribute('aria-busy', 'true')
+  await expect(city).toHaveAttribute('data-market-draw-path', 'timer')
+  await expect(city).toHaveAttribute('data-frames', '2')
+  assert.equal(await canvas.evaluate((c) => c.toDataURL() !== window.beforeSwitch), true)
+  assert((await page.evaluate(() => window.switchStates)).includes('US'))
+  // No timer loop while rAF is held. The next distinct view gets one draw.
+  await new Promise((resolve) => setTimeout(resolve, 330))
+  await expect(city).toHaveAttribute('data-frames', '2')
+  await page.evaluate(() => document.querySelector('[data-testid="market-CRYPTO"]').click())
+  await expect(city).toHaveAttribute('data-painted-market', 'CRYPTO')
+  await expect(city).toHaveAttribute('data-frames', '3')
+  await page.evaluate(() => window.resumeFrames())
+  await expect(city).not.toHaveAttribute('data-frames', '3')
+  await page.getByTestId('market-US').click()
+  await expect(city).toHaveAttribute('data-painted-market', 'US')
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  assert.equal(
+    await page.evaluate(() => window.performance.getEntriesByName('paint-fallback').length),
+    1,
+  )
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('手机切区遇到动画回调停滞，仅补绘最终市场一帧，恢复后继续渲染')
+}
+
+async function switchTracing() {
+  const { page, calls } = await open(402, 874, true, true)
+  await page.route('**/__feed/stock/usNOTLISTED999', (r) => r.fulfill({ status: 403, body: '' }))
+  await page.evaluate(() => {
+    window.marketVerseCanSave = () => true
+    window.resumeFrames()
+  })
+  await page.evaluate(launchCheck)
+  await page.waitForFunction(() => !!window.__cityResult, null, { timeout: 45000, polling: 200 })
+  const trace = await page.evaluate(() => JSON.parse(window.__cityResult))
+  assert.equal(trace.ok, true, trace.phase)
+  for (const name of ['switchEventMs', 'switchDrawMs', 'switchMs', 'switchPauseMs']) {
+    assert.equal(trace[name].length, 4)
+    assert(trace[name].every((ms) => Number.isSafeInteger(ms) && ms >= 0))
+  }
+  assert(
+    trace.switchMs.every(
+      (ms, i) => ms >= trace.switchEventMs[i] && ms + 2 >= trace.switchDrawMs[i],
+    ),
+  )
+  assert.equal(trace.switchPath.length, 4)
+  assert(trace.switchPath.every((path) => path === 'frame' || path === 'timer'))
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录')
 }
 
 async function recoverCanvas() {
@@ -951,6 +1024,8 @@ try {
   await lateFrame()
   await ordinaryImage()
   await recoverCanvas()
+  await switchWithoutFrames()
+  await switchTracing()
   await offlineStudy()
   await missingStudy()
   await rankShortcut()
