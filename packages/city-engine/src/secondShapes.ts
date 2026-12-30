@@ -101,6 +101,22 @@ import { willowbankShape } from './willowbankShapes'
 import { isWillowbankStudiesPlan } from './willowbankSites'
 import { prairieShape } from './prairieShapes'
 import { isPrairieStudiesPlan } from './prairieSites'
+import { spillwayShape } from './spillwayShapes'
+import { isSpillwayStudiesPlan } from './spillwaySites'
+import { glasslineShape } from './glasslineShapes'
+import { isGlasslineStudiesPlan } from './glasslineSites'
+import { filamentShape } from './filamentShapes'
+import { isFilamentStudiesPlan } from './filamentSites'
+import { ferryShape } from './ferryShapes'
+import { isFerryStudiesPlan } from './ferrySites'
+import { circuitparkShape } from './circuitparkShapes'
+import { isCircuitparkStudiesPlan } from './circuitparkSites'
+import { clocktowerShape } from './clocktowerShapes'
+import { isClocktowerStudiesPlan } from './clocktowerSites'
+import { quaybridgeShape } from './quaybridgeShapes'
+import { isQuaybridgeStudiesPlan } from './quaybridgeSites'
+import { broadwalkShape } from './broadwalkShapes'
+import { isBroadwalkStudiesPlan } from './broadwalkSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -184,6 +200,14 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isAspenStudiesPlan(plan)) return aspenShape(plan, model)
   if (isWillowbankStudiesPlan(plan)) return willowbankShape(plan, model)
   if (isPrairieStudiesPlan(plan)) return prairieShape(plan, model)
+  if (isSpillwayStudiesPlan(plan)) return spillwayShape(plan, model)
+  if (isGlasslineStudiesPlan(plan)) return glasslineShape(plan, model)
+  if (isFilamentStudiesPlan(plan)) return filamentShape(plan, model)
+  if (isFerryStudiesPlan(plan)) return ferryShape(plan, model)
+  if (isCircuitparkStudiesPlan(plan)) return circuitparkShape(plan, model)
+  if (isClocktowerStudiesPlan(plan)) return clocktowerShape(plan, model)
+  if (isQuaybridgeStudiesPlan(plan)) return quaybridgeShape(plan, model)
+  if (isBroadwalkStudiesPlan(plan)) return broadwalkShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {

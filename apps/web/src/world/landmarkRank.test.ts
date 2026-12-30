@@ -75,10 +75,14 @@ it('三地前 500 名按公司、按挂牌都有实景图鉴，柜台身份不�
         industry: entry.theme,
         siteStudy: true,
       })
+      expect(design?.site, entry.symbol).toBeTruthy()
       if (design?.site) sourced.add(entry.id)
       if (entry.kind !== 'stock') expect(landmarkFor(entry)).toBeUndefined()
     }
-    expect(sourced.size).toBeGreaterThanOrEqual({ US: 506, CN: 500, HK: 501 }[market])
+    // The extra listings cover dual share classes and the reserve pool.
+    // They can show a local study, but must not widen either 500 ranking.
+    expect(rows).toHaveLength(530)
+    expect(sourced.size).toBe(rows.length)
     for (const group of [
       rows.filter((q) => q.rank <= 500),
       rows.filter((q) => q.companyRank && q.companyRank <= 500),

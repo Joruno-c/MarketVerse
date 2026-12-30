@@ -43,6 +43,14 @@ import { orchidStudies } from './orchidSites'
 import { aspenStudies } from './aspenSites'
 import { willowbankStudies } from './willowbankSites'
 import { prairieStudies } from './prairieSites'
+import { spillwayStudies } from './spillwaySites'
+import { glasslineStudies } from './glasslineSites'
+import { filamentStudies } from './filamentSites'
+import { ferryStudies } from './ferrySites'
+import { circuitparkStudies } from './circuitparkSites'
+import { clocktowerStudies } from './clocktowerSites'
+import { quaybridgeStudies } from './quaybridgeSites'
+import { broadwalkStudies } from './broadwalkSites'
 // Additional studies for issuers that already have a product-inspired design.
 // Kept out of the base directory so existing portfolio cities retain their look.
 const asiaAlternate = {
@@ -1801,6 +1809,14 @@ export function isQuayStudiesPlan(key: string): key is QuayStudiesPlan {
 }
 
 export const secondSite = {
+  ...broadwalkStudies,
+  ...quaybridgeStudies,
+  ...clocktowerStudies,
+  ...circuitparkStudies,
+  ...ferryStudies,
+  ...filamentStudies,
+  ...glasslineStudies,
+  ...spillwayStudies,
   ...prairieStudies,
   ...willowbankStudies,
   ...aspenStudies,

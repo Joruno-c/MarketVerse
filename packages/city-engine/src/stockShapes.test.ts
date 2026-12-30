@@ -488,12 +488,10 @@ it('实景楼的资料表逐条对应挂牌，共用资料时也保留独立的�
       cited.add(symbol)
       const site = companyDesign({ ...listing(match!), siteStudy: true })?.site
       expect(site, symbol).toBeTruthy()
+      if (isSecondSitePlan(symbol)) expect(source, symbol).toContain('[' + site + '](')
       locations.add(site!)
     }
     expect(locations.size, source).toBe(1)
   }
-  const sites = topCompanies.filter(
-    (row) => companyDesign({ ...listing(row), siteStudy: true })?.site,
-  )
-  expect(cited).toEqual(new Set(sites.map((row) => row[0])))
+  expect(cited).toEqual(new Set(topCompanies.map((row) => row[0])))
 })
