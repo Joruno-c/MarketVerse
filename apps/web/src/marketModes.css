@@ -88,7 +88,7 @@
   }
   .app .brand .guide-invite {
     display: inline-flex;
-    min-height: 34px;
+    min-height: 38px;
   }
   @container (max-width: 127px) {
     .app .brand .guide-invite {
@@ -100,21 +100,22 @@
     }
   }
   @container (max-width: 95px) {
-    .app .brand .guide-invite span span,
-    .app .brand .guide-invite b {
-      display: none;
-    }
     .app .brand:has(.guide-invite) img {
-      width: 22px;
+      width: 20px;
       margin-right: 4px;
     }
-  }
-  @container (max-width: 64px) {
     .app .brand .guide-invite {
       padding-inline: 4px;
+      gap: 3px;
     }
   }
-  @container (max-width: 65px) {
+  @container (max-width: 83px) {
+    .app .brand .guide-invite {
+      width: min(100%, 70px);
+      min-width: 0;
+      min-height: 38px;
+      padding-inline: 2px;
+    }
     .app .brand:has(.guide-invite) img {
       display: none;
     }

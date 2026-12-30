@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import {
   ArrowRight,
@@ -114,12 +114,14 @@ function Tour(props: Props & { end: () => void }) {
     props.progress('closed')
     props.end()
   }
-  const next = () => {
-    if (page === 2) return close()
-    const following = page === 0 ? 1 : 2
-    props.progress(following)
-    setPage(following)
+  const select = (index: number) => {
+    const step = index === 0 ? 0 : index === 1 ? 1 : 2
+    if (step !== page) {
+      props.progress(step)
+      setPage(step)
+    }
   }
+  const next = () => (page === 2 ? close() : select(page + 1))
   return (
     <section className="dt-tour" aria-label="三步上手">
       <div className="dt-tour-intro">
@@ -130,7 +132,7 @@ function Tour(props: Props & { end: () => void }) {
           <button
             key={item.title}
             aria-current={i === page ? 'step' : undefined}
-            onClick={() => setPage(i === 0 ? 0 : i === 1 ? 1 : 2)}
+            onClick={() => select(i)}
           >
             <span>0{i + 1}</span>
             {item.title}
@@ -138,8 +140,10 @@ function Tour(props: Props & { end: () => void }) {
         ))}
       </div>
       <div className="dt-tour-stop" aria-live="polite" aria-atomic="true">
-        <Icon size={26} aria-hidden />
-        <h3>{stop.heading}</h3>
+        <h3>
+          <Icon size={24} aria-hidden />
+          {stop.heading}
+        </h3>
         <p>{stop.text}</p>
         <button
           type="button"
@@ -154,7 +158,11 @@ function Tour(props: Props & { end: () => void }) {
           <ArrowRight size={16} />
         </button>
       </div>
-      <small>关闭图表或行情表后，点「继续」或再打开 Dottie。你也可以随时问我怎么操作。</small>
+      <small>
+        {props.real || props.empire
+          ? '再打开 Dottie，点「继续上手」回到这里。'
+          : '关掉面板后点「继续」。有疑问随时问 Dottie。'}
+      </small>
       <div className="dt-tour-nav">
         <button onClick={close}>跳过引导</button>
         <button onClick={props.end}>问 Dottie</button>
@@ -223,12 +231,21 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
   const [visit, setVisit] = useState(props.building)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(false)
+  const answer = useRef<HTMLDivElement>(null)
+  // Only move to a new answer on an explicit request, never on a quote update.
+  const [request, revealAnswer] = useReducer((id: number) => id + 1, props.initial ? 1 : 0)
+  useLayoutEffect(() => {
+    if (!request) return
+    answer.current?.focus({ preventScroll: true })
+    answer.current?.scrollIntoView({ block: 'nearest' })
+  }, [request])
   const pick = (key?: Topic) => {
     setVisit(undefined)
     setTopic(key)
     focus(undefined)
     edit('')
     browse(false)
+    revealAnswer()
   }
   const { q, market, real, error, frozen, empire, navigate } = props
   const [requested, focus] = useState<string>()
@@ -274,7 +291,7 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
         <OperationIndex pick={pick} />
       ) : (
         <>
-          <div role="status" className="dg-reply">
+          <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
             {visit && !empire ? (
               <>
                 <b>市值 500 · 建筑图鉴</b>
@@ -364,6 +381,7 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
           focus(match ? match.id : undefined)
           setTopic(intent ?? (match ? 'table' : 'unknown'))
           edit('')
+          revealAnswer()
         }}
       >
         <input

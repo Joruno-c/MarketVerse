@@ -45,7 +45,7 @@ const instructions = `# MarketVerse · iPhone 和 iPad 个人预览
 1. 在 Mac 上解压，使用能够支持目标设备系统版本的 Xcode 打开 MarketVerse.xcodeproj。
 2. 试用时，选择 iPhone 或 iPad 模拟器并按 ⌘R。
 3. 安装到自己的设备时，在 Xcode 登录 Apple 账户。在 MarketVerse 的 Signing & Capabilities 中选择自己的 Personal Team，为这个工程设置自己唯一的 Bundle Identifier。连接并信任设备，按系统提示开启开发者模式，选择这台设备后按 ⌘R。
-4. 在手机桌面点 MarketVerse。初次启动默认离线，点顶部「上手」与 Dottie 一起查股票。真实行情需要主动打开，股票按次查询，手机不使用桌面端的个人密钥和模型。
+4. 在手机桌面点 MarketVerse。初次启动默认离线，点顶部「三步上手」与 Dottie 一起查股票。真实行情需要主动打开，股票按次查询，手机不使用桌面端的个人密钥和模型。
 5. 升级前在「我的帝国」导出城市备份，沿用相同账户和 Bundle Identifier。卸载可能清除持仓和设置。
 
 Apple 免费个人签名有期限，需定期在 Xcode 重新安装。此工程没有签名，无法直接作为 iPhone 安装文件打开。Apple 说明见 https://developer.apple.com/help/account/basics/about-your-developer-account/ 。第三方授权和标识来源在 City/web/notices.txt。

@@ -48,6 +48,7 @@
   box-shadow: inset 0 0 0 1px #889aff77;
 }
 .dg-reply {
+  scroll-margin-block: 8px;
   margin-block: 16px 12px;
   padding: 14px 16px;
   background: #182b47;
@@ -305,7 +306,13 @@
 .dt-tour-stop h3 {
   color: white;
   font-size: 18px;
-  margin: 12px 0 8px;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.dt-tour-stop h3 svg {
+  display: block;
+  color: #bedbff;
+  margin-bottom: 12px;
 }
 .modal .dt-tour-stop p {
   color: #d1e4fa;
@@ -346,5 +353,110 @@
   }
   .dt-tour-nav button {
     padding-inline: 3px;
+  }
+}
+
+@media (max-height: 720px) {
+  .modal:has(.dt-tour) .panel-top,
+  .dt-tabs:has(+ .dt-tour) {
+    margin-bottom: 9px;
+  }
+  .dt-tour-map,
+  .dt-tour-nav {
+    margin-top: 9px;
+  }
+  .dt-tour-stop {
+    padding: 14px;
+    margin-block: 10px;
+  }
+  .dt-tour-stop h3 {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  .dt-tour-stop h3 svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+  .modal .dt-tour-stop p {
+    line-height: 1.6;
+    margin-bottom: 12px;
+  }
+  .dt-tour small {
+    display: block;
+  }
+  .dt-tour-map button {
+    flex-direction: row;
+    padding-inline: 3px;
+    min-height: 40px;
+  }
+  .dt-tour-nav {
+    position: sticky;
+    bottom: 0;
+    padding-block: 3px;
+    box-shadow: 0 8px #0f192a;
+    background: #0f192a;
+  }
+  .modal:has(.dt-tour) {
+    scroll-padding-bottom: 56px;
+  }
+}
+@media (max-height: 510px) and (min-width: 540px) {
+  .modal:has(.dt-tour) {
+    width: min(736px, 96vw);
+  }
+  .modal:has(.dt-tour) .modal-inner {
+    display: grid;
+    grid-template-columns: minmax(126px, 26%) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0 14px;
+    padding: 12px;
+  }
+  .dottie:has(.dt-tour) {
+    display: contents;
+  }
+  .dt-tabs:has(+ .dt-tour) {
+    flex-direction: column;
+    align-self: start;
+  }
+  .dt-tabs:has(+ .dt-tour) button {
+    min-height: 42px;
+    padding-inline: 2px;
+  }
+  .dt-tour {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .dt-tour-intro {
+    display: none;
+  }
+  .dt-tour-map {
+    margin: 0;
+  }
+  .dt-tour-stop {
+    padding: 10px 14px;
+    margin-block: 7px;
+  }
+  .dt-tour-nav {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 340px) and (min-width: 540px) {
+  .modal:has(.dt-tour) .modal-inner {
+    padding-block: 8px;
+  }
+  .dt-tour-stop {
+    margin-block: 5px;
+  }
+  .dt-tour-stop h3 {
+    margin-bottom: 4px;
+  }
+  .modal .dt-tour-stop p {
+    margin-bottom: 7px;
+    line-height: 1.5;
   }
 }

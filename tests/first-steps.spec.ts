@@ -60,6 +60,67 @@ test('在 AI 解读中询问楼宇位置时复用本机图鉴，不调用模型�
   expect(other).toEqual([])
 })
 
+test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的步骤在重开后保留', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const start = button('跟 Dottie 三步上手')
+  await page.setViewportSize({ width: 320, height: 600 })
+  await page.goto('/?renderer=cpu')
+  await expect(start).toBeVisible()
+  for (const width of [320, 350, 360, 366, 375, 390, 425, 640, 800]) {
+    await page.setViewportSize({ width, height: 600 })
+    await expect(start).toHaveText('三步上手', { useInnerText: true })
+    expect(
+      await start.evaluate((el) => {
+        const parent = el.closest('.brand')
+        return (
+          parent &&
+          el.getBoundingClientRect().right <= parent.getBoundingClientRect().right + 1 &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.clientHeight >= 36
+        )
+      }),
+    ).toBe(true)
+  }
+  await start.click()
+  const steps = page.getByRole('group', { name: '选择上手步骤' }).getByRole('button')
+  const dialog = page.getByRole('dialog')
+  for (const [width, height] of [
+    [320, 600],
+    [568, 320],
+    [720, 480],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (let i = 0; i < 3; i++) {
+      await steps.nth(i).click()
+      await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step')
+      await expect(dialog.locator('.dt-tour-stop button')).toBeInViewport({ ratio: 1 })
+      await expect(button('跳过引导')).toBeInViewport({ ratio: 1 })
+      await expect(button(i === 2 ? '完成引导' : '下一步')).toBeInViewport({ ratio: 1 })
+      expect(
+        await dialog.evaluate((el) => {
+          const rect = (s: string) => el.querySelector(s)!.getBoundingClientRect()
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            rect('.dt-tour-nav').top >= rect('.dt-tour-stop button').bottom
+          )
+        }),
+      ).toBe(true)
+    }
+  }
+  await page.keyboard.press('Escape')
+  await page.reload()
+  const resume = button('继续 Dottie 上手指引')
+  await expect(resume).toHaveText(/^继续\s*3\/3$/, { useInnerText: true })
+  await resume.click()
+  await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step')
+  await button('完成引导').click()
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(button('Dottie')).toBeVisible()
+  await expect(resume).toHaveCount(0)
+})
+
 for (const width of [320, 1280]) {
   test('首次 Dottie 指引保留选股、图表和聚焦，可关闭和重开 · ' + width, async ({ page }) => {
     const calls: string[] = []

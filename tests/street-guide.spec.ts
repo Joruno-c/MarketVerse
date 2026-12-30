@@ -32,9 +32,13 @@ test('操作索引搜索能过滤、清空、按回车直接查单条，后续�
   await filter.press('Enter')
   const response = page.getByTestId('dottie').locator('.dg-reply')
   await expect(response).toContainText('方向键')
+  await expect(response).toBeFocused()
+  await expect(response).toBeInViewport({ ratio: 1 })
   await page.getByLabel('向 Dottie 提问').fill('自选股在哪里')
   await page.getByLabel('向 Dottie 提问').press('Enter')
   await expect(response).toContainText('提醒')
+  await expect(response).toBeFocused()
+  await expect(response).toBeInViewport({ ratio: 1 })
   expect(calls).toEqual([])
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(
     /没有这项功能|自选股在哪里/,

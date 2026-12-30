@@ -607,15 +607,7 @@ function Markets() {
       onClick={() => openDottie(true)}
     >
       <Bot size={15} aria-hidden />
-      <span>
-        {guide ? (
-          '继续'
-        ) : (
-          <>
-            <span>三步</span>上手
-          </>
-        )}
-      </span>
+      <span>{guide ? '继续' : '三步上手'}</span>
       {!!guide && <b>{guide + 1}/3</b>}
     </button>
   )
