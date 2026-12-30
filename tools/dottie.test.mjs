@@ -29,6 +29,8 @@ import {
   intelStudyJob,
   intelBatchJob,
   intelBatchBlocks,
+  intelSmallBlocks,
+  intelSmallJob,
   intelBlocks,
   intelReadBlocks,
   intelStudyReader,
@@ -205,6 +207,26 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
       assert.notEqual(trial.args, job.args)
     }
     assert.deepEqual(job, old)
+    for (const [mode, expected] of [
+      ['current', n],
+      ['tile32', 32],
+      ['tile16', 16],
+      ['tile8', 8],
+    ]) {
+      const trial = intelSmallJob(job, mode)
+      assert.equal(trial.args[5], String(expected))
+      assert.equal((n * 4) % expected, 0)
+      trial.args[5] = String(n)
+      assert.deepEqual(trial, old)
+      assert.notEqual(trial.args, job.args)
+      assert.notEqual(trial.env, job.env)
+    }
+    assert.throws(() => intelSmallJob(job, 'tile0'))
+    assert.throws(() => intelSmallJob(job, 'wide'))
+    assert.throws(() =>
+      intelSmallJob({ ...job, args: [...job.args, '--ubatch-size', '64'] }, 'tile16'),
+    )
+    assert.deepEqual(job, old)
     assert.throws(() => intelBatchJob(job, 'experimental'))
     assert.throws(() => intelBatchJob({ ...job, args: [] }, 'current'))
     assert.throws(() => intelBatchJob({ ...job, env: {} }, 'current'))
@@ -217,6 +239,20 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
       }
     }
   }
+})
+
+test('Intel 小批量对照中所有候选各占每个顺序一次，相邻组合无重复', () => {
+  const policies = ['current', 'tile32', 'tile16', 'tile8']
+  const adj = new Set()
+  assert.equal(intelSmallBlocks.length, 4)
+  for (const row of intelSmallBlocks) {
+    assert.deepEqual([...row].sort(), [...policies].sort())
+    for (const [i, mode] of row.entries()) {
+      if (i) adj.add(row[i - 1] + '/' + mode)
+      assert.equal(new Set(intelSmallBlocks.map((r) => r[i])).size, 4)
+    }
+  }
+  assert.equal(adj.size, 12)
 })
 
 test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒绝用作对照', () => {

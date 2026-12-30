@@ -305,6 +305,20 @@ export function intelBatchJob(job, mode) {
   return { ...job, args, env: { ...job.env } }
 }
 
+// b13000's BLAS backend has a minimum dimension of 32 for MUL_MAT.
+// Test both sides of that boundary. All sizes divide the logical batch.
+// Only the Intel study can select these profiles, never a client request.
+const smallBatches = ['current', 'tile32', 'tile16', 'tile8']
+export const intelSmallBlocks = intelBlocks.map((row) =>
+  row.map((mode) => smallBatches[intelBlocks[0].indexOf(mode)]),
+)
+export function intelSmallJob(job, mode) {
+  assert(smallBatches.includes(mode))
+  const trial = intelBatchJob(job, 'current')
+  if (mode !== 'current') trial.args[trial.args.indexOf('--ubatch-size') + 1] = mode.slice(4)
+  return trial
+}
+
 // Qwen3 0.6B on Intel selected the first option for a free-ranking
 // question when the experiment constrained JSON whitespace. Preserve the
 // full object schema and every prompt byte across all supported trials.
@@ -362,6 +376,10 @@ function verifyReply({ model: name, answer, mode, selection, inferenceMs, timing
       assert.equal(loadMs, 0, '连续提问重新加载了模型')
     }
   }
+  return verifyClaims(answer, input)
+}
+
+function verifyClaims(answer, input) {
   assert.match(answer.overview, /\p{Script=Han}/u)
   assert(answer.points.length >= 1 && answer.points.length <= 3)
   const facts = [...input.market, ...(input.portfolio ?? [])]
@@ -502,13 +520,15 @@ async function compareNative() {
     log(tag + 'MEDIAN', profile, 'trials=' + samples.length, 'medianMs=' + (a + b) / 2)
   }
   if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
-  const batchStudy = process.env.MARKETVERSE_INTEL_STUDY === 'batch'
+  const smallStudy = process.env.MARKETVERSE_INTEL_STUDY === 'small'
+  const batchStudy = smallStudy || process.env.MARKETVERSE_INTEL_STUDY === 'batch'
   if (intel && (batchStudy || process.env.MARKETVERSE_INTEL_STUDY === '1')) {
-    const blocks = batchStudy ? intelBatchBlocks : intelBlocks
+    const blocks = smallStudy ? intelSmallBlocks : batchStudy ? intelBatchBlocks : intelBlocks
     const trialPolicy = (mode) => ({
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
+        if (smallStudy) return intelSmallJob(job, mode)
         return batchStudy ? intelBatchJob(job, mode) : intelStudyJob(job, mode)
       },
     })
@@ -573,7 +593,8 @@ async function compareNative() {
     // Repeat the critical topic checks in the actual CLI. The ranking
     // example deliberately places the correct option third. A syntactically
     // valid ID cannot substitute for the correct semantic choice.
-    for (const mode of batchStudy ? batches : ['current']) {
+    const original = new Map()
+    for (const mode of batchStudy ? blocks[0] : ['current']) {
       const policy = trialPolicy(mode)
       const runtime = new LocalRuntime(policy)
       try {
@@ -589,19 +610,31 @@ async function compareNative() {
           const info = chartReading(example)
           const answerInput = chartPrompt(example, info, false)
           assertIntelClassifier(policy.completion('fixture.gguf', answerInput), answerInput)
+          const started = performance.now()
           const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
+          const elapsedMs = Math.round(performance.now() - started)
           const selection = evidenceSelection(raw, info)
           log(
             'DOTTIE_INTEL_FOCUS',
             JSON.stringify({
               mode: batchStudy ? mode : 'standard',
               name,
+              elapsedMs,
               selection: selection ?? null,
             }),
           )
           assert.equal(selection?.focus, example === ranking ? 3 : 1)
           if (example === ranking) assert.equal(selection.related, 3)
-          assert(info.render(selection)?.points.length)
+          const answer = info.render(selection)
+          assert(answer?.points.length)
+          verifyClaims(answer, example)
+          if (mode === 'current') original.set(name, { selection, answer })
+          else
+            assert.deepEqual(
+              { selection, answer },
+              original.get(name),
+              mode + ' 选题或原文引用改变 ' + name,
+            )
         }
       } finally {
         runtime.close()
