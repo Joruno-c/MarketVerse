@@ -43,7 +43,8 @@
 | [微牛香港](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/overview/) | 行情概览列出港股一档免费 | [测试账户](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/getting-started/)仅开放 AAPL。[进阶报价](https://developer.webull.hk/apis/zh-hant/docs/market-data-api/subscribe-quotes/)含逐笔，应用与接口权限分开。无当前用户港股逐笔授权证明 |
 | [AShareAPI](https://ashareapi.com/docs/endpoints/quote/) | 每组最多五个股票代码，已用港股试点五个柜台实查日线 | 仅显示日期，不能还原同一交易日内的每一笔成交或供应商时延 |
 | [Interactive Brokers](https://www.interactivebrokers.com/docs/market-data/tws-data-vs-api-data) | TWS 内可见的行情与程序接口权限分开 | 无法据此确认 API 免费覆盖五个港股柜台 |
-| [TickDB](https://tickdb.ai/markets/hk-stocks/) | 试用或指定证券数据可供联调 | 未核实持续免费提供这五只股票的逐笔成交和完整分钟覆盖 |
+| [TickDB](https://tickdb.ai/pricing) | 7 天试用，只含指定证券的报价和 K 线，可并发订阅 5 个代码 | 逐笔成交列在付费档。5 个订阅名额不能证明包含指定的 5 家公司和连续逐笔 |
+| [OpenD 登录和行情权限](https://openapi.moomoo.com/moomoo-api-doc/en/intro/authority.html) | 可用已有富途或 moomoo 登录，无需先开交易账户。首次接入须完成对应问卷和协议 | 应用权限与 API 权限分开核对。当前没有可用的已授权会话，不能把登录成功或剩余名额当成五只港股实时逐笔授权 |
 | [港交所 BMP](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing/Licence-Agreements-Guiding-Notes-Vendor-Licence/Guiding-Notes/Guiding-Notes-on-Basic-Market-Prices-Service_eng.pdf?la=en#page=3) | 可按具体产品查看基本报价 | 价格快照缺少连续的逐笔和完整分钟数据 |
 | [老虎证券](https://docs.itigerup.com/docs/permission) | 港股 BMP 可按次手动刷新 | 不提供连续逐笔。历史数据和订阅数量额度不能证明实时权限 |
 | [AllTick](https://alltick.co/blog/hk-stock-data-api) | 免费档供支持的示例产品联调 | [方案说明](https://alltick.co/blog/how-to-choose-the-right-alltick-plan)将逐笔更新列入付费扩展，尚无五只股票的免费连续推送证据 |
