@@ -37,6 +37,8 @@
 
 2026 年 12 月 31 日（香港时间）补查 QOS、港交所面向企业的试用、Saxo 和 Massive，均为文档核查，不作为账户实测或新增覆盖率。
 
+同日查看了[币安香港股票 WebSocket 文档](https://developers.binance.info/en/docs/products/hk-stocks/websocket-streams-general-info)。列出的一级数据为报价、价格和 K 线，香港市场实时行情需登录授权。十档深度的资格限制另列。登录后的价格变化、订单簿和用户本人的成交回报都不能作为全市场逐笔成交与更正记录。未配置此来源，未开立证券账户。
+
 2026 年 12 月 30 日补查长桥。其[定价说明](https://open.longbridge.com/zh-CN/pricing)列出港股一档推广免费，[行情概览](https://open.longbridge.com/zh-CN/docs/quote/overview)却将基础港股行情列为约 15 分钟延迟且不推送，把实时推送列在单独的行情权限下。[模拟账户说明](https://open.longbridge.com/zh-CN/docs/qa/general)区分账户地区，行情权限仍取决于应用授权。仅凭推广页、模拟账户或[推送消息格式](https://open.longbridge.com/zh-CN/docs/quote/push/trade)无法确认当前用户有五只港股的免费实时逐笔权限。未开通交易账户，未订购行情，未启用这个来源。
 同日也核对了以下不要求项目先行付费的入口，暂未找到可用当前账户验证五只港股的第二条免费逐笔路径。
 
