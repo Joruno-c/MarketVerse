@@ -32,7 +32,7 @@ it('按挂牌和按公司两种口径都能进入正确的街区，不把榜外�
   expect(landmarkFor(symbol('0087.HK'))).toMatchObject({ companies: false, rank: 227, page: 9 })
   expect(landmarkFor(symbol('1117.HK'))).toMatchObject({ companies: true, rank: 500, page: 19 })
 })
-it('三地前 275 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {
+it('三地前 300 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {
   for (const market of ['US', 'CN', 'HK'] as const) {
     const rows = all.filter((s) => s.market === market)
     const sourced = new Set<string>()
@@ -46,12 +46,12 @@ it('三地前 275 名按公司、按挂牌都有实景图鉴，柜台身份不�
       if (design?.site) sourced.add(entry.id)
       if (entry.kind !== 'stock') expect(landmarkFor(entry)).toBeUndefined()
     }
-    expect(sourced.size).toBeGreaterThanOrEqual({ US: 281, CN: 277, HK: 278 }[market])
+    expect(sourced.size).toBeGreaterThanOrEqual({ US: 305, CN: 301, HK: 303 }[market])
     for (const group of [
-      rows.filter((q) => q.rank <= 275),
-      rows.filter((q) => q.companyRank && q.companyRank <= 275),
+      rows.filter((q) => q.rank <= 300),
+      rows.filter((q) => q.companyRank && q.companyRank <= 300),
     ]) {
-      expect(group).toHaveLength(275)
+      expect(group).toHaveLength(300)
       for (const entry of group) expect(sourced.has(entry.id), entry.id).toBe(true)
     }
   }

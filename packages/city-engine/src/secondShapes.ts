@@ -47,6 +47,12 @@ import { strandShape } from './strandShapes'
 import { isStrandStudiesPlan } from './strandSites'
 import { canopyShape } from './canopyShapes'
 import { isCanopyStudiesPlan } from './canopySites'
+import { galleryShape } from './galleryShapes'
+import { isGalleryStudiesPlan } from './gallerySites'
+import { flintShape } from './flintShapes'
+import { isFlintStudiesPlan } from './flintSites'
+import { lagoonShape } from './lagoonShapes'
+import { isLagoonStudiesPlan } from './lagoonSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -103,6 +109,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isSailStudiesPlan(plan)) return sailShape(plan, model)
   if (isStrandStudiesPlan(plan)) return strandShape(plan, model)
   if (isCanopyStudiesPlan(plan)) return canopyShape(plan, model)
+  if (isGalleryStudiesPlan(plan)) return galleryShape(plan, model)
+  if (isFlintStudiesPlan(plan)) return flintShape(plan, model)
+  if (isLagoonStudiesPlan(plan)) return lagoonShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
