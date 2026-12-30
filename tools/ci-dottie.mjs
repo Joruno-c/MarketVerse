@@ -477,7 +477,7 @@ function verifyClaims(answer, input) {
 // native engine and renders the same evidence. The OS file cache may be warm.
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
-  assert(['1', 'batch', 'small', 'threads'].includes(value), '未识别的 Intel 参数实验')
+  assert(['1', 'batch', 'small', 'threads', 'warm'].includes(value), '未识别的 Intel 参数实验')
   return value
 }
 
@@ -559,6 +559,116 @@ export async function benchmarkInputs() {
   }
   return source
 }
+// Time the first real question after the panel has finished checking the
+// weights and the 14 following questions separately. Neither result is the
+// cold API time. Each completion still starts an independent CLI process.
+export function intelWarmSchedule() {
+  return order.map((leader, block) =>
+    Object.keys(candleCases).map((name, index) => {
+      const originalFirst = (leader === 'baseline') === (index % 2 === 0)
+      return {
+        name,
+        round: block + 1,
+        first: index === 0,
+        modes: originalFirst ? ['current', 'decodePair'] : ['decodePair', 'current'],
+      }
+    }),
+  )
+}
+
+async function comparePrepared({
+  LocalRuntime,
+  modelStartup,
+  chartReading,
+  chartPrompt,
+  evidenceSelection,
+}) {
+  const answers = new Map()
+  const byName = new Map()
+  for (const block of intelWarmSchedule()) {
+    const runtimes = new Map()
+    try {
+      for (const mode of block[0].modes) {
+        let reads = 0
+        const policy = {
+          ...modelStartup,
+          digest: async (...args) => {
+            reads++
+            return modelStartup.digest(...args)
+          },
+          completion: (file, input) => intelThreadJob(modelStartup.completion(file, input), mode),
+        }
+        const runtime = new LocalRuntime(policy)
+        runtimes.set(mode, { runtime, policy, reads: () => reads })
+        const start = performance.now()
+        await runtime.prepare(globalThis.AbortSignal.timeout(420000))
+        const prepareMs = Math.round(performance.now() - start)
+        assert.equal(reads, 1)
+        log(
+          'DOTTIE_INTEL_PREPARED',
+          JSON.stringify({ mode, round: block[0].round, reads, prepareMs }),
+        )
+      }
+      for (const { name, round, first, modes } of block) {
+        const example = candleCases[name]
+        const info = chartReading(example)
+        const input = chartPrompt(example, info, false)
+        const times = {}
+        for (const mode of modes) {
+          const { runtime, policy, reads } = runtimes.get(mode)
+          const trial = policy.completion('fixture.gguf', input)
+          assertIntelClassifier(trial, input)
+          const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+          const signal = globalThis.AbortSignal.timeout(420000)
+          const start = performance.now()
+          const raw = await runtime.complete(input, signal, timing)
+          const elapsedMs = Math.round(performance.now() - start)
+          assert.equal(reads(), 1)
+          assert.equal(timing.verifyMs, 0)
+          const attempts = checkedAttempts(timing.cliAttempts, 0, elapsedMs)
+          assert.equal(attempts.length, 1)
+          const selection = evidenceSelection(raw, info)
+          assert.equal(selection?.focus, example === ranking ? 3 : 1, name)
+          if (example === ranking) assert.equal(selection.related, 3)
+          const answer = info.render(selection)
+          verifyClaims(answer, example)
+          if (!answers.has(name)) answers.set(name, { selection, answer })
+          assert.deepEqual(
+            { selection, answer },
+            answers.get(name),
+            mode + ' 选题、原文或指引改变 ' + name,
+          )
+          times[mode] = elapsedMs
+          log(
+            'DOTTIE_INTEL_WARM',
+            JSON.stringify({
+              round,
+              name,
+              first,
+              mode,
+              elapsedMs,
+              selection,
+              decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
+              promptThreads: Number(trial.args[trial.args.indexOf('--threads-batch') + 1]),
+              libraryLimit: Number(trial.env.VECLIB_MAXIMUM_THREADS),
+              attempts,
+            }),
+          )
+        }
+        if (!byName.has(name)) byName.set(name, { baseline: [], candidate: [] })
+        const pair = byName.get(name)
+        pair.baseline.push(times.current)
+        pair.candidate.push(times.decodePair)
+      }
+    } finally {
+      for (const { runtime } of runtimes.values()) runtime.close()
+    }
+  }
+  assert.equal(byName.size, Object.keys(candleCases).length)
+  for (const [name, pairs] of byName)
+    log('DOTTIE_INTEL_WARM_PAIRS', JSON.stringify({ name, ...pairedTimings(pairs) }))
+}
+
 async function compareNative() {
   const {
     chartReading,
@@ -640,7 +750,16 @@ async function compareNative() {
   const threadStudy = studyMode === 'threads'
   const batchStudy = smallStudy || studyMode === 'batch'
   const focusStudy = batchStudy || threadStudy
-  if (studyMode !== '0') {
+  if (studyMode === 'warm') {
+    assert(intel, '连续问答实验需要 Intel Mac')
+    await comparePrepared({
+      LocalRuntime,
+      modelStartup,
+      chartReading,
+      chartPrompt,
+      evidenceSelection,
+    })
+  } else if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
     const blocks = threadStudy
       ? intelThreadBlocks
@@ -1025,7 +1144,7 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: 600000,
+    timeout: requested === 'warm' ? 900000 : 600000,
   })
   process.stdout.write(result)
   assert(

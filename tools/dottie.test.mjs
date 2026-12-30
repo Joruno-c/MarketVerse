@@ -33,6 +33,7 @@ import {
   intelSmallJob,
   intelThreadBlocks,
   intelThreadJob,
+  intelWarmSchedule,
   intelStudyMode,
   intelBlocks,
   benchmarkInputs,
@@ -254,10 +255,38 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
 
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['threads', 'small', 'batch', '1', '0'])
+  for (const name of ['warm', 'threads', 'small', 'batch', '1', '0'])
     assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))
+})
+
+test('Intel 完成文件校验后，每题四组交错配对，首题和后续十四题分别计时', () => {
+  const schedule = intelWarmSchedule()
+  assert.equal(schedule.length, 4)
+  const firstByName = new Map()
+  for (const [i, round] of schedule.entries()) {
+    assert.equal(round.length, 15)
+    assert.equal(new Set(round.map((r) => r.name)).size, 15)
+    assert.deepEqual(
+      round.filter((r) => r.first).map((r) => r.name),
+      ['daily'],
+    )
+    for (const [j, { round: ordinal, name, modes }] of round.entries()) {
+      assert.equal(ordinal, i + 1)
+      assert.deepEqual(modes.toSorted(), ['current', 'decodePair'])
+      if (j) assert.notEqual(round[j - 1].modes[0], modes[0])
+      if (!firstByName.has(name)) firstByName.set(name, [])
+      firstByName.get(name).push(modes[0])
+    }
+  }
+  assert.equal(firstByName.size, 15)
+  for (const modes of firstByName.values()) {
+    assert.equal(modes.length, 4)
+    assert.equal(modes[0], modes[3])
+    assert.equal(modes[1], modes[2])
+    assert.notEqual(modes[0], modes[1])
+  }
 })
 
 test('Intel 解码和计算库两项单独对照，保留提示词线程、引用约束和启动参数', () => {
