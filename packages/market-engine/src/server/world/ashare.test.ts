@@ -204,6 +204,74 @@ describe('公开单股日线与来源直接公布的换手率', () => {
     expect(parse(raw, us, Date.parse('2026-12-14T12:05Z')).day).toBe('2026-12-11')
     expect(() => parse(raw, us, Date.parse('2026-12-14T16:05Z'))).toThrow('offline')
   })
+  it('纽约开市前只能舍弃一个未开市同价行，日期、换手和蜡烛全部来自上一交易日自己的记录', () => {
+    const now = Date.parse('2026-12-30T02:32Z')
+    const first = { ...latest, date: '2026-12-30', turnover: '9.1' }
+    const second = {
+      ...latest,
+      date: '2026-12-29',
+      turnover: '6.5',
+      amount: '12000',
+      volume: '120',
+    }
+    const third = { ...latest, date: '2026-12-28', last: '99.1' }
+    const load = (a: Record<string, unknown>, b: Record<string, unknown>, item = us, t = now) =>
+      parse({ ...raw, data: [a, b, third] }, item, t)
+    const result = load(first, second)
+    expect(result.ignoredUnopened).toBe(true)
+    expect(result.day).toBe(second.date)
+    expect(result.quote.timestamp).toBe(second.date + 'T00:00:00.000Z')
+    expect(result.quote.price).toBe(99.7)
+    expect(result.turnoverPct).toBe(6.5)
+    expect(result.history.priceBars?.map((b) => b.time)).toEqual(
+      [third.date, second.date].map((v) => Date.parse(v) / 1000),
+    )
+    expect(result).toMatchObject(parse({ ...raw, data: [second, third] }, us, now))
+    for (const patch of [
+      { high: 102 },
+      { low: 97 },
+      { open: 98.8 },
+      { last: 99.4 },
+      { last: 101.1 },
+      { date: '2026-12-31' },
+      { currency: 'HKD' },
+      { symbol: 'usNVDA' },
+      { stale: true },
+      { suspended: true },
+      { volume: 0 },
+      { amount: 0 },
+    ]) {
+      expect(() => load({ ...first, ...patch }, second)).toThrow('offline')
+      expect(() => load(first, { ...second, ...patch })).toThrow('offline')
+    }
+    for (const item of [cn, hk])
+      expect(() => load(first, second, item, Date.parse('2026-12-30T01:12Z'))).toThrow('offline')
+    expect(() => load(first, { ...second, date: '2026-12-25' })).toThrow('offline')
+    expect(() => load(first, { ...second, date: first.date })).toThrow('offline')
+    expect(() => parse({ ...raw, data: [first] }, us, now)).toThrow('offline')
+    expect(() =>
+      parse(
+        {
+          ...raw,
+          data: [
+            { ...first, date: '2026-12-26' },
+            { ...second, date: '2026-12-24' },
+          ],
+        },
+        us,
+        Date.parse('2026-12-26T01:00Z'),
+      ),
+    ).toThrow('offline')
+    const weekend = {
+      ...raw,
+      data: [
+        { ...first, date: '2026-12-14' },
+        { ...second, date: '2026-12-11' },
+      ],
+    }
+    expect(parse(weekend, us, Date.parse('2026-12-14T13:51Z')).day).toBe('2026-12-11')
+    expect(parse(weekend, us, Date.parse('2026-12-14T14:30Z')).ignoredUnopened).toBeUndefined()
+  })
   it('拒绝降级、停牌、过期、错误市场、错序及日期冲突', () => {
     for (const changed of [
       { ok: false },

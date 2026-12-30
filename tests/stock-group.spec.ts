@@ -109,6 +109,7 @@ test('从多股日线进入专业图表，各期保留开高低收，未确认�
         results: [
           {
             ...quote,
+            ignoredUnopened: true,
             history: {
               ...quote.history,
               points: priceBars.map(({ time, close }) => ({ time, value: close })),
@@ -122,6 +123,7 @@ test('从多股日线进入专业图表，各期保留开高低收，未确认�
     }),
   )
   await send()
+  await expect(group).toContainText('跳过未开市的重复记录')
   await group.getByRole('button', { name: '查看 NVDA 的日线参考' }).click()
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
   await page.getByRole('button', { name: '专业 K 线', exact: true }).click()

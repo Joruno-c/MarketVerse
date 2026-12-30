@@ -183,7 +183,14 @@ export default function StockTable({
               row.timestamp.slice(11, 19) +
               ' UTC，已保留原报价'
             : later(item, row)
-              ? row.source + ' · ' + displayPrice(row.price) + ' ' + item.currency
+              ? row.source +
+                ' · ' +
+                displayPrice(row.price) +
+                ' ' +
+                item.currency +
+                ('ignoredUnopened' in result && result.ignoredUnopened
+                  ? ' · 已跳过未开市的重复记录，采用 ' + row.timestamp.slice(0, 10) + ' 收盘'
+                  : '')
               : '返回记录较旧或未通过核验，已保留原报价'),
       )
     } catch (error) {

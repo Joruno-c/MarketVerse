@@ -59,6 +59,34 @@ describe('手机公开行情', () => {
     vi.useRealTimers()
   })
 
+  it('美股开市前的重复日期不覆盖最近收盘，开市后缓存自动失效', async () => {
+    const now = Date.parse('2026-12-21T14:29:00Z')
+    vi.setSystemTime(now)
+    const client = new PhoneQuotes(mockStorage())
+    const signal = new AbortController().signal
+    const fresh = { ...packet.data[0], date: '2026-12-21' }
+    http.mockImplementationOnce(async () =>
+      Response.json({ ...packet, data: [fresh, ...packet.data] }),
+    )
+    const snap = await client.stock('US', apple, signal)
+    expect(snap.day).toBe('2026-12-18')
+    expect(snap.ignoredUnopened).toBe(true)
+    expect(snap.history.priceBars).toHaveLength(4)
+    expect(snap.history.points.at(-1)?.time).toBe(Date.parse(snap.day) / 1000)
+    expect(client.board('US', -1, now).priced).toBe(1)
+    vi.setSystemTime(now + 61000)
+    expect(client.board('US', -1, now + 61000).priced).toBe(0)
+    http.mockImplementationOnce(async () =>
+      Response.json({ ...packet, data: [{ ...fresh, last: 110 }, ...packet.data] }),
+    )
+    const next = await client.stock('US', apple, signal)
+    expect(next.ignoredUnopened).toBeUndefined()
+    expect(next.day).toBe('2026-12-21')
+    expect(next.quote.source).toContain('盘中')
+    expect(next.history.points).toEqual(snap.history.points)
+    expect(http).toHaveBeenCalledTimes(2)
+  })
+
   it('合查按代码分组，图表和重叠查询复用已发包，单股读不到邻居报价', async () => {
     const client = new PhoneQuotes(mockStorage())
     const second = 'NASDAQ:stock:MSFT:USD',

@@ -73,6 +73,13 @@ describe('manual public group quotes', () => {
     useAtlasCache.setState({ markets: {} })
     vi.unstubAllGlobals()
   })
+  it('keeps a discarded pre-open row out of the stored price and explains only the affected result', async () => {
+    respond({ results: [sample(a), { ...sample(b), ignoredUnopened: true }], gaps: [] })
+    const result = await snapshot()
+    expect(result[0]).not.toMatchObject({ ignoredUnopened: true })
+    expect(result[1]).toMatchObject({ ignoredUnopened: true })
+    expect(board().lookup.get(b.id)?.quote).not.toHaveProperty('ignoredUnopened')
+  })
   it('only requests selected codes, commits once and preserves the ordering and gap reasons', async () => {
     const http = respond({
       results: [sample(b, 21), sample(a, 27)],

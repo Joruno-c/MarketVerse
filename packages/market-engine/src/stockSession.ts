@@ -1,15 +1,16 @@
-import type { Instrument, PriceBar, RealRow, WorldBar, WorldHistory } from '@marketverse/shared'
+import type {
+  Instrument,
+  PriceBar,
+  RealRow,
+  WorldBar,
+  WorldHistory,
+  StockSnapshot,
+} from '@marketverse/shared'
 import { ProviderError } from './provider'
 import { marketSession, MINUTE } from './session'
 import { parseDay, positive, unsigned, record } from './publicFields'
 
-export interface AShareResult {
-  quote: RealRow
-  history: WorldHistory
-  /** Provider's percentage, not a decimal return. The denominator is not specified. */
-  turnoverPct?: number
-  day: string
-}
+export type AShareResult = StockSnapshot
 const DAY = 1440 * MINUTE
 const hour = 60 * MINUTE
 
@@ -121,6 +122,35 @@ function bar(row: Record<string, unknown>) {
   return { price, open, high, low, volume, turnover: unsigned(row.turnover) }
 }
 
+// Some US responses prepend the previous session's OHLC under today's UTC
+// date before the US open. Never re-date that row or use any of its fields.
+// Require two independently valid rows. The second must be the expected close.
+function repeatedBeforeOpen(
+  market: Region,
+  rows: unknown[],
+  now: number,
+  session: NonNullable<ReturnType<typeof expectedStockSession>>,
+) {
+  if (market !== 'US' || session.partial || rows.length < 2) return false
+  const [first, second] = rows
+  if (!record(first) || !record(second)) return false
+  const day = Math.floor(now / DAY) * DAY
+  if (
+    session.day >= day ||
+    parseDay(first.date, now) !== day / 1000 ||
+    parseDay(second.date, now) !== session.day / 1000
+  )
+    return false
+  const hours = calendar(market, day)
+  if (typeof hours !== 'object' || now >= hours.open || !consecutive(market, session.day, day))
+    return false
+  const a = bar(first),
+    b = bar(second)
+  return (
+    !!a && !!b && a.open === b.open && a.low === b.low && a.high === b.high && a.price === b.price
+  )
+}
+
 export function parseAShare(q: Instrument, raw: unknown, now: number): AShareResult {
   const ticker = stockQueryCode(q)
   if (!ticker || q.market === 'CRYPTO') throw new ProviderError('unsupported')
@@ -144,6 +174,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
     points: [],
     source: 'AShareAPI · 日线（复权口径未列）',
   }
+  const offset = Number(repeatedBeforeOpen(q.market, raw.data, now, session))
   let latest: ReturnType<typeof bar>
   const bars: WorldBar[] = []
   const priceBars: PriceBar[] = []
@@ -163,10 +194,11 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
       throw new ProviderError('offline')
     const time = parseDay(row.date, now)
     if (!time || time >= previous) throw new ProviderError('offline')
-    const follows = !i || consecutive(q.market, time * 1000, previous * 1000)
+    const follows = i === offset || consecutive(q.market, time * 1000, previous * 1000)
     previous = time
+    if (i < offset) continue
     const data = bar(row)
-    if (i === 0) {
+    if (i === offset) {
       if (!data || time * 1000 !== session.day) throw new ProviderError('offline')
       latest = data
       // A partial-day snapshot may be displayed as such, never as a close.
@@ -178,7 +210,7 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
     const prices = { time, open: data.open, high: data.high, low: data.low, close: data.price }
     // An unconfirmed unit is not a zero. Keep two independent trailing runs:
     // closed candles, then a (possibly shorter) suffix with known share counts.
-    const order = i - Number(session.partial)
+    const order = i - offset - Number(session.partial)
     if (follows && hours !== 'unknown' && priceBars.length === order) {
       priceBars.push(prices)
       if (q.market === 'CN' && data.volume !== undefined && bars.length === order)
@@ -202,5 +234,11 @@ export function parseAShare(q: Instrument, raw: unknown, now: number): AShareRes
     timestamp: new Date(session.day).toISOString(),
   }
   if (q.market === 'CN' && latest.volume !== undefined) quote.volume = latest.volume
-  return { quote, history, turnoverPct: latest.turnover, day: quote.timestamp.slice(0, 10) }
+  return {
+    quote,
+    history,
+    turnoverPct: latest.turnover,
+    day: quote.timestamp.slice(0, 10),
+    ...(offset ? { ignoredUnopened: true as const } : {}),
+  }
 }

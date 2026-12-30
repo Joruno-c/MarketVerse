@@ -549,7 +549,9 @@ export function AssetDetail({
                 {spot.turnoverPct === undefined ? '—' : spot.turnoverPct.toFixed(2) + '%'}
               </div>
               <p>
-                {spot.day} · {spot.quote.source}。换手率由数据源提供，分母未列，不用于楼体计算。
+                {spot.day} · {spot.quote.source}。
+                {spot.ignoredUnopened && '已跳过未开市的重复记录。'}
+                换手率由数据源提供，分母未列，不用于楼体计算。
               </p>
             </div>
           ) : (

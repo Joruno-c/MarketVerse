@@ -69,6 +69,7 @@ function Result({
         </strong>
         <small>
           {q.timestamp.slice(0, 10)} · {q.source.includes('盘中') ? '盘中参考' : '日线参考'}
+          {'ignoredUnopened' in result && result.ignoredUnopened && ' · 跳过未开市的重复记录'}
         </small>
       </span>
       <ChevronRight size={16} aria-hidden="true" />

@@ -14,7 +14,7 @@ import { later, readStockGroup, useAtlasCache } from './data'
 
 export const gapReasons = {
   empty: '来源未返回这只股票',
-  day: '报价交易日不符',
+  day: '报价交易日不符，未能核实最近交易日',
   range: '开盘价或最新价超出当日高低价范围',
   zero: '当日暂无成交',
   unverified: '数据未通过核对',
@@ -22,7 +22,7 @@ export const gapReasons = {
   changed: '股票身份已变，请重新选择',
 } satisfies Record<StockGroup['gaps'][number]['reason'] | 'kept' | 'changed', string>
 export type GroupOutcome = { item: WorldItem } & (
-  { quote: RealRow } | { reason: keyof typeof gapReasons }
+  { quote: RealRow; ignoredUnopened?: true } | { reason: keyof typeof gapReasons }
 )
 
 export function groupEligible(item: WorldItem): item is WorldItem & Instrument {
@@ -58,6 +58,8 @@ function checkResponse(packet: StockGroup, expected: Set<string>) {
       !expected.delete(q.id) ||
       q.mode !== 'delayed' ||
       !stockDaySource(q.source) ||
+      (row.ignoredUnopened !== undefined &&
+        (row.ignoredUnopened !== true || q.source.includes('盘中') || !q.id.endsWith(':USD'))) ||
       row.day !== initial.day ||
       q.source !== initial.quote.source ||
       !/^\d{4}-\d\d-\d\d$/.test(row.day) ||
@@ -131,7 +133,7 @@ export async function stockGroupSnapshot(
     if (!later(latest, result.quote) || !later(item, result.quote)) return { item, reason: 'kept' }
     rememberStockDays(latest, result)
     accepted.push(result.quote)
-    return { item, quote: result.quote }
+    return { item, quote: result.quote, ignoredUnopened: result.ignoredUnopened }
   })
   if (accepted.length) useAtlasCache.getState().patch(market + '/public', accepted)
   return outcomes

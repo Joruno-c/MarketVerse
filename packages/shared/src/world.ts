@@ -290,6 +290,9 @@ export interface StockGroup {
 export interface StockSnapshot {
   quote: RealRow
   history: WorldHistory
+  /** The US source repeated the last completed price range under a not-yet-open date. */
+  ignoredUnopened?: true
+  /** Provider's percentage, not a decimal return. The denominator is not specified. */
   turnoverPct?: number
   day: string
 }
