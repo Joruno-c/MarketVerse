@@ -457,6 +457,8 @@ async function switchTracing() {
   await page.waitForFunction(() => !!window.__cityResult, null, { timeout: 45000, polling: 200 })
   const trace = await page.evaluate(() => JSON.parse(window.__cityResult))
   assert.equal(trace.ok, true, trace.phase)
+  assert(trace.pixelCheck.readMs>=0 && trace.pixelCheck.shades>=20)
+  assert.deepEqual(trace.frame,[trace.pixelCheck.width,trace.pixelCheck.height,trace.pixelCheck.shades])
   for (const name of ['switchEventMs', 'switchDrawMs', 'switchMs', 'switchPauseMs']) {
     assert.equal(trace[name].length, 4)
     assert(trace[name].every((ms) => Number.isSafeInteger(ms) && ms >= 0))
@@ -478,8 +480,35 @@ async function switchTracing() {
   }
   assert(trace.switchPath.every((path) => path === 'frame' || path === 'timer'))
   assert.deepEqual(calls, [])
+  // The simulator test must reject unavailable, unreadable and blank
+  // backing buffers, even when the DOM and readiness flag look healthy.
+  for(const [fault,phase] of [['context','draw-context'],['read','draw-read'],['blank','draw-samples']]){
+    await page.evaluate((mode)=>{
+      delete window.__cityResult
+      const canvas=document.querySelector('[data-testid="city"] canvas')
+      const ctx=canvas.getContext('2d')
+      if(mode==='context')canvas.getContext=()=>null
+      else ctx.getImageData=(x,y,w,h)=>{
+        if(mode==='read') throw new Error('故障内容不能写入日志')
+        return ctx.createImageData(w,h)
+      }
+    },fault)
+    await page.evaluate(launchCheck)
+    await page.waitForFunction(()=>!!window.__cityResult,null,{polling:100,timeout:3000})
+    const output=await page.evaluate(()=>window.__cityResult)
+    const failure=JSON.parse(output)
+    assert.equal(failure.ok,false)
+    assert.equal(failure.phase,phase)
+    assert.equal(failure.pixelCheck.shades,0)
+    assert(!output.includes('故障内容'))
+    await page.evaluate(()=>{
+      const canvas=document.querySelector('[data-testid="city"] canvas')
+      delete canvas.getContext
+      delete canvas.getContext('2d').getImageData
+    })
+  }
   await page.close()
-  log('手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录')
+  log('手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录。另验证无法取画布、读取失败和空白画面三种失败')
 }
 
 async function recoverCanvas() {
@@ -681,6 +710,18 @@ async function onboard() {
   await option.check()
   await expect(guide.locator('.dt-portrait')).toContainText('三角天窗谷')
   await expect(guide.locator('.dt-study canvas')).toHaveAttribute('width', '640')
+  const expand=guide.getByRole('button',{name:'打开建筑特写'})
+  await expand.click()
+  const view=page.getByRole('dialog',{name:'NVDA · 建筑特写'})
+  await view.getByRole('button',{name:'楼顶'}).click()
+  await expect(view.getByRole('img')).toHaveAccessibleName(/三角天窗谷.*楼顶/)
+  await view.getByRole('button',{name:'业务意象'}).click()
+  await expect(view.getByRole('img')).toHaveAccessibleName(/并行算芯塔.*楼顶/)
+  assert.equal(await page.evaluate(()=>window.marketVerseBack()),true)
+  await expect(view).toHaveCount(0)
+  await expect(guide).toBeVisible()
+  await expect(expand).toBeFocused()
+  await expect(option).toBeChecked()
   await expect(button('聚焦这栋楼')).toBeInViewport({ ratio: 1 })
   await option.uncheck()
   await map.first().click()

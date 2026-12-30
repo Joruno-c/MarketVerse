@@ -22,23 +22,37 @@
   // Sample the rendered city itself without status bars, dialogs or labels.
   let pixelCheck
   const paintedCity = () => {
-    const t=performance.now()
+    const t = performance.now()
     const canvas = id('city').querySelector('canvas')
-    pixelCheck={width:canvas?.width??0,height:canvas?.height??0,shades:0,readMs:-1}
+    pixelCheck = { width: canvas?.width ?? 0, height: canvas?.height ?? 0, shades: 0, readMs: -1 }
     must(canvas && canvas.width >= 100 && canvas.height >= 100)
-    const card = document.createElement('canvas')
-    card.width = card.height = 64
-    const ctx = card.getContext('2d',{willReadFrequently:true})
-    must(ctx)
-    ctx.drawImage(canvas, 0, 0, 64, 64)
-    const pixels = ctx.getImageData(0, 0, 64, 64).data
+    // Read the CPU city itself. WebKit can fail to allocate or composite
+    // an extra canvas during startup. Never create a second target or use
+    // interpolated colours as evidence of a painted city.
+    phase = 'draw-context'
+    const ctx = canvas.getContext('2d')
+    must(ctx && !ctx.isContextLost?.())
+    const width = Math.min(canvas.width, 1024)
+    const height = Math.min(canvas.height, 1024)
+    phase = 'draw-read'
+    const pixels = ctx.getImageData(
+      Math.floor((canvas.width - width) / 2),
+      Math.floor((canvas.height - height) / 2),
+      width,
+      height,
+    ).data
+    phase = 'draw-samples'
     const shades = new Set()
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i + 3] > 100)
-        shades.add(((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3))
+    for (let y = 0; y < 64; y++) {
+      const row = Math.floor(((y + 0.5) * height) / 64) * width
+      for (let x = 0; x < 64; x++) {
+        const i = (row + Math.floor(((x + 0.5) * width) / 64)) * 4
+        if (pixels[i + 3] > 100)
+          shades.add(((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3))
+      }
     }
-    pixelCheck.shades=shades.size
-    pixelCheck.readMs=Math.round(performance.now()-t)
+    pixelCheck.shades = shades.size
+    pixelCheck.readMs = Math.round(performance.now() - t)
     must(shades.size >= 20)
     return [canvas.width, canvas.height, shades.size]
   }
@@ -113,7 +127,12 @@
     // Keep deliberate pauses out of click-to-draw timing. Record oversleep
     // separately to tell a blocked WebView from a slow canvas redraw.
     must(id('city')?.dataset.paintedMarket === 'US')
-    const times = [], draws = [], pauses = [], events = [], paths = [], stages = []
+    const times = [],
+      draws = [],
+      pauses = [],
+      events = [],
+      paths = [],
+      stages = []
     const waitForMarket = (key, market) =>
       new Promise((done, fail) => {
         const observer = new window.MutationObserver(check)
@@ -123,14 +142,20 @@
         }, 27000)
         function check() {
           const info = id('city')?.dataset
-          if (id(key)?.getAttribute('aria-pressed') !== 'true' ||
-              info?.ready !== 'true' || info.paintedMarket !== market) return
+          if (
+            id(key)?.getAttribute('aria-pressed') !== 'true' ||
+            info?.ready !== 'true' ||
+            info.paintedMarket !== market
+          )
+            return
           observer.disconnect()
           window.clearTimeout(timer)
           done(info)
         }
         observer.observe(document, {
-          subtree: true, childList: true, attributes: true,
+          subtree: true,
+          childList: true,
+          attributes: true,
           attributeFilter: ['data-ready', 'data-painted-market', 'aria-pressed'],
         })
         check()
@@ -147,9 +172,10 @@
       must(info.renderer === 'cpu' && ['timer', 'frame'].includes(info.marketDrawPath))
       must(Number.isSafeInteger(ms) && ms >= 0)
       const marks = info.marketDrawStages?.split(',').map(Number)
-      must(marks?.length === 3 && marks.every((n,i) =>
-        Number.isSafeInteger(n) && n >= (marks[i-1] || 0) && n <= ms,
-      ))
+      must(
+        marks?.length === 3 &&
+          marks.every((n, i) => Number.isSafeInteger(n) && n >= (marks[i - 1] || 0) && n <= ms),
+      )
       stages.push(marks)
       draws.push(ms)
       paths.push(info.marketDrawPath)
@@ -182,7 +208,17 @@
         Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
       ),
       ground: Object.fromEntries(
-        ['layout', 'blocks', 'brushes', 'coast', 'asphalt', 'paving', 'gardens', 'plots', 'trees'].map((k) => [
+        [
+          'layout',
+          'blocks',
+          'brushes',
+          'coast',
+          'asphalt',
+          'paving',
+          'gardens',
+          'plots',
+          'trees',
+        ].map((k) => [
           k,
           Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
         ]),
