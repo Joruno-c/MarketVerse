@@ -10,6 +10,55 @@ async function offline(page: Page) {
   })
   return calls
 }
+test('小屏 Dottie 能按市场列出单双造型，只有点按钮才清空搜索和行业', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const calls = await offline(page)
+  await page.goto('/?renderer=cpu#landmarks-HK')
+  const search = page.getByLabel('搜索公司或排名')
+  const filter = page.getByLabel('筛选建筑造型')
+  const ask = page.getByRole('button', { name: '问 Dottie' })
+  const q = page.getByLabel('向 Dottie 询问街区')
+  const form = page.getByRole('dialog', { name: 'Dottie · 街区向导' })
+  const offer = (name: string) =>
+    form.getByRole('button', { name: new RegExp('查看' + name + ' · [0-9]+ 栋') })
+  const askFor = async (text: string) => {
+    await q.fill(text)
+    await q.press('Enter')
+  }
+  await page.getByLabel('行业主题').selectOption('农业')
+  await search.fill('1117.HK')
+  await ask.click()
+  await askFor('不要看双造型')
+  await expect(offer('双造型')).toHaveCount(0)
+  await askFor('腾讯是双造型吗？')
+  await expect(offer('双造型')).toHaveCount(0)
+  await askFor('哪些楼能切换造型？')
+  await expect(offer('双造型')).toBeInViewport({ ratio: 1 })
+  await expect(filter).toHaveValue('all')
+  await expect(search).toHaveValue('1117.HK')
+  const count = async (label: string) => Number((await offer(label).innerText()).match(/\d+/)?.[0])
+  const both = await count('双造型')
+  await offer('双造型').click()
+  await expect(filter).toHaveValue('both')
+  await expect(search).toHaveValue('')
+  await expect(page.getByLabel('行业主题')).toHaveValue('')
+  await search.fill('0700.HK')
+  await expect(page.getByTestId('city')).toHaveCount(0)
+  await ask.click()
+  await askFor('只看单造型')
+  expect(both + (await count('单造型'))).toBe(500)
+  await offer('单造型').click()
+  await expect(filter).toHaveValue('single')
+  await expect(page.getByTestId('landmark-list').getByRole('button').first()).toContainText(
+    '0700.HK',
+  )
+  await ask.click()
+  await askFor('清空筛选')
+  await offer('全部造型').click()
+  await expect(filter).toHaveValue('all')
+  expect(calls).toEqual([])
+})
+
 test('操作索引搜索能过滤、清空、按回车直接查单条，后续仍可提问', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
   const calls = await offline(page)

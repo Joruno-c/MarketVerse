@@ -24,7 +24,7 @@ const hints: Record<Topic, string> = {
   intraday: '分时图 日内 分钟 走势 空白',
   watch: '自选股 盯盘 监控 提醒 星标 收藏 关注',
   assistant: 'Dottie AI解读 操作索引 本地大模型 一键安装 本机核对',
-  landmarks: '三地市值500 地标 大楼 企业 总部 原型 造型 双造型 建筑图鉴 实景取材 街区',
+  landmarks: '三地市值500 地标 大楼 企业 总部 原型 造型 双造型 单造型 建筑图鉴 实景取材 街区',
   street: '街区优先实景取材 业务意象 换造型 选择外观',
   building: '市值 股价 高度 建筑 成长 基准价 量价 波动率 换手率 VWAP',
   focus: '半透明 遮挡 看清 聚焦 复位 恢复全城',

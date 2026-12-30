@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Landmark, SendHorizontal } from 'lucide-react'
 import { Modal } from '../Controls'
 import { landmarkGuide, type LandmarkGuide } from '../landmarkGuide'
 import { matchTopic } from '../dottieGuide'
+import type { LandmarkPoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
 import { rankDate, rankLanding } from './landmarkRank'
 import './LandmarkDottie.css'
@@ -25,13 +26,17 @@ export type Stop = {
   choice: boolean
 }
 type Move = 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
+type Edition = LandmarkPoint['edition']
 type Answer = {
+  edition?: Edition
   heading: string
   text: string
   command?: 'inspect' | 'focus' | 'lookup'
   visit?: LandmarkGuide['choices']
 }
 type Props = {
+  counts: Record<Edition, number>
+  pickEdition: (value: Edition) => void
   close: () => void
   market: Venue
   current?: Stop
@@ -125,6 +130,23 @@ function explain(move: Move, q?: Stop): Answer {
       }
   }
 }
+function editionFilter(text: string): Edition | undefined {
+  const target = text
+    .replace(
+      /^(?:请问|请|麻烦|帮我|我想|给我|带我|怎么|怎样|如何|哪里|能否|可以|只|筛选|找出|显示|查看|看|找|切换到|选|打开|恢复|返回|回到)+/,
+      '',
+    )
+    .replace(/[吗呢吧?。!]+$/, '')
+  if (/^(?:全部造型|所有造型|全部建筑|所有大楼|清空筛选|取消筛选|重置筛选)$/.test(target))
+    return 'all'
+  const form = target
+    .replace(/^(?:有哪些|哪些)(?:大楼|楼|公司|建筑)?(?:可以|可|能够|能|支持|只有|有|是)?/, '')
+    .replace(/(?:有哪些|在哪|怎么选)$/, '')
+    .replace(/的?(?:大楼|楼|公司|建筑|列表)$/, '')
+  if (/^(?:切换造型|换造型|两种造型|双造型)$/.test(form)) return 'both'
+  if (/^(?:单造型|一种造型)$/.test(form)) return 'single'
+}
+
 function ask(raw: string, q?: Stop): Answer {
   const topic = matchTopic(raw)
   if (topic === 'safety') return explain('advice', q)
@@ -133,6 +155,23 @@ function ask(raw: string, q?: Stop): Answer {
     return {
       heading: '请只说要看的那一栋',
       text: '我会保留当前视角。请再给我一个公司名称或股票代码。',
+    }
+  // Only an explicit directory question can offer a filter. Keep a named
+  // company, its single-model status and its own guide separate.
+  const edition = editionFilter(text)
+  if (edition)
+    return {
+      heading: { both: '同一家公司，两种设计', single: '只有一种设计的楼', all: '回到完整榜单' }[
+        edition
+      ],
+      text:
+        (edition === 'both'
+          ? '在图鉴里切换「实景取材」和「业务意象」，比较同一家公司的两种造型。'
+          : edition === 'single'
+            ? '这些楼采用实景取材，图鉴里没有第二种造型。'
+            : '将显示当前市场的全部建筑。') +
+        '点下方按钮会清空搜索和行业筛选，保留市场与原始排名。',
+      edition,
     }
   const hit = landmarkGuide(raw)
   if (hit && (!q || hit.choices.length !== 1 || hit.choices[0].id !== q.id)) {
@@ -169,7 +208,15 @@ function ask(raw: string, q?: Stop): Answer {
     return explain('origin', q)
   return explain('unknown', q)
 }
-export default function LandmarkDottie({ close, current: q, market, jump, act }: Props) {
+export default function LandmarkDottie({
+  close,
+  current: q,
+  market,
+  jump,
+  act,
+  counts,
+  pickEdition,
+}: Props) {
   const [message, edit] = useState('')
   const [reply, set] = useState(() => explain('help', q))
   const [selected, choose] = useState<Move>()
@@ -202,6 +249,21 @@ export default function LandmarkDottie({ close, current: q, market, jump, act }:
       <section role="status" aria-atomic="true" className="ld-reply">
         <h3>{reply.heading}</h3>
         <p>{reply.text}</p>
+        {reply.edition && (
+          <button
+            type="button"
+            onClick={() => {
+              if (reply.edition) pickEdition(reply.edition)
+            }}
+          >
+            <Landmark size={16} />
+            <span>
+              查看{{ all: '全部造型', both: '双造型', single: '单造型' }[reply.edition]} ·{' '}
+              {counts[reply.edition]} 栋
+            </span>
+            <ArrowRight size={16} />
+          </button>
+        )}
         {reply.command && (
           <button
             onClick={() => {

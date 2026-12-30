@@ -240,6 +240,10 @@ export default function Landmarks({ market }: { market: Venue }) {
         .map((q, i) => ({ ...q, rank: i + 1 })),
     [market, companies],
   )
+  const counts = useMemo(() => {
+    const both = marketRows.filter((row) => row.hasChoice).length
+    return { all: marketRows.length, both, single: marketRows.length - both }
+  }, [marketRows])
   const themes = useMemo(
     () =>
       Array.from(new Set(marketRows.map((q) => q.theme))).sort((a, b) =>
@@ -398,6 +402,15 @@ export default function Landmarks({ market }: { market: Venue }) {
         <LandmarkDottie
           market={market}
           close={() => ask(false)}
+          counts={counts}
+          pickEdition={(value) => {
+            ask(false)
+            show(false)
+            search('')
+            filter('')
+            setEdition(value)
+            reset()
+          }}
           current={
             q && t && design
               ? {
