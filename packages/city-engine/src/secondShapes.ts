@@ -17,6 +17,12 @@ import { tideShape } from './tideShapes'
 import { isTideStudiesPlan } from './tideSites'
 import { crownShape } from './crownShapes'
 import { isCrownStudiesPlan } from './crownSites'
+import { spireShape } from './spireShapes'
+import { isSpireStudiesPlan } from './spireSites'
+import { millShape } from './millShapes'
+import { isMillStudiesPlan } from './millSites'
+import { porticoShape } from './porticoShapes'
+import { isPorticoStudiesPlan } from './porticoSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -58,6 +64,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isCrescentStudiesPlan(plan)) return crescentShape(plan, model)
   if (isTideStudiesPlan(plan)) return tideShape(plan, model)
   if (isCrownStudiesPlan(plan)) return crownShape(plan, model)
+  if (isSpireStudiesPlan(plan)) return spireShape(plan, model)
+  if (isMillStudiesPlan(plan)) return millShape(plan, model)
+  if (isPorticoStudiesPlan(plan)) return porticoShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
