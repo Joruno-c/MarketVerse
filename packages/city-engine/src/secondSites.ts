@@ -4,6 +4,9 @@ import { crownStudies } from './crownSites'
 import { spireStudies } from './spireSites'
 import { millStudies } from './millSites'
 import { porticoStudies } from './porticoSites'
+import { relayStudies } from './relaySites'
+import { kilnStudies } from './kilnSites'
+import { wharfStudies } from './wharfSites'
 // Additional studies for issuers that already have a product-inspired design.
 // Kept out of the base directory so existing portfolio cities retain their look.
 const asiaAlternate = {
@@ -1762,6 +1765,9 @@ export function isQuayStudiesPlan(key: string): key is QuayStudiesPlan {
 }
 
 export const secondSite = {
+  ...wharfStudies,
+  ...kilnStudies,
+  ...relayStudies,
   ...porticoStudies,
   ...millStudies,
   ...spireStudies,

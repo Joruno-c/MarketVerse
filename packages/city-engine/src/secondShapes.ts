@@ -23,6 +23,12 @@ import { millShape } from './millShapes'
 import { isMillStudiesPlan } from './millSites'
 import { porticoShape } from './porticoShapes'
 import { isPorticoStudiesPlan } from './porticoSites'
+import { relayShape } from './relayShapes'
+import { isRelayStudiesPlan } from './relaySites'
+import { kilnShape } from './kilnShapes'
+import { isKilnStudiesPlan } from './kilnSites'
+import { wharfShape } from './wharfShapes'
+import { isWharfStudiesPlan } from './wharfSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -67,6 +73,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isSpireStudiesPlan(plan)) return spireShape(plan, model)
   if (isMillStudiesPlan(plan)) return millShape(plan, model)
   if (isPorticoStudiesPlan(plan)) return porticoShape(plan, model)
+  if (isRelayStudiesPlan(plan)) return relayShape(plan, model)
+  if (isKilnStudiesPlan(plan)) return kilnShape(plan, model)
+  if (isWharfStudiesPlan(plan)) return wharfShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
