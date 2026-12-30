@@ -83,6 +83,12 @@ import { rushShape } from './rushShapes'
 import { isRushStudiesPlan } from './rushSites'
 import { glenShape } from './glenShapes'
 import { isGlenStudiesPlan } from './glenSites'
+import { willowShape } from './willowShapes'
+import { isWillowStudiesPlan } from './willowSites'
+import { vectorShape } from './vectorShapes'
+import { isVectorStudiesPlan } from './vectorSites'
+import { springsShape } from './springsShapes'
+import { isSpringsStudiesPlan } from './springsSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -157,6 +163,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isCrestStudiesPlan(plan)) return crestShape(plan, model)
   if (isRushStudiesPlan(plan)) return rushShape(plan, model)
   if (isGlenStudiesPlan(plan)) return glenShape(plan, model)
+  if (isWillowStudiesPlan(plan)) return willowShape(plan, model)
+  if (isVectorStudiesPlan(plan)) return vectorShape(plan, model)
+  if (isSpringsStudiesPlan(plan)) return springsShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
