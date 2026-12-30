@@ -400,7 +400,16 @@ function verifyClaims(answer, input) {
       '解读与第 ' + line + ' 行资料不符，缺少「' + claim + '」',
     )
   const text = [answer.overview, ...answer.points.map((p) => p.text), answer.guide].join(' ')
-  if (input === daily) {
+  if (Object.values(additionalCandles).includes(input)) {
+    assert.equal(refs[0], input.expected)
+    expectPoint(
+      input.expected,
+      { 5: '收盘价高于 MA5', 6: '末点收盘价低于光标处', 8: '收盘价上涨，涨跌幅 +4.71%' }[
+        input.expected
+      ],
+    )
+    assert.doesNotMatch(text, /3\.25%/)
+  } else if (input === daily) {
     expectPoint(5, '收盘价高于 MA5，MA5 高于 MA10，MA10 高于 MA20')
   } else if (input === weekly) {
     expectPoint(4, '合并周期内全部可用日线')
@@ -462,16 +471,59 @@ const intelExamples = {
   concentrationAndSector,
 }
 
+// Compare the leading small-batch choice to the unchanged CLI, including
+// natural-language variations on the daily and weekly fixtures. The cited
+// relation is pinned in advance, not taken from the baseline response.
+const additionalCandles = {
+  case1: { ...daily, question: '收盘到底比五日均线高还是低？', expected: 5 },
+  case2: { ...daily, question: '你别不看日 K 的均线，能说清 MA5 和 MA10 的顺序吗？', expected: 5 },
+  case3: { ...daily, question: '先看股价，算了只说收盘和短期均线的关系。', expected: 5 },
+  case4: {
+    ...weekly,
+    question: '上周和本周收盘价相差多少？别把它跟当天涨幅混在一起。',
+    expected: 8,
+  },
+  case5: { ...weekly, question: '只看光标和最后一周，收盘价谁高？', expected: 6 },
+  case6: {
+    ...weekly,
+    question: '别看日 K，周 K 最新一根跟前一周相比跌了么？再告诉我光标的收盘价。',
+    expected: 6,
+  },
+  case7: {
+    ...weekly,
+    question: '我不是不想看涨跌幅，只是不想看今天的变化，想知道末点比上期高还是低。',
+    expected: 8,
+  },
+  case8: {
+    ...weekly,
+    question: '周 K 光标、末点和前期收盘之间有什么区别？别把它们当成同一周。',
+    expected: 6,
+  },
+}
+const candleCases = { ...intelExamples, ...additionalCandles }
+function eligibleCandle(example) {
+  return (
+    example === daily || example === weekly || Object.values(additionalCandles).includes(example)
+  )
+}
 // Validate the exact route before downloading a model or timing any trial.
 // No native binary or network is required for this part.
 export async function benchmarkInputs() {
   const { tsImport } = await import('tsx/esm/api')
   const source = await tsImport('../tests/dottieNative.ts', import.meta.url)
   const { chartReading, chartPrompt, nativeCompletionJob, candleFocus, fixedFocus } = source
-  for (const [name, example] of Object.entries(intelExamples)) {
+  for (const [name, example] of Object.entries(candleCases)) {
     const reading = chartReading(example)
     const input = chartPrompt(example, reading, false)
-    const eligible = example === daily || example === weekly
+    const eligible = eligibleCandle(example)
+    if (example.expected) {
+      assert(reading.options.length > 1, name)
+      assert.equal(
+        reading.render({ focus: 1, related: 1 }).points[0].refs[0],
+        example.expected,
+        name,
+      )
+    }
     assert.equal(input[fixedFocus], !!reading.focusLabel, name)
     assert.equal(input[candleFocus], eligible, name)
     const job = nativeCompletionJob('fixture.gguf', input, 'darwin', 'x64', 8 * 1024 ** 3, model, 4)
@@ -641,13 +693,15 @@ async function compareNative() {
       const policy = trialPolicy(mode)
       const runtime = new LocalRuntime(policy)
       try {
-        for (const [name, example] of Object.entries(intelExamples)) {
+        const cases =
+          smallStudy && (mode === 'current' || mode === 'tile8') ? candleCases : intelExamples
+        for (const [name, example] of Object.entries(cases)) {
           const info = chartReading(example)
           const answerInput = chartPrompt(example, info, false)
           const trial = policy.completion('fixture.gguf', answerInput)
           assertIntelClassifier(trial, answerInput)
           if (smallStudy) {
-            const eligible = example === daily || example === weekly
+            const eligible = eligibleCandle(example)
             assert.equal(answerInput[candleFocus], eligible)
             const prior = modelStartup.completion('fixture.gguf', answerInput)
             assert.deepEqual(trial, eligible ? intelSmallJob(prior, mode) : prior)

@@ -49,7 +49,7 @@ import {
   SetupError,
 } from './dottie.mjs'
 
-test('基准脚本和原生引擎共享题型标记，七类问题在计时前先核对参数', async () => {
+test('基准脚本和原生引擎共享题型标记，七类问题与八个口语变体在计时前先核对参数', async () => {
   const samples = await benchmarkInputs()
   assert.equal(typeof samples.candleFocus, 'symbol')
   assert.equal(typeof samples.fixedFocus, 'symbol')
