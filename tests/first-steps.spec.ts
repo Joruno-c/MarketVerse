@@ -146,6 +146,73 @@ test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的�
   await expect(resume).toHaveCount(0)
 })
 
+for (const [width, height] of [
+  [320, 568],
+  [568, 320],
+  [1280, 800],
+]) {
+  test(
+    'Dottie 按当前街区绘制单栋预览，换造型要明确勾选并能从问答恢复 · ' + width,
+    async ({ page }) => {
+      const calls: string[] = []
+      await page.route('**/api/**', (r) => {
+        calls.push(new URL(r.request().url()).pathname)
+        return r.abort()
+      })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width, height })
+      await page.goto('/?renderer=cpu')
+      const btn = (name: string) => page.getByRole('button', { name, exact: true })
+      const guide = page.getByTestId('dottie')
+      const title = guide.locator('.dt-portrait h3')
+      const label = page.getByTestId('label-NVDA')
+      const canvas = guide.locator('.dt-study canvas')
+      const pref = guide.getByRole('checkbox', { name: '街区优先实景取材', exact: true })
+      await expect(label).toBeAttached()
+      const level = await label.getAttribute('data-height')
+      await btn('跟 Dottie 三步上手').click()
+      await expect(canvas).toHaveCount(0)
+      await guide.getByRole('group', { name: '选择上手步骤' }).getByRole('button').last().click()
+      await expect(title).toHaveText('并行算芯塔')
+      await expect(guide).toContainText('可换成英伟达总部')
+      await expect(pref).not.toBeChecked()
+      await expect(label).not.toHaveAttribute('data-site-study', 'true')
+      const picture = async () => {
+        await expect(canvas).toHaveAttribute('width', '640')
+        return canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+      }
+      const before = await picture()
+      await pref.focus()
+      await page.keyboard.press('Space')
+      await expect(pref).toBeFocused()
+      await expect(title).toHaveText('三角天窗谷')
+      await expect(guide).toContainText('圣克拉拉 · 英伟达总部')
+      expect((await picture()) !== before).toBe(true)
+      for (const control of [pref, btn('聚焦这栋楼'), btn('完成引导')])
+        await expect(control).toBeInViewport({ ratio: 1 })
+      await expect(label).toHaveAttribute('data-site-study', 'true')
+      expect(await label.getAttribute('data-height')).toBe(level)
+      await page.reload()
+      await expect(label).toHaveAttribute('data-site-study', 'true')
+      await btn('继续 Dottie 上手指引').click()
+      await expect(pref).toBeChecked()
+      await btn('问 Dottie').click()
+      const q = page.getByLabel('向 Dottie 提问')
+      await q.fill('怎么关掉实景建筑？')
+      await q.press('Enter')
+      await expect(pref).toBeChecked()
+      await pref.uncheck()
+      await expect(label).not.toHaveAttribute('data-site-study', 'true')
+      await page.keyboard.press('Escape')
+      await page.reload()
+      await btn('继续 Dottie 上手指引').click()
+      await expect(pref).not.toBeChecked()
+      await expect(title).toHaveText('并行算芯塔')
+      expect(calls).toEqual([])
+    },
+  )
+}
+
 for (const width of [320, 1280]) {
   test('首次 Dottie 指引保留选股、图表和聚焦，可关闭和重开 · ' + width, async ({ page }) => {
     const calls: string[] = []

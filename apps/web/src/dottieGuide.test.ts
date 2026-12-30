@@ -30,6 +30,7 @@ test('把图鉴建筑用于街区与查看原型、调整流畅度分别指引�
     '怎么把实景取材用到我的帝国？',
     '怎么把图鉴里的大楼带回街区？',
     '怎么打开街区优先实景取材？',
+    '怎么关掉实景建筑？',
   ]) {
     expect(operationTopic(text), text).toBe('street')
     expect(explain(matchTopic(text), context)).toMatchObject({
@@ -37,6 +38,9 @@ test('把图鉴建筑用于街区与查看原型、调整流畅度分别指引�
       link: ['settings', '打开显示设置'],
     })
   }
+  for (const text of ['怎么把这里的楼换回业务意象？', '我不想用实景取材了', '我想恢复原来的造型'])
+    expect(matchTopic(text), text).toBe('street')
+  expect(operationTopic('我不想用实景取材了')).toBeUndefined()
   expect(matchTopic('英伟达的总部在哪')).toBe('landmarks')
   expect(matchTopic('画面不流畅怎么办')).toBe('settings')
   expect(matchTopic('实景楼的持仓会不会上传')).toBe('privacy')

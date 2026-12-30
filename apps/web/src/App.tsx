@@ -1312,6 +1312,9 @@ function Markets() {
                     openBook(item)
                   }}
                   visitTower={(id, target) => landmarks(id, false, target)}
+                  guideTower={
+                    !empire && subject && activeTower?.id === subject.id ? activeTower : undefined
+                  }
                   tour={tour}
                   step={guide}
                   progress={progress}

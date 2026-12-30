@@ -1,5 +1,6 @@
 import { lazy, Suspense, useId, useState } from 'react'
-import { companyDesign, modelTitle, type Tower } from '@marketverse/city-engine'
+import { modelTitle, type Tower } from '@marketverse/city-engine'
+import { buildingEditions } from './buildingEditions'
 import { usePrefs } from '../state'
 import './BuildingStudy.css'
 
@@ -37,12 +38,7 @@ export function BuildingComparison({
   const [preview, setStudy] = useState<boolean>()
   const caption = useId()
   const set = usePrefs((s) => s.set)
-  const street = tower.siteStudy === true
-  const original = street ? { ...tower, siteStudy: undefined } : tower
-  const base = companyDesign(original)
-  const alternate =
-    tower.kind === 'stock' && !base?.site ? companyDesign({ ...tower, siteStudy: true }) : undefined
-  const choice = !!alternate?.site
+  const { street, original, base, alternate, choice } = buildingEditions(tower)
   const site = choice && (preview ?? street)
   const example = site ? { ...tower, siteStudy: true } : original
   const design = site ? alternate : base

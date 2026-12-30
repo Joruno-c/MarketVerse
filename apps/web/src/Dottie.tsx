@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import {
   ArrowRight,
@@ -18,7 +18,9 @@ import {
 import { steps, type Progress } from './firstSteps'
 import { guideMatches } from './guideIndex'
 import type { AnalysisContext } from './DottieAI'
-import { cities } from './state'
+import { cities, usePrefs } from './state'
+import type { Tower } from '@marketverse/city-engine'
+import { buildingEditions } from './world/buildingEditions'
 import type { Quote } from '@marketverse/shared'
 import {
   explain,
@@ -40,7 +42,10 @@ import './dottie.css'
 import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
 const DottieAI = lazy(() => import('./DottieAI'))
+const StudyCard = lazy(() => import('./StudyCard'))
+
 type Props = Context & {
+  guideTower?: Tower
   step: Progress
   progress: (step: Progress) => void
   tour: boolean
@@ -119,11 +124,35 @@ export default function Dottie(props: Props) {
   )
 }
 
+function StreetOption() {
+  const checked = usePrefs((s) => s.streetSites === true)
+  const set = usePrefs((s) => s.set)
+  const help = useId()
+  return (
+    <label className="dt-street">
+      <input
+        type="checkbox"
+        aria-label="街区优先实景取材"
+        checked={checked}
+        aria-describedby={help}
+        onChange={(e) => set({ streetSites: e.target.checked })}
+      />
+      <span>
+        街区优先实景取材<small id={help}>市场、版图和我的帝国一起切换</small>
+      </span>
+    </label>
+  )
+}
+
 function Tour(props: Props & { end: () => void }) {
   const route = steps(props)
   const [page, setPage] = useState(() => (props.step === 'closed' ? 0 : props.step))
   const stop = route[page]
   const Icon = [TableProperties, ChartCandlestick, Landmark][page]
+  const tower =
+    stop.target === 'building' && props.guideTower?.kind === 'stock' ? props.guideTower : undefined
+  const editions = tower && buildingEditions(tower)
+  const design = editions?.street ? editions.alternate : editions?.base
   const close = () => {
     props.progress('closed')
     props.end()
@@ -154,11 +183,43 @@ function Tour(props: Props & { end: () => void }) {
         ))}
       </div>
       <div className="dt-tour-stop" aria-live="polite" aria-atomic="true">
-        <h3>
-          <Icon size={24} aria-hidden />
-          {stop.heading}
-        </h3>
-        <p>{stop.text}</p>
+        {tower && design?.bespoke ? (
+          <>
+            <div className="dt-portrait">
+              <div className="dt-study">
+                <Suspense fallback={<span>绘制中…</span>}>
+                  <StudyCard tower={tower} key={tower.id + String(tower.siteStudy)} />
+                </Suspense>
+              </div>
+              <div>
+                <strong>
+                  {tower.symbol} · {design.site ? '实景取材' : '业务意象'}
+                </strong>
+                <h3>{design.title}</h3>
+                <span>
+                  {design.site ??
+                    (editions?.alternate?.site
+                      ? '可换成' + editions.alternate.site.split(' · ').at(-1)
+                      : '点「建筑」查看设计来历')}
+                </span>
+              </div>
+            </div>
+            <p className="dt-caption">
+              {phoneBuild
+                ? '在「建筑」看原型和楼高，双指缩放。'
+                : '周围的楼会变为半透明。点「建筑」看楼高，点「恢复全城」退出。'}
+            </p>
+            {editions?.choice && <StreetOption />}
+          </>
+        ) : (
+          <>
+            <h3>
+              <Icon size={24} aria-hidden />
+              {stop.heading}
+            </h3>
+            <p>{stop.text}</p>
+          </>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -464,6 +525,7 @@ function Guide(
                 <>
                   <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
                   <p>{reply.text}</p>
+                  {topic === 'street' && <StreetOption />}
                   {link && (
                     <button type="button" onClick={() => navigate(link[0])}>
                       {link[1]}
