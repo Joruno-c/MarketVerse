@@ -132,6 +132,10 @@ export function chartReading(input: DottieRequest) {
   }
   add('gap', /两者不同，请分别核对/)
   add('limited', /仅有收盘线|日线数据有缺口|^(?:[日周月] K|分时) · (?!\d+ )/)
+  const cutoff =
+    /^日线数据有缺口。(\d{4}-\d{2}-\d{2}) 收盘未核实，图表截至 (\d{4}-\d{2}-\d{2})。/.exec(
+      choices.get('limited')?.text ?? '',
+    )
   add('frame', /^(?:[日周月] K|分时) · /)
   add('pair', /^末根日 K 较前一根/)
   if (!session) add('barVolume', /^[日周月] K 成交量 · /)
@@ -285,6 +289,15 @@ export function chartReading(input: DottieRequest) {
       guide = '问题中的周期与当前图表不同，请切换到相应周期再提问。'
       return prefer('frame')
     }
+    if (
+      cutoff &&
+      (q.includes(cutoff[1]) ||
+        /昨收|昨日|昨天|上(?:一|个|一个)交易日|(?:今天|今日|当天).{0,4}收盘/.test(q) ||
+        (/前收|前一个交易日/.test(q) && !/光标|图表|末根|末点/.test(q)))
+    ) {
+      guide = '请先核对交易日。不能用更早的收盘价或盘中参考补齐缺失的收盘价。'
+      return prefer('limited')
+    }
     if (/样本范围|样本数|有多少个点|样本时间|时区/.test(q)) prefer('frame')
     if (status) prefer('gap', 'quote')
     if (choices.get('limited')?.text.startsWith(frame)) return prefer('limited')
@@ -419,7 +432,11 @@ export function chartReading(input: DottieRequest) {
   const title =
     options[0]?.ref > input.market.length
       ? '个人组合' + (label ? ' · ' + label : '')
-      : source + (frame ? ' · ' + frame : '')
+      : source +
+        (frame ? ' · ' + frame : '') +
+        (cutoff && options[0]?.topic !== 'quote' && options[0]?.topic !== 'limited'
+          ? ' · 截至 ' + cutoff[2]
+          : '')
   const focusLabels = clarification ? [] : required.slice(0, 3).map((c) => c.label)
   const focusLabel = focusLabels[0]
   const direct = !!focusLabel && options.length === 1

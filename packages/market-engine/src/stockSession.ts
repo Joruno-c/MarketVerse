@@ -234,7 +234,6 @@ function dailySnapshot(
       throw new ProviderError('offline')
     const time = parseDay(row.date, now)
     if (!time || time >= previous) throw new ProviderError('offline')
-    const follows = i === offset || consecutive(q.market, time * 1000, previous * 1000)
     previous = time
     if (i < offset) continue
     const data = bar(row)
@@ -250,7 +249,12 @@ function dailySnapshot(
     const prices = { time, open: data.open, high: data.high, low: data.low, close: data.price }
     // An unconfirmed unit is not a zero. Keep two independent trailing runs:
     // closed candles, then a (possibly shorter) suffix with known share counts.
-    const order = i - offset - Number(session.partial)
+    // The partial quote is not a candle. Start at the newest verified
+    // completed session, even if the first historical row was missing or
+    // unusable. Once started, never jump an unverified trading day.
+    const order = history.points.length
+    const newer = history.points.at(-1)
+    const follows = !newer || consecutive(q.market, time * 1000, newer.time * 1000)
     if (follows && hours !== 'unknown' && priceBars.length === order) {
       priceBars.push(prices)
       if (q.market === 'CN' && data.volume !== undefined && bars.length === order)

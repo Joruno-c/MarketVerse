@@ -1,10 +1,11 @@
 import type { Quote, RealPoint } from '@marketverse/shared'
-import { stockDaySource } from '../ChartData'
+import { stockDaySource, stockHistoryStatus } from '../ChartData'
 
 // The provider does not report a comparable exchange change for a date-only
 // quote. A close-to-close comparison belongs to this card, never to rankings.
 export function adjacentClose(q: Quote, points?: RealPoint[]) {
   if (!stockDaySource(q.source) || q.source.includes('盘中') || !points || points.length < 2) return
+  if (stockHistoryStatus(q.market, q, points)?.separated) return
   const [previous, end] = points.slice(-2)
   if (!(
     previous.value > 0 &&

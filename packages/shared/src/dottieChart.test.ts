@@ -31,6 +31,42 @@ function allPicks(input: DottieRequest) {
   )
 }
 
+it('前收未核实，只允许谈明确的图表末点。核对盘中报价时不沿用历史截止日期', () => {
+  const note = '日线数据有缺口。2026-12-17 收盘未核实，图表截至 2026-12-16。盘中参考单独显示。'
+  const market = [
+    '真实行情 · AShareAPI 盘中日线',
+    '美股 · MSFT · 报价 102.00 USD',
+    note,
+    '日 K · 2 根 · 复权口径未列，只比较已结束的交易日 · 价格单位 USD',
+    '图表末点较上期收盘 -0.48% · 2026-12-16 · 103.00',
+    '相邻收盘比较 · 日 K，前期 2026-12-15 收盘 103.50，本期 2026-12-16 收盘 103.00。收盘价下跌，涨跌幅 -0.48%。',
+  ]
+  for (const question of [
+    '昨收是多少',
+    '昨天的收盘价上涨了吗',
+    '上一交易日的股价',
+    '2026-12-17 涨了多少',
+    '今天的收盘价',
+    '前收高吗？',
+  ]) {
+    for (const reply of allPicks({ market, question })) {
+      expect(
+        reply.points.map((p) => p.text),
+        question,
+      ).toEqual([note])
+      expect(reply.guide, question).toContain('不能用更早的收盘价')
+    }
+  }
+  for (const reply of allPicks({ market, question: '最后一个收盘价比前一天上涨了还是下跌了？' })) {
+    expect(reply.overview).toContain('截至 2026-12-16')
+    expect(reply.points[0].text).toContain('收盘价下跌')
+  }
+  for (const reply of allPicks({ market, question: '现在的股价多少？' })) {
+    expect(reply.overview).not.toContain('截至')
+    expect(reply.points[0].text).toContain('报价 102.00')
+  }
+})
+
 it('穷举模型选择，光标与上期比较方向相反时均保留正确依据，不套用当日报价', () => {
   for (const reply of allPicks(weekly)) {
     expect(reply.points.map((p) => p.refs[0]).sort()).toEqual([4, 5, 7])

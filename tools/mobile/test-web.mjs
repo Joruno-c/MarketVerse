@@ -76,7 +76,7 @@ async function open(
   const loadedCode = new Set()
   const calls = [],
     streams = { opened: 0, closed: 0, symbols: [] }
-  const settings = { retry: 0 }
+  const settings = { retry: 0, badPrevious: false }
   // Keep the native Performance timeline when inspecting first paint marks.
   if (!holdFrames) await page.clock.setFixedTime(new Date(start))
   if (holdFrames)
@@ -156,7 +156,9 @@ async function open(
           headers: { 'Retry-After': String(settings.retry) },
           json: {},
         })
-      return r.fulfill({ json: { ok: true, endpoint: 'quote', data: days(route) } })
+      const data = days(route)
+      if (settings.badPrevious) data[1].high = 101
+      return r.fulfill({ json: { ok: true, endpoint: 'quote', data } })
     }
     return blocked()
   })
@@ -629,6 +631,53 @@ async function onboard() {
   await page.close()
   log('手机离线指引、问答跳转、恢复视角、导出示例城市通过')
 }
+async function unverifiedClose() {
+  const { page, panel, table, settings, button, venue, ask, quoted, calls, back } = await open(
+    320,
+    568,
+  )
+  await page.clock.setFixedTime(new Date('2026-12-18T16:00:00Z'))
+  settings.badPrevious = true
+  await page.getByTestId('live').click()
+  await venue(0)
+  await ask('MSFT')
+  await expect(table).toContainText('日线有缺口')
+  await quoted('MSFT').click()
+  const summary = page.getByTestId('phone-snapshot')
+  await expect(summary).toContainText('盘中参考')
+  await expect(summary).toContainText('2026-12-18')
+  await expect(summary).not.toContainText('收盘比较')
+  await panel.getByRole('tab', { name: '图表' }).click()
+  const boundary = '2026-12-17 收盘未核实，图表截至 2026-12-16'
+  await expect(panel).toContainText(boundary)
+  await button('专业 K 线').click()
+  const chart = page.getByTestId('pro-chart')
+  await expect(chart).toContainText(boundary)
+  const slider = chart.getByRole('slider', { name: 'MSFT 开高低收' })
+  await expect(slider).toHaveAttribute('aria-valuemax', '2')
+  await expect(slider).toHaveAttribute('aria-valuetext', /2026-12-16.*收 103\.00/)
+  await back()
+  await button('收起行情').click()
+  await button('Dottie').first().click()
+  await button('本机核对').click()
+  const prompt = page.getByLabel('向 Dottie 提交行情问题')
+  const answer = page.locator('.da-answer')
+  await prompt.fill('昨天的收盘价上涨了吗？')
+  await button('开始解读').click()
+  await expect(answer).toContainText(boundary)
+  await expect(answer).not.toContainText('收盘价下跌')
+  await prompt.fill('最后一个收盘价比前一天上涨了还是下跌了？')
+  await button('开始解读').click()
+  await expect(answer).toContainText('收盘价下跌')
+  await expect(answer).toContainText('截至 2026-12-16')
+  assert.deepEqual(
+    calls.filter((c) => c.startsWith('stock')),
+    ['stock/usMSFT'],
+  )
+  await page.close()
+  log('盘中前收未核实，专业图表、简图与 Dottie 一致保留最近连续两根日 K')
+}
+
 async function single(width, height, index, symbol, route, currency) {
   const { page, panel, city, button, venue, ask, quoted, calls, back } = await open(width, height)
   const filters = button('行业、涨跌与楼高')
@@ -888,6 +937,7 @@ try {
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
   await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')
+  await unverifiedClose()
   await guidedGroup()
   await manualGroup()
   await compare()

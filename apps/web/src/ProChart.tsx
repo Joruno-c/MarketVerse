@@ -17,6 +17,7 @@ import {
   loadHistory,
   worldHistoryNotice,
   stockDaySource,
+  stockHistoryStatus,
   singleDayReference,
 } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
@@ -299,6 +300,10 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
       : subplot
   const activeOverlay = intraday ? (average ? '均价' : '无') : overlay
   const zone = intraday ? (demo ? 'CRYPTO' : q.market) : undefined
+  const historyStatus = useMemo(
+    () => (!intraday ? stockHistoryStatus(q.market, q, raw) : undefined),
+    [intraday, q, raw],
+  )
   const show = rows.length > 1
   const report = useCallback(
     (cursor?: number) => {
@@ -400,6 +405,7 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
       </div>
       <div className="pc-source">
         <strong>{source}</strong> · {q.currency} · {note}
+        {historyStatus && <div className="text-amber-200">{historyStatus.note}</div>}
         {!intraday && raw && (
           <div className="pc-refresh">
             <span>

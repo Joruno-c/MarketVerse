@@ -9,6 +9,7 @@ import {
   loadHistory,
   rememberStockDays,
   stockChartSeries,
+  stockHistoryStatus,
 } from '../ChartData'
 import { marketBrief } from '../dottieMarket'
 import { aggregate, dailySamples, sessionSamples } from '../proChartData'
@@ -605,6 +606,60 @@ describe('手机公开行情', () => {
     expect(http).toHaveBeenCalledTimes(1)
   })
 
+  it('前收无效，盘中保留更早的连续日 K 和截止日期，收盘后不跨缺口报涨跌', async () => {
+    const item = phoneListings.get(apple)!
+    const data = packet.data.map((d, i) => (i === 1 ? { ...d, high: 101 } : d))
+    http.mockImplementation(async () => Response.json({ ...packet, data }))
+    const query = async (now: number) => {
+      vi.setSystemTime(now)
+      const value = await new PhoneQuotes(mockStorage()).stock(
+        'US',
+        apple,
+        new AbortController().signal,
+      )
+      rememberStockDays(item, value)
+      const q = { ...quoteFor({ ...item, quote: value.quote }), worldQuote: true as const }
+      const raw = cachedHistory(historyPath(q, '1Y'))!
+      return { q, raw, brief: marketBrief(q, { real: true, frozen: false, observations: [] }) }
+    }
+    const partial = await query(Date.parse('2026-12-18T16:00Z'))
+    expect(partial.raw).toHaveLength(2)
+    expect(partial.brief.points).toBe(2)
+    expect(partial.brief.last).toContain('2026-12-16')
+    expect(partial.brief.gap).toContain('2026-12-17 收盘未核实，图表截至 2026-12-16')
+    expect(partial.brief.facts.filter((f) => f.startsWith('日线数据有缺口'))).toEqual([
+      partial.brief.gap,
+    ])
+    expect(partial.brief.facts.join(' ')).toContain('收盘价上涨')
+    expect(adjacentClose(partial.q, partial.raw)).toBeUndefined()
+    const closed = await query(at)
+    expect(closed.raw).toHaveLength(3)
+    expect(adjacentClose(closed.q, closed.raw)).toBeUndefined()
+    expect(closed.brief.points).toBe(0)
+    expect(closed.brief.facts.join(' ')).toContain('末两点不能用于相邻交易日比较')
+    expect(closed.brief.facts.join(' ')).not.toMatch(/收盘价上涨|较上期收盘/)
+  })
+  it('圣诞休市和周末视为闭市，港股半日市计入，时间按行情日期而非机器今天核对', () => {
+    const rows = (...days: string[]) =>
+      days.map((d) => ({ time: Date.parse('2026-12-' + d) / 1000 }))
+    const partial = {
+      source: 'AShareAPI · 盘中日线（仅日期）',
+      timestamp: '2026-12-28T00:00:00.000Z',
+    }
+    for (const m of ['US', 'HK'] as const) {
+      expect(stockHistoryStatus(m, partial, rows('23', '24'))).toBeUndefined()
+      expect(stockHistoryStatus(m, partial, rows('22', '23'))?.note).toContain(
+        '2026-12-24 收盘未核实',
+      )
+    }
+    expect(stockHistoryStatus('CN', partial, rows('23', '24'))?.note).toContain(
+      '2026-12-25 收盘未核实',
+    )
+    expect(stockHistoryStatus('CRYPTO', partial, rows('22', '23'))).toBeUndefined()
+    expect(
+      stockHistoryStatus('US', { ...partial, source: 'Finnhub' }, rows('22', '23')),
+    ).toBeUndefined()
+  })
   it('同一组收盘点可以有四根日 K 和两根量柱，周月缺一日就不报总量', async () => {
     const client = new PhoneQuotes(mockStorage())
     http.mockResolvedValueOnce(

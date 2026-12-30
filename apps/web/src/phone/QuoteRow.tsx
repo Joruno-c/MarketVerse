@@ -1,11 +1,13 @@
 import { ChevronRight, RefreshCw, Star } from 'lucide-react'
 import type { Quote, RealPoint, WorldItem } from '@marketverse/shared'
 import { BrandMark } from '../Controls'
-import { cachedHistory, historyPath } from '../ChartData'
+import { cachedHistory, historyPath, stockHistoryStatus } from '../ChartData'
 import { compact } from '../state'
 import './quoteRow.css'
 
-function Trend({ points, historyOnly }: { points: RealPoint[]; historyOnly: boolean }) {
+function Trend({ points, quote }: { points: RealPoint[]; quote: Quote }) {
+  const historyOnly = quote.source.includes('盘中')
+  const status = stockHistoryStatus(quote.market, quote, points)
   const values = points.map((p) => p.value)
   const top = Math.max(...values),
     bottom = Math.min(...values)
@@ -34,13 +36,19 @@ function Trend({ points, historyOnly }: { points: RealPoint[]; historyOnly: bool
         <circle cx="98" cy={y(last)} r="2.1" fill="currentColor" />
       </svg>
       <span>
-        {historyOnly ? '历史收盘比较' : '收盘比较'}{' '}
-        <b>
-          {diff > 0 ? '+' : ''}
-          {diff.toFixed(2)}%
-        </b>
+        {status?.separated ? (
+          '收盘记录不连续'
+        ) : (
+          <>
+            {historyOnly ? '历史收盘比较' : '收盘比较'}{' '}
+            <b>
+              {diff > 0 ? '+' : ''}
+              {diff.toFixed(2)}%
+            </b>
+          </>
+        )}
         <small>
-          {span.at(-2)} 至 {span.at(-1)} · 复权口径未列
+          {span.at(-2)} 至 {span.at(-1)} · {status ? '日线有缺口' : '复权口径未列'}
         </small>
       </span>
     </div>
@@ -122,9 +130,7 @@ export function QuoteRow({
       </div>
       {quote && (
         <>
-          {points && points.length > 1 && (
-            <Trend points={points} historyOnly={quote.source.includes('盘中')} />
-          )}
+          {points && points.length > 1 && <Trend points={points} quote={quote} />}
           <div className="phone-date">
             <span>
               {quote.timestamp.slice(0, 10)} ·{' '}

@@ -1,4 +1,5 @@
 import { history, quotes, type HistoryRange } from '@marketverse/market-engine'
+import { expectedStockSession } from '@marketverse/market-engine/public'
 import { gatewayRead, phoneBuild } from './phone/runtime'
 import type {
   Quote,
@@ -16,6 +17,40 @@ const partialDay = 'AShareAPI · 盘中日线（仅日期）'
 const fullDay = 'AShareAPI · 交易日日线（仅日期）'
 export function stockDaySource(source: string) {
   return source === partialDay || source === fullDay
+}
+
+// Times are UTC midnights denoting exchange trading dates. Calendar gaps
+// must never be inferred from the number of elapsed days (holidays, weekends).
+export function stockHistoryStatus(
+  market: Quote['market'],
+  quote: Pick<Quote, 'source' | 'timestamp'>,
+  points?: readonly Pick<RealPoint, 'time'>[],
+) {
+  const last = points?.at(-1)?.time
+  if (market === 'CRYPTO' || !stockDaySource(quote.source) || !last || !Number.isSafeInteger(last))
+    return
+  const ms = last * 1000
+  const stamp = Date.parse(quote.timestamp)
+  if (!Number.isFinite(stamp) || ms > stamp || ms <= 0) return
+  const partial = quote.source === partialDay
+  const expected = partial ? expectedStockSession(market, stamp - 1) : undefined
+  const previous = points?.at(-2)?.time
+  const before = previous ? expectedStockSession(market, ms - 1) : undefined
+  const separated = previous !== undefined && before?.day !== previous * 1000
+  const missing = partial && (!expected || expected.day !== ms)
+  if (!missing && !separated) return
+  const date = (day: number) => new Date(day).toISOString().slice(0, 10)
+  const gap = missing ? expected : before
+  const detail = gap ? date(gap.day) + ' 收盘未核实' : '相邻交易日未核实'
+  const note =
+    '日线数据有缺口。' +
+    detail +
+    '，图表截至 ' +
+    date(ms) +
+    '。' +
+    (partial ? '盘中参考单独显示。' : '') +
+    (separated ? '末两点不能用于相邻交易日比较。' : '')
+  return { note, separated }
 }
 
 // Single-symbol public responses already contain the series for this price.

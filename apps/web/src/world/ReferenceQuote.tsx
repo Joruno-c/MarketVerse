@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ChartNoAxesCombined, RefreshCw } from 'lucide-react'
 import { expectedStockSession } from '@marketverse/market-engine/public'
 import type { StockSnapshot } from '@marketverse/shared'
+import { stockHistoryStatus } from '../ChartData'
 import { phoneBuild } from '../phone/runtime'
 import { referenceSnapshot, useAtlas } from './data'
 
@@ -11,6 +12,7 @@ type Result = {
   price: number
   partial: boolean
   ignored: boolean
+  note?: string
   closes: { day: string; price: number }[]
 }
 
@@ -48,6 +50,7 @@ function checked(id: string, data: StockSnapshot): Result {
     day,
     partial: current.partial,
     ignored: !!data.ignoredUnopened,
+    note: stockHistoryStatus('US', quote, history.priceBars)?.note,
     closes,
   }
 }
@@ -176,6 +179,7 @@ export function ReferenceQuote({ id, symbol }: { id: string; symbol: string }) {
               {usd(result.price)} <small>美元</small>
             </strong>
             {result.closes.length >= 2 && <CloseLine rows={result.closes} />}
+            {result.note && <small>{result.note}</small>}
             <small>AShareAPI · 仅含日期，可能延迟。盘中约 5 分钟更新</small>
             {result.ignored && <small>已跳过开盘前重复的日期。</small>}
             <small>仅供查阅，不计入持仓。</small>

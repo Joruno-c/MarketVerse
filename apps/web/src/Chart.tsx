@@ -16,6 +16,7 @@ import {
   historyDelay,
   historyPath,
   stockDaySource,
+  stockHistoryStatus,
   loadHistory,
   visiblePoints,
   worldHistoryNotice,
@@ -167,6 +168,7 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
     }
   }, [attempt, path, crypto, vendor, onHistory])
   const visible = useMemo(() => (points ? visiblePoints(points, q, range) : []), [points, q, range])
+  const historyStatus = stockHistoryStatus(q.market, q, points)
   const label = crypto
     ? '历史价格'
     : stockDaySource(q.source)
@@ -215,6 +217,7 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
           </span>
         </div>
       )}
+      {historyStatus && <p className="text-xs text-amber-200">{historyStatus.note}</p>}
       {points && error && (
         <div className="flex items-center justify-between gap-2 text-xs text-amber-200">
           <span role="status">{error}，已保留上次数据</span>

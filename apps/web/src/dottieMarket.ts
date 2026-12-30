@@ -2,7 +2,13 @@ import { demoSource, hkLiveQuote, quotes } from '@marketverse/market-engine'
 import { topCompanies } from '@marketverse/city-engine/rankings'
 import { matchesInstrument } from '@marketverse/shared'
 import type { Quote, RealPoint } from '@marketverse/shared'
-import { cachedBars, cachedHistory, historyPath, stockDaySource } from './ChartData'
+import {
+  cachedBars,
+  cachedHistory,
+  historyPath,
+  stockDaySource,
+  stockHistoryStatus,
+} from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import {
   aggregate,
@@ -454,6 +460,8 @@ export function marketBrief(
   if (session && vendor === 'tushare') return noChart('日终来源没有盘中样本。')
   if (!real && (!known(q.change) || q.change <= -100 || !known(q.volume) || q.volume < 0))
     return noChart('模拟样本不完整。')
+  const status = days && !session ? stockHistoryStatus(q.market, q, raw) : undefined
+  if (status?.separated) return noChart(status.note)
   const bars = raw && cachedBars(path, raw, vendor)
   const samples = session
     ? sessionSamples(q, observations)
@@ -492,6 +500,7 @@ export function marketBrief(
           ? '复权口径未列，只比较已结束的交易日'
           : '未复权，拆股和除息可能造成跳空'
   const facts = [...quoteFacts]
+  if (status) facts.push(status.note)
   facts.push(
     names[period] +
       ' · ' +
@@ -563,14 +572,15 @@ export function marketBrief(
   )
   const dayDelta = relativeChange(rows[last], rows[last - 1])
   const gap =
-    real && period === 'day' && known(q.change) && dayDelta && percent(q.change) !== dayDelta
+    status?.note ??
+    (real && period === 'day' && known(q.change) && dayDelta && percent(q.change) !== dayDelta
       ? (crypto ? '滚动涨跌幅 ' : '报价涨跌幅 ') +
         percent(q.change) +
         '，日 K 末点较前收 ' +
         dayDelta +
         '。两者不同，请分别核对时间和比较基准。'
-      : undefined
-  if (gap) facts.push(gap)
+      : undefined)
+  if (gap && !status) facts.push(gap)
   if (!session) facts.push(closeComparison(rows[last - 1], rows[last], period))
   else if (zone) facts.push(...intradayFacts(q, rows, zone, index))
   const comparison = indicatorComparison(rows[last], session, '图表末点')

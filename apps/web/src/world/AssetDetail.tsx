@@ -33,7 +33,7 @@ import {
 } from '@marketverse/shared'
 import { compact, money, pct, sign, usePrefs } from '../state'
 import { DailyChart } from './DailyChart'
-import { stockChartSeries } from '../ChartData'
+import { stockChartSeries, stockHistoryStatus } from '../ChartData'
 import { MainlandPrevious } from './MainlandPrevious'
 import { InsightCard } from '../insights/Panel'
 import { stageInstrument } from './assets'
@@ -123,6 +123,8 @@ export function AssetDetail({
     [finding, searching] = useState(false)
   const verified = !separateSeries && spot ? stockChartSeries(item, spot) : undefined
   const series = separateSeries ?? (verified ? spot?.history : undefined)
+  const historyStatus =
+    verified && spot && stockHistoryStatus(item.market, spot.quote, verified.points)
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const check = async () => {
@@ -553,6 +555,7 @@ export function AssetDetail({
                 {spot.ignoredUnopened && '已跳过未开市的重复记录。'}
                 换手率由数据源提供，分母未列，不用于楼体计算。
               </p>
+              {historyStatus && <p className="text-amber-200">{historyStatus.note}</p>}
             </div>
           ) : (
             <p>

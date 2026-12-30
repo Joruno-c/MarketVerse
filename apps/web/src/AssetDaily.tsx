@@ -1,7 +1,7 @@
 import type { Quote } from '@marketverse/shared'
 import { analyse, sampleTime, type ChartSample } from './proChartData'
 import { compact, money } from './state'
-import { stockDaySource } from './ChartData'
+import { stockDaySource, stockHistoryStatus } from './ChartData'
 
 const movingAverages = [
   ['ma5', '#f5cc83', 'MA5'],
@@ -13,6 +13,7 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
   const end = rows.at(-1)
   if (!end || rows.length < 2)
     return <p className="daily-hint">尚无日线数据。可在专业 K 线中按需查询支持的历史行情。</p>
+  const status = stockHistoryStatus(q.market, q, rows)
   const hasBars = rows.every((r) => r.bar)
   const hasVolume = hasBars && rows.some((r) => r.volume !== undefined)
   const prices = rows.flatMap((r) => [
@@ -41,6 +42,7 @@ export function AssetDaily({ q, samples }: { q: Quote; samples: ChartSample[] })
         <b>{title}</b>
         <time>{sampleTime(end.time)}</time>
       </div>
+      {status && <p className="daily-hint">{status.note}</p>}
       <div className="daily-averages">
         {movingAverages.map(([key, color, label]) => (
           <span key={key} style={{ color }}>

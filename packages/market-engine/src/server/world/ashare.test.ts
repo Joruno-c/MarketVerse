@@ -141,6 +141,51 @@ describe('公开单股日线与来源直接公布的换手率', () => {
     }
     expect(parse(raw, hk, Date.parse('2026-12-11T02:10Z')).history.priceBars).toBeUndefined()
   })
+  it.each([cn, hk, us])(
+    '盘中前收未核实，保留更早最近一段连续日 K，但不能拼接另一段 $market',
+    (q) => {
+      const now = Date.parse('2026-12-11T' + (q === us ? '16' : '02') + ':10Z')
+      const prices = ['09', '08', '04', '03'].map((date) => ({
+        ...latest,
+        date: '2026-12-' + date,
+      }))
+      for (const skipped of [
+        [],
+        [{ ...raw.data[1], low: '100' }],
+        [{ ...raw.data[1], suspended: true }],
+      ]) {
+        const data = [latest, ...skipped, ...prices]
+        const { history, quote } = parse({ ...raw, data }, q, now)
+        expect(quote.source).toContain('盘中')
+        expect(quote.timestamp.slice(0, 10)).toBe(latest.date)
+        expect(history.points).toHaveLength(4)
+        const candles = history.bars ?? history.priceBars
+        expect(candles?.map((b) => b.time)).toEqual(
+          ['08', '09'].map((date) => Date.parse('2026-12-' + date) / 1000),
+        )
+        expect(history.bars?.map((b) => b.volume)).toEqual(q === cn ? [12300, 12300] : undefined)
+        expect(parse({ ...raw, data }, q).history.priceBars).toBeUndefined()
+        expect(parse({ ...raw, data }, q).history.bars).toBeUndefined()
+        expect(() =>
+          parse({ ...raw, data: [{ ...latest, high: 0 }, ...data.slice(1)] }, q, now),
+        ).toThrow()
+      }
+    },
+  )
+
+  it('盘中缺前收，历史可以跨越已确认的美股圣诞休市和周末', () => {
+    const data = ['30', '29', '28', '24', '23'].map((d) => ({
+      ...latest,
+      date: '2026-12-' + d,
+      ...(d === '29' ? { high: '98' } : {}),
+    }))
+    const result = parse({ ...raw, data }, us, Date.parse('2026-12-30T16:05Z'))
+    expect(result.history.priceBars?.map((b) => new Date(b.time * 1000).getUTCDate())).toEqual([
+      23, 24, 28,
+    ])
+    expect(result.history.bars).toBeUndefined()
+  })
+
   it('单代码、交易日标签、最近交易日、OHLC、百分数、手数交叉校验及日线方向', () => {
     const r = parse(raw)
     expect(r.quote).toMatchObject({
