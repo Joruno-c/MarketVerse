@@ -18,8 +18,10 @@ export const classificationInstruction = '把问句分到以下类别，返回�
 
 // Internal metadata only. Symbols never enter JSON sent to the local server.
 export const fixedFocus = Symbol('fixedFocus')
+export const candleFocus = Symbol('candleFocus')
 export type LocalPrompt = {
   [fixedFocus]?: boolean
+  [candleFocus]?: boolean
   messages: { role: string; content: string }[]
   temperature: number
   top_p: number

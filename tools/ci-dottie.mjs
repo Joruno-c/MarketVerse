@@ -457,7 +457,7 @@ async function compareNative() {
   const source = (path) => tsImport('../' + path, import.meta.url)
   const { chartReading } = await source('packages/shared/src/index.ts')
   const { chartPrompt, evidenceSelection } = await source('apps/gateway/src/dottie.ts')
-  const { LocalRuntime, completionJob, modelStartup } = await source(
+  const { LocalRuntime, completionJob, modelStartup, candleFocus } = await source(
     'apps/gateway/src/dottieRuntime.ts',
   )
   const { selectedModel } = await import('./dottie.mjs')
@@ -536,7 +536,7 @@ async function compareNative() {
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
-        if (smallStudy) return intelSmallJob(job, mode)
+        if (smallStudy) return input[candleFocus] ? intelSmallJob(job, mode) : job
         return batchStudy ? intelBatchJob(job, mode) : intelStudyJob(job, mode)
       },
     })
@@ -617,7 +617,14 @@ async function compareNative() {
         })) {
           const info = chartReading(example)
           const answerInput = chartPrompt(example, info, false)
-          assertIntelClassifier(policy.completion('fixture.gguf', answerInput), answerInput)
+          const trial = policy.completion('fixture.gguf', answerInput)
+          assertIntelClassifier(trial, answerInput)
+          if (smallStudy) {
+            const eligible = example === daily || example === weekly
+            assert.equal(answerInput[candleFocus], eligible)
+            const prior = modelStartup.completion('fixture.gguf', answerInput)
+            assert.deepEqual(trial, eligible ? intelSmallJob(prior, mode) : prior)
+          }
           const started = performance.now()
           const raw = await runtime.complete(answerInput, globalThis.AbortSignal.timeout(420000))
           const elapsedMs = Math.round(performance.now() - started)
@@ -627,6 +634,7 @@ async function compareNative() {
             JSON.stringify({
               mode: batchStudy ? mode : 'standard',
               name,
+              ubatch: Number(trial.args[trial.args.indexOf('--ubatch-size') + 1]),
               elapsedMs,
               selection: selection ?? null,
             }),

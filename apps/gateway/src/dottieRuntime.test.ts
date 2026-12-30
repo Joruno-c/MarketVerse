@@ -23,6 +23,7 @@ import {
   completionJob,
   completionText,
   engineVersion,
+  candleFocus,
   lightIntelMac,
   LocalRuntime,
   modelDigest,
@@ -208,6 +209,37 @@ it('Windows 与 Mac 只将问题和候选标签写入一次性标准输入，单
   expect(completionText('\r\n> {"id":1} [end of text]\r\n')).toBe('{"id":1}')
   for (const raw of ['0', 'NOTICE 1', '{"id":1', '1 1', '01', '1'.repeat(6001)])
     expect(() => completionText(raw)).toThrow()
+})
+
+it('小批量实验只识别日周蜡烛资料，排除未确定重点、混合周期、重试及组合，不向引擎发送实验标记', () => {
+  const q = {
+    question: '请解释收盘价和短期均线的位置。',
+    market: ['模拟行情', '日 K · 252 根 · 演示量价', '图表末点按显示精度比较，收盘价高于 MA5。'],
+  }
+  const period = chartReading(q)!
+  expect(period.focusLabel).toBeTruthy()
+  const prompt = chartPrompt(q, period, false)
+  expect(prompt[candleFocus]).toBe(true)
+  expect(JSON.stringify(prompt)).not.toContain('candleFocus')
+  expect(chartPrompt(q, period, true)[candleFocus]).toBe(false)
+  expect(chartPrompt(q, { ...period, focusLabel: undefined! }, false)[candleFocus]).toBe(false)
+  expect(
+    chartPrompt({ ...q, portfolio: ['个人组合（模拟估值）'] }, period, false)[candleFocus],
+  ).toBe(false)
+  const withFrame = (frame: string) =>
+    chartPrompt({ ...q, market: [frame] }, period, false)[candleFocus]
+  expect(withFrame('周 K · 52 根 · 演示量价')).toBe(true)
+  for (const frame of [
+    '日 K · 数据缺失',
+    '日 K · 0 根 · 样本',
+    '月 K · 12 根 · 样本',
+    '分时 · 2 个点 · 昨收',
+    '引文：日 K · 2 根 · 样本',
+  ])
+    expect(withFrame(frame)).toBe(false)
+  expect(
+    chartPrompt({ ...q, market: [...q.market, '分时 · 3 个点'] }, period, false)[candleFocus],
+  ).toBe(false)
 })
 
 it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约束、校验方式或旧平台参数', () => {

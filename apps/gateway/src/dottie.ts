@@ -8,6 +8,7 @@ import {
 } from '@marketverse/shared'
 import { selectedModel } from '../../../tools/dottie.mjs'
 import {
+  candleFocus,
   classificationInstruction,
   fixedFocus,
   lightIntelMac,
@@ -48,6 +49,14 @@ export function chartPrompt(input: DottieRequest, reading: Reading, retry: boole
       : ''
   return {
     [fixedFocus]: !!reading.focusLabel,
+    // Only an unambiguous chart period in the evidence counts. The question
+    // can mention several charts or refer back to a previous portfolio.
+    [candleFocus]:
+      !retry &&
+      !!reading.focusLabel &&
+      !input.portfolio?.length &&
+      input.market.filter((line) => /^(?:[日周月] K|分时) · /.test(line)).length === 1 &&
+      input.market.some((line) => /^[日周] K · [1-9]\d* 根 · /.test(line)),
     messages: [
       {
         role: 'system',
