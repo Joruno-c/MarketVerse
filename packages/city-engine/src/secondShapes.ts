@@ -89,6 +89,12 @@ import { vectorShape } from './vectorShapes'
 import { isVectorStudiesPlan } from './vectorSites'
 import { springsShape } from './springsShapes'
 import { isSpringsStudiesPlan } from './springsSites'
+import { lindenShape } from './lindenShapes'
+import { isLindenStudiesPlan } from './lindenSites'
+import { kilnsideShape } from './kilnsideShapes'
+import { isKilnsideStudiesPlan } from './kilnsideSites'
+import { orchidShape } from './orchidShapes'
+import { isOrchidStudiesPlan } from './orchidSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -166,6 +172,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isWillowStudiesPlan(plan)) return willowShape(plan, model)
   if (isVectorStudiesPlan(plan)) return vectorShape(plan, model)
   if (isSpringsStudiesPlan(plan)) return springsShape(plan, model)
+  if (isLindenStudiesPlan(plan)) return lindenShape(plan, model)
+  if (isKilnsideStudiesPlan(plan)) return kilnsideShape(plan, model)
+  if (isOrchidStudiesPlan(plan)) return orchidShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
