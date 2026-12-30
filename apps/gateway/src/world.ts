@@ -30,6 +30,8 @@ import {
   QuoteFileError,
   ashareQuote,
   ashareGroup,
+  reviewedCounter,
+  referenceQuote,
   sameStockSession,
   expectedStockSession,
   checkSnapshots,
@@ -604,11 +606,21 @@ export class World {
     m: Market,
     mode: WorldSource,
     type:
-      'history' | 'quotes' | 'stock' | 'stocks' | 'personal' | 'intraday' | 'calendar' | 'venues',
+      | 'history'
+      | 'quotes'
+      | 'stock'
+      | 'stocks'
+      | 'reference'
+      | 'personal'
+      | 'intraday'
+      | 'calendar'
+      | 'venues',
     ids: string[],
   ) {
     if (mode === 'file' || mode === 'paprika' || bondDirectory(mode)) throw blocked()
     if (type === 'venues' && (mode !== 'public' || m !== 'CRYPTO')) throw blocked()
+    const reference = type === 'reference'
+    if (reference && (m !== 'US' || mode !== 'public' || ids.length !== 1)) throw blocked()
     const stock = type === 'stock' || type === 'stocks'
     if (type === 'stocks' && (m === 'CRYPTO' || mode !== 'public' || ids.length < 2))
       throw blocked()
@@ -645,10 +657,14 @@ export class World {
     const direct = type === 'personal' || type === 'intraday'
     if (type === 'intraday' && m !== 'HK') throw blocked()
     const sessionKey =
-      (direct || stock) && m !== 'CRYPTO' ? expectedStockSession(m, now) : undefined
+      (direct || stock || reference) && m !== 'CRYPTO' ? expectedStockSession(m, now) : undefined
     const day = sessionKey && new Date(sessionKey.day).toISOString().slice(0, 10)
     if (type === 'intraday' && (!day || !canCheckSnapshot(list[0], day))) throw blocked()
     if (direct && day && zeroTurnoverOn(list[0], day)) throw blocked()
+    // A read-only counter must pass both the issuer review and the live
+    // directory checks before a cache hit as well as after the response.
+    if (reference && (!day || !reviewedCounter(list[0], day) || zeroTurnoverOn(list[0], day)))
+      throw blocked()
     const watch = direct ? this.opened(m, mode) : undefined
     const revision = watch?.revision
     if (
@@ -673,20 +689,22 @@ export class World {
               : new Date(now + 8 * 3600000).toISOString().slice(0, 10),
           ]
         : null,
-      direct
-        ? [mode, revision, day]
-        : stock
-          ? [
-              day ?? null,
-              sessionKey?.partial ?? null,
-              ...list.map((i) => [
-                i.hkIndication?.basis,
-                i.hkIndication?.date,
-                i.usGap?.reason,
-                i.usGap?.date,
-              ]),
-            ]
-          : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
+      reference
+        ? [mode, w.initial, day, sessionKey?.partial]
+        : direct
+          ? [mode, revision, day]
+          : stock
+            ? [
+                day ?? null,
+                sessionKey?.partial ?? null,
+                ...list.map((i) => [
+                  i.hkIndication?.basis,
+                  i.hkIndication?.date,
+                  i.usGap?.reason,
+                  i.usGap?.date,
+                ]),
+              ]
+            : [mode, w.initial, mode === 'kraken' ? Math.floor(now / 86400000) : null],
       ...list.map((q) => [q.id, q.isin ?? null, q.ref ?? null, direct ? q.name : null]),
     ])
     const old = this.recent.get(key)
@@ -758,6 +776,27 @@ export class World {
         )
           throw new ProviderError('offline')
         return row
+      }
+      if (reference) {
+        if (!day) throw blocked()
+        const item = list[0]
+        const result = await referenceQuote(item.id, this.request, now)
+        const current = this.opened(m, mode)
+        const counter = current.items.get(item.id)
+        if (
+          current !== w ||
+          !counter ||
+          counter.isin !== item.isin ||
+          !reviewedCounter(counter, day) ||
+          zeroTurnoverOn(counter, day) ||
+          !sameStockSession(m, now, Date.now()) ||
+          result.day !== day ||
+          !trustedPrice(result.quote, item.id) ||
+          result.quote.mode !== 'delayed' ||
+          Date.parse(result.quote.timestamp) !== sessionKey?.day
+        )
+          throw new ProviderError('offline')
+        return result
       }
       if (stock) {
         if (!day) throw blocked()

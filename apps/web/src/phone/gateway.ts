@@ -5,6 +5,8 @@ import {
   fetchFx,
   KrakenTicker,
   parseAShare,
+  parseReference,
+  referenceCode,
   parseStockGroup,
   stockGroupCodes,
   sameStockSession,
@@ -44,6 +46,8 @@ export class PhoneQuotes {
   private readonly versions = { US: 1, HK: 1, CN: 1 }
   private readonly budget: StockBudget
   private readonly stockReads = new SharedReads<StockGroup>()
+  private readonly referenceReads = new SharedReads<AShareResult>()
+  private readonly references = new Map<string, { at: number; value: AShareResult }>()
   private readonly currencyReads = new SharedReads<FxSnapshot>()
   private fx?: { value: FxSnapshot; at: number }
   private fxWait = 0
@@ -153,6 +157,17 @@ export class PhoneQuotes {
       items.length === 1
         ? 'stock/' + stockQueryCode(items[0])
         : 'stocks/' + stockGroupCodes(items).join('/')
+    const { raw, end } = await this.requestStock(m, path, signal, now)
+    const packet =
+      items.length === 1
+        ? { results: [parseAShare(items[0], raw, end)], gaps: [] }
+        : parseStockGroup(items, raw, end)
+    for (const value of packet.results) this.cache.set(value.quote.id, { value, at: now })
+    if (packet.results.length) this.versions[m]++
+    return packet
+  }
+
+  private async requestStock(m: Venue, path: string, signal: AbortSignal, now: number) {
     this.budget.reserve(now)
     const response = await nativeGet(path, signal)
     if (response.status === 429 || response.headers.has('Retry-After')) {
@@ -173,13 +188,32 @@ export class PhoneQuotes {
     // that was in flight at the close into a final daily candle.
     const end = Date.now()
     if (!sameStockSession(m, now, end)) throw offline()
-    const packet =
-      items.length === 1
-        ? { results: [parseAShare(items[0], raw, end)], gaps: [] }
-        : parseStockGroup(items, raw, end)
-    for (const value of packet.results) this.cache.set(value.quote.id, { value, at: now })
-    if (packet.results.length) this.versions[m]++
-    return packet
+    return { raw, end }
+  }
+
+  private async reference(id: string, signal: AbortSignal) {
+    const code = referenceCode(id)
+    if (!code) throw unsupported()
+    const now = Date.now()
+    if (!expectedStockSession('US', now)) throw offline()
+    const cached = this.references.get(id)
+    if (
+      cached &&
+      cached.at <= now &&
+      now - cached.at < minute &&
+      sameStockSession('US', cached.at, now)
+    )
+      return cached.value
+    const result = await this.referenceReads.read(id, signal, async (shared) => {
+      const { raw, end } = await this.requestStock('US', 'stock/' + code, shared, now)
+      const value = parseReference(id, raw, end)
+      // Do not expose a security as an investable stock to board() or history.
+      this.references.set(id, { value, at: now })
+      return value
+    })
+    signal.throwIfAborted()
+    if (!sameStockSession('US', now, Date.now())) throw offline()
+    return result
   }
 
   private async currency(signal: AbortSignal) {
@@ -259,7 +293,7 @@ export class PhoneQuotes {
     const crypto = /^\/api\/history\/CRYPTO\/([A-Z0-9]{1,14})\/(1D|1W|1M|3M|1Y)$/.exec(path)
     if (crypto) return this.candles(crypto[1], crypto[2] as HistoryRange, signal)
     const local =
-      /^\/api\/world\/(US|HK|CN)\/(board|stock|stocks|history)\?mode=public&(since|ids)=([A-Za-z0-9._%-]{1,750})$/.exec(
+      /^\/api\/world\/(US|HK|CN)\/(board|stock|stocks|history|reference)\?mode=public&(since|ids)=([A-Za-z0-9._%-]{1,750})$/.exec(
         path,
       )
     if (!local) throw unsupported()
@@ -270,6 +304,7 @@ export class PhoneQuotes {
     if (key !== 'ids') throw unsupported()
     const id = decodeURIComponent(value)
     if (encodeURIComponent(id) !== value) throw unsupported()
+    if (action === 'reference' && market === 'US') return this.reference(id, signal)
     if (action === 'stocks') {
       const group = id.split(',')
       if (group.length < 2 || group.length > 5) throw unsupported()

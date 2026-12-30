@@ -31,7 +31,7 @@ export {
   mainlandCalendar,
   mainlandCalendarStatus,
 } from './session'
-export { stockQueryCode } from './stockSession'
+export { stockQueryCode, referenceCode } from './stockSession'
 export { stockGroupCodes } from './stockGroup'
 export { normalizeQuote } from './normalize'
 export {

@@ -151,9 +151,45 @@ function repeatedBeforeOpen(
   )
 }
 
+// Snapshot exceptions are read-only. A match never changes :security: to
+// :stock: or makes these rows eligible for portfolio valuation or grouped stock queries.
+// See docs/US_COUNTERS.md for the listings and provenance.
+export const referenceSymbols = [
+  'AMX',
+  'BNS',
+  'CHT',
+  'EQNR',
+  'FNV',
+  'ITUB',
+  'NEM',
+  'PBR.A',
+  'TSM',
+  'TT',
+] as const
+
+export function referenceCode(id: string) {
+  const symbol = referenceSymbols.find((ticker) => id === 'NYSE:security:' + ticker + ':USD')
+  return symbol ? 'us' + symbol : undefined
+}
+
+export function parseReference(id: string, raw: unknown, now: number): AShareResult {
+  const ticker = referenceCode(id)
+  if (!ticker) throw new ProviderError('unsupported')
+  return dailySnapshot({ id, market: 'US', currency: 'USD' }, ticker, raw, now)
+}
+
 export function parseAShare(q: Instrument, raw: unknown, now: number): AShareResult {
   const ticker = stockQueryCode(q)
   if (!ticker || q.market === 'CRYPTO') throw new ProviderError('unsupported')
+  return dailySnapshot({ id: q.id, market: q.market, currency: q.currency }, ticker, raw, now)
+}
+
+function dailySnapshot(
+  q: Pick<Instrument, 'id' | 'currency'> & { market: Region },
+  ticker: string,
+  raw: unknown,
+  now: number,
+): AShareResult {
   if (
     !Number.isSafeInteger(now) ||
     now < 1 ||

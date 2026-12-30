@@ -4,6 +4,9 @@ export { parseStockGroup, stockGroupCodes, sameStockSession } from './stockGroup
 export {
   expectedStockSession,
   parseAShare,
+  parseReference,
+  referenceCode,
+  referenceSymbols,
   stockQueryCode,
   type AShareResult,
 } from './stockSession'

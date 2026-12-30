@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { stockQueryCode } from '@marketverse/market-engine/public'
+import { stockQueryCode, referenceSymbols, referenceCode } from '@marketverse/market-engine/public'
 import { quoteFor } from '@marketverse/market-engine'
 import { type StockSnapshot } from '@marketverse/shared'
 import {
@@ -59,6 +59,64 @@ describe('手机公开行情', () => {
     vi.useRealTimers()
   })
 
+  it('只读挂牌保留股类、共用限流，每条报价只在图鉴内显示', async () => {
+    const client = new PhoneQuotes(mockStorage())
+    const signal = new AbortController().signal
+    const ref = (id: string) => stock('US', id).replace('/stock?', '/reference?')
+    const id = 'NYSE:security:PBR.A:USD'
+    const path = ref(id)
+    for (const bad of [
+      ref('NYSE:security:PBR:USD'),
+      ref('NYSE:security:TSM:HKD'),
+      ref('NYSE:security:PBR-A:USD'),
+      ref('NYSE:stock:PBR.A:USD'),
+      ref('NASDAQ:security:TSM:USD'),
+      ref(id + ',' + apple),
+      stock('US', id),
+      path.replace('public', 'sample'),
+      path.replace('/US/', '/HK/'),
+      path.replace('/reference?', '/history?'),
+    ])
+      expect((await client.read(bad, signal)).status, bad).toBe(404)
+    expect(http).not.toHaveBeenCalled()
+    http.mockImplementationOnce(async () =>
+      Response.json({ ...packet, symbol: 'usPBR.A', currency: 'USD' }),
+    )
+    const results = await Promise.all([client.read(path, signal), client.read(path, signal)])
+    for (const response of results)
+      expect(await response.json()).toMatchObject({
+        day: '2026-12-18',
+        quote: { id, mode: 'delayed', price: 108.62 },
+      })
+    expect(http).toHaveBeenCalledTimes(1)
+    expect(http.mock.calls[0][0]).toBe('/__feed/stock/usPBR.A')
+    expect((await client.read(path, signal)).status).toBe(200)
+    expect(client.board('US', 0, at).priced).toBe(0)
+    expect(http).toHaveBeenCalledTimes(1)
+    http.mockImplementationOnce(async () => Response.json({ ...packet, symbol: 'usTSM' }))
+    expect((await client.read(ref('NYSE:security:EQNR:USD'), signal)).status).toBe(503)
+    expect((await client.read(stock('US', apple), signal)).status).toBe(429)
+    vi.setSystemTime(at + 61000)
+    http.mockImplementationOnce(async () => Response.json({ ...packet, symbol: 'usPBR' }))
+    expect((await client.read(path, signal)).status).toBe(503)
+    expect(http).toHaveBeenCalledTimes(3)
+  })
+  it('图鉴的十条美元参考价严格解析为对应只读 ID', async () => {
+    expect(referenceSymbols).toHaveLength(10)
+    for (const symbol of referenceSymbols) {
+      const id = 'NYSE:security:' + symbol + ':USD'
+      const code = referenceCode(id)
+      expect(code).toBe('us' + symbol)
+      http.mockImplementationOnce(async () => Response.json({ ...packet, symbol: code }))
+      const response = await new PhoneQuotes(mockStorage()).read(
+        stock('US', id).replace('/stock?', '/reference?'),
+        new AbortController().signal,
+      )
+      expect(await response.json()).toMatchObject({
+        quote: { id, source: 'AShareAPI · 交易日日线（仅日期）' },
+      })
+    }
+  })
   it('美股开市前的重复日期不覆盖最近收盘，开市后缓存自动失效', async () => {
     const now = Date.parse('2026-12-21T14:29:00Z')
     vi.setSystemTime(now)
@@ -198,7 +256,13 @@ describe('手机公开行情', () => {
     const routes = mobileRoutes()
     expect(phonePairs.size).toBe(48)
     expect(new Set(routes).size).toBe(routes.length)
-    expect(routes.length).toBe(phoneListings.size + phonePairs.size + 2)
+    const regular = new Set(Array.from(phoneListings.values(), stockQueryCode))
+    const extra = referenceSymbols.filter((symbol) => !regular.has('us' + symbol))
+    expect(routes.length).toBe(phoneListings.size + phonePairs.size + 2 + extra.length)
+    for (const symbol of referenceSymbols) {
+      expect(routes).toContain('stock/us' + symbol)
+      expect(phoneListings.has('NYSE:security:' + symbol + ':USD')).toBe(false)
+    }
     for (const market of ['US', 'HK', 'CN'] as const) {
       const board = client.board(market, 0, at)
       expect(board.count).toBeGreaterThanOrEqual(500)

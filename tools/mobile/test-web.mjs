@@ -506,6 +506,31 @@ async function missingStudy() {
   log('缺少可选模型包时，保留行情和原有造型，不写入实景标签')
 }
 
+async function referenceCounter() {
+  const { page, calls } = await open(320, 658)
+  await page.goto('/#landmarks-US')
+  const query = page.getByLabel('搜索公司或排名')
+  await query.fill('TSM')
+  await page.locator('.lm-toggle').click()
+  const card = page.getByTestId('reference-quote')
+  const button = card.getByRole('button')
+  await expect(button).toBeInViewport()
+  await expect(button).toContainText('TSM · 美元')
+  assert.deepEqual(calls, [])
+  await button.click()
+  await expect(card).toContainText('108.62')
+  await expect(card).toContainText('2026-12-18')
+  await expect(card).toContainText('日线收盘')
+  await expect(card.getByRole('img')).toBeVisible()
+  await expect(page.getByTestId('landmark-lookup')).toHaveCount(0)
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+  await button.click()
+  await expect(card).toContainText('108.62')
+  assert.deepEqual(calls, ['stock/usTSM'])
+  await page.close()
+  log('手机图鉴主动核对 TSM，只读挂牌与组合隔离，同一交易日短时复用')
+}
+
 async function landmarkQuote() {
   const { page, calls, table, quoted } = await open(320, 658)
   await page.goto('/#landmarks-US')
@@ -795,6 +820,7 @@ try {
   await offlineStudy()
   await missingStudy()
   await landmarkQuote()
+  await referenceCounter()
   await onboard()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')

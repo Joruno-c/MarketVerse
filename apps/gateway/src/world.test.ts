@@ -12,6 +12,7 @@ import type {
 import { ProviderError } from '@marketverse/market-engine'
 import {
   ashareQuote,
+  referenceQuote,
   ashareGroup,
   cryptoVenues,
   dividendCalendar,
@@ -42,6 +43,7 @@ vi.mock('./exchangeFiles', () => ({ readLocalFile: vi.fn(), readExchangeFiles: v
 vi.mock('@marketverse/market-engine/server', async (load) => ({
   ...(await load<typeof import('@marketverse/market-engine/server')>()),
   ashareQuote: vi.fn(),
+  referenceQuote: vi.fn(),
   ashareGroup: vi.fn(),
   cryptoVenues: vi.fn(),
   krakenHistory: vi.fn(),
@@ -94,6 +96,7 @@ beforeEach(() => {
   vi.setSystemTime(start)
   stockRequest.mockReset()
   vi.mocked(ashareGroup).mockReset()
+  vi.mocked(referenceQuote).mockReset()
   vi.mocked(cryptoVenues).mockReset()
   vi.mocked(dividendCalendar).mockReset()
   vi.mocked(filingReports).mockReset()
@@ -1422,6 +1425,80 @@ describe('按公开目录核验延迟快照和跟踪成交', () => {
   })
 })
 
+describe('只读美股挂牌参考价', () => {
+  const id = 'NYSE:security:EQNR:USD'
+  const item: WorldItem = {
+    ...asset('EQNR'),
+    id,
+    name: 'Equinor ASA',
+    exchange: 'NYSE',
+    category: '其他挂牌证券',
+    kind: 'security',
+  }
+  const path = '/api/world/US/reference?mode=public&ids=' + encodeURIComponent(id)
+  const snap = {
+    quote: {
+      ...quote(id, 14),
+      timestamp: '2026-12-11T00:00:00.000Z',
+      source: 'AShareAPI · 交易日日线（仅日期）',
+    },
+    day: '2026-12-11',
+    history: history(),
+  }
+  it('只接受当前公开目录的核对记录，复用请求且不能通过普通股票接口访问', async () => {
+    const { call, opened } = setup({ book: async () => book([item]) })
+    expect((await call(path)).status).not.toBe(200)
+    await opened()
+    for (const bad of [
+      path.replace('reference', 'stock'),
+      path.replace('reference', 'personal'),
+      path.replace('reference', 'intraday'),
+      path.replace('public', 'sample'),
+      path.replace('public', 'east'),
+      path.replace('security', 'stock'),
+      path.replace('NYSE', 'NASDAQ'),
+      path.replace('/US/', '/HK/'),
+      path + ',' + encodeURIComponent(id),
+    ])
+      expect((await call(bad)).status, bad).not.toBe(200)
+    expect(referenceQuote).not.toHaveBeenCalled()
+    vi.mocked(referenceQuote).mockResolvedValue(snap)
+    const replies = await Promise.all([call(path), call(path)])
+    for (const r of replies)
+      expect(r).toMatchObject({ status: 200, body: { day: snap.day, quote: { id, price: 14 } } })
+    expect(referenceQuote).toHaveBeenCalledOnce()
+    expect(ashareQuote).not.toHaveBeenCalled()
+  })
+  it('目录更换名称、市场、股类或同日冲突均不能外查', async () => {
+    for (const changed of [
+      { name: 'Equinor Other' },
+      { symbol: 'EQN' },
+      { ref: 'EQN' },
+      { exchange: 'NASDAQ' },
+      { kind: 'stock' as const },
+      { currency: 'CNY' as const },
+      { usGap: { date: snap.day, reason: 'conflict' as const, source: 'AlphaDojo' as const } },
+    ]) {
+      const { call, opened } = setup({ book: async () => book([{ ...item, ...changed }]) })
+      await opened()
+      expect((await call(path)).status).not.toBe(200)
+    }
+    expect(referenceQuote).not.toHaveBeenCalled()
+  })
+  it('回包更换 ID 或日期时保留缺价', async () => {
+    for (const bad of [
+      { ...snap, day: '2026-12-10' },
+      { ...snap, quote: { ...snap.quote, id: 'NYSE:security:TSM:USD' } },
+      { ...snap, quote: { ...snap.quote, mode: 'live' as const } },
+      { ...snap, quote: { ...snap.quote, timestamp: '2026-12-10T00:00:00.000Z' } },
+    ]) {
+      const { call, opened } = setup({ book: async () => book([item]) })
+      await opened()
+      vi.mocked(referenceQuote).mockResolvedValueOnce(bad)
+      expect((await call(path)).status).toBe(503)
+    }
+  })
+})
 describe('主动合查公开日线', () => {
   const a = asset('AAA'),
     b = asset('BBB')

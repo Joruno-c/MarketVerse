@@ -182,6 +182,92 @@ test('从市值快照查价时不替换旧挂牌，也不会向只读证券提�
   await expect(page.getByTestId('landmark-detail')).toContainText('仅供查看市值快照')
   await expect(page.getByTestId('landmark-lookup')).toHaveCount(0)
 })
+test('只有主动查阅才联网，查看纽约只读挂牌后更换公司不串价', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-18T21:12:00Z'))
+  const requests: string[] = []
+  const item = {
+    market: 'US',
+    kind: 'security',
+    name: 'Equinor ASA',
+    id: 'NYSE:security:EQNR:USD',
+    sector: '其他证券',
+    category: '其他挂牌证券',
+    exchange: 'NYSE',
+    symbol: 'EQNR',
+    currency: 'USD',
+    ref: 'EQNR',
+  }
+  let bad = false
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    requests.push(url.pathname)
+    if (url.pathname === '/api/world/US/board')
+      return route.fulfill({
+        json: {
+          items: [item],
+          market: 'US',
+          source: '测试挂牌',
+          asOf: '2026-12-18T00:00:00.000Z',
+          notes: [],
+          count: 1,
+          reset: true,
+          cursor: 1,
+          loading: false,
+          classified: 0,
+          priced: 0,
+          canHistory: false,
+          canRefresh: false,
+        },
+      })
+    if (url.pathname === '/api/world/US/reference') {
+      expect(url.searchParams.get('ids')).toBe(item.id)
+      expect(url.searchParams.get('mode')).toBe('public')
+      return route.fulfill({
+        json: {
+          day: '2026-12-18',
+          quote: {
+            id: bad ? 'NYSE:security:TSM:USD' : item.id,
+            timestamp: '2026-12-18T00:00:00.000Z',
+            source: 'AShareAPI · 交易日日线（仅日期）',
+            price: 28.12,
+            mode: 'delayed',
+          },
+          history: {
+            priceBars: [
+              { time: Date.parse('2026-12-17') / 1000, close: 28.06 },
+              { time: Date.parse('2026-12-18') / 1000, close: 28.12 },
+            ],
+          },
+        },
+      })
+    }
+    return route.abort()
+  })
+  await page.goto('/?renderer=cpu#landmarks-US')
+  const search = page.getByLabel('搜索公司或排名')
+  await search.fill('EQNR')
+  const card = page.getByTestId('reference-quote')
+  await expect(card).toContainText('EQNR · 美元')
+  await expect(page.getByTestId('landmark-lookup')).toHaveCount(0)
+  expect(requests).toEqual([])
+  await card.getByRole('button').click()
+  await expect(card).toContainText('28.12')
+  await expect(card).toContainText('日线收盘')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/28.06.+28.12/)
+  expect(requests.filter((r) => r.endsWith('reference'))).toHaveLength(1)
+  bad = true
+  await card.getByRole('button').click()
+  await expect(card).toContainText('未能核对')
+  await expect(card).not.toContainText('28.12')
+  await search.fill('TSM')
+  await expect(card).toContainText('TSM · 美元')
+  await expect(card).not.toContainText('未能核对')
+  expect(
+    requests.every((path) => path === '/api/world/US/board' || path === '/api/world/US/reference'),
+  ).toBe(true)
+  expect(requests.filter((r) => r.endsWith('reference'))).toHaveLength(2)
+})
+
 async function visit(page: Page) {
   const link = page.getByTestId('landmarks')
   if (!(await link.isVisible())) await page.locator('.rail-more').click()

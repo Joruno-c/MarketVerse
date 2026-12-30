@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { referenceCode } from '@marketverse/market-engine'
 import { ArrowRight, Bot, Landmark, SendHorizontal } from 'lucide-react'
 import { Modal } from '../Controls'
 import { landmarkGuide, type LandmarkGuide } from '../landmarkGuide'
@@ -98,11 +99,17 @@ function explain(move: Move, q?: Stop): Answer {
               '通过「返回市值 500」回到当前街区。',
             command: 'lookup',
           }
-        : {
-            heading: '这条记录只供参观',
-            text: '该挂牌未接入单股查询。不会用另一股类、同名公司或历史市值代替最新股价。',
-            command: 'inspect',
-          }
+        : referenceCode(q.id) === 'us' + q.symbol
+          ? {
+              heading: q.symbol + ' · 只读挂牌',
+              text: '在图鉴里点「查挂牌参考价」，就能核对同一只证券的美元报价和日期。盘中数据会单独标明。这里的价格不会计入投资组合。',
+              command: 'inspect',
+            }
+          : {
+              heading: '这条记录只供参观',
+              text: '该挂牌未接入单股查询。不会用另一股类、同名公司或历史市值代替最新股价。',
+              command: 'inspect',
+            }
     case 'unknown':
       return {
         heading: '还没找到匹配项',

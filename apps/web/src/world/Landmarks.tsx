@@ -6,7 +6,8 @@ import {
   switchLandmarks,
 } from '../marketReturn'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { investable } from '@marketverse/market-engine'
+import { investable, referenceCode } from '@marketverse/market-engine'
+import { ReferenceQuote } from './ReferenceQuote'
 import { stockQueryCode } from '@marketverse/market-engine/public'
 import { matchesInstrument, type Instrument } from '@marketverse/shared'
 import { phoneBuild } from '../phone/runtime'
@@ -170,6 +171,8 @@ function View({
           <small>{phoneBuild ? '按需查询' : '联网'}</small>
           <ChevronRight size={14} aria-hidden />
         </button>
+      ) : referenceCode(q.id) === 'us' + q.symbol && q.market === 'US' && q.exchange === 'NYSE' ? (
+        <ReferenceQuote key={q.id} id={q.id} symbol={q.symbol} />
       ) : (
         <p className="lm-note lm-readonly">仅供查看市值快照，未接入单股查询。</p>
       )}

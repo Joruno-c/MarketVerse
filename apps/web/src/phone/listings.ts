@@ -1,6 +1,6 @@
 import { topCompanies } from '@marketverse/city-engine/rankings'
 import { investable, quotes } from '@marketverse/market-engine'
-import { stockQueryCode } from '@marketverse/market-engine/public'
+import { stockQueryCode, referenceSymbols } from '@marketverse/market-engine/public'
 import { matchesInstrument, type Instrument } from '@marketverse/shared'
 
 // Reuse checked catalogue identities, never the demonstration prices, cap,
@@ -47,7 +47,10 @@ export const phonePairs = new Map(
 
 export function mobileRoutes() {
   return [
-    ...new Set([...phoneListings.values()].map((i) => 'stock/' + stockQueryCode(i))),
+    ...new Set([
+      ...[...phoneListings.values()].map((i) => 'stock/' + stockQueryCode(i)),
+      ...referenceSymbols.map((symbol) => 'stock/us' + symbol),
+    ]),
     ...[...phonePairs.keys()].map((symbol) => 'ohlc/' + symbol),
     'ecb',
     'frankfurter',

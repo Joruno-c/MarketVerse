@@ -519,6 +519,12 @@ export const readStockGroup = (market: Market, ids: string[], signal: AbortSigna
     signal,
   )
 
+// Read-only NYSE listings never enter the stock cache, watchlist, or ledger.
+export const referenceSnapshot = (id: string, signal: AbortSignal) =>
+  local<import('@marketverse/shared').StockSnapshot>(
+    base('US', 'public', 'reference') + '&ids=' + encodeURIComponent(id),
+    signal,
+  )
 export async function stockSnapshot(item: WorldItem, source: WorldSource, signal: AbortSignal) {
   const result = await local<import('@marketverse/shared').StockSnapshot>(
     base(item.market, source, 'stock') + '&ids=' + encodeURIComponent(item.id),

@@ -15,7 +15,14 @@ export { fetchFx } from './fx'
 export { checkSnapshots } from './world/marketCheck'
 export { PersonalQuotes } from './world/personalStock'
 export { sameStockSession } from '../stockGroup'
-export { expectedStockSession, ashareQuote, ashareGroup, type AShareResult } from './world/ashare'
+export { reviewedCounter } from './world/usReference'
+export {
+  expectedStockSession,
+  ashareQuote,
+  ashareGroup,
+  referenceQuote,
+  type AShareResult,
+} from './world/ashare'
 
 export { parseQuoteFile, QuoteFileError } from './world/quoteFile'
 

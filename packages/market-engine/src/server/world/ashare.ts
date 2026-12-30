@@ -1,7 +1,13 @@
 import type { Instrument } from '@marketverse/shared'
 import { ProviderError } from '../../provider'
 import { MINUTE } from '../../session'
-import { parseAShare, stockQueryCode, type AShareResult } from '../../stockSession'
+import {
+  parseAShare,
+  parseReference,
+  referenceCode,
+  stockQueryCode,
+  type AShareResult,
+} from '../../stockSession'
 import { parseStockGroup, stockGroupCodes } from '../../stockGroup'
 import { positive, record, worldJson } from './usTransport'
 
@@ -45,6 +51,12 @@ async function query(ticker: string, request: typeof fetch, now: number): Promis
     if (e instanceof ProviderError) throw e
     throw new ProviderError('offline')
   }
+}
+
+export async function referenceQuote(id: string, request: typeof fetch, now: number) {
+  const ticker = referenceCode(id)
+  if (!ticker) throw new ProviderError('unsupported')
+  return parseReference(id, await query(ticker, request, now), now)
 }
 
 export async function ashareQuote(
