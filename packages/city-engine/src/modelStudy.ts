@@ -1,3 +1,4 @@
+import { paving, furnish } from './studyPlaza'
 import { studySilhouettes } from './studyDepth'
 import { Facades } from './liteFacades'
 import { home, projection, visible } from './liteProjection'
@@ -55,6 +56,7 @@ export function paintStudy(
     grade: 0,
     luxury: 0,
   }
+  const plaza = !!frame && frame !== 'roof'
   const p: CityProps = {
     towers: [tower],
     scene: source.market,
@@ -66,7 +68,7 @@ export function paintStudy(
     panel: false,
     reverse: false,
     photo: true,
-    hideMarks: !marks,
+    hideMarks: !marks || plaza,
     onSelect: () => {},
   }
   const f = projection(w, h, p, studyEye(step, aerial, frame))
@@ -125,7 +127,12 @@ export function paintStudy(
       ctx.lineWidth = frame ? 3 : 2
       ctx.stroke()
     }
+    if (plaza) {
+      paving(ctx, f)
+      furnish(ctx, f, tower, false, marks)
+    }
     painter.draw(ctx, f, visible(f), studySilhouettes(canvas))
+    if (plaza) furnish(ctx, f, tower, true, marks)
   } finally {
     painter.dispose()
     ctx.restore()

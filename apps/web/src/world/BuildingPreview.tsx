@@ -14,7 +14,7 @@ import { EditionSwitch } from './BuildingComparison'
 import './BuildingCloseup.css'
 
 type Description = { tower: Tower; title: string }
-type View = { step: number; aerial: boolean; day: boolean; marks: boolean }
+type View = { step: number; aerial: boolean; day: boolean; marks?: boolean }
 
 export default function Preview({ tower, title }: Description) {
   const [snapshot, expand] = useState<View>()
@@ -103,7 +103,7 @@ export function Closeup({
             {design?.inspiration && <p>{design.inspiration}</p>}
           </section>
           <p className="study-hint">
-            横向拖动可旋转。特写使用统一高度，切换造型不改变街区。楼高和涨跌请回街区查看。
+            横向拖动可旋转。切到基座看看入口和楼牌。特写使用统一高度，楼高和涨跌请回街区查看。
           </p>
         </div>
       </div>
@@ -126,8 +126,11 @@ function Study(
   const [step, turn] = useState(initial?.step ?? 0)
   const [aerial, setAerial] = useState(initial?.aerial ?? false)
   const [day, setDay] = useState(initial?.day ?? true)
-  const [marks, setMarks] = useState(initial?.marks ?? false)
+  // Leave the small model and rooftop clear by default. Respect an
+  // explicit choice to hide (or show) the sign before opening the study.
+  const [preference, setMarks] = useState(initial?.marks)
   const [frame, selectFrame] = useState<StudyFrame>('whole')
+  const marks = preference ?? (!!initial && frame !== 'roof')
   const focus = (v: StudyFrame | 'aerial') => {
     selectFrame(v === 'aerial' ? 'whole' : v)
     setAerial(v === 'aerial')
@@ -317,7 +320,8 @@ function Study(
             (initial ? '，' + pose : aerial ? '，俯看' : '，立面') +
             '，已旋转 ' +
             step * 45 +
-            ' 度'
+            ' 度' +
+            (initial && marks && frame !== 'roof' ? '，入口楼牌可见' : '')
           }
           role="img"
         />
@@ -331,7 +335,7 @@ function Study(
             aria-label="打开建筑特写"
             onClick={(e) => {
               e.currentTarget.focus({ preventScroll: true })
-              props.onExpand({ step, day, marks, aerial })
+              props.onExpand({ step, day, marks: preference, aerial })
             }}
           >
             <Maximize2 size={16} />

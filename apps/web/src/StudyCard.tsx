@@ -4,7 +4,7 @@ import { Maximize2 } from 'lucide-react'
 import { Closeup } from './world/BuildingPreview'
 import { modelTitle, paintStudy, useStudyModels, type Tower } from '@marketverse/city-engine'
 
-const nightView = { step: 0, aerial: false, day: false, marks: false }
+const nightView = { step: 0, aerial: false, day: false }
 
 // One still, no animation or second WebGL context. Quotes and market
 // movements must not repaint a sample whose scale and colour are fixed.

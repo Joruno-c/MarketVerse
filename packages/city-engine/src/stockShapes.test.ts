@@ -3,6 +3,7 @@ import { matchesInstrument } from '@marketverse/shared'
 import { beforeAll, expect, it } from 'vitest'
 import { prepareStudyModels } from './studyModels'
 import { studyEye } from './modelStudy'
+import { plaquePlane } from './studyPlaza'
 import { projection } from './liteProjection'
 import type { CityProps } from './City'
 import { building, courtyardRatio, curveFlag, surfaces, type Piece } from './architecture'
@@ -188,6 +189,42 @@ it('所有挂牌在特写的八个方向可见，完整视角保留地台，近�
     }
   }
   expect(total).toBe(1590 * 2)
+})
+
+it('入口牌投影的八个方向不镜像、不退化、不出界，旋转一周后回到原位', () => {
+  const p = { panel: false, towers: [] as Tower[] } as CityProps
+  for (const view of ['whole', 'aerial', 'base'] as const) {
+    const make = (step: number) =>
+      plaquePlane(
+        projection(
+          860,
+          860,
+          p,
+          studyEye(step, view === 'aerial', view === 'aerial' ? 'whole' : view),
+        ),
+      )
+    const orientations = new Set<string>()
+    for (let step = 0; step < 8; step++) {
+      const { origin, across, down, far, side } = make(step)
+      const dx = across.x - origin.x,
+        dy = across.y - origin.y
+      const area = dx * (down.y - origin.y) - dy * (down.x - origin.x)
+      expect(area).toBeGreaterThan(1250)
+      expect(far.x - down.x).toBeCloseTo(dx, 6)
+      expect(far.y - down.y).toBeCloseTo(dy, 6)
+      orientations.add([side.x, side.z].join(','))
+      for (const v of [origin, across, down, far]) {
+        expect(v.x).toBeGreaterThan(10)
+        expect(v.x).toBeLessThan(850)
+        expect(v.y).toBeGreaterThan(10)
+        expect(v.y).toBeLessThan(850)
+      }
+      const turn = make(step + 8)
+      expect(turn.origin.x).toBeCloseTo(origin.x, 5)
+      expect(turn.origin.y).toBeCloseTo(origin.y, 5)
+    }
+    expect(orientations.size).toBe(4)
+  }
 })
 
 function inBore(ring: Piece, other: Piece) {
