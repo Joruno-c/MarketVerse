@@ -22,6 +22,9 @@ import { lagoonStudies } from './lagoonSites'
 import { hearthStudies } from './hearthSites'
 import { meridianStudies } from './meridianSites'
 import { solsticeStudies } from './solsticeSites'
+import { terraceStudies } from './terraceSites'
+import { meadowStudies } from './meadowSites'
+import { breakwaterStudies } from './breakwaterSites'
 // Additional studies for issuers that already have a product-inspired design.
 // Kept out of the base directory so existing portfolio cities retain their look.
 const asiaAlternate = {
@@ -1780,6 +1783,9 @@ export function isQuayStudiesPlan(key: string): key is QuayStudiesPlan {
 }
 
 export const secondSite = {
+  ...breakwaterStudies,
+  ...meadowStudies,
+  ...terraceStudies,
   ...solsticeStudies,
   ...meridianStudies,
   ...hearthStudies,

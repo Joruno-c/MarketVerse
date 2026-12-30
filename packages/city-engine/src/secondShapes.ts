@@ -59,6 +59,12 @@ import { meridianShape } from './meridianShapes'
 import { isMeridianStudiesPlan } from './meridianSites'
 import { solsticeShape } from './solsticeShapes'
 import { isSolsticeStudiesPlan } from './solsticeSites'
+import { terraceShape } from './terraceShapes'
+import { isTerraceStudiesPlan } from './terraceSites'
+import { meadowShape } from './meadowShapes'
+import { isMeadowStudiesPlan } from './meadowSites'
+import { breakwaterShape } from './breakwaterShapes'
+import { isBreakwaterStudiesPlan } from './breakwaterSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -121,6 +127,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isHearthStudiesPlan(plan)) return hearthShape(plan, model)
   if (isMeridianStudiesPlan(plan)) return meridianShape(plan, model)
   if (isSolsticeStudiesPlan(plan)) return solsticeShape(plan, model)
+  if (isTerraceStudiesPlan(plan)) return terraceShape(plan, model)
+  if (isMeadowStudiesPlan(plan)) return meadowShape(plan, model)
+  if (isBreakwaterStudiesPlan(plan)) return breakwaterShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
