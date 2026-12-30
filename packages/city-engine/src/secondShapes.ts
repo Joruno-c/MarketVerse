@@ -65,6 +65,12 @@ import { meadowShape } from './meadowShapes'
 import { isMeadowStudiesPlan } from './meadowSites'
 import { breakwaterShape } from './breakwaterShapes'
 import { isBreakwaterStudiesPlan } from './breakwaterSites'
+import { alleyShape } from './alleyShapes'
+import { isAlleyStudiesPlan } from './alleySites'
+import { cobaltShape } from './cobaltShapes'
+import { isCobaltStudiesPlan } from './cobaltSites'
+import { voyageShape } from './voyageShapes'
+import { isVoyageStudiesPlan } from './voyageSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -130,6 +136,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isTerraceStudiesPlan(plan)) return terraceShape(plan, model)
   if (isMeadowStudiesPlan(plan)) return meadowShape(plan, model)
   if (isBreakwaterStudiesPlan(plan)) return breakwaterShape(plan, model)
+  if (isAlleyStudiesPlan(plan)) return alleyShape(plan, model)
+  if (isCobaltStudiesPlan(plan)) return cobaltShape(plan, model)
+  if (isVoyageStudiesPlan(plan)) return voyageShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
