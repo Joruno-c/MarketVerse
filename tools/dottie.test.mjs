@@ -31,6 +31,8 @@ import {
   intelBatchBlocks,
   intelSmallBlocks,
   intelSmallJob,
+  intelPollBlocks,
+  intelPollJob,
   intelPromptBlocks,
   intelPromptJob,
   intelThreadBlocks,
@@ -257,7 +259,7 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
 
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
+  for (const name of ['poll', 'prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
     assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))
@@ -288,6 +290,60 @@ test('Intel 完成文件校验后，每题四组交错配对，首题和后续�
     assert.equal(modes[0], modes[3])
     assert.equal(modes[1], modes[2])
     assert.notEqual(modes[0], modes[1])
+  }
+})
+
+test('Intel 线程等待实验保持输入、线程、文件、答案格式和所有非实验设置不变', () => {
+  const modes = {
+    current: ['0', '0'],
+    decodePoll: ['1', '0'],
+    promptPoll: ['0', '1'],
+    bothPoll: ['1', '1'],
+  }
+  assert.equal(intelPollBlocks.length, 4)
+  for (const row of intelPollBlocks) {
+    assert.deepEqual([...row].sort(), Object.keys(modes).sort())
+    for (const i of row.keys())
+      assert.equal(new Set(intelPollBlocks.map((group) => group[i])).size, 4)
+  }
+  const job = {
+    args: [
+      '--poll',
+      '0',
+      '--poll-batch',
+      '0',
+      '--threads',
+      '3',
+      '--threads-batch',
+      '3',
+      '--batch-size',
+      '512',
+      '--ubatch-size',
+      '128',
+      '--json-schema',
+      '{}',
+    ],
+    stdin: '模拟行情\n',
+    env: { VECLIB_MAXIMUM_THREADS: '3' },
+  }
+  const original = globalThis.structuredClone(job)
+  for (const [mode, [decode, prompt]] of Object.entries(modes)) {
+    const trial = intelPollJob(job, mode)
+    assert.deepEqual(trial, {
+      ...original,
+      args: ['--poll', decode, '--poll-batch', prompt, ...original.args.slice(4)],
+    })
+    assert.deepEqual(job, original)
+  }
+  assert.throws(() => intelPollJob(job, 'external'))
+  for (const key of ['--poll', '--poll-batch']) {
+    const i = job.args.indexOf(key)
+    for (const args of [
+      [...job.args, key, '0'],
+      job.args.filter((v) => v !== key),
+      job.args.map((v, j) => (j === i + 1 ? '1' : v)),
+    ])
+      assert.throws(() => intelPollJob({ ...job, args }, 'decodePoll'))
   }
 })
 

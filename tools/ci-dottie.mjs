@@ -355,6 +355,25 @@ export function intelPromptJob(job, mode, slots = availableParallelism()) {
   return trial
 }
 
+// Intel CPU workers normally go to sleep at the barrier. Exercise the
+// smallest non-zero poll budget on each side independently. Do not change
+// process priority, the number of threads, or the answer format.
+const pollModes = ['current', 'decodePoll', 'bothPoll', 'promptPoll']
+export const intelPollBlocks = intelBlocks.map((row) =>
+  row.map((mode) => pollModes[intelBlocks[0].indexOf(mode)]),
+)
+export function intelPollJob(job, mode) {
+  assert(pollModes.includes(mode))
+  const trial = intelBatchJob(job, 'current')
+  for (const key of ['--poll', '--poll-batch']) {
+    const i = trial.args.indexOf(key)
+    assert(i >= 0 && i === trial.args.lastIndexOf(key) && trial.args[i + 1] === '0')
+    if (mode === 'bothPoll' || mode === (key === '--poll' ? 'decodePoll' : 'promptPoll'))
+      trial.args[i + 1] = '1'
+  }
+  return trial
+}
+
 // Qwen3 0.6B on Intel selected the first option for a free-ranking
 // question when the experiment constrained JSON whitespace. Preserve the
 // full object schema and every prompt byte across all supported trials.
@@ -498,7 +517,7 @@ function verifyClaims(answer, input) {
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
   assert(
-    ['1', 'batch', 'small', 'threads', 'warm', 'prompt'].includes(value),
+    ['1', 'batch', 'small', 'threads', 'warm', 'prompt', 'poll'].includes(value),
     '未识别的 Intel 参数实验',
   )
   return value
@@ -773,7 +792,8 @@ async function compareNative() {
   const threadStudy = studyMode === 'threads'
   const batchStudy = smallStudy || studyMode === 'batch'
   const promptStudy = studyMode === 'prompt'
-  const focusStudy = batchStudy || threadStudy || promptStudy
+  const pollStudy = studyMode === 'poll'
+  const focusStudy = batchStudy || threadStudy || promptStudy || pollStudy
   if (studyMode === 'warm') {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePrepared({
@@ -785,19 +805,22 @@ async function compareNative() {
     })
   } else if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
-    const blocks = promptStudy
-      ? intelPromptBlocks
-      : threadStudy
-        ? intelThreadBlocks
-        : smallStudy
-          ? intelSmallBlocks
-          : batchStudy
-            ? intelBatchBlocks
-            : intelBlocks
+    const blocks = pollStudy
+      ? intelPollBlocks
+      : promptStudy
+        ? intelPromptBlocks
+        : threadStudy
+          ? intelThreadBlocks
+          : smallStudy
+            ? intelSmallBlocks
+            : batchStudy
+              ? intelBatchBlocks
+              : intelBlocks
     const trialPolicy = (mode) => ({
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
+        if (pollStudy) return intelPollJob(job, mode)
         if (promptStudy) return intelPromptJob(job, mode)
         if (threadStudy) return intelThreadJob(job, mode)
         if (smallStudy) return input[candleFocus] ? intelSmallJob(job, mode) : job
@@ -871,7 +894,10 @@ async function compareNative() {
       const runtime = new LocalRuntime(policy)
       try {
         const cases =
-          promptStudy || threadStudy || (smallStudy && (mode === 'current' || mode === 'tile8'))
+          pollStudy ||
+          promptStudy ||
+          threadStudy ||
+          (smallStudy && (mode === 'current' || mode === 'tile8'))
             ? candleCases
             : intelExamples
         for (const [name, example] of Object.entries(cases)) {
@@ -896,7 +922,11 @@ async function compareNative() {
               ...(promptStudy && {
                 attention: trial.args.includes('--flash-attn') ? 'off' : 'default',
               }),
-              ...((threadStudy || promptStudy) && {
+              ...(pollStudy && {
+                poll: Number(trial.args[trial.args.indexOf('--poll') + 1]),
+                pollBatch: Number(trial.args[trial.args.indexOf('--poll-batch') + 1]),
+              }),
+              ...((threadStudy || promptStudy || pollStudy) && {
                 decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
                 promptThreads: Number(trial.args[trial.args.indexOf('--threads-batch') + 1]),
                 libraryLimit: Number(trial.env.VECLIB_MAXIMUM_THREADS),
