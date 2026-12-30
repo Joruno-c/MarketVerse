@@ -297,13 +297,20 @@ export function forumShape(plan: ForumStudiesPlan, model: SiteParts) {
           for (const y of [0.566, 0.701]) belt(y, 0.084, 0.09, { ...p, ...stone, round: true })
         }
       }
-      for (const i of simple ? [2] : [0, 1, 2])
-        part(0.78 + i * 0.086, 0.805 + i * 0.086, 0.121 + 0.101 * i, 0.121 + 0.101 * i, {
+      for (const i of simple ? [2] : [0, 1, 2]) {
+        const size = 0.121 + 0.101 * i
+        if (!simple)
+          part(0.783 + i * 0.086, 0.802 + i * 0.086, size * 0.87, 0.021, {
+            ...at(0.201, 0.137),
+            ...metal,
+          })
+        part(0.78 + i * 0.086, 0.805 + i * 0.086, size, size, {
           ...at(0.201, 0.137),
           ...blue,
           round: true,
-          ring: true,
+          ...(simple ? {} : { ring: true }),
         })
+      }
       return
     }
     case 'SPG': {

@@ -130,7 +130,7 @@ export function crownShape(plan: CrownStudiesPlan, model: SiteParts) {
         }
       }
       part(0, 0.314, 0.543, 0.179, { ...at(0, 0.264), ...glass, cap: s.vent })
-      part(0.225, 0.278, 0.698, 0.074, { ...at(0, 0.083, 2), ...red })
+      part(0.225, 0.278, 0.698, simple ? 0.224 : 0.074, { ...at(0, 0.083, 2), ...red })
       if (!simple) part(0.228, 0.277, 0.063, 0.499, { ...at(0.029, 0.052, 2), ...red })
       return
     }
@@ -421,10 +421,10 @@ export function crownShape(plan: CrownStudiesPlan, model: SiteParts) {
       }
       for (const y of [0.44, 0.859]) part(y, y + 0.062, 0.392, 0.124, { ...at(0, 0, 2), ...metal })
       for (const y of [0.191, 0.303])
-        part(y, y + 0.06, 0.291, 0.786, { ...at(0, 0, 2), ...(y > 0.2 ? lattice : stone) })
+        part(y, y + 0.06, 0.339, 0.786, { ...at(0, 0, 2), ...(y > 0.2 ? lattice : stone) })
       if (!simple) {
         part(0, 0.029, 0.781, 0.682, { ...at(0, 0, 0), ...pool })
-        for (const n of signs) part(0.049, 0.198, 0.562, 0.084, { ...at(0, n * 0.224), ...metal })
+        for (const n of signs) part(0.026, 0.198, 0.562, 0.084, { ...at(0, n * 0.224), ...metal })
       }
       return
     }

@@ -105,7 +105,7 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
         belt(h - 0.053, w + 0.026, d + 0.031, { ...group, ...ivory })
       }
       if (!simple) {
-        part(0.079, 0.18, 0.18, 0.163, { ...at(0.021, -0.035), ...planted, round: true })
+        part(0.071, 0.18, 0.18, 0.163, { ...at(0.021, -0.035), ...planted, round: true })
         part(0.276, 0.332, 0.095, 0.369, { x: 0.265, z: -0.086, ...amber })
       }
       break
@@ -359,7 +359,7 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
           for (const f of [0.062, 0.163, 0.257])
             part(0.144, 0.976, 0.021, 0.651, { ...metal, x: sign * f })
       }
-      part(0.128, 0.856, 0.419, 0.054, { ...at(0, 0.299), ...clear })
+      part(0.103, 0.856, 0.419, 0.054, { ...at(0, 0.299), ...clear })
       belt(0.899, 0.692, 0.664, ivory)
       break
     }
@@ -434,7 +434,7 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
           part(0.46, 0.686, 0.087, 0.733, { ...clear, ...at(sign * 0.176 - 0.099, -0.04, 2) })
         for (const y of [0.45, 0.723, 0.929])
           belt(y, 0.207, 0.209, { ...at(0.346, 0.206), ...ivory, round: true })
-        part(0.17, 0.299, 0.138, 0.144, { ...at(0.35, -0.222), round: true, ...pond })
+        part(0.114, 0.299, 0.138, 0.144, { ...at(0.35, -0.222), round: true, ...pond })
       }
       break
     }

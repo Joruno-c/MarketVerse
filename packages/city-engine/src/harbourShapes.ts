@@ -295,7 +295,7 @@ export function harbourShape(plan: HarbourStudiesPlan, model: SiteParts) {
       for (const i of [0, 1, 2]) {
         const y = 0.284 + i * 0.233
         part(y, y + 0.171, 0.059, 0.163, {
-          ...at(0.226, -0.069, 2),
+          ...at(simple ? 0.191 : 0.226, -0.069, 2),
           ...ivory,
           profile: taper(0.794, 0.83),
         })
@@ -536,7 +536,7 @@ export function harbourShape(plan: HarbourStudiesPlan, model: SiteParts) {
           profile: taper(0.604),
         })
         for (const i of [-1, 0, 1])
-          part(0.007, 0.262, 0.019, 0.019, { ...at(0.005 + 0.065 * i, 0.258, 3), ...amber })
+          part(0, 0.264, 0.019, 0.019, { ...at(0.005 + 0.065 * i, 0.258, 3), ...amber })
       }
       return
     }

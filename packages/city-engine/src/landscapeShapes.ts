@@ -275,7 +275,7 @@ export function landscapeShape(plan: LandscapeStudiesPlan, model: SiteParts) {
         part(0, 0.109, 0.264, 0.194, { ...at(0, 0.353, 2), skin: s.lobby })
         for (const x of signs) {
           part(0.182, 0.874, 0.033, 0.58, { ...at(0.28 * x), ...metal })
-          part(0.913, 0.961, 0.042, 0.044, { ...at(0.247 * x, 0.187, 3), ...planted })
+          part(0.911, 0.961, 0.042, 0.044, { ...at(0.247 * x, 0.187, 3), ...planted })
         }
         for (const y of [0.227, 0.447, 0.621, 0.794]) belt(y, 0.607, 0.568, rail)
         part(0.288, 0.337, 0.679, 0.123, { ...at(0, 0.309, 2), ...amber, cap: s.solid })

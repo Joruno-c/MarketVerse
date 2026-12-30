@@ -50,16 +50,21 @@ export function estuaryShape(plan: EstuaryStudiesPlan, model: SiteParts) {
     case '3228.HK': {
       const p = at(0, -0.041)
       part(0, 0.347, 0.507, 0.478, { ...p, ...lattice })
-      for (const i of simple ? [0, 2] : [0, 1, 2]) {
-        const h = 0.345 + i * 0.092
-        part(h, h + 0.052, 0.623, 0.593, { ...p, ...planted, ring: true })
-      }
+      if (simple) part(0.345, 0.581, 0.623, 0.593, { ...p, ...planted, ring: true })
+      else
+        for (const i of [0, 1, 2]) {
+          const h = 0.345 + i * 0.092
+          part(h, h + 0.052, 0.623, 0.593, { ...p, ...planted, ring: true })
+        }
+      // The drill is suspended over the bore. Keep both uprights and the
+      // crossbeam even at a distance instead of resting on the hollow core.
+      for (const n of signs) part(0.34, 0.883, 0.042, 0.054, { ...at(0.221 * n, -0.154), ...metal })
+      part(0.81, 0.889, 0.509, 0.174, { ...at(0, -0.098), ...lattice })
       part(0.493, 1, 0.125, 0.128, { ...p, ...metal, round: true, profile: flare(0.264) })
       if (!simple)
         for (const n of signs) {
           part(0.563, 0.594, 0.049, 0.199, { ...at(n * 0.209, -0.028), ...amber })
           part(0.565, 0.596, 0.116, 0.041, { ...at(n * 0.25, 0.083), ...amber })
-          part(0.347, 0.532, 0.042, 0.054, { ...at(0.221 * n, -0.232), ...metal })
         }
       return
     }
@@ -106,7 +111,7 @@ export function estuaryShape(plan: EstuaryStudiesPlan, model: SiteParts) {
       for (const n of signs) {
         const q = at(0.128 * n, 0.193 + 0.06 * n, 1.19 + 0.168 * n),
           h = 0.79 - 0.139 * n
-        part(0.064, h * 0.631, 0.417, 0.12, {
+        part(0, h * 0.631, 0.417, 0.12, {
           ...q,
           ...(n < 0 ? amber : metal),
           profile: flare(0.155, 0.988),

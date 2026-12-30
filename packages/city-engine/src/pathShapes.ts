@@ -130,7 +130,7 @@ export function pathShape(plan: PathStudiesPlan, model: SiteParts) {
         [-0.19, -0.079, red],
         [0.019, 0.238, blue],
       ] as const)
-        part(0.102, 0.202, 0.091, 0.281, { ...at(x, z, 3), ...mat })
+        part(simple ? 0.091 : 0.102, 0.202, 0.091, 0.281, { ...at(x, z, 3), ...mat })
       if (!simple)
         for (const x of [-0.33, -0.191, -0.052, 0.039, 0.165, 0.294]) {
           const railZ = x > 0.1 ? 0.178 : 0.121
@@ -301,7 +301,7 @@ export function pathShape(plan: PathStudiesPlan, model: SiteParts) {
       part(0, 1, 0.612, 0.514, { ...at(0, -0.13), ...blue, cap: s.solid })
       part(0.411, 0.733, 0.285, 0.135, { ...at(0, 0.136), ...clear })
       for (const n of signs) {
-        part(0.018, 0.879, 0.113, 0.191, { ...at(n * 0.28, 0.232, 2), ...red })
+        part(0, 0.879, 0.113, 0.191, { ...at(n * 0.28, 0.232, 2), ...red })
         if (!simple)
           for (const j of [-1, 0, 1])
             part(0.042, 0.961, 0.031, 0.047, { ...at(0.15 * n + 0.096 * j, 0.131, 1.5), ...metal })

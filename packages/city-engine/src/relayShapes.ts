@@ -66,7 +66,7 @@ export function relayShape(plan: RelayStudiesPlan, model: SiteParts) {
       for (const n of signs) {
         const z = n * 0.121
         part(0, 0.16, 0.217, 0.662, { ...at(0.108 + z, 0.017), ...metal })
-        part(0.161, 0.177, 0.037, 0.457, { ...at(0.111 + z, 0.159), ...rail, yaw: -n * 0.295 })
+        part(0.16, 0.177, 0.037, 0.457, { ...at(0.111 + z, 0.159), ...rail, yaw: -n * 0.295 })
         if (!simple) {
           for (const k of signs)
             part(0.16, 0.176, 0.019, 0.413, { ...at(0.108 + z + k * 0.039, -0.125), ...stone })

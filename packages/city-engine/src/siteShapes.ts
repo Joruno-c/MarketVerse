@@ -231,7 +231,7 @@ export function siteShape(
       }
       for (let i = 0; i < 3; i++) {
         const y = 0.208 + i * 0.242
-        part(y, y + 0.217, 0.665 - i * 0.035, 0.702 - i * 0.046, { ...glass, cap: s.truss })
+        part(y, y + 0.217, 0.665 - i * 0.016, 0.702 - i * 0.046, { ...glass, cap: s.truss })
         if (!simple) part(y - 0.014, y + 0.028, 0.846, 0.763, { skin: s.truss, color: b.pearl })
       }
       break

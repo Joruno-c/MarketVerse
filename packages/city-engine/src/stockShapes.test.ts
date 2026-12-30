@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
 import { beforeAll, expect, it } from 'vitest'
 import { prepareStudyModels } from './studyModels'
-import { building, curveFlag, surfaces, type Piece } from './architecture'
+import { building, courtyardRatio, curveFlag, surfaces, type Piece } from './architecture'
 import { companyDesign, companyPlan, modelTitle, streetArchitecture } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
@@ -117,6 +117,101 @@ it('全名单等高等宽比较时近景和远景分别有独立几何，刷新�
       sections.set(signature, t.id)
     }
     expect(sections.size).toBe(topCompanies.length)
+  }
+})
+
+function inBore(ring: Piece, other: Piece) {
+  if (!ring.ring || ring.profile) return false
+  const [cx, , cz, w, , d] = ring.pos
+  const [x, , z, b, , h] = other.pos
+  const u = Math.cos(ring.yaw),
+    v = Math.sin(ring.yaw)
+  const cos = Math.cos(other.yaw),
+    sin = Math.sin(other.yaw)
+  for (const i of [-0.5, 0.5])
+    for (const j of [-0.5, 0.5]) {
+      const dx = x - cx + i * b * cos + j * h * sin
+      const dz = z - cz - i * b * sin + j * h * cos
+      if (
+        Math.hypot(((dx * u - dz * v) * 2) / w, ((dx * v + dz * u) * 2) / d) >=
+        courtyardRatio * Math.cos(Math.PI / 8)
+      )
+        return false
+    }
+  return true
+}
+
+// A broad-phase check for detached equipment, cantilevers and bridge spans.
+// Use oriented bounds (including the narrower extent of a round piece along
+// a diagonal), never just centres or axis-aligned boxes. This does not
+// attempt a structural proof or assume a hollow ring is filled in the mesh.
+function mayTouch(a: Piece, b: Piece) {
+  const [ax, ay, az, , ah] = a.pos
+  const [bx, by, bz, , bh] = b.pos
+  const eps = 1e-7
+  if (Math.abs(ay - by) > (ah + bh) / 2 + eps) return false
+  if (inBore(a, b) || inBore(b, a)) return false
+  const dx = bx - ax,
+    dz = bz - az
+  const radius = (part: Piece, theta: number) => {
+    const angle = theta - part.yaw
+    const w = part.pos[3] * Math.abs(Math.cos(angle))
+    const d = part.pos[5] * Math.abs(Math.sin(angle))
+    return (part.round ? Math.hypot(w, d) : w + d) * 0.5
+  }
+  for (const theta of [
+    a.yaw,
+    b.yaw,
+    a.yaw + Math.PI / 2,
+    b.yaw + Math.PI / 2,
+    Math.atan2(-dz, dx),
+  ]) {
+    const distance = Math.abs(dx * Math.cos(theta) - dz * Math.sin(theta))
+    if (distance > radius(a, theta) + radius(b, theta) + eps) return false
+  }
+  return true
+}
+
+function detached(t: Tower, simple: boolean) {
+  const parts = building(t, true, false, simple)
+  const ground = parts.reduce(
+    (y, p) => (p.mount === 'base' ? Math.max(y, p.pos[1] + p.pos[4] / 2) : y),
+    0,
+  )
+  const body = parts.filter((p) => p.mount === 'body' && !p.stage)
+  const connected = body.filter((p) => p.pos[1] - p.pos[4] / 2 <= ground + 1e-7)
+  const waiting = new Set(body.filter((p) => !connected.includes(p)))
+  for (const block of connected) {
+    for (const other of waiting)
+      if (mayTouch(block, other)) {
+        waiting.delete(other)
+        connected.push(other)
+      }
+    if (!waiting.size) break
+  }
+  return [...waiting]
+}
+
+it('实景街区的远近模型均保留支撑，独立悬空的雾滴只出现在雾滴阁', () => {
+  for (const row of topCompanies) {
+    const tower = { ...listing(row), siteStudy: true }
+    if (!companyDesign(tower)?.site) continue
+    for (const simple of [true, false]) {
+      const parts = detached(tower, simple)
+      const label = tower.id + ' ' + (simple ? '远景' : '近景')
+      if (tower.symbol === '6969.HK') {
+        // The two airborne drops are part of the documented atomiser study.
+        expect(parts, label).toHaveLength(2)
+        expect(
+          parts.every((p) => p.round && !p.ring && p.pos[1] > tower.height * 0.75),
+          label,
+        ).toBe(true)
+      } else
+        expect(
+          parts.map((p) => p.pos),
+          label,
+        ).toEqual([])
+    }
   }
 })
 

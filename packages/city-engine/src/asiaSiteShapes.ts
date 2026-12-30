@@ -134,7 +134,10 @@ export function asiaSiteShape(plan: AsiaSitePlan, model: SiteParts) {
           part(0.019, limit - 0.024, 0.035, 0.19, { ...at(0.104 * side, 0.339, 2), ...amber })
           for (const q of [-1, 1])
             part(0.044, 0.934, 0.031, 0.039, {
-              ...at(p.x + side * 0.142, p.z + q * 0.273),
+              ...at(
+                p.x + Math.cos(p.yaw) * side * 0.142 + Math.sin(p.yaw) * q * 0.273,
+                p.z + Math.cos(p.yaw) * q * 0.273 - Math.sin(p.yaw) * side * 0.142,
+              ),
               ...rail,
             })
         }

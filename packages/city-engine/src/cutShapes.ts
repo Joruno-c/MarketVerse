@@ -182,7 +182,7 @@ export function cutShape(plan: CutStudiesPlan, model: SiteParts) {
         part(0.025, 0.973, 0.117, 0.149, { ...at(n * 0.182, 0.152), ...metal })
         part(h, h + 0.195, 0.139, 0.172, { ...at(n * 0.181, 0.193, 1.27), ...clear })
         if (!simple) {
-          part(h + 0.033, h + 0.22, 0.075, 0.061, { ...at(n * 0.062, 0.143), ...pool })
+          part(h + 0.033, h + 0.22, 0.075, 0.061, { ...at(n * 0.094, 0.138), ...pool })
           for (const k of signs)
             part(0.018, 0.972, 0.022, 0.037, { ...at(n * 0.183 + 0.062 * k, 0.219), ...stone })
         }

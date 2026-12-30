@@ -321,8 +321,8 @@ export function chinaShape(plan: ChinaStudiesPlan, model: SiteParts) {
         for (const k of [-2, -1, 0, 1, 2]) {
           const x = 0.127 * k
           const h = 0.983 - Math.abs(k) * 0.043
-          part(0.163 + 0.03 * Math.abs(k), h, 0.022, 0.051, { ...at(x, 0.174, 2), ...rail })
-          part(0.176, h, 0.017, 0.043, { ...at(x, -0.311, 2), ...rail })
+          part(0.163 + 0.03 * Math.abs(k), h, 0.022, 0.051, { ...at(x, 0.132, 2), ...rail })
+          part(0.176, h, 0.017, 0.043, { ...at(x, -0.279, 2), ...rail })
         }
         part(0.066, 0.184, 0.462, 0.162, { ...at(0, 0.222, 2), ...clear })
       }

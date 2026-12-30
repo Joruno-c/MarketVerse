@@ -93,7 +93,8 @@ export function crescentShape(plan: CrescentStudiesPlan, model: SiteParts) {
       const centre = { ...at(-0.043, -0.034), round: true }
       part(0, 1, 0.221, 0.221, { ...centre, ...stone, cap: s.edge })
       for (const y of [0.172, 0.489, 0.806]) {
-        part(y, y + 0.082, 0.699, 0.699, { ...centre, ring: true, ...metal })
+        // Solid magnetic platters mount to the spindle. Only the trim has a bore.
+        part(y, y + 0.082, 0.699, 0.699, { ...centre, ...metal })
         if (!simple) part(y + 0.082, y + 0.103, 0.586, 0.586, { ...centre, ...blue, ring: true })
       }
       const arm = { ...at(0.287, 0.277, 2), round: true }

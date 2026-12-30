@@ -176,7 +176,7 @@ export function kilnShape(plan: KilnStudiesPlan, model: SiteParts) {
       part(0.858, 1, 0.229, 0.21, { ...p, ...red, round: true })
       for (const n of [-1, 0, 1]) {
         const q = at(n * 0.211, 0.231)
-        part(0.098, 0.275, 0.144, 0.144, { ...q, ...amber, round: true })
+        part(simple ? 0 : 0.098, 0.275, 0.144, 0.144, { ...q, ...amber, round: true })
         if (!simple) {
           part(0.273, 0.326, 0.144, 0.144, { ...q, ...metal, profile: taper(0.485), round: true })
           part(0.317, 0.363, 0.069, 0.069, { ...q, ...red, round: true })
@@ -288,7 +288,7 @@ export function kilnShape(plan: KilnStudiesPlan, model: SiteParts) {
           part(0.05, 0.371, 0.051, 0.199, { ...at(-0.288 + i * 0.19, 0.21), ...blue })
         }
       }
-      part(0.33, 0.382, 0.746, 0.084, { ...at(0, 0.263, 1.36), ...amber })
+      part(0.33, 0.382, 0.746, 0.084, { ...at(0, simple ? 0.161 : 0.263, 1.36), ...amber })
       if (!simple) part(0.583, 0.613, 0.636, 0.244, { ...at(0, 0.006, 1.37), ...red })
       return
     }

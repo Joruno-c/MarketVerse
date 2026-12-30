@@ -205,7 +205,7 @@ export function millShape(plan: MillStudiesPlan, model: SiteParts) {
         }
       }
       if (!simple) {
-        part(0.324, 0.608, 0.179, 0.241, { ...at(0.164, -0.134), ...stone })
+        part(0.321, 0.608, 0.179, 0.241, { ...at(0.164, -0.134), ...stone })
         for (const h of [0.743, 0.824, 0.914]) belt(h, 0.106, 0.106, { ...a, ...rail })
       }
       return
@@ -229,7 +229,7 @@ export function millShape(plan: MillStudiesPlan, model: SiteParts) {
       part(0.856, 1, 0.812, 0.078, { ...at(0, 0.215, 2), ...red })
       part(0, 0.156, 0.229, 0.171, { ...at(-0.029, 0.261), ...clear, cap: s.edge })
       if (!simple) {
-        part(0.724, 0.851, 0.078, 0.065, { ...at(0.114, 0.207, 2), ...amber })
+        part(0.724, 0.858, 0.078, 0.065, { ...at(0.114, 0.207, 2), ...amber })
         part(0.323, 0.426, 0.025, 0.483, { ...at(0.289, -0.078), ...blue })
       }
       return

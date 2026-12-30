@@ -122,7 +122,7 @@ export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
       }
       part(0.927, 1, 0.571, 0.21, { ...at(0, -0.064, 2), ...metal })
       const lens = { ...at(0, 0.006, 2), round: true, ring: true } as const
-      part(0.652, 0.85, 0.336, 0.336, { ...lens, ...clear })
+      part(0.652, simple ? 0.937 : 0.85, 0.336, 0.336, { ...lens, ...clear })
       if (!simple) {
         part(0.84, 0.952, 0.217, 0.217, { ...lens, ...stone })
         belt(0.691, 0.361, 0.361, { ...lens, ...light })
@@ -363,7 +363,7 @@ export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
       part(0, 0.203, 0.794, 0.538, { ...stone })
       for (const [i, tone] of [red, planted, blue].entries())
         part(0.203, 1 - i * 0.084, 0.191, 0.281, { ...at((i - 1) * 0.229, -0.053), ...tone })
-      part(0.211, 0.778, 0.684, 0.047, { ...at(0, 0.129, 2), ...clear })
+      part(0.203, 0.778, 0.684, 0.047, { ...at(0, 0.129, 2), ...clear })
       if (!simple) {
         for (const x of [-0.331, -0.112, 0.112, 0.331])
           part(0.188, 0.766, 0.021, 0.098, { ...at(x, 0.124, 3), ...rail })
@@ -400,7 +400,7 @@ export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
         }
       }
       part(0.937, 1, 0.091, 0.54, { ...at(0.092, -0.028, 3), ...amber })
-      if (!simple) part(0.937, 0.971, 0.128, 0.221, { ...at(-0.092, -0.075, 2), ...stone })
+      if (!simple) part(0.936, 0.971, 0.128, 0.221, { ...at(-0.092, -0.075, 2), ...stone })
       return
     }
     case '601800.SH': {

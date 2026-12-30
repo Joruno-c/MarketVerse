@@ -402,8 +402,8 @@ export function forgeShape(plan: ForgeStudiesPlan, model: SiteParts) {
 
     case '002422.SZ': {
       part(0, 1, 0.582, 0.302, { ...at(0, -0.103), ...lattice, cap: s.clinic })
-      part(0.802, 0.867, 0.584, 0.151, { ...at(0.014, 0.146), ...ivory })
-      for (const n of signs) part(0.065, 0.887, 0.05, 0.139, { ...at(0.207 * n, 0.157), ...ivory })
+      part(0.802, 0.867, 0.584, 0.217, { ...at(0.014, 0.146), ...ivory })
+      for (const n of signs) part(0, 0.887, 0.05, 0.139, { ...at(0.207 * n, 0.157), ...ivory })
       if (!simple)
         for (const n of signs)
           part(0.299, 0.782, 0.145, 0.103, {
@@ -425,7 +425,7 @@ export function forgeShape(plan: ForgeStudiesPlan, model: SiteParts) {
       part(0, 0.337, 0.236, 0.332, { ...at(0.205, -0.061), ...stone })
       part(0.293, 1, 0.094, 0.096, { ...at(0.205, -0.061), ...metal, round: true })
       for (const k of simple ? [0, 2, 4] : [0, 1, 2, 3, 4, 5]) {
-        part(0.124 * k, 0.121 + 0.124 * k, 0.391, 0.322, {
+        part(0.124 * k, 0.124 * (k + (simple ? 2 : 1)), 0.391, 0.322, {
           ...at(-0.139, 0.043),
           ...metal,
           yaw: k % 2 ? 1.57 : 0,
@@ -488,7 +488,7 @@ export function forgeShape(plan: ForgeStudiesPlan, model: SiteParts) {
       if (!simple)
         for (const n of signs)
           for (const k of [-1, 0, 1])
-            part(0.118, 0.241, 0.114, 0.103, { ...at(0.252 * n, -0.182 + k * 0.16), ...ivory })
+            part(0.118, 0.241, 0.114, 0.103, { ...at(0.252 * n, -0.131 + k * 0.137), ...ivory })
       if (!simple)
         for (const n of signs)
           part(0.185, 0.291, 0.113, 0.087, { ...at(0.074 * n, 0.159), ...amber })

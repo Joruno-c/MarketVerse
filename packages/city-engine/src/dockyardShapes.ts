@@ -49,7 +49,7 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
       part(0, 1, 0.184, 0.198, { ...at(0.218, -0.129), ...lattice, profile: taper(0.536) })
       part(0.318, 0.506, 0.135, 0.395, { ...at(0.192, 0.042), ...stone })
       for (const k of [-1, 0, 1])
-        part(0.001, 0.447 - 0.175 * k, 0.364, 0.165, { ...at(-0.145, 0.168 * k), ...sand })
+        part(0, 0.447 - 0.175 * k, 0.364, 0.165, { ...at(-0.145, 0.168 * k), ...sand })
       if (!simple)
         for (const k of [-1, 0, 1])
           part(0.371 - 0.175 * k, 0.432 - 0.175 * k, 0.373, 0.173, {
@@ -84,7 +84,7 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
 
     case '6821.HK': {
       for (const n of signs)
-        part(0.034, 0.618 + n * 0.157, 0.159, 0.207, {
+        part(0, 0.618 + n * 0.157, 0.159, 0.207, {
           ...at(0.186 * n, -0.057),
           ...clear,
           round: true,
@@ -132,9 +132,9 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
       part(0, 0.183, 0.626, 0.386, { ...at(0, -0.011), ...metal })
       part(0.799, 0.958, 0.626, 0.386, { ...at(0, -0.011), ...metal })
       for (const k of simple ? [0, 3] : [0, 1, 2, 3, 4]) {
-        part(0.241 + 0.114 * k, 0.319 + 0.114 * k, 0.449, 0.445, { ...at(0, 0.017), ...amber })
+        part(0.241 + 0.114 * k, 0.319 + 0.114 * k, 0.476, 0.445, { ...at(0, 0.017), ...amber })
         if (!simple)
-          part(0.316 + 0.114 * k, 0.337 + 0.114 * k, 0.457, 0.459, { ...at(0, 0.017), ...planted })
+          part(0.316 + 0.114 * k, 0.337 + 0.114 * k, 0.483, 0.459, { ...at(0, 0.017), ...planted })
       }
       return
     }
@@ -142,14 +142,14 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
     case '0285.HK': {
       part(0, 1, 0.479, 0.088, { ...at(0, -0.154), ...metal })
       part(0, 0.938, 0.45, 0.068, { ...at(0, 0.143), ...stone })
-      part(0.68, 0.91, 0.176, 0.176, { ...at(0.105, -0.031), ...glass, round: true })
+      part(0.68, 0.91, 0.176, 0.192, { ...at(0.105, -0.031), ...glass, round: true })
       part(0.362, 0.418, 0.113, 0.313, { ...at(-0.098, -0.034), ...amber })
       if (!simple)
         for (const n of signs)
           part(0.081, 0.889, 0.071, 0.126, { ...at(n * 0.191, 0.132), ...metal })
       if (!simple) part(0.213, 0.86, 0.296, 0.112, { ...at(0.026, 0.144), ...lattice })
       if (!simple)
-        part(0.672, 0.836, 0.123, 0.128, { ...at(-0.115, -0.039), ...clear, round: true })
+        part(0.672, 0.836, 0.123, 0.128, { ...at(-0.115, -0.063), ...clear, round: true })
       return
     }
 
@@ -392,6 +392,7 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
       part(0, 0.847, 0.134, 0.179, { ...at(0.172, -0.107), ...metal })
       part(0.719, 0.836, 0.214, 0.517, { ...at(0.114, 0.089), ...amber })
       part(0.562, 0.731, 0.179, 0.166, { ...at(0.131, 0.228), ...stone, round: true })
+      if (simple) part(0, 0.349, 0.285, 0.316, { ...at(0.131, 0.228), ...lattice })
       part(0.337, 0.413, 0.362, 0.379, { ...at(0.131, 0.228), ...metal, round: true, ring: true })
       if (!simple) part(0, 0.187, 0.417, 0.327, { ...at(0.141, 0.229), ...lattice })
       if (!simple)
@@ -446,8 +447,10 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
     case '0659.HK': {
       part(0, 1, 0.211, 0.246, { ...at(-0.038, -0.018), ...glass })
       part(0.311, 0.412, 0.694, 0.669, { ...at(0.016, -0.059), ...stone, round: true, ring: true })
+      if (simple)
+        for (const n of signs) part(0, 0.598, 0.065, 0.107, { ...at(0.204 * n, 0.167), ...ivory })
       part(0.577, 0.687, 0.651, 0.619, { ...at(-0.088, 0.041), ...metal, round: true, ring: true })
-      part(0.156, 0.242, 0.095, 0.434, { ...at(0.279, 0.142), ...stone, yaw: 0.095 })
+      part(0.156, 0.331, 0.095, 0.434, { ...at(0.279, 0.142), ...stone, yaw: 0.095 })
       if (!simple)
         for (const n of signs) part(0, 0.591, 0.053, 0.103, { ...at(0.173 * n, 0.166), ...ivory })
       if (!simple)

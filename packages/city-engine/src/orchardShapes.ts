@@ -172,7 +172,7 @@ export function orchardShape(plan: OrchardStudiesPlan, model: SiteParts) {
       part(0, 1, 0.287, 0.287, { ...roll, ...sand, round: true, ring: true })
       for (const y of [0.137, 0.405, 0.819])
         belt(y, 0.312, 0.312, { ...roll, ...ivory, round: true, ring: true })
-      part(0.058, 0.119, 0.719, 0.168, { ...at(-0.012, 0.326, 2), ...stone })
+      part(simple ? 0 : 0.058, 0.119, 0.719, 0.168, { ...at(-0.012, 0.326, 2), ...stone })
       if (!simple)
         for (let i = -2; i <= 2; i++)
           part(0, 0.071, 0.089, 0.138, { ...at(0.144 * i, 0.381, 2), ...metal })
@@ -182,7 +182,7 @@ export function orchardShape(plan: OrchardStudiesPlan, model: SiteParts) {
       const frame = { skin: s.enamel, color: { r: 0.992, g: 0.276, b: 0.057 } }
       part(0, 0.248, 0.759, 0.675, { ...clear })
       part(0.248, 0.296, 0.814, 0.723, { ...frame })
-      part(0.296, 0.838, 0.197, 0.193, { ...at(0.036, -0.043), ...metal })
+      part(0.296, 0.838, 0.197, 0.193, { ...at(0.036, 0), ...metal })
       for (const n of signs) {
         const h = n === 1 ? 1 : 0.861,
           z = n * 0.139,

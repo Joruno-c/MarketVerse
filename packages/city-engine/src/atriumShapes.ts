@@ -244,7 +244,7 @@ export function atriumShape(plan: AtriumStudiesPlan, model: SiteParts) {
     case 'TRP': {
       part(0, 1, 0.424, 0.387, { ...at(-0.037, -0.042), ...lattice })
       for (const k of [-1, 0, 1])
-        part(0.093, 0.818 + 0.131 * k, 0.078, 0.086, {
+        part(0, 0.818 + 0.131 * k, 0.078, 0.086, {
           ...at(0.247 * Math.sin(k * 1.411) - 0.036, 0.228 * Math.cos(k * 1.411) - 0.017),
           ...amber,
           round: true,

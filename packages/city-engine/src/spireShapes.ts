@@ -214,7 +214,7 @@ export function spireShape(plan: SpireStudiesPlan, model: SiteParts) {
         })
         if (!simple) {
           part(0.844, 0.872, 0.356, 0.216, { ...blade, ...ivory })
-          part(0.008, 0.038, 0.416, 0.113, {
+          part(0, 0.038, 0.416, 0.113, {
             ...at(0.14 * n, 0.332 * n),
             ...pool,
             yaw: -0.285,
@@ -412,8 +412,8 @@ export function spireShape(plan: SpireStudiesPlan, model: SiteParts) {
       if (!simple) {
         for (let i = 0; i < 3; i++) {
           const theta = (i * 2 * Math.PI) / 3
-          part(0.748, 0.884, 0.092, 0.036, {
-            ...at(0.106 * Math.sin(theta), base.z + 0.106 * Math.cos(theta)),
+          part(0.748, 0.884, 0.092, 0.091, {
+            ...at(0.074 * Math.sin(theta), base.z + 0.074 * Math.cos(theta)),
             yaw: theta,
             ...ivory,
           })

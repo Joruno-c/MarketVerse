@@ -78,7 +78,7 @@ export function quayShape(plan: QuayStudiesPlan, model: SiteParts) {
           const y = 0.16 + (i - 1) * 0.179
           part(i === 0 ? 0 : y, i === 5 ? 0.913 : y + 0.132, 0.427, 0.461, { ...tile, ...glass })
         }
-      part(0.386, 0.483, 0.306, 0.123, { ...at(0.108, 0.271, 2), ...amber })
+      part(0.386, 0.483, 0.306, simple ? 0.263 : 0.123, { ...at(0.108, 0.271, 2), ...amber })
       for (let i = 0; i < 5; i++) {
         if (simple && (i % 2 !== 0 || i === 2)) continue
         const x = i % 2 ? 0.014 : -0.093,
@@ -321,11 +321,11 @@ export function quayShape(plan: QuayStudiesPlan, model: SiteParts) {
       part(0.264, 0.396, 0.791, 0.162, { ...blue, ...at(0, 0.04, 2) })
       part(0.537, 0.96, 0.109, 0.109, { ...body, ...ivory })
       part(0.909, 1, 0.486, 0.486, { ...body, ...red, ring: true })
+      part(0.917, 0.945, 0.456, 0.035, { ...red })
+      part(0.917, 0.945, 0.035, 0.456, { ...red })
       if (!simple) {
         for (const d of signs)
           part(0.219, 0.446, 0.082, 0.269, { ...at(d * 0.346, 0.04, 2), ...rail })
-        part(0.917, 0.945, 0.456, 0.035, { ...red })
-        part(0.917, 0.945, 0.035, 0.456, { ...red })
         belt(0.558, 0.213, 0.213, { ...body, ...sand })
       }
       return

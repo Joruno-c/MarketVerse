@@ -382,7 +382,7 @@ export function wharfShape(plan: WharfStudiesPlan, model: SiteParts) {
         const d = (i - 2) * 0.052,
           h = i * 0.188,
           p = at(d, -d, 1 + i * 0.124)
-        part(h, h + 0.183, 0.517, 0.49, { ...p, ...(i % 2 ? blue : metal) })
+        part(h, h + 0.188, 0.517, 0.49, { ...p, ...(i % 2 ? blue : metal) })
         if (!simple) part(h + 0.168, h + 0.19, 0.548, 0.507, { ...p, ...stone })
       }
       part(0.926, 1, 0.489, 0.463, { ...at(0.107, -0.108, 1.63), ...blue, cap: s.chip })
