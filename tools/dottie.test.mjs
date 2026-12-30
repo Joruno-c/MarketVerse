@@ -31,6 +31,8 @@ import {
   intelBatchBlocks,
   intelSmallBlocks,
   intelSmallJob,
+  intelThreadBlocks,
+  intelThreadJob,
   intelStudyMode,
   intelBlocks,
   benchmarkInputs,
@@ -252,9 +254,60 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
 
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['small', 'batch', '1', '0']) assert.equal(intelStudyMode(name), name)
+  for (const name of ['threads', 'small', 'batch', '1', '0'])
+    assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))
+})
+
+test('Intel 解码和计算库两项单独对照，保留提示词线程、引用约束和启动参数', () => {
+  const policies = ['current', 'libraryOne', 'decodePair', 'libraryOnePair']
+  const adjacent = new Set()
+  assert.equal(intelThreadBlocks.length, 4)
+  for (const row of intelThreadBlocks) {
+    assert.deepEqual(row.toSorted(), policies.toSorted())
+    for (const [i, mode] of row.entries()) {
+      if (i) adjacent.add(row[i - 1] + '/' + mode)
+      assert.equal(new Set(intelThreadBlocks.map((r) => r[i])).size, 4)
+    }
+  }
+  assert.equal(adjacent.size, 12)
+  for (const count of ['3', '4']) {
+    const job = {
+      args: [
+        '--threads-batch',
+        count,
+        '--threads',
+        count,
+        '--ubatch-size',
+        '64',
+        '--batch-size',
+        '256',
+        '--json-schema',
+        '{"type":"object"}',
+        '--poll',
+        '0',
+      ],
+      env: { VECLIB_MAXIMUM_THREADS: count, LANG: 'en_US.UTF-8' },
+      stdin: '日 K 收盘与均线\n',
+    }
+    const original = globalThis.structuredClone(job)
+    for (const mode of policies) {
+      const trial = intelThreadJob(job, mode)
+      const expected = globalThis.structuredClone(original)
+      if (mode.endsWith('Pair')) expected.args[3] = '2'
+      if (mode.startsWith('library')) expected.env.VECLIB_MAXIMUM_THREADS = '1'
+      assert.deepEqual(trial, expected)
+      assert.notEqual(trial.args, job.args)
+      assert.notEqual(trial.env, job.env)
+      assert.deepEqual(job, original)
+    }
+    assert.throws(() => intelThreadJob(job, 'libraryTwo'))
+    assert.throws(() => intelThreadJob({ ...job, env: {} }, 'libraryOne'))
+    assert.throws(() =>
+      intelThreadJob({ ...job, args: [...job.args, '--threads', count] }, 'decodePair'),
+    )
+  }
 })
 
 test('Intel 小批量对照中所有候选各占每个顺序一次，相邻组合无重复', () => {

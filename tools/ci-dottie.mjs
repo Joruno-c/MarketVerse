@@ -319,6 +319,22 @@ export function intelSmallJob(job, mode) {
   return trial
 }
 
+// Vary the Accelerate library thread limit and the generation thread
+// count independently. Do not change prompt threads, micro-batches or
+// tokenization. Only the isolated Intel verification process can opt in.
+const threadModes = ['current', 'libraryOne', 'decodePair', 'libraryOnePair']
+export const intelThreadBlocks = intelBlocks.map((row) =>
+  row.map((mode) => threadModes[intelBlocks[0].indexOf(mode)]),
+)
+export function intelThreadJob(job, mode) {
+  assert(threadModes.includes(mode))
+  const trial = intelBatchJob(job, 'current')
+  if (mode === 'libraryOne' || mode === 'libraryOnePair') trial.env.VECLIB_MAXIMUM_THREADS = '1'
+  if (mode === 'decodePair' || mode === 'libraryOnePair')
+    trial.args[trial.args.indexOf('--threads') + 1] = '2'
+  return trial
+}
+
 // Qwen3 0.6B on Intel selected the first option for a free-ranking
 // question when the experiment constrained JSON whitespace. Preserve the
 // full object schema and every prompt byte across all supported trials.
@@ -461,7 +477,7 @@ function verifyClaims(answer, input) {
 // native engine and renders the same evidence. The OS file cache may be warm.
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
-  assert(['1', 'batch', 'small'].includes(value), '未识别的 Intel 参数实验')
+  assert(['1', 'batch', 'small', 'threads'].includes(value), '未识别的 Intel 参数实验')
   return value
 }
 
@@ -621,14 +637,23 @@ async function compareNative() {
   if (intel) log('DOTTIE_INTEL_PAIRED', JSON.stringify(pairedTimings(times)))
   const studyMode = intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY)
   const smallStudy = studyMode === 'small'
+  const threadStudy = studyMode === 'threads'
   const batchStudy = smallStudy || studyMode === 'batch'
+  const focusStudy = batchStudy || threadStudy
   if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
-    const blocks = smallStudy ? intelSmallBlocks : batchStudy ? intelBatchBlocks : intelBlocks
+    const blocks = threadStudy
+      ? intelThreadBlocks
+      : smallStudy
+        ? intelSmallBlocks
+        : batchStudy
+          ? intelBatchBlocks
+          : intelBlocks
     const trialPolicy = (mode) => ({
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
+        if (threadStudy) return intelThreadJob(job, mode)
         if (smallStudy) return input[candleFocus] ? intelSmallJob(job, mode) : job
         return batchStudy ? intelBatchJob(job, mode) : intelStudyJob(job, mode)
       },
@@ -684,7 +709,7 @@ async function compareNative() {
         )
       }
     }
-    if (!batchStudy)
+    if (!focusStudy)
       await inspectIntelReads(LocalRuntime, modelStartup, prompt, (raw) => {
         const selection = evidenceSelection(raw, reading)
         assert.equal(selection?.focus, 1)
@@ -695,12 +720,14 @@ async function compareNative() {
     // example deliberately places the correct option third. A syntactically
     // valid ID cannot substitute for the correct semantic choice.
     const original = new Map()
-    for (const mode of batchStudy ? blocks[0] : ['current']) {
+    for (const mode of focusStudy ? blocks[0] : ['current']) {
       const policy = trialPolicy(mode)
       const runtime = new LocalRuntime(policy)
       try {
         const cases =
-          smallStudy && (mode === 'current' || mode === 'tile8') ? candleCases : intelExamples
+          threadStudy || (smallStudy && (mode === 'current' || mode === 'tile8'))
+            ? candleCases
+            : intelExamples
         for (const [name, example] of Object.entries(cases)) {
           const info = chartReading(example)
           const answerInput = chartPrompt(example, info, false)
@@ -719,7 +746,12 @@ async function compareNative() {
           log(
             'DOTTIE_INTEL_FOCUS',
             JSON.stringify({
-              mode: batchStudy ? mode : 'standard',
+              mode: focusStudy ? mode : 'standard',
+              ...(threadStudy && {
+                decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
+                promptThreads: Number(trial.args[trial.args.indexOf('--threads-batch') + 1]),
+                libraryLimit: Number(trial.env.VECLIB_MAXIMUM_THREADS),
+              }),
               name,
               ubatch: Number(trial.args[trial.args.indexOf('--ubatch-size') + 1]),
               elapsedMs,
