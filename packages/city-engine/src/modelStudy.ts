@@ -1,3 +1,4 @@
+import { studySilhouettes } from './studyDepth'
 import { Facades } from './liteFacades'
 import { home, projection, visible } from './liteProjection'
 import type { Tower } from './layout'
@@ -98,7 +99,7 @@ export function paintStudy(
       ctx.lineWidth = 2
       ctx.stroke()
     }
-    painter.draw(ctx, f, visible(f))
+    painter.draw(ctx, f, visible(f), studySilhouettes(canvas))
   } finally {
     painter.dispose()
     ctx.restore()

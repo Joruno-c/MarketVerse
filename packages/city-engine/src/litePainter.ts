@@ -6,6 +6,7 @@ import { arrange, measureControls, watchLabelPanel } from './labels'
 import { Navigation, command } from './liteControls'
 import { cameraHint } from './cameraKeys'
 import { Facades } from './liteFacades'
+import { studySilhouettes } from './studyDepth'
 import { MotionBudget } from './liteMotion'
 import { canRest, RestClock } from './liteRest'
 import { projection, visible, type Aerial, type Visible } from './liteProjection'
@@ -88,7 +89,10 @@ export function mount(
     all?: Visible[],
   ) => {
     if (!f.p.focusSelected) {
-      facades.draw(dest, f, rows)
+      // Only the single company shown after a market-cap search needs the
+      // same depth pass as its model viewer. Do not add it to camera motion.
+      const solo = f.p.capView && f.p.towers.length === 1 && !f.quick && !f.orbiting
+      facades.draw(dest, f, rows, solo ? studySilhouettes(dest.canvas) : undefined)
       return
     }
     const { width, height } = dest.canvas

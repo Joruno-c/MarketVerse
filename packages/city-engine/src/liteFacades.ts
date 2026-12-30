@@ -21,6 +21,7 @@ import { companyStructure } from './companyStructure'
 import { glazing } from './companyShapes'
 import { fundFamily } from './fundShape'
 import { pitch, seedOf, type Tower } from './layout'
+import type { Silhouettes } from './studyDepth'
 import type { Aerial, Point, Visible } from './liteProjection'
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -397,7 +398,15 @@ export class Facades {
     }
     ctx.drawImage(plate, x - width * 0.5, y - width * 0.5, width, width)
   }
-  private piece(ctx: Pen, f: Aerial, t: Tower, piece: Piece, seed: number, detail: boolean) {
+  private piece(
+    ctx: Pen,
+    f: Aerial,
+    t: Tower,
+    piece: Piece,
+    seed: number,
+    detail: boolean,
+    depthClipped = false,
+  ) {
     const { pos, color, round, yaw, attr } = piece
     const [x, y, z, w, h, d] = pos
     const day = f.p.day
@@ -635,6 +644,7 @@ export class Facades {
       (round || y + h * 0.5 >= t.height - 0.075)
     if (
       detail &&
+      !depthClipped &&
       !plate &&
       skin !== surfaces.cooler &&
       !piece.exposedTop &&
@@ -889,7 +899,7 @@ export class Facades {
       (56 + hh) * v,
     )
   }
-  draw(ctx: Pen, f: Aerial, rows: Visible[]) {
+  draw(ctx: Pen, f: Aerial, rows: Visible[], silhouettes?: Silhouettes) {
     const { p, scale } = f,
       rich = !f.quick && scale > 12
     // For a small neighbourhood a changing orientation can invalidate one
@@ -972,7 +982,40 @@ export class Facades {
             .sort((a, b) => a.layer - b.layer || a.key - b.key)
             .map((x) => x.part)
         : parts
-      for (const piece of ordered) this.piece(ctx, f, t, piece, seed, detail)
+      if (silhouettes && detail) {
+        // A fin may cross a second tower and be behind the first. Whole-part
+        // sorting alone cannot resolve that case, especially in an overhead view.
+        const paths = silhouettes(f.w, f.h, ordered.length, (index) => {
+          const part = ordered[index]
+          const {
+            pos: [, y, , , h],
+            yaw,
+          } = part
+          const [u, v, x, z] = part.profile ?? plain
+          const layer = makeLayer(f, part, detail, Math.cos(yaw), Math.sin(yaw))
+          const bottom = layer(y - h * 0.5, u, v),
+            top = layer(y + h * 0.5, x, z)
+          return part.ring
+            ? {
+                top,
+                bottom,
+                rim: layer(y + h * 0.5, x * courtyardRatio, z * courtyardRatio),
+                foot: layer(y - h * 0.5, u * courtyardRatio, v * courtyardRatio),
+              }
+            : { top, bottom }
+        })
+        for (const [i, piece] of ordered.entries()) {
+          const path = paths[i]
+          if (!path) continue
+          ctx.save()
+          try {
+            ctx.clip(path)
+            this.piece(ctx, f, t, piece, seed, detail, true)
+          } finally {
+            ctx.restore()
+          }
+        }
+      } else for (const piece of ordered) this.piece(ctx, f, t, piece, seed, detail)
       const z = badgeSize(row)
       if (z) this.badge(ctx, t, roof.x, badgeY(row), z)
       if (!p.photo && t.peak && t.peak > t.height + 0.1) {
