@@ -41,6 +41,12 @@ import { forgeShape } from './forgeShapes'
 import { isForgeStudiesPlan } from './forgeSites'
 import { dockyardShape } from './dockyardShapes'
 import { isDockyardStudiesPlan } from './dockyardSites'
+import { sailShape } from './sailShapes'
+import { isSailStudiesPlan } from './sailSites'
+import { strandShape } from './strandShapes'
+import { isStrandStudiesPlan } from './strandSites'
+import { canopyShape } from './canopyShapes'
+import { isCanopyStudiesPlan } from './canopySites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -94,6 +100,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isAtriumStudiesPlan(plan)) return atriumShape(plan, model)
   if (isForgeStudiesPlan(plan)) return forgeShape(plan, model)
   if (isDockyardStudiesPlan(plan)) return dockyardShape(plan, model)
+  if (isSailStudiesPlan(plan)) return sailShape(plan, model)
+  if (isStrandStudiesPlan(plan)) return strandShape(plan, model)
+  if (isCanopyStudiesPlan(plan)) return canopyShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
