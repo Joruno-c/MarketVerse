@@ -28,7 +28,8 @@ it('问原型时可以直接按代码定位三地不同柜台，回答明确快�
   expect(label('NVDA股票的建筑原型')?.[0]).toContain('NVDA')
   expect(landmarkGuide('NVDA 的总部')?.text).toContain('业务意象')
   expect(landmarkGuide('0700.HK 的总部')?.text).toContain('深圳')
-  expect(landmarkGuide('TSM 的总部')?.text).toContain('仅供查看')
+  expect(landmarkGuide('TSM 的总部')?.text).toContain('查挂牌参考价')
+  expect(landmarkGuide('TSM 的总部')?.text).toContain('不计入持仓')
 })
 it('相同名称先列出市场，明确限定后只显示对应的挂牌', () => {
   const labels = label('工商银行的总部原型')

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { confirmedObservations } from './confirmedObservations'
 import { useLocalWeightCheck } from './useLocalWeightCheck'
+import { analysisTarget, type QuoteRequest } from './guideQuote'
 import { phoneBuild } from './phone/runtime'
 import {
   ChartCandlestick,
@@ -29,14 +30,7 @@ import { money, pct, sign } from './state'
 import type { MonitorActions } from './useMonitor'
 import type { GrowthView } from './growth/store'
 import { marketBrief, type ChartFocus } from './dottieMarket'
-import {
-  mentionedQuote,
-  operationTopic,
-  topics,
-  type Topic,
-  type Context,
-  type Destination,
-} from './dottieGuide'
+import { operationTopic, topics, type Topic, type Context, type Destination } from './dottieGuide'
 import { DottieInstall, type ModelStatus } from './DottieInstall'
 import {
   portfolioBrief,
@@ -57,7 +51,7 @@ export type AnalysisContext = {
 }
 type Props = Context & {
   localOnly: boolean
-  guide: (topic: Topic, question: string) => void
+  guide: (topic: Topic, question: string, requested?: QuoteRequest) => void
   rows: Quote[]
   navigate: (to: Destination, q?: Quote) => void
   analysis: AnalysisContext
@@ -79,29 +73,6 @@ type Snapshot = {
 }
 const periods = { intraday: '分时', day: '日 K', week: '周 K', month: '月 K' }
 const changed = '组合已变更或报价已过期，请重新勾选结合组合。'
-
-// Use this only for the security picker. The privacy, trading and interpretation
-// checks all receive the complete question, including any excluded phrases.
-function mentionedSecurity(question: string, rows: Quote[]) {
-  const text = question
-    .normalize('NFKC')
-    .toUpperCase()
-    .replace(/\b(?:MACD|BOLL|RSI\d*|MA\d*|VWAP)\b|\b[VW][ -]*[形型]/g, ' ')
-  const clauses = text.split(/[,;。!?\n]/).map((part) => part.trim())
-  const active = clauses.filter((clause, i) => {
-    // Only skip a standalone, explicitly excluded security followed by
-    // a correction. "不是不看 AAPL" still refers to AAPL.
-    if (!/^(?:只看|改看|改问|就看|我问的是)/.test(clauses[i + 1] ?? '')) return true
-    const excluded = clause.match(/^(?:先|暂时)?(?:别看|别讲|别聊|不要看|不看|忽略)\s*(.+)$/)
-    return (
-      !excluded ||
-      !rows.some(
-        (row) => row.symbol.toUpperCase() === excluded[1] || row.name.toUpperCase() === excluded[1],
-      )
-    )
-  })
-  return mentionedQuote(active.join(' '), rows)
-}
 
 function suggestions(brief: Snapshot['brief'], portfolio?: string[]) {
   const prompts: [string, string][] = []
@@ -385,7 +356,9 @@ function Session({
   checkNote: string
   setModel: (model?: ModelStatus) => void
 }) {
-  const [message, alert] = useState('')
+  const [notice, alert] = useState<string | { message: string; request?: QuoteRequest }>('')
+  const message = typeof notice === 'string' ? notice : notice.message
+  const available = typeof notice === 'string' ? undefined : notice.request
   const [query, edit] = useState('')
   const help = operationTopic(query)
   const [busy, run] = useState(false)
@@ -485,9 +458,8 @@ function Session({
     const question = query.trim()
     const problem = analysisInputIssue(question)
     if (problem) return alert(problem)
-    const other = mentionedSecurity(question, rows)
-    if (other && other.id !== q?.id)
-      return alert('问题提到了 ' + other.symbol + '，请先切换解读证券。')
+    const other = analysisTarget(question, q, real, real ? rows : data)
+    if (other) return alert(other)
     const task = new AbortController()
     controller.current = task
     const { signal } = task
@@ -852,6 +824,15 @@ function Session({
         {message && (
           <div role="alert" className="da-warning" ref={warning}>
             {message}
+            {available && !empire && (
+              <button
+                type="button"
+                className="da-guide-link"
+                onClick={() => guide('table', '', available)}
+              >
+                核对证券与市场 <ArrowUpRight size={15} />
+              </button>
+            )}
           </div>
         )}
         {ready && (

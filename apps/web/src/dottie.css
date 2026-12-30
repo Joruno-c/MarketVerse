@@ -68,7 +68,12 @@
   color: #e5efff;
   line-height: 1.8;
 }
+.dg-reply:focus-visible {
+  outline: 2px solid #89b5f6;
+  outline-offset: 1px;
+}
 .dg-reply b {
+  overflow-wrap: anywhere;
   display: block;
   margin-bottom: 6px;
   color: #b4cbff;
@@ -107,6 +112,25 @@
   min-width: 0;
   overflow-wrap: anywhere;
   text-align: left;
+}
+.dg-targets strong {
+  display: block;
+  font-size: 13px;
+  color: #d9e9ff;
+  padding-bottom: 2px;
+}
+.dg-origin strong,
+.dg-origin i {
+  display: none;
+}
+.dg-origin > div {
+  color: #cbd9ed;
+}
+.modal:has(.dg-origin) .dt-tabs {
+  margin-bottom: 10px;
+}
+.modal:has(.dg-origin) .dt-index-bar {
+  margin-top: 9px;
 }
 .dg-topics button {
   color: #bed4ff;

@@ -62,6 +62,7 @@ import { MarketStats } from './growth/Metrics'
 import { InsightCard } from './insights/Panel'
 import { stagedInstrument } from './world/assets'
 import { publicCatalogue, mergeStocks, street } from './world/stockBook'
+import type { SearchListing } from './guideQuote'
 import { currentVisit, openLandmarks, returnToLandmark, type TablePoint } from './marketReturn'
 import { useAtlas } from './world/data'
 function paintLayer(stage: string) {
@@ -256,9 +257,9 @@ function Markets() {
   const [pop, show] = useState<Pop | undefined>(
     (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
   )
-  const [stockSearch, findStock] = useState(lookup?.symbol ?? '')
+  const [stockSearch, findStock] = useState<string | SearchListing>(lookup?.symbol ?? '')
   const [refreshBook, reloadBook] = useState(0)
-  const openBook = (query?: string) => {
+  const openBook = (query?: string | SearchListing) => {
     if (query !== undefined) tablePoint.current = undefined
     findStock(query ?? '')
     show('行情表')
@@ -1306,6 +1307,10 @@ function Markets() {
             {pop === 'Dottie' && (
               <Suspense fallback={<p>正在打开本机向导…</p>}>
                 <Dottie
+                  searchListing={(item) => {
+                    openMarket(item.market)
+                    openBook(item)
+                  }}
                   visitTower={(id, target) => landmarks(id, false, target)}
                   tour={tour}
                   step={guide}
@@ -1354,7 +1359,7 @@ function Markets() {
                       show(undefined)
                       mode('empire')
                     } else if (target === 'help') show('操作指南')
-                    else if (target === 'table') show('行情表')
+                    else if (target === 'table') openBook()
                     else if (target === 'status') show('行情与外汇')
                     else if (target === 'legend') show('建筑图例')
                     else analyze(target)

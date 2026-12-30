@@ -51,12 +51,14 @@ export default function StockTable({
   retry: () => void
   cursor: MutableRefObject<TablePoint | undefined>
   landmarks: (id?: string) => void
-  search: string
+  search: string | Pick<LandmarkPoint, 'market' | 'symbol' | 'id'>
   changeMarket: (m: Market) => void
   selected: string
 }) {
   const [initialPoint] = useState(() => cursor.current)
-  const [query, setQuery] = useState(initialPoint?.query ?? search),
+  const [query, setQuery] = useState(
+      initialPoint?.query ?? (typeof search === 'string' ? search : search.symbol),
+    ),
     [scope, filter] = useState<Scope>(initialPoint?.scope ?? '全部'),
     [sector, group] = useState(initialPoint?.sector ?? ''),
     [order, sort] = useState<Order>(initialPoint?.order ?? 'stable')
@@ -88,10 +90,9 @@ export default function StockTable({
   const [facet, setFacet] = useState(initialPoint?.facet ?? '')
   // A rank is from a historical snapshot. Exact listing identity must
   // survive the handoff. A search hit with a similar name is not enough.
+  const exact = typeof search === 'string' ? lookup : search
   const fromTower =
-    lookup?.market === market && query.trim().toUpperCase() === lookup.symbol
-      ? lookup.id
-      : undefined
+    exact?.market === market && query.trim().toUpperCase() === exact.symbol ? exact.id : undefined
   const selectRows = useMemo(
     () => stockSearch(book.directory, { order, query, sector, scope, stars, fromTower }),
     [book.directory, order, query, sector, scope, stars, fromTower],

@@ -1,4 +1,5 @@
 import { companyDesign } from '@marketverse/city-engine'
+import { referenceCode } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
 import { rankDirectory, rankDate, rankLanding } from './world/landmarkRank'
 
@@ -52,7 +53,7 @@ function addName(term: string, symbol: string) {
   } else index.set(term, [symbol])
 }
 const allCodes = new Set<string>()
-function namesIn(compact: string, parts: Set<string>) {
+function namesIn(compact: string, parts: Set<string>, extras: readonly Quote[]) {
   if (!index.size) {
     for (const row of rankDirectory()) {
       allCodes.add(row.symbol)
@@ -76,16 +77,34 @@ function namesIn(compact: string, parts: Set<string>) {
       if ((matches.get(i)?.length ?? 0) < term.length) matches.set(i, term)
     }
   }
+  const local = new Map<string, string[]>()
+  for (const q of extras) {
+    const term = fold(q.name).replace(/\s/g, '')
+    if (term.length < 2 || !/[\u3400-\u9fff]/.test(term) || !compact.includes(term)) continue
+    for (let i = compact.indexOf(term); i >= 0; i = compact.indexOf(term, i + 1)) {
+      if ((matches.get(i)?.length ?? 0) < term.length) matches.set(i, term)
+    }
+    local.set(term, [...(local.get(term) ?? []), q.symbol])
+  }
   for (let i = 0; i < compact.length;) {
     const term = matches.get(i)
-    if (term) for (const id of index.get(term)!) symbols.add(id)
+    if (term) {
+      for (const id of index.get(term) ?? []) symbols.add(id)
+      for (const id of local.get(term) ?? []) symbols.add(id)
+    }
     i += term?.length ?? 1
   }
   return symbols
 }
-function candidates(text: string, current?: Current) {
+type Key = Pick<Row | Quote, 'market' | 'id' | 'exchange' | 'currency' | 'kind' | 'symbol' | 'name'>
+function resolve<T extends Key>(
+  text: string,
+  directory: readonly T[],
+  extras: readonly Quote[] = [],
+) {
   const compact = text.replace(/\s/g, '')
   const selected = Object.keys(venues).filter((k) => venues[k as Venue].test(compact))
+  if (/加密(?:资产|货币|市场)?|币圈|数字货币/.test(compact)) selected.push('CRYPTO')
   const parts = new Set(
     text.replace(/(^|[^A-Z0-9])A\s*股/g, '$1 ').match(/[A-Z0-9]+(?:[.-][A-Z0-9]+)*/g) ?? [],
   )
@@ -97,8 +116,8 @@ function candidates(text: string, current?: Current) {
   // “港股市值 500” is the directory, not a request for counter 0500.
   for (const match of compact.matchAll(/(?:港股|港交所)(\d{1,3})(?![A-Z0-9.])/g))
     parts.add(match[1].padStart(4, '0') + '.HK')
-  const allowed = (row: Row) => !selected.length || selected.includes(row.market)
-  const rows = rankDirectory().filter(allowed)
+  const allowed = (row: T) => !selected.length || selected.includes(row.market)
+  const rows = directory.filter(allowed)
   // Never infer a venue from the tab being viewed. The user must be able to
   // distinguish two listings of the same issuer, even without a live quote.
   const exact = rows.filter((row) => {
@@ -110,9 +129,23 @@ function candidates(text: string, current?: Current) {
         (row.market === 'HK' && (parts.has('0' + code) || parts.has('0' + row.symbol))))
     )
   })
-  const mentioned = namesIn(compact, parts)
+  const mentioned = namesIn(compact, parts, extras)
   const named = rows.filter((row) => mentioned.has(row.symbol))
   const hits = [...new Set([...exact, ...named])]
+  return { hits, rows, selected, parts, mentioned, compact }
+}
+// The ranking is an identity index only. Never use its price, cap or
+// exchange membership as confirmation of a current quote.
+export function namedListings(input: string, active: readonly Quote[]) {
+  const text = fold(input)
+  const directory = rankDirectory()
+  const known = new Set(directory.map((x) => x.id))
+  const extra = active.filter((q) => !known.has(q.id))
+  const { hits, parts, selected, mentioned } = resolve<Key>(text, [...directory, ...extra], active)
+  return { hits, parts, selected, named: mentioned.size > 0 }
+}
+function candidates(text: string, current?: Current) {
+  const { hits, rows, parts, mentioned, selected, compact } = resolve(text, rankDirectory())
   if (
     !hits.length &&
     current &&
@@ -198,7 +231,11 @@ export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undef
       '排名依据 ' +
       rankDate[item.market] +
       ' 收盘快照。' +
-      (item.kind === 'security' ? '仅供查看建筑。' : ''),
+      (item.kind === 'security'
+        ? referenceCode(item.id) === 'us' + item.symbol
+          ? '在图鉴里点「查挂牌参考价」可核对美元价格和日期。只读挂牌不计入持仓。'
+          : '仅供查看建筑。'
+        : ''),
     choices,
   }
 }

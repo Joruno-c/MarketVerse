@@ -23,12 +23,19 @@ import type { Quote } from '@marketverse/shared'
 import {
   explain,
   matchTopic,
-  mentionedQuote,
   topics,
   type Topic,
   type Context,
   type Destination,
 } from './dottieGuide'
+import {
+  currentQuote,
+  lookupRoute,
+  openGuide,
+  quoteRequest,
+  type QuoteRequest,
+  type SearchListing,
+} from './guideQuote'
 import './dottie.css'
 import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
@@ -39,6 +46,7 @@ type Props = Context & {
   tour: boolean
   rows: Quote[]
   navigate: (to: Destination, focus?: Quote) => void
+  searchListing: (listing: SearchListing) => void
   visitTower: (id: string, market: Quote['market']) => void
   analysis: AnalysisContext
 }
@@ -48,6 +56,8 @@ export default function Dottie(props: Props) {
   const [tour, walk] = useState(props.tour)
   const [initial, topic] = useState<Topic>()
   const [building, showBuilding] = useState<LandmarkGuide>()
+  const [requested, request] = useState<QuoteRequest>()
+  const [showIndex, setShowIndex] = useState(false)
   return (
     <div className={'dottie' + (analysis ? ' ai-active' : '')} data-testid="dottie">
       <div className="dt-tabs" role="group" aria-label="Dottie 功能">
@@ -72,10 +82,12 @@ export default function Dottie(props: Props) {
             key={mode}
             {...props}
             localOnly={mode === 'check' || phoneBuild}
-            guide={(key, question) => {
+            guide={(key, question, resolved) => {
               showBuilding(
                 key === 'landmarks' && !props.empire ? landmarkGuide(question, props.q) : undefined,
               )
+              request(resolved ?? requestFor(question, key, props))
+              setShowIndex(openGuide(question) === 'index')
               topic(key)
               walk(false)
               choose('guide')
@@ -94,6 +106,8 @@ export default function Dottie(props: Props) {
         <Guide
           {...props}
           initial={initial}
+          initialIndex={!!initial && showIndex}
+          initialRequest={initial ? requested : undefined}
           building={initial === 'landmarks' ? building : undefined}
           begin={() => {
             topic(undefined)
@@ -177,6 +191,10 @@ function Tour(props: Props & { end: () => void }) {
 
 function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
   const [term, filter] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    search.current?.focus()
+  }, [])
   const results = guideMatches(term)
   const keys = results.flatMap((group) => group.keys)
   return (
@@ -185,6 +203,7 @@ function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
         <Search size={17} aria-hidden />
         <input
           type="search"
+          ref={search}
           aria-label="筛选操作索引"
           autoComplete="off"
           value={term}
@@ -226,11 +245,99 @@ function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
   )
 }
 
-function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin: () => void }) {
+function requestFor(input: string, topic: Topic | undefined, props: Props) {
+  if (props.empire) return
+  return quoteRequest(input, topic, props.real, props.real ? props.rows : props.analysis.data)
+}
+
+function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic }) {
+  const { real, requested, intent, navigate, visitTower, searchListing } = props
+  if (requested.real !== real) return <p>行情模式已切换，请重新选择证券。</p>
+  if (requested.message)
+    return (
+      <>
+        <b>请核对证券</b>
+        <p>{requested.message}</p>
+      </>
+    )
+  const links = requested.choices.map((item) => {
+    const q = currentQuote(item, real, real ? props.rows : props.analysis.data)
+    const venue = { US: '美股', HK: '港股', CN: 'A 股', CRYPTO: '加密资产' }[item.market]
+    const title = venue + ' · ' + item.symbol + ' · ' + item.name
+    if (q) {
+      const guide = explain(intent, { ...props, q, market: q.market, frozen: false })
+      const target =
+        guide.link && ['chart', 'intraday', 'watch'].includes(guide.link[0])
+          ? guide.link
+          : undefined
+      return {
+        item,
+        title: real && q.mode === 'delayed' ? title + ' · 延迟或日终' : title,
+        detail:
+          intent === 'table'
+            ? '已找到这只证券。点击下方可聚焦到对应街区，查看价格和涨跌。'
+            : intent === 'chart' && !real
+              ? '打开模拟日 K，点选蜡烛核对开盘、最高、最低和收盘价。图表上方可切换周期。'
+              : guide.text,
+        label: target?.[1] ?? '查看行情',
+        act: () => navigate(target?.[0] ?? 'locate', q),
+      }
+    }
+    const { table, tower, label, detail } = lookupRoute(item, real)
+    return {
+      item,
+      title,
+      detail,
+      label,
+      act: table
+        ? () => searchListing(table)
+        : tower
+          ? () => visitTower(item.id, item.market)
+          : undefined,
+    }
+  })
+  const multiple = links.length > 1
+  return (
+    <>
+      <b>{multiple ? '请选择要看的证券' : links[0].title}</b>
+      <p>
+        {multiple ? '我找到了多个挂牌。请核对市场、代码和股类，点选后再切换。' : links[0].detail}
+      </p>
+      <div className="dg-landmarks dg-targets">
+        {links.map(({ item, title, label, act, detail }) =>
+          act ? (
+            <button key={item.id} type="button" onClick={act}>
+              <span>
+                {multiple && <strong>{title}</strong>}
+                {label}
+              </span>
+              <ArrowRight size={16} aria-hidden />
+            </button>
+          ) : multiple ? (
+            <p key={item.id}>
+              {title} · {detail}
+            </p>
+          ) : null,
+        )}
+      </div>
+    </>
+  )
+}
+
+function Guide(
+  props: Props & {
+    initial?: Topic
+    building?: LandmarkGuide
+    initialIndex: boolean
+    initialRequest?: QuoteRequest
+    begin: () => void
+  },
+) {
   const [text, edit] = useState('')
   const [visit, setVisit] = useState(props.building)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
-  const [index, browse] = useState(false)
+  const [index, browse] = useState(props.initialIndex)
+  const [requested, focus] = useState(props.initialRequest)
   const answer = useRef<HTMLDivElement>(null)
   // Only move to a new answer on an explicit request, never on a quote update.
   const [request, revealAnswer] = useReducer((id: number) => id + 1, props.initial ? 1 : 0)
@@ -248,31 +355,27 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
     revealAnswer()
   }
   const { q, market, real, error, frozen, empire, navigate } = props
-  const [requested, focus] = useState<string>()
-  const found = props.rows.find((x) => x.id === requested)
-  const reply =
-    topic &&
-    explain(
-      topic === 'unknown' ? undefined : topic,
-      found ? { ...props, q: found, frozen: false } : props,
-    )
-  const link = reply?.link
+  const reply = topic && !requested && explain(topic === 'unknown' ? undefined : topic, props)
+  const link = reply && reply.link
   const suggestions: Topic[] = empire
     ? ['replay', 'building', 'portfolio', 'privacy']
     : error || frozen
       ? ['feed', 'intraday', 'table']
       : ['start', 'chart', 'flow', 'watch', 'portfolio', 'camera']
-  const next = reply?.related ?? suggestions
+  const next = requested
+    ? (['table', 'feed', 'compare'] as Topic[])
+    : (reply && reply.related) || suggestions
   return (
     <>
-      <div className="dg-welcome">
+      <div className={requested ? 'dg-welcome dg-origin' : 'dg-welcome'}>
         <i>
           <Bot size={27} />
         </i>
         <div>
           <strong>你好，我是 Dottie。</strong>
           <div>
-            本机向导 · {empire ? '我的帝国' : cities[market][0] + (q ? ' · ' + q.symbol : '')} ·{' '}
+            {requested ? '当前' : '本机向导'} ·{' '}
+            {empire ? '我的帝国' : cities[market][0] + (q ? ' · ' + q.symbol : '')} ·{' '}
             {real ? '真实行情' : '离线模拟'}
           </div>
         </div>
@@ -310,38 +413,22 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
                   ))}
                 </div>
               </>
+            ) : requested && !empire ? (
+              <QuoteChoices
+                {...props}
+                requested={requested}
+                intent={!topic || topic === 'unknown' ? 'table' : topic}
+              />
             ) : reply ? (
               <>
                 <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
                 <p>{reply.text}</p>
-                {link && !requested && (
+                {link && (
                   <button type="button" onClick={() => navigate(link[0])}>
                     {link[1]}
                     <ArrowRight size={15} />
                   </button>
                 )}
-                {requested &&
-                  (!found ? (
-                    <p>这只证券的报价已失效，请重新加载行情。</p>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(
-                          link && ['chart', 'intraday', 'watch'].includes(link[0])
-                            ? link[0]
-                            : 'locate',
-                          found,
-                        )
-                      }
-                    >
-                      {found.symbol} ·{' '}
-                      {link && ['chart', 'intraday', 'watch'].includes(link[0])
-                        ? link[1]
-                        : '查看行情'}
-                      <ArrowRight size={15} />
-                    </button>
-                  ))}
               </>
             ) : (
               <p>
@@ -349,7 +436,7 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
                   ? '想回到第一笔持仓，看看这座城是怎么长起来的吗？'
                   : error || frozen
                     ? '有些报价还没有更新。我可以带你检查数据源。'
-                    : '想先了解今天的市场，还是走近一栋楼，看看它为什么变高了？'}
+                    : '输入「看港股腾讯的 K 线」，或从下面选个问题。'}
               </p>
             )}
           </div>
@@ -372,13 +459,18 @@ function Guide(props: Props & { initial?: Topic; building?: LandmarkGuide; begin
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
+          const direct = openGuide(text)
+          if (direct) {
+            edit('')
+            if (direct === 'index') browse(true)
+            else props.begin()
+            return
+          }
           browse(false)
           const intent = matchTopic(text)
           setVisit(intent === 'landmarks' && !empire ? landmarkGuide(text, q) : undefined)
-          const match =
-            (!intent || ['table', 'chart', 'intraday', 'watch'].includes(intent)) &&
-            mentionedQuote(text, props.rows)
-          focus(match ? match.id : undefined)
+          const match = requestFor(text, intent, props)
+          focus(match)
           setTopic(intent ?? (match ? 'table' : 'unknown'))
           edit('')
           revealAnswer()

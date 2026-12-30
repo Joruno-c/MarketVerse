@@ -214,3 +214,105 @@ test('AI 窗口识别操作问题时可直接查看引导，不消耗模型调�
   expect(calls).toEqual([])
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('怎么打开显示设置')
 })
+
+test('窄屏可直接提问打开上手和操作索引，跨市选股后图表与街区指向同一挂牌', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const calls: string[] = []
+  await page.route('**/api/**', (r) => {
+    calls.push(new URL(r.request().url()).pathname)
+    return r.abort()
+  })
+  await page.goto('/?renderer=cpu')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await btn('Dottie').click()
+  const field = page.getByLabel('向 Dottie 提问')
+  const ask = async (s: string) => {
+    await field.fill(s)
+    await field.press('Enter')
+  }
+  const answer = page.getByTestId('dottie').locator('.dg-reply')
+  await ask('三步上手')
+  await btn('问 Dottie').click()
+  await ask('请打开操作索引')
+  await expect(page.getByLabel('筛选操作索引')).toBeFocused()
+  await ask('请问工行的 K 线在哪')
+  await expect(answer.getByRole('button')).toHaveCount(2)
+  await expect(answer).toContainText('601398.SH')
+  await expect(answer).toContainText('1398.HK')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await ask('ZZZZYYYY 的 K 线')
+  await expect(answer).toContainText('请核对证券')
+  await expect(answer.getByRole('button')).toHaveCount(0)
+  await ask('打开港股腾讯的 K 线')
+  await expect(answer).toContainText('港股 · 0700.HK · 腾讯控股')
+  await expect(answer).not.toContainText('NVDA')
+  await expect(answer).toBeFocused()
+  const action = answer.getByRole('button', { name: '打开专业图表' })
+  await expect(action).toBeInViewport({ ratio: 1 })
+  expect(
+    await page
+      .getByRole('dialog')
+      .last()
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBeTruthy()
+  await action.click()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:0700\.HK:/)
+  await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+  expect(
+    await page.evaluate(
+      () => location.href + JSON.stringify(history.state) + JSON.stringify(localStorage),
+    ),
+  ).not.toMatch(/打开港股腾讯|ZZZZYYYY|请问工行/)
+  expect(calls).toEqual([])
+})
+
+test('在 AI 问分时入口时保留两个挂牌选项，未点选不切市、不发推理请求', async ({ page }) => {
+  const calls: string[] = []
+  await page.route('**/api/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/api/dottie/status')
+      return r.fulfill({ json: { installed: true, model: localModel, busy: false } })
+    calls.push(path)
+    return r.abort()
+  })
+  await page.goto('/?renderer=cpu')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await btn('Dottie').click()
+  await btn('AI 解读').click()
+  await page.getByLabel('向 Dottie 提交行情问题').fill('工商银行的分时在哪里？')
+  await btn('查看指引').click()
+  const answer = page.getByTestId('dottie').locator('.dg-reply')
+  await expect(answer.getByRole('button')).toHaveCount(2)
+  await expect(answer).toContainText('港股 · 1398.HK')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await answer.getByRole('button', { name: /601398\.SH.*打开分时/ }).click()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:601398\.SH:/)
+  await expect(page.getByTestId('asset-symbol')).toHaveText('601398.SH')
+  expect(calls).toEqual([])
+})
+
+test('解读请求若指向其他市场，先拦截再让用户选择，不能拿当前股票回答', async ({ page }) => {
+  const other: string[] = []
+  await page.route('**/api/**', (r) => {
+    const path = new URL(r.request().url()).pathname
+    if (path === '/api/dottie/status')
+      return r.fulfill({ json: { installed: true, model: localModel, busy: false } })
+    other.push(path)
+    return r.abort()
+  })
+  await page.goto('/?renderer=cpu')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await btn('Dottie').click()
+  await btn('AI 解读').click()
+  const query = page.getByLabel('向 Dottie 提交行情问题')
+  await query.fill('请分析港股腾讯的分时涨跌')
+  await btn('开始解读').click()
+  const helper = page.getByTestId('dottie')
+  await expect(helper.getByRole('alert')).toContainText('0700.HK')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await btn('核对证券与市场').click()
+  await expect(helper.locator('.dg-reply')).toContainText('港股 · 0700.HK · 腾讯控股')
+  await btn('查看行情').click()
+  await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+  expect(other).toEqual([])
+})
