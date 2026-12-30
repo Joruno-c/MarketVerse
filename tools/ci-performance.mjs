@@ -74,6 +74,53 @@ async function rotation(city, cpu) {
   }
 }
 
+// Measure what a person sees from the normal launcher, separately from
+// both forced rendering benchmarks. A new context has no saved preference.
+// Use the original address and never inject a graphics decision into the app.
+export async function inspectDefault(browser, address, software) {
+  const origin = 'http://127.0.0.1:5173'
+  assert.equal(address, origin + '/')
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: 1,
+    locale: 'zh-CN',
+    reducedMotion: 'reduce',
+  })
+  try {
+    const errors = []
+    let webGLChunks = 0,
+      requests = 0
+    page.on('pageerror', (error) => errors.push(error.name))
+    page.on('request', (req) => {
+      const u = new URL(req.url())
+      if (!/^https?:$/.test(u.protocol)) return
+      if (u.origin !== origin || u.pathname.startsWith('/api/')) requests++
+      if (/^\/assets\/(?:City|three-webgl|three-core|react-three)-.*\.js$/.test(u.pathname))
+        webGLChunks++
+    })
+    const start = performance.now()
+    await page.goto(address, { timeout: 60000 })
+    const city = page.locator('[data-testid="city"][data-ready="true"][data-settled="true"]')
+    await city.waitFor({ timeout: 60000 })
+    const readyMs = Math.round(performance.now() - start)
+    const renderer = await city.getAttribute('data-renderer')
+    assert(renderer === 'webgl' || renderer === 'cpu')
+    if (software) assert.equal(renderer, 'cpu', '软件图形环境应自动进入轻量模式')
+    assert.equal(await city.getAttribute('data-other-opacity'), '1')
+    const label = page.getByTestId('label-NVDA')
+    await label.click({ timeout: 30000 })
+    await city.and(page.locator('[data-other-opacity="0.5"]')).waitFor({ timeout: 30000 })
+    await page.keyboard.press('Escape')
+    await city.and(page.locator('[data-other-opacity="1"]')).waitFor({ timeout: 30000 })
+    assert.deepEqual(errors, [])
+    assert.equal(requests, 0, '默认模拟行情不得向站外或行情接口请求数据')
+    if (renderer === 'cpu') assert.equal(webGLChunks, 0, '默认轻量启动不得请求精细渲染文件')
+    return { renderer, readyMs, webGLChunks, requests, focus: true }
+  } finally {
+    await page.close()
+  }
+}
+
 export async function inspectCity(address) {
   const url = new URL(address)
   assert.equal(url.origin, 'http://127.0.0.1:5173')
@@ -145,12 +192,22 @@ export async function inspectCity(address) {
     assert.equal(sample.buildings, 500)
     assert(sample.elapsedMs >= 6000 && sample.frames >= 20, '有效转动画面不足 20 帧')
     assert(sample.fps > 0 && sample.p95Ms > 0, '帧率或帧间隔无效')
+    const viewport = page.viewportSize()
+    await page.close()
+    const initial = cpu
+      ? undefined
+      : await inspectDefault(
+          browser,
+          address,
+          /swiftshader|llvmpipe|software|warp\b|basic render driver/i.test(sample.adapter),
+        )
     return {
       renderer,
       browser: browser.version(),
+      initial,
       readyMs,
       focusMs,
-      viewport: page.viewportSize(),
+      viewport,
       ...sample,
     }
   } finally {
@@ -174,6 +231,7 @@ if (import.meta.main) {
   )
   if (process.env.GITHUB_STEP_SUMMARY) {
     const { target, version, sha256 } = reports[0]
+    const { renderer, readyMs, webGLChunks } = reports[0].initial
     const rows = reports.map((r) =>
       [r.renderer, r.startupMs, r.readyMs, r.focusMs, r.frames, r.elapsedMs, r.fps, r.p95Ms].join(
         ' | ',
@@ -185,7 +243,15 @@ if (import.meta.main) {
         '### MarketVerse ' + version + ' · ' + target,
         '归档 SHA-256 `' + sha256 + '`',
         '',
-        '模拟行情选楼与恢复通过。500 栋楼连续旋转，WebGL 使用软件渲染。用时与帧间隔单位为毫秒。',
+        '新用户默认启动使用 ' +
+          renderer +
+          '，城市就绪 ' +
+          readyMs +
+          ' 毫秒，精细渲染文件请求 ' +
+          webGLChunks +
+          ' 个。选楼与恢复通过。',
+        '',
+        '以下为分别指定两种模式，500 栋楼连续旋转，WebGL 使用软件渲染。用时与帧间隔单位为毫秒。',
         '',
         '模式 | 本机服务 | 首页就绪 | 选楼 | 帧数 | 采样用时 | 帧/秒 | 帧间隔 P95',
         '--- | ---: | ---: | ---: | ---: | ---: | ---: | ---:',
