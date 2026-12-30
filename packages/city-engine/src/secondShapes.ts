@@ -77,6 +77,12 @@ import { jadeShape } from './jadeShapes'
 import { isJadeStudiesPlan } from './jadeSites'
 import { quaysShape } from './quaysShapes'
 import { isQuaysStudiesPlan } from './quaysSites'
+import { crestShape } from './crestShapes'
+import { isCrestStudiesPlan } from './crestSites'
+import { rushShape } from './rushShapes'
+import { isRushStudiesPlan } from './rushSites'
+import { glenShape } from './glenShapes'
+import { isGlenStudiesPlan } from './glenSites'
 import { campusShape } from './campusShapes'
 import {
   isAsiaAlternatePlan,
@@ -148,6 +154,9 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
   if (isKeystoneStudiesPlan(plan)) return keystoneShape(plan, model)
   if (isJadeStudiesPlan(plan)) return jadeShape(plan, model)
   if (isQuaysStudiesPlan(plan)) return quaysShape(plan, model)
+  if (isCrestStudiesPlan(plan)) return crestShape(plan, model)
+  if (isRushStudiesPlan(plan)) return rushShape(plan, model)
+  if (isGlenStudiesPlan(plan)) return glenShape(plan, model)
   if (isCampusStudiesPlan(plan)) return campusShape(plan, model)
   if (isAsiaAlternatePlan(plan)) return asiaAlternateShape(plan, model)
   const {
