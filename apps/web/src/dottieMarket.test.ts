@@ -72,6 +72,44 @@ async function loadDaily(symbol: string, values: number[], candles = true) {
   return q
 }
 
+it('四种周期的对照行保留快照原文、先后顺序、涨跌幅和观测间隔', () => {
+  for (const period of ['day', 'week', 'month', 'intraday'] as const) {
+    for (const q of [
+      demo,
+      quotes.find((t) => t.symbol === '0700.HK')!,
+      quotes.find((t) => t.symbol === '600519.SH')!,
+      quotes.find((t) => t.market === 'CRYPTO')!,
+    ]) {
+      const brief = marketBrief(q, { ...offline, focus: context(q, period) })
+      expect(brief.comparisons, q.symbol + period).toHaveLength(period === 'intraday' ? 2 : 1)
+      const indexes: number[] = []
+      for (const item of brief.comparisons!) {
+        expect(item.rows).toHaveLength(2)
+        const { title, rows, result, caution, delta } = item
+        const plain =
+          title +
+          rows
+            .flat()
+            .map((cell) => cell.label + cell.value + cell.end)
+            .join('') +
+          result +
+          caution
+        const at = brief.facts.indexOf(plain)
+        expect(at).toBeGreaterThan(indexes.at(-1) ?? -1)
+        indexes.push(at)
+        expect(plain).toBe(item.text)
+        expect(plain).not.toMatch(/NaN|undefined|Infinity/)
+        expect(result).toContain(delta)
+        if (period === 'intraday') {
+          if (indexes.length === 1) expect(item.title).toContain('首尾')
+          else expect(caution).toContain('间隔内可能缺报')
+        } else if (period !== 'day') expect(plain).not.toContain('成交量')
+      }
+    }
+  }
+  expect(marketBrief(demo, { ...offline, frozen: true }).comparisons).toBeUndefined()
+  expect(marketBrief(snapshot, offline).comparisons).toBeUndefined()
+})
 it('离线使用与图表相同的量价和指标，所有精选资产的事实摘要有长度上限', () => {
   const sample = marketBrief(demo, offline)
   expect(sample.period).toBe('day')

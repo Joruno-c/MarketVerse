@@ -145,6 +145,32 @@
     font-size: 12px;
   }
 }
+.dg-draft blockquote {
+  margin: 6px 0 8px;
+  padding: 6px 10px;
+  color: #f1f5ff;
+  overflow-wrap: anywhere;
+  border-inline-start: 3px solid #78d6cd;
+  background-color: #0c192a;
+}
+.dg-reply .dg-draft .dg-landmarks button {
+  justify-content: flex-start;
+  min-height: 50px;
+  text-align: start;
+}
+.dg-draft button > span {
+  flex: 1;
+}
+.dg-draft button > span small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #b4cce6;
+}
+.dg-draft button > svg {
+  flex: none;
+}
 .dg-reply:focus-visible {
   outline: 2px solid #89b5f6;
   outline-offset: 1px;

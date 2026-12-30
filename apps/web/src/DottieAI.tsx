@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { sameView, type GuideDraft } from './guideDraft'
 import { confirmedObservations } from './confirmedObservations'
 import { useLocalWeightCheck } from './useLocalWeightCheck'
 import { analysisTarget, type QuoteRequest } from './guideQuote'
@@ -29,7 +30,7 @@ import { BrandMark } from './Controls'
 import { money, pct, sign } from './state'
 import type { MonitorActions } from './useMonitor'
 import type { GrowthView } from './growth/store'
-import { marketBrief, type ChartFocus } from './dottieMarket'
+import { marketBrief, type ChartFocus, type PricePair } from './dottieMarket'
 import { operationTopic, topics, type Topic, type Context, type Destination } from './dottieGuide'
 import { DottieInstall, type ModelStatus } from './DottieInstall'
 import {
@@ -51,6 +52,8 @@ export type AnalysisContext = {
 }
 type Props = Context & {
   localOnly: boolean
+  draft?: GuideDraft
+  onDraftRead?: () => void
   guide: (topic: Topic, question: string, requested?: QuoteRequest) => void
   rows: Quote[]
   navigate: (to: Destination, q?: Quote) => void
@@ -234,12 +237,76 @@ function Evidence({ lines, refs }: { lines: string[]; refs?: number[] }) {
     </ol>
   )
 }
+// Match both the chosen sentence and its one-based source. A new quote
+// cannot provide numbers for an earlier answer.
+function Observation({
+  text,
+  verified,
+  overview,
+}: {
+  text: string
+  verified?: PricePair
+  overview?: string
+}) {
+  if (!verified || verified.text !== text) return <p>{text}</p>
+  const { title, rows, result, delta, caution } = verified
+  const index = delta ? result.indexOf(delta) : -1
+  const repeated = overview?.trim().replace(/。$/, '').endsWith(title.replace(/。$/, ''))
+  return (
+    <p className="da-pair" data-testid="dottie-pair">
+      <span className="da-pair-title" hidden={repeated}>
+        {title.endsWith('，') ? (
+          <>
+            {title.slice(0, -1)}
+            <span className="da-stop">，</span>
+          </>
+        ) : (
+          title
+        )}
+      </span>
+      {rows.map((row, i) => (
+        <span key={i} className="da-pair-row">
+          {row.map(({ label, value, end }, j) => (
+            <span key={j}>
+              <span>{label}</span>
+              <span className="da-number">
+                {/^[0-9]{5,}$/.test(value)
+                  ? value.split(/(?=(?:[0-9]{3})+$)/).map((s, i) => (
+                      <span className="da-digits" key={i}>
+                        {s}
+                      </span>
+                    ))
+                  : value}
+                <span className="da-stop">{end}</span>
+              </span>
+            </span>
+          ))}
+        </span>
+      ))}
+      <span className="da-pair-result">
+        {delta && index >= 0 ? (
+          <>
+            {result.slice(0, index)}
+            <span className="da-delta">{delta}</span>
+            {result.slice(index + delta.length)}
+          </>
+        ) : (
+          result
+        )}
+      </span>
+      {caution && <span className="da-pair-note">{caution}</span>}
+    </p>
+  )
+}
+
 function Insights({
   result,
   early,
   lines,
   marketCount,
+  comparisons,
 }: {
+  comparisons?: PricePair[]
   result?: Snapshot['result']
   early?: Snapshot['early']
   lines: string[]
@@ -286,7 +353,17 @@ function Insights({
       {answer && <strong>{answer.overview}</strong>}
       {points.map(({ text, refs }) => (
         <section key={refs[0]}>
-          {text.trim() !== answer?.overview.trim() && <p>{text}</p>}
+          {text.trim() !== answer?.overview.trim() && (
+            <Observation
+              text={text}
+              overview={answer?.overview}
+              verified={
+                refs.length === 1 && refs[0] <= marketCount
+                  ? comparisons?.find((c) => c.text === lines[refs[0] - 1])
+                  : undefined
+              }
+            />
+          )}
           <details>
             <summary>查看依据 · {refs[0]}</summary>
             <small>{refs[0] > marketCount ? '已授权的组合摘要' : '提问时的行情与图表'}</small>
@@ -335,6 +412,9 @@ export default function DottieAI(props: Props) {
 function Session({
   analysis,
   localOnly,
+  draft,
+  onDraftRead,
+  error,
   guide,
   rows,
   q,
@@ -359,8 +439,6 @@ function Session({
   const [notice, alert] = useState<string | { message: string; request?: QuoteRequest }>('')
   const message = typeof notice === 'string' ? notice : notice.message
   const available = typeof notice === 'string' ? undefined : notice.request
-  const [query, edit] = useState('')
-  const help = operationTopic(query)
   const [busy, run] = useState(false)
   const [loading, read] = useState(false)
   const [snapshot, save] = useState<Snapshot>()
@@ -376,6 +454,22 @@ function Session({
     observations: q ? (monitor.observations.get(q.id) ?? []) : [],
     focus: chart?.id === q?.id ? chart : undefined,
   })
+  const [query, edit] = useState(() =>
+    draft &&
+    sameView(draft, { q, real, frozen, empire, error, analysis }) &&
+    live.period &&
+    (!draft.period || draft.period === live.period)
+      ? draft.question
+      : '',
+  )
+  const help = operationTopic(query)
+  // A ticker change or remount must never restore a previously offered question.
+  // No consent, chart snapshot or model call is carried with the text.
+  useEffect(() => {
+    if (!draft) return
+    onDraftRead?.()
+    if (!query) alert('图表状态已变化，请重新核对证券、数据源和周期。')
+  }, [draft, onDraftRead, query])
   const now = focus ? portfolioBrief(focus, q?.id) : undefined
   const view = snapshot?.q ?? q
   const brief = snapshot?.brief ?? live
@@ -582,7 +676,7 @@ function Session({
                 field.current?.scrollIntoView({ block: 'center' })
               }}
             >
-              {snapshot?.result ? '继续追问' : '直接提问'}
+              {snapshot?.result ? '继续追问' : query ? '查看问题' : '直接提问'}
               <ArrowDown size={14} />
             </button>
           )}
@@ -709,16 +803,22 @@ function Session({
                   <Sparkles size={23} />
                   <div>
                     <strong>
-                      {unavailable ? '先选一只证券，或勾选结合组合' : '你想先看懂哪一处变化？'}
+                      {unavailable
+                        ? '先选一只证券，或勾选结合组合'
+                        : query
+                          ? '确认范围后再开始解读'
+                          : '你想先看懂哪一处变化？'}
                     </strong>
                     <p>
-                      {focus
-                        ? '可以单独问现金占比、持仓集中度或估值缺项。每条观察都能展开核对。'
-                        : localOnly
-                          ? '选一个问题，或直接问「比上一期涨了多少」。按当前快照查证，无需安装模型。'
-                          : live.period === 'intraday' && live.points
-                            ? '试着比较末点和首个观测点，再看它与前一个点的涨跌方向是否相同。'
-                            : '选下方的问题或直接输入。提问前可查看解读重点，回答后可逐条核对依据。'}
+                      {query && brief.period && q && !focus
+                        ? `当前选择了 ${q.symbol} 的${periods[brief.period]}。提交时按最新可用快照核对。你可以先修改下方的问题。`
+                        : focus
+                          ? '可以单独问现金占比、持仓集中度或估值缺项。每条观察都能展开核对。'
+                          : localOnly
+                            ? '选一个问题，或直接问「比上一期涨了多少」。按当前快照查证，无需安装模型。'
+                            : live.period === 'intraday' && live.points
+                              ? '试着比较末点和首个观测点，再看它与前一个点的涨跌方向是否相同。'
+                              : '选下方的问题或直接输入。提问前可查看解读重点，回答后可逐条核对依据。'}
                     </p>
                   </div>
                 </div>
@@ -736,6 +836,7 @@ function Session({
                   early={snapshot.early}
                   lines={lines}
                   marketCount={snapshot.input.market.length}
+                  comparisons={snapshot.brief.comparisons}
                 />
               )}
             </div>

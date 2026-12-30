@@ -16,6 +16,7 @@ import {
   ChevronLeft,
 } from 'lucide-react'
 import { steps, type Progress } from './firstSteps'
+import { offerDraft, sameView, type GuideDraft } from './guideDraft'
 import { guideMatches } from './guideIndex'
 import type { AnalysisContext } from './DottieAI'
 import { cities, usePrefs } from './state'
@@ -56,7 +57,12 @@ type Props = Context & {
   analysis: AnalysisContext
 }
 export default function Dottie(props: Props) {
-  const [mode, choose] = useState<'guide' | 'check' | 'model'>('guide')
+  const [mode, switchTo] = useState<'guide' | 'check' | 'model'>('guide')
+  const [transferred, transfer] = useState<GuideDraft>()
+  const choose = (next: typeof mode) => {
+    transfer(undefined)
+    switchTo(next)
+  }
   const analysis = mode !== 'guide'
   const [tour, walk] = useState(props.tour)
   const [initial, topic] = useState<Topic>()
@@ -87,6 +93,8 @@ export default function Dottie(props: Props) {
             key={mode}
             {...props}
             localOnly={mode === 'check' || phoneBuild}
+            draft={transferred}
+            onDraftRead={() => transfer(undefined)}
             guide={(key, question, resolved) => {
               showBuilding(
                 key === 'landmarks' && !props.empire ? landmarkGuide(question, props.q) : undefined,
@@ -111,6 +119,12 @@ export default function Dottie(props: Props) {
         <Guide
           {...props}
           initial={initial}
+          review={(next, draft) => {
+            if (!sameView(draft, props)) return
+            topic(undefined)
+            transfer(draft)
+            switchTo(next)
+          }}
           initialIndex={!!initial && showIndex}
           initialRequest={initial ? requested : undefined}
           building={initial === 'landmarks' ? building : undefined}
@@ -458,9 +472,12 @@ function Guide(
     initialIndex: boolean
     initialRequest?: QuoteRequest
     begin: () => void
+    review: (mode: 'check' | 'model', draft: GuideDraft) => void
   },
 ) {
   const [text, edit] = useState('')
+  const [draft, setDraft] = useState<GuideDraft>()
+  const input = useRef<HTMLInputElement>(null)
   const [visit, setVisit] = useState(props.building)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(props.initialIndex)
@@ -477,6 +494,7 @@ function Guide(
     })
   }, [request])
   const pick = (key?: Topic) => {
+    setDraft(undefined)
     setVisit(undefined)
     setTopic(key)
     focus(undefined)
@@ -485,7 +503,8 @@ function Guide(
     revealAnswer()
   }
   const { q, market, real, error, frozen, empire, navigate } = props
-  const reply = topic && !requested && explain(topic === 'unknown' ? undefined : topic, props)
+  const reply =
+    !draft && topic && !requested && explain(topic === 'unknown' ? undefined : topic, props)
   const link = reply && reply.link
   const groupExample =
     market === 'HK'
@@ -522,7 +541,13 @@ function Guide(
             <MapPinned size={16} />
             {props.step !== 0 && props.step !== 'closed' ? '继续上手' : '三步上手'}
           </button>
-          <button aria-expanded={index} onClick={() => browse(!index)}>
+          <button
+            aria-expanded={index}
+            onClick={() => {
+              setDraft(undefined)
+              browse(!index)
+            }}
+          >
             {index ? <ChevronLeft size={16} /> : <BookOpen size={16} />}
             {index ? '返回问答' : '操作索引'}
           </button>
@@ -532,7 +557,48 @@ function Guide(
         ) : (
           <>
             <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
-              {visit && !empire ? (
+              {draft ? (
+                sameView(draft, props) && q ? (
+                  <section className="dg-draft" aria-label="待核对的行情问题">
+                    <b>
+                      {q.symbol} · {q.name} ·{' '}
+                      {real ? (q.mode === 'delayed' ? '延迟行情' : '真实行情') : '模拟行情'}
+                    </b>
+                    <blockquote>{draft.question}</blockquote>
+                    <p>先把问题填到下页。核对证券和周期后，再由你提交。</p>
+                    <div className="dg-landmarks">
+                      <button type="button" onClick={() => props.review('check', draft)}>
+                        <ListChecks size={17} />
+                        <span>
+                          带到本机核对<small>逐项查图表，无需安装模型</small>
+                        </span>
+                        <ArrowRight size={16} />
+                      </button>
+                      {!phoneBuild && (
+                        <button type="button" onClick={() => props.review('model', draft)}>
+                          <Sparkles size={17} />
+                          <span>
+                            带到 AI 解读<small>用电脑上的模型选重点，需先安装</small>
+                          </span>
+                          <ArrowRight size={16} />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        edit(draft.question)
+                        setDraft(undefined)
+                        input.current?.focus()
+                      }}
+                    >
+                      改写问题
+                    </button>
+                  </section>
+                ) : (
+                  <p>证券、图表或数据源已变动。请重新确认要核对的问题。</p>
+                )
+              ) : visit && !empire ? (
                 <>
                   <b>市值 500 · 建筑图鉴</b>
                   <p>{visit.text}</p>
@@ -610,6 +676,7 @@ function Guide(
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim()) return
+          setDraft(undefined)
           const direct = openGuide(text)
           if (direct) {
             edit('')
@@ -619,6 +686,21 @@ function Guide(
           }
           browse(false)
           const intent = matchTopic(text)
+          const suggestion = offerDraft(
+            text,
+            intent,
+            props,
+            real ? props.rows : props.analysis.data,
+          )
+          if (suggestion) {
+            setDraft(suggestion)
+            setVisit(undefined)
+            setTopic(undefined)
+            focus(undefined)
+            edit('')
+            revealAnswer()
+            return
+          }
           setVisit(intent === 'landmarks' && !empire ? landmarkGuide(text, q) : undefined)
           const match = requestFor(text, intent, props)
           focus(match)
@@ -628,11 +710,15 @@ function Guide(
         }}
       >
         <input
+          ref={input}
           aria-label="向 Dottie 提问"
           value={text}
           placeholder="问我怎么用 MarketVerse…"
           maxLength={120}
-          onChange={(e) => edit(e.target.value)}
+          onChange={(e) => {
+            setDraft(undefined)
+            edit(e.target.value)
+          }}
         />
         <button type="submit" aria-label="提问" disabled={!text.trim()}>
           <SendHorizontal size={17} />

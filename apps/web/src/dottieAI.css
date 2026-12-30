@@ -292,6 +292,79 @@
 .da-answer section p {
   margin-bottom: 3px;
 }
+/* Split long observations into aligned pairs without shortening a date,
+   price or warning. The text nodes still reproduce the cited evidence. */
+.da-answer section .da-pair {
+  line-height: 1.6;
+  margin: 8px 0 5px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.da-pair-title:not([hidden]),
+.da-pair-result,
+.da-pair-note {
+  display: block;
+}
+.da-pair-title {
+  color: #d7e6fc;
+  margin-bottom: 6px;
+}
+.da-pair-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  padding: 8px 10px;
+  gap: 4px 15px;
+  border-radius: 8px;
+  background: #182c47;
+}
+.da-pair-row + .da-pair-row {
+  margin-top: 3px;
+  background: #1a3449;
+}
+.da-pair-row > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  color: #bdcfea;
+  font-size: 13px;
+}
+.da-pair-row > span > span:first-child {
+  flex: none;
+}
+.da-pair .da-number {
+  color: #f4f8ff;
+  font-weight: 600;
+  font-size: 14px;
+  text-align: end;
+  min-width: 0;
+}
+.da-digits + .da-digits {
+  margin-inline-start: 0.16em;
+}
+.da-stop {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.da-pair-result {
+  margin-top: 7px;
+}
+.da-delta {
+  display: inline-block;
+  white-space: nowrap;
+  color: #cfebff;
+  background-color: #203b60;
+  border-radius: 5px;
+  padding-inline: 5px;
+  font-weight: 650;
+}
+.da-pair-note {
+  color: #e6cb99;
+  font-size: 13px;
+}
 .da-guide {
   background: #1b3546;
   border-radius: 9px;

@@ -49,8 +49,37 @@ export type ChartFocus = {
 }
 
 type Options = { real: boolean; frozen: boolean; observations: RealPoint[]; focus?: ChartFocus }
+type Figure = { label: string; value: string; end: string }
+// Two observations in the same order as the original evidence. Everything
+// is formatted once. Neither the renderer nor the model recomputes figures.
+export type PricePair = {
+  text: string
+  title: string
+  rows: [Figure[], Figure[]]
+  result: string
+  delta?: string
+  caution: string
+}
+function pair(
+  title: string,
+  rows: PricePair['rows'],
+  result: string,
+  delta?: string,
+  caution = '',
+): PricePair {
+  const text =
+    title +
+    rows
+      .flat()
+      .map(({ label, value, end }) => label + value + end)
+      .join('') +
+    result +
+    caution
+  return { text, title, rows, result, delta, caution }
+}
 type MarketBrief = {
   facts: string[]
+  comparisons?: PricePair[]
   period?: Period
   points: number
   cursor?: string
@@ -254,7 +283,7 @@ function priceMovement(previous: Analysis, last: Analysis, label: '收盘价' | 
     if (move === '等于') suffix = '，按原始' + label + '计算的涨跌幅 ' + delta + '。'
     else if (/^[+-]0\.00%$/.test(delta)) suffix = '，涨跌幅保留两位小数后为 ' + delta + '。'
   }
-  return { direction, suffix }
+  return { direction, suffix, delta }
 }
 
 // Compare adjacent displayed candles, never an older cursor observation or
@@ -262,21 +291,42 @@ function priceMovement(previous: Analysis, last: Analysis, label: '收盘价' | 
 function closeComparison(previous: Analysis, last: Analysis, period: Exclude<Period, 'intraday'>) {
   const priorDate = sampleTime(previous.time)
   const date = sampleTime(last.time)
-  const { direction: close, suffix } = priceMovement(previous, last, '收盘价')
+  const { direction: close, suffix, delta } = priceMovement(previous, last, '收盘价')
   const a = last.bar
   const b = previous.bar
   if (period === 'day' && a && b && known(a.volume) && known(b.volume)) {
     const volume = a.volume > b.volume ? '增加' : a.volume < b.volume ? '减少' : '持平'
-    return (
-      `末根日 K 较前一根，收盘价${close}，成交量${volume}。` +
-      `前一根收盘 ${price(b.close)}，成交量 ${b.volume}。末根收盘 ${price(a.close)}，成交量 ${a.volume}。` +
-      `从 ${priorDate} 到 ${date}${suffix}`
+    return pair(
+      `末根日 K 较前一根，收盘价${close}，成交量${volume}。`,
+      [
+        [
+          { label: '前一根收盘 ', value: price(b.close), end: '，' },
+          { label: '成交量 ', value: String(b.volume), end: '。' },
+        ],
+        [
+          { label: '末根收盘 ', value: price(a.close), end: '，' },
+          { label: '成交量 ', value: String(a.volume), end: '。' },
+        ],
+      ],
+      `从 ${priorDate} 到 ${date}${suffix}`,
+      delta,
     )
   }
   const label = names[period] + (last.bar ? '' : '（仅有收盘线）')
-  return (
-    `相邻收盘比较 · ${label}，前期 ${priorDate} 收盘 ${price(previous.value)}，` +
-    `本期 ${date} 收盘 ${price(last.value)}。收盘价${close}${suffix}`
+  return pair(
+    `相邻收盘比较 · ${label}，`,
+    [
+      [
+        { label: '前期 ', value: priorDate, end: ' ' },
+        { label: '收盘 ', value: price(previous.value), end: '，' },
+      ],
+      [
+        { label: '本期 ', value: date, end: ' ' },
+        { label: '收盘 ', value: price(last.value), end: '。' },
+      ],
+    ],
+    `收盘价${close}${suffix}`,
+    delta,
   )
 }
 
@@ -320,11 +370,23 @@ function intradayFacts(q: Quote, rows: Analysis[], zone: Quote['market'], index:
   const compare = (base: Analysis, first: boolean) => {
     const title = first ? '分时首尾比较' : '分时相邻比较'
     const label = first ? '首个观测点' : '前一观测点'
-    const { direction, suffix } = priceMovement(base, end, '价格')
+    const { direction, suffix, delta } = priceMovement(base, end, '价格')
     const span = first ? '' : `标注时间相隔 ${end.time - base.time} 秒，间隔内可能缺报。`
-    return (
-      `${title} · ${zoneLabel[zone]} · ${q.currency}，${label} ${mark(base)}，末点 ${mark(end)}。` +
-      `末点较${label}${direction}${suffix}${span}`
+    return pair(
+      `${title} · ${zoneLabel[zone]} · ${q.currency}，`,
+      [
+        [
+          { label: label + ' ', value: sampleTime(base.time, zone), end: ' ' },
+          { label: '价 ', value: price(base.value), end: '，' },
+        ],
+        [
+          { label: '末点 ', value: sampleTime(end.time, zone), end: ' ' },
+          { label: '价 ', value: price(end.value), end: '。' },
+        ],
+      ],
+      `末点较${label}${direction}${suffix}`,
+      delta,
+      span,
     )
   }
   // The overlay is cumulative at each point. A cursor early in the session
@@ -344,14 +406,15 @@ function intradayFacts(q: Quote, rows: Analysis[], zone: Quote['market'], index:
     q.source === 'Kraken' && known(q.vwap24h) && q.vwap24h > 0
       ? `滚动 24 小时 VWAP ${price(q.vwap24h)} ${q.currency}。按显示精度，末点价格 ${price(end.value)} ${position(end.value, q.vwap24h)}该加权均价。`
       : '当前快照未提供成交量加权均价。'
-  return [
-    compare(rows[0], true),
-    compare(rows.at(-2)!, false),
-    average(end, rows.length),
-    ...(cursor && cursor !== end ? [average(cursor, index + 1)] : []),
-    '分时 VWAP · ' + vwap + '图中均价线按样本等权计算。',
-    intradayVolume(q, rows, cursor),
-  ]
+  return {
+    pairs: [compare(rows[0], true), compare(rows.at(-2)!, false)],
+    extras: [
+      average(end, rows.length),
+      ...(cursor && cursor !== end ? [average(cursor, index + 1)] : []),
+      '分时 VWAP · ' + vwap + '图中均价线按样本等权计算。',
+      intradayVolume(q, rows, cursor),
+    ],
+  }
 }
 
 function indicatorComparison(row: Analysis, session: boolean, label: '图表末点' | '定位点') {
@@ -581,8 +644,16 @@ export function marketBrief(
         '。两者不同，请分别核对时间和比较基准。'
       : undefined)
   if (gap && !status) facts.push(gap)
-  if (!session) facts.push(closeComparison(rows[last - 1], rows[last], period))
-  else if (zone) facts.push(...intradayFacts(q, rows, zone, index))
+  const comparisons: PricePair[] = []
+  if (!session) {
+    const adjacent = closeComparison(rows[last - 1], rows[last], period)
+    comparisons.push(adjacent)
+    facts.push(adjacent.text)
+  } else if (zone) {
+    const { pairs, extras } = intradayFacts(q, rows, zone, index)
+    comparisons.push(...pairs)
+    facts.push(...pairs.map((p) => p.text), ...extras)
+  }
   const comparison = indicatorComparison(rows[last], session, '图表末点')
   if (comparison) facts.push(comparison)
   // The complete lines normally fit easily. Drop whole records rather than
@@ -590,7 +661,15 @@ export function marketBrief(
   for (let n = Math.min(rows.length, 5); n > 0; n--) {
     const lines = [...facts, ...recentText(rows.slice(-n), unit, zone)]
     if (lines.length <= 28 && lines.join('\n').length <= 1600)
-      return { facts: lines, period, points: rows.length, cursor: cursorText, last: lastText, gap }
+      return {
+        facts: lines,
+        comparisons,
+        period,
+        points: rows.length,
+        cursor: cursorText,
+        last: lastText,
+        gap,
+      }
   }
   return noChart('图表数值超过摘要长度限制，请查看原图。')
 }

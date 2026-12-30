@@ -457,8 +457,12 @@ async function switchTracing() {
   await page.waitForFunction(() => !!window.__cityResult, null, { timeout: 45000, polling: 200 })
   const trace = await page.evaluate(() => JSON.parse(window.__cityResult))
   assert.equal(trace.ok, true, trace.phase)
-  assert(trace.pixelCheck.readMs>=0 && trace.pixelCheck.shades>=20)
-  assert.deepEqual(trace.frame,[trace.pixelCheck.width,trace.pixelCheck.height,trace.pixelCheck.shades])
+  assert(trace.pixelCheck.readMs >= 0 && trace.pixelCheck.shades >= 20)
+  assert.deepEqual(trace.frame, [
+    trace.pixelCheck.width,
+    trace.pixelCheck.height,
+    trace.pixelCheck.shades,
+  ])
   for (const name of ['switchEventMs', 'switchDrawMs', 'switchMs', 'switchPauseMs']) {
     assert.equal(trace[name].length, 4)
     assert(trace[name].every((ms) => Number.isSafeInteger(ms) && ms >= 0))
@@ -482,33 +486,40 @@ async function switchTracing() {
   assert.deepEqual(calls, [])
   // The simulator test must reject unavailable, unreadable and blank
   // backing buffers, even when the DOM and readiness flag look healthy.
-  for(const [fault,phase] of [['context','draw-context'],['read','draw-read'],['blank','draw-samples']]){
-    await page.evaluate((mode)=>{
+  for (const [fault, phase] of [
+    ['context', 'draw-context'],
+    ['read', 'draw-read'],
+    ['blank', 'draw-samples'],
+  ]) {
+    await page.evaluate((mode) => {
       delete window.__cityResult
-      const canvas=document.querySelector('[data-testid="city"] canvas')
-      const ctx=canvas.getContext('2d')
-      if(mode==='context')canvas.getContext=()=>null
-      else ctx.getImageData=(x,y,w,h)=>{
-        if(mode==='read') throw new Error('故障内容不能写入日志')
-        return ctx.createImageData(w,h)
-      }
-    },fault)
+      const canvas = document.querySelector('[data-testid="city"] canvas')
+      const ctx = canvas.getContext('2d')
+      if (mode === 'context') canvas.getContext = () => null
+      else
+        ctx.getImageData = (x, y, w, h) => {
+          if (mode === 'read') throw new Error('故障内容不能写入日志')
+          return ctx.createImageData(w, h)
+        }
+    }, fault)
     await page.evaluate(launchCheck)
-    await page.waitForFunction(()=>!!window.__cityResult,null,{polling:100,timeout:3000})
-    const output=await page.evaluate(()=>window.__cityResult)
-    const failure=JSON.parse(output)
-    assert.equal(failure.ok,false)
-    assert.equal(failure.phase,phase)
-    assert.equal(failure.pixelCheck.shades,0)
+    await page.waitForFunction(() => !!window.__cityResult, null, { polling: 100, timeout: 3000 })
+    const output = await page.evaluate(() => window.__cityResult)
+    const failure = JSON.parse(output)
+    assert.equal(failure.ok, false)
+    assert.equal(failure.phase, phase)
+    assert.equal(failure.pixelCheck.shades, 0)
     assert(!output.includes('故障内容'))
-    await page.evaluate(()=>{
-      const canvas=document.querySelector('[data-testid="city"] canvas')
+    await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="city"] canvas')
       delete canvas.getContext
       delete canvas.getContext('2d').getImageData
     })
   }
   await page.close()
-  log('手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录。另验证无法取画布、读取失败和空白画面三种失败')
+  log(
+    '手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录。另验证无法取画布、读取失败和空白画面三种失败',
+  )
 }
 
 async function recoverCanvas() {
@@ -699,7 +710,11 @@ async function landmarkQuote() {
 }
 
 async function onboard() {
-  const { page, city, panel, calls, streams, button, back, loaded, loadedCode } = await open(390, 844, true)
+  const { page, city, panel, calls, streams, button, back, loaded, loadedCode } = await open(
+    390,
+    844,
+    true,
+  )
   await button('跟 Dottie 三步上手').click()
   const map = page.getByRole('group', { name: '选择上手步骤' }).getByRole('button')
   const guide = page.getByTestId('dottie')
@@ -710,14 +725,14 @@ async function onboard() {
   await option.check()
   await expect(guide.locator('.dt-portrait')).toContainText('三角天窗谷')
   await expect(guide.locator('.dt-study canvas')).toHaveAttribute('width', '640')
-  const expand=guide.getByRole('button',{name:'打开建筑特写'})
+  const expand = guide.getByRole('button', { name: '打开建筑特写' })
   await expand.click()
-  const view=page.getByRole('dialog',{name:'NVDA · 建筑特写'})
-  await view.getByRole('button',{name:'楼顶'}).click()
+  const view = page.getByRole('dialog', { name: 'NVDA · 建筑特写' })
+  await view.getByRole('button', { name: '楼顶' }).click()
   await expect(view.getByRole('img')).toHaveAccessibleName(/三角天窗谷.*楼顶/)
-  await view.getByRole('button',{name:'业务意象'}).click()
+  await view.getByRole('button', { name: '业务意象' }).click()
   await expect(view.getByRole('img')).toHaveAccessibleName(/并行算芯塔.*楼顶/)
-  assert.equal(await page.evaluate(()=>window.marketVerseBack()),true)
+  assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
   await expect(view).toHaveCount(0)
   await expect(guide).toBeVisible()
   await expect(expand).toBeFocused()
@@ -745,7 +760,8 @@ async function onboard() {
   await loaded()
   await expect(next).toHaveCount(0)
   await expect(button('跟 Dottie 三步上手')).toHaveCount(0)
-  const databaseLoaded = () => [...loadedCode].some((name) => /^assets\/storage-[\w-]+\.js$/.test(name))
+  const databaseLoaded = () =>
+    [...loadedCode].some((name) => /^assets\/storage-[\w-]+\.js$/.test(name))
   assert(!databaseLoaded(), '三步上手、看行情和聚焦大楼无需载入账本数据库')
   await button('Dottie').first().click()
   await button('本机核对').click()
@@ -883,8 +899,16 @@ async function single(width, height, index, symbol, route, currency) {
     await guide.press('Enter')
     await expect(page.getByTestId('dottie')).toContainText('无法还原分时')
     await expect(button('看日线')).toBeVisible()
-    await button('本机核对').click()
-    await page.getByLabel('向 Dottie 提交行情问题').fill('最后一个收盘价比前一天上涨了还是下跌了？')
+    const question = '最后一个收盘价比前一天上涨了还是下跌了？'
+    await guide.fill(question)
+    await guide.press('Enter')
+    const draft = page.getByRole('region', { name: '待核对的行情问题' })
+    await expect(draft).toContainText(question)
+    await expect(draft).toContainText(symbol)
+    await expect(draft.getByRole('button', { name: /AI 解读/ })).toHaveCount(0)
+    await draft.getByRole('button', { name: /带到本机核对/ }).click()
+    await expect(page.getByLabel('向 Dottie 提交行情问题')).toHaveValue(question)
+    await expect(page.getByTestId('dottie-answer')).toHaveCount(0)
     await button('开始解读').click()
     const answer = page.locator('.da-answer')
     await expect(answer).toContainText('未调用模型')
@@ -899,6 +923,12 @@ async function single(width, height, index, symbol, route, currency) {
     await expect(answer).toContainText('108.12')
     await expect(answer).toContainText('108.62')
     await expect(answer).toContainText('涨跌幅 +0.46%')
+    const pair = answer.getByTestId('dottie-pair')
+    await expect(pair.locator('.da-pair-row')).toHaveCount(2)
+    await expect(pair.locator('.da-pair-row').first()).toContainText('108.12')
+    await expect(pair.locator('.da-pair-row').last()).toContainText('108.62')
+    await expect(pair.locator('.da-delta')).toHaveText('+0.46%')
+    assert(await pair.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     if (index !== 2) {
       await page.getByLabel('向 Dottie 提交行情问题').fill('成交量变大了还是缩量了？')
       await button('开始解读').click()
