@@ -160,16 +160,24 @@ test('多股查价与多股对比分开，引导不打开模拟行情或组合',
     '多股查价在哪',
     '手机上怎么同时查两只股票',
     'AShareAPI 在哪用',
+    '怎样粘贴多行股票代码查价？',
+    '股票代码能从表格粘贴吗',
+    '怎么一次输入多个代码',
   ])
     expect(operationTopic(q), q).toBe('groupQuote')
   for (const q of ['多股对比', '比较两只股票涨幅', '一次对比几只股票'])
     expect(matchTopic(q)).toBe('compare')
   expect(operationTopic('不要批量查询股票，分析一下日线')).toBeUndefined()
+  expect(operationTopic('不要粘贴股票代码')).toBeUndefined()
+  expect(operationTopic('粘贴股票代码后怎么分析分时走势')).toBeUndefined()
+  expect(operationTopic('如何导入持仓表格')).not.toBe('groupQuote')
   expect(explain('groupQuote', context).link).toBeUndefined()
   expect(explain('groupQuote', { ...context, real: true, empire: true }).link).toBeUndefined()
   expect(explain('groupQuote', { ...context, real: true, market: 'CRYPTO' }).link).toBeUndefined()
   const reply = explain('groupQuote', { ...context, real: true })
   expect(reply.link?.[0]).toBe('table')
   expect(reply.text).toContain('2 至 5 只')
+  expect(reply.text).toContain('本机核对')
+  expect(reply.text).toContain('再点「查询」')
   expect(reply.text).toContain('可能延迟')
 })

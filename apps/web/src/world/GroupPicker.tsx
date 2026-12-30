@@ -12,6 +12,7 @@ import {
   stockGroupSnapshot,
   type GroupOutcome,
 } from './stockGroup'
+import { localGroupPreview, maxCodeText } from './stockCodeList'
 import './stockGroup.css'
 
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
@@ -92,8 +93,10 @@ export function GroupPicker({
   const [items, pick] = useState<WorldItem[]>([])
   const [busy, setBusy] = useState(false)
   const [message, tell] = useState('')
+  const [oversize, blockPaste] = useState(false)
   const [results, show] = useState<GroupOutcome[]>()
   const request = useRef<AbortController | undefined>(undefined)
+  const search = useRef<HTMLInputElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => () => request.current?.abort(), [])
@@ -101,12 +104,20 @@ export function GroupPicker({
     if (results) first.current?.focus({ preventScroll: true })
   }, [results])
   const directory = book.directory
+  const preview = useMemo(() => localGroupPreview(directory.ordered), [directory])
+  const parsed = useMemo(() => preview(query, items), [preview, query, items])
+  // A company name may contain spaces or punctuation. Keep single-name
+  // search available when no exact list matches that text.
   const select = useMemo(
-    () => stockSearch(directory, { order: 'stable', query, sector: '', scope: '全部', stars: [] }),
-    [directory, query],
+    () =>
+      parsed?.items || query.length > maxCodeText
+        ? undefined
+        : stockSearch(directory, { order: 'stable', query, sector: '', scope: '全部', stars: [] }),
+    [directory, query, parsed],
   )
   const candidates = useMemo(() => {
     const rows: WorldItem[] = []
+    if (!select) return rows
     for (const item of select(book))
       if (groupEligible(item)) {
         rows.push(item)
@@ -114,7 +125,24 @@ export function GroupPicker({
       }
     return rows
   }, [book, select])
+  const batch = oversize
+    ? { error: '粘贴内容过长，未添加。请只粘贴 2 至 5 个代码。', items: undefined }
+    : parsed?.error && candidates.length
+      ? undefined
+      : parsed
   const count = items.length
+  function update(value: string) {
+    blockPaste(false)
+    tell('')
+    setQuery(value)
+    if (scroll.current) scroll.current.scrollTop = 0
+  }
+  function addList() {
+    if (request.current || !batch?.items) return
+    pick([...items, ...batch.items])
+    update('')
+    search.current?.focus()
+  }
   function toggle(item: WorldItem) {
     if (request.current) return
     tell('')
@@ -128,7 +156,7 @@ export function GroupPicker({
     }
   }
   async function send() {
-    if (request.current || count < 2 || count > 5) return
+    if (request.current || batch || count < 2 || count > 5) return
     const controller = new AbortController()
     request.current = controller
     setBusy(true)
@@ -213,7 +241,7 @@ export function GroupPicker({
                 </button>
               ))
             ) : (
-              <span>请选择 2 至 5 只股票</span>
+              <span>勾选或粘贴 2 至 5 个代码</span>
             )}
           </div>
           <label className="sg-lookup">
@@ -222,50 +250,128 @@ export function GroupPicker({
               type="search"
               aria-label="搜索待查股票"
               autoComplete="off"
-              placeholder="代码或公司名称"
+              placeholder="名称或代码，多只用逗号分隔"
+              ref={search}
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint={batch?.items ? 'done' : 'search'}
+              aria-invalid={!!batch?.error}
+              aria-describedby={batch ? 'sg-local' : undefined}
               disabled={busy}
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                if (scroll.current) scroll.current.scrollTop = 0
+              onPaste={(e) => {
+                // Single-line inputs discard newlines. Preserve the boundaries
+                // of cells copied from a sheet without reading other clipboard data.
+                const value = e.clipboardData.getData('text/plain')
+                if (!value) return
+                const input = e.currentTarget
+                const start = input.selectionStart ?? 0,
+                  end = input.selectionEnd ?? start
+                if (query.length - end + start + value.length > maxCodeText) {
+                  e.preventDefault()
+                  update('')
+                  blockPaste(true)
+                  return
+                }
+                if (!/[\r\n\t]/.test(value)) return
+                e.preventDefault()
+                const flat = value.trim().replace(/[\r\n\t]+/g, '，')
+                update(query.slice(0, start) + flat + query.slice(end))
+                requestAnimationFrame(() =>
+                  input.setSelectionRange(start + flat.length, start + flat.length),
+                )
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault()
+                  addList()
+                }
+              }}
+              onChange={(e) => update(e.target.value)}
             />
           </label>
-          <div ref={scroll} className="sg-options" role="group" aria-label="可选股票">
-            {candidates.slice(0, 20).map((i) => {
-              const checked = items.some((x) => x.id === i.id)
-              return (
-                <button
-                  key={i.id}
-                  aria-pressed={checked}
-                  title={i.name}
-                  disabled={busy || (!checked && count === 5)}
-                  onClick={() => toggle(i)}
-                >
-                  <b>{i.symbol}</b>
-                  <span>{i.name}</span>
-                  <small>{i.exchange}</small>
-                  {checked ? (
-                    <Check size={17} aria-hidden="true" />
-                  ) : (
-                    <Plus size={17} aria-hidden="true" />
-                  )}
-                </button>
-              )
-            })}
-            {candidates.length > 20 ? (
-              <p>仅显示前 20 项，输入代码可以缩小范围。</p>
-            ) : !candidates.length ? (
-              <p>未找到可查的股票，试试完整代码。</p>
-            ) : null}
-          </div>
+          {batch ? (
+            <div className="sg-review">
+              {batch.error ? (
+                <div className="sg-confirm">
+                  <p id="sg-local" role="alert">
+                    {batch.error}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      update('')
+                      search.current?.focus()
+                    }}
+                  >
+                    清空输入
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="sg-confirm">
+                    <span id="sg-local" role="status">
+                      本机核对 · {batch.items?.length} 只
+                    </span>
+                    <button type="button" onClick={addList} disabled={busy}>
+                      添加 {batch.items?.length} 只
+                    </button>
+                  </div>
+                  <ol aria-label="待添加的股票">
+                    {batch.items?.map((i) => (
+                      <li key={i.id}>
+                        <b>{i.symbol}</b>
+                        <span title={i.name}>{i.name}</span>
+                        <small>
+                          {i.exchange} · {i.currency}
+                        </small>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+            </div>
+          ) : (
+            <div ref={scroll} className="sg-options" role="group" aria-label="可选股票">
+              {candidates.slice(0, 20).map((i) => {
+                const checked = items.some((x) => x.id === i.id)
+                return (
+                  <button
+                    key={i.id}
+                    aria-pressed={checked}
+                    title={i.name}
+                    disabled={busy || (!checked && count === 5)}
+                    onClick={() => toggle(i)}
+                  >
+                    <b>{i.symbol}</b>
+                    <span>{i.name}</span>
+                    <small>{i.exchange}</small>
+                    {checked ? (
+                      <Check size={17} aria-hidden="true" />
+                    ) : (
+                      <Plus size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                )
+              })}
+              {candidates.length > 20 ? (
+                <p>仅显示前 20 项，输入代码可以缩小范围。</p>
+              ) : !candidates.length ? (
+                <p>未找到可查的股票，试试完整代码。</p>
+              ) : null}
+            </div>
+          )}
           <p className="sg-note">
             只向 AShareAPI 发送所选代码，查询可能延迟的日线。每分钟最多查询两次。
           </p>
           {message && <p role="alert">{message}</p>}
           <div className="sg-actions">
             <button onClick={leave}>{busy ? '停止查询' : '取消'}</button>
-            <button className="sg-go" disabled={busy || count < 2} onClick={() => void send()}>
+            <button
+              className="sg-go"
+              disabled={busy || !!batch || count < 2}
+              onClick={() => void send()}
+            >
               {busy ? '核对中…' : count ? '查询 ' + count + ' 只' : '查询日线'}
             </button>
           </div>

@@ -198,3 +198,68 @@ test('意外代码使整批无效，保留原表和本次选择供手动重试',
   await group.getByRole('button', { name: '取消' }).click()
   await expect(table).toContainText('10.00%')
 })
+
+for (const width of [320, 1280]) {
+  test('从表格粘贴多股仅预览，重复或无效时不能误发已有的选择 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 768 })
+    const { group, calls } = await board(page)
+    const input = group.getByLabel('搜索待查股票')
+    const paste = async (text: string) => {
+      await input.focus()
+      await input.evaluate((el, text) => {
+        const clip = new DataTransfer()
+        clip.setData('text/plain', text)
+        el.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }),
+        )
+      }, text)
+    }
+    await paste('msft\r\nNVDA\tAAPL\r\n')
+    const waiting = group.getByRole('list', { name: '待添加的股票' })
+    await expect(waiting.locator('li b')).toHaveText(['MSFT', 'NVDA', 'AAPL'])
+    await expect(waiting).toContainText('NASDAQ · USD')
+    await expect(group.getByRole('button', { name: '添加 3 只' })).toBeEnabled()
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+    const go = group.getByRole('button', { name: '查询 3 只' })
+    await expect(go).toBeEnabled()
+    await expect(group.locator('.sg-selection button')).toHaveText(['MSFT', 'NVDA', 'AAPL'])
+    await input.fill('V，MSFT')
+    await expect(group.getByRole('alert')).toContainText('重复')
+    await input.press('Enter')
+    await expect(go).toBeDisabled()
+    await input.fill('V，EXT')
+    await expect(group.getByRole('alert')).toContainText('第 2 个代码')
+    await expect(go).toBeDisabled()
+    await input.fill('V EXA EXB')
+    await expect(group.getByRole('alert')).toContainText('最多选 5 只')
+    await input.fill('')
+    await paste('EXA，EXB，'.repeat(40))
+    await expect(group.getByRole('alert')).toContainText('过长')
+    await expect(go).toBeDisabled()
+    await group.getByRole('button', { name: '清空输入' }).click()
+    await expect(input).toBeFocused()
+    await input.fill('V EXA')
+    await expect(go).toBeDisabled()
+    await group.getByRole('button', { name: '添加 2 只' }).click()
+    await expect(group.getByRole('button', { name: '查询 5 只' })).toBeEnabled()
+    // The review must fit five rows without nested scrolling even at 320×568.
+    for (const code of ['EXA', 'MSFT', 'V', 'NVDA', 'AAPL'])
+      await group.getByLabel('移除 ' + code, { exact: true }).click()
+    await input.fill('MSFT NVDA AAPL V EXA')
+    expect(await waiting.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBeTruthy()
+    expect(await group.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBeTruthy()
+    await group.getByRole('button', { name: '添加 5 只' }).click()
+    await group.getByLabel('移除 EXA').click()
+    await group.getByLabel('移除 V', { exact: true }).click()
+    await expect(input).toHaveValue('')
+    expect(calls.filter((c) => !c.includes('/board'))).toEqual([])
+    await go.click()
+    await expect(group).toContainText('本次采用 1 / 3')
+    expect(calls.filter((c) => !c.includes('/board'))).toEqual([
+      '/api/world/US/stocks?mode=public&ids=' +
+        encodeURIComponent(['MSFT', 'NVDA', 'AAPL'].map(id).join(',')),
+    ])
+  })
+}

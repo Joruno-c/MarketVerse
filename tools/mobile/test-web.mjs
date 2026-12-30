@@ -651,10 +651,20 @@ async function manualGroup() {
   await expect(modal).toHaveCount(0)
   await expect(table).toBeVisible()
   await launch.click()
-  for (const symbol of ['AAPL', 'MSFT']) {
-    await modal.getByLabel('搜索待查股票').fill(symbol)
-    await modal.locator('.sg-options button').filter({ hasText: symbol }).first().click()
-  }
+  const lookup = modal.getByLabel('搜索待查股票')
+  await lookup.fill('aapl、AAPL')
+  await expect(modal.getByRole('alert')).toContainText('重复')
+  await lookup.fill('aapl、msft')
+  await expect(modal.getByRole('list', { name: '待添加的股票' }).locator('b')).toHaveText([
+    'AAPL',
+    'MSFT',
+  ])
+  assert(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await modal.getByRole('button', { name: '添加 2 只' }).click()
+  await expect(modal.getByLabel('移除 MSFT')).toBeVisible()
+  await modal.getByLabel('移除 MSFT').click()
+  await lookup.fill('MSFT')
+  await modal.locator('.sg-options button').filter({ hasText: 'MSFT' }).first().click()
   assert(!calls.some((c) => c.startsWith('stock')))
   await modal.getByRole('button', { name: '查询 2 只' }).click()
   await expect(modal).toContainText('本次采用 2 / 2')

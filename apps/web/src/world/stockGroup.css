@@ -270,3 +270,88 @@
     padding-inline: 6px;
   }
 }
+
+.sg-review {
+  background: #0b1c30;
+  border: 1px solid #21405b;
+  border-radius: 10px;
+  margin-top: 9px;
+  padding: 4px 12px;
+}
+.sg-confirm,
+.sg-review li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.sg-confirm {
+  justify-content: space-between;
+  color: #a4c8e5;
+  padding-block: 3px 6px;
+}
+.sg-confirm button {
+  flex: none;
+  min-height: 42px;
+  background: #183f49;
+  color: #94f0df;
+  border: 1px solid #367d80;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-weight: 650;
+}
+.sg-confirm button:hover {
+  background: #215667;
+}
+.sg-review ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: clamp(98px, 100dvh - 368px, 274px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.sg-review li {
+  border-top: 1px solid #203852;
+}
+.sg-review li b {
+  min-width: 5.5em;
+}
+.sg-review li span {
+  flex: 1;
+  color: #c0d5eb;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sg-review li small {
+  font-size: 11px;
+  color: #9eb4d0;
+}
+@media (max-width: 420px) {
+  .sg-review {
+    padding: 4px 8px;
+  }
+  .sg-review li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 9px;
+    padding: 6px 0;
+  }
+  .sg-review li b {
+    grid-row: span 2;
+  }
+  .sg-review li small {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 420px) and (max-height: 640px) {
+  .sg-review li {
+    padding: 2px 0;
+    min-height: 39px;
+    line-height: 1.22;
+  }
+}
