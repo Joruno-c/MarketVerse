@@ -31,6 +31,8 @@ import {
   intelBatchBlocks,
   intelSmallBlocks,
   intelSmallJob,
+  intelPromptBlocks,
+  intelPromptJob,
   intelThreadBlocks,
   intelThreadJob,
   intelWarmSchedule,
@@ -255,7 +257,7 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
 
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['warm', 'threads', 'small', 'batch', '1', '0'])
+  for (const name of ['prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
     assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))
@@ -286,6 +288,56 @@ test('Intel 完成文件校验后，每题四组交错配对，首题和后续�
     assert.equal(modes[0], modes[3])
     assert.equal(modes[1], modes[2])
     assert.notEqual(modes[0], modes[1])
+  }
+})
+
+test('Intel 提问处理实验只尝试切换注意力计算和增加一个输入线程，不能改变解码与引证', () => {
+  const modes = ['current', 'plainAttention', 'promptExtra', 'promptExtraPlain']
+  const adjacent = new Set()
+  for (const row of intelPromptBlocks) {
+    assert.deepEqual(row.toSorted(), modes.toSorted())
+    for (const [i, mode] of row.entries()) {
+      if (i) adjacent.add(row[i - 1] + '/' + mode)
+      assert.equal(new Set(intelPromptBlocks.map((r) => r[i])).size, 4)
+    }
+  }
+  assert.equal(adjacent.size, 12)
+  for (const count of ['3', '4']) {
+    const job = {
+      args: [
+        '--threads-batch',
+        count,
+        '--threads',
+        count,
+        '--ubatch-size',
+        '128',
+        '--batch-size',
+        '512',
+        '--json-schema',
+        '{"type":"object"}',
+        '--poll',
+        '0',
+      ],
+      stdin: '为什么收盘价高于均线？\n',
+      env: { VECLIB_MAXIMUM_THREADS: count },
+    }
+    const source = globalThis.structuredClone(job)
+    for (const mode of modes) {
+      const result = intelPromptJob(job, mode, Number(count) + 1)
+      const expected = globalThis.structuredClone(source)
+      if (mode.startsWith('promptExtra')) expected.args[1] = String(Number(count) + 1)
+      if (mode === 'plainAttention' || mode === 'promptExtraPlain')
+        expected.args.push('--flash-attn', 'off')
+      assert.deepEqual(result, expected)
+      assert.deepEqual(job, source)
+    }
+    assert.throws(() => intelPromptJob(job, 'custom', 8))
+    for (const slots of [0, Number(count), Infinity, 4.2])
+      assert.throws(() => intelPromptJob(job, 'promptExtra', slots))
+    for (const key of ['-fa', '--flash-attn', '--threads-batch'])
+      assert.throws(() =>
+        intelPromptJob({ ...job, args: [...job.args, key, '1'] }, 'plainAttention', 8),
+      )
   }
 })
 

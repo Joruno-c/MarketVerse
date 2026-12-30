@@ -335,6 +335,26 @@ export function intelThreadJob(job, mode) {
   return trial
 }
 
+// Manual Intel experiment only. Measure the attention implementation
+// independently of using one extra worker to ingest the prompt. Keep the
+// decoder, library concurrency, prompt, grammar and verifier unchanged.
+const promptModes = ['current', 'plainAttention', 'promptExtra', 'promptExtraPlain']
+export const intelPromptBlocks = intelBlocks.map((row) =>
+  row.map((mode) => promptModes[intelBlocks[0].indexOf(mode)]),
+)
+export function intelPromptJob(job, mode, slots = availableParallelism()) {
+  assert(promptModes.includes(mode))
+  const trial = intelBatchJob(job, 'current')
+  const args = trial.args
+  assert(!args.includes('--flash-attn') && !args.includes('-fa'))
+  const i = args.indexOf('--threads-batch') + 1
+  const threads = Number(args[i])
+  assert(Number.isSafeInteger(slots) && slots > threads)
+  if (mode === 'promptExtra' || mode === 'promptExtraPlain') args[i] = String(threads + 1)
+  if (mode === 'plainAttention' || mode === 'promptExtraPlain') args.push('--flash-attn', 'off')
+  return trial
+}
+
 // Qwen3 0.6B on Intel selected the first option for a free-ranking
 // question when the experiment constrained JSON whitespace. Preserve the
 // full object schema and every prompt byte across all supported trials.
@@ -477,7 +497,10 @@ function verifyClaims(answer, input) {
 // native engine and renders the same evidence. The OS file cache may be warm.
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
-  assert(['1', 'batch', 'small', 'threads', 'warm'].includes(value), '未识别的 Intel 参数实验')
+  assert(
+    ['1', 'batch', 'small', 'threads', 'warm', 'prompt'].includes(value),
+    '未识别的 Intel 参数实验',
+  )
   return value
 }
 
@@ -749,7 +772,8 @@ async function compareNative() {
   const smallStudy = studyMode === 'small'
   const threadStudy = studyMode === 'threads'
   const batchStudy = smallStudy || studyMode === 'batch'
-  const focusStudy = batchStudy || threadStudy
+  const promptStudy = studyMode === 'prompt'
+  const focusStudy = batchStudy || threadStudy || promptStudy
   if (studyMode === 'warm') {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePrepared({
@@ -761,17 +785,20 @@ async function compareNative() {
     })
   } else if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
-    const blocks = threadStudy
-      ? intelThreadBlocks
-      : smallStudy
-        ? intelSmallBlocks
-        : batchStudy
-          ? intelBatchBlocks
-          : intelBlocks
+    const blocks = promptStudy
+      ? intelPromptBlocks
+      : threadStudy
+        ? intelThreadBlocks
+        : smallStudy
+          ? intelSmallBlocks
+          : batchStudy
+            ? intelBatchBlocks
+            : intelBlocks
     const trialPolicy = (mode) => ({
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
+        if (promptStudy) return intelPromptJob(job, mode)
         if (threadStudy) return intelThreadJob(job, mode)
         if (smallStudy) return input[candleFocus] ? intelSmallJob(job, mode) : job
         return batchStudy ? intelBatchJob(job, mode) : intelStudyJob(job, mode)
@@ -844,7 +871,7 @@ async function compareNative() {
       const runtime = new LocalRuntime(policy)
       try {
         const cases =
-          threadStudy || (smallStudy && (mode === 'current' || mode === 'tile8'))
+          promptStudy || threadStudy || (smallStudy && (mode === 'current' || mode === 'tile8'))
             ? candleCases
             : intelExamples
         for (const [name, example] of Object.entries(cases)) {
@@ -866,7 +893,10 @@ async function compareNative() {
             'DOTTIE_INTEL_FOCUS',
             JSON.stringify({
               mode: focusStudy ? mode : 'standard',
-              ...(threadStudy && {
+              ...(promptStudy && {
+                attention: trial.args.includes('--flash-attn') ? 'off' : 'default',
+              }),
+              ...((threadStudy || promptStudy) && {
                 decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
                 promptThreads: Number(trial.args[trial.args.indexOf('--threads-batch') + 1]),
                 libraryLimit: Number(trial.env.VECLIB_MAXIMUM_THREADS),
