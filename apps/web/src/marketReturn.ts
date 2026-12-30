@@ -37,7 +37,7 @@ export type LandmarkPoint = {
   size: number
   page: number
   companies: boolean
-  onlySites: boolean
+  edition: 'all' | 'both' | 'single'
   businessId?: string
   focused: boolean
   day: boolean

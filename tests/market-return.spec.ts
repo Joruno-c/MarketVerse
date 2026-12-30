@@ -120,8 +120,8 @@ for (const renderer of ['cpu', 'webgl']) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await directory(page)
     await page.goto('/?renderer=' + renderer + '#landmarks-HK')
-    const only = page.getByRole('button', { name: '只看实景取材' })
-    await only.click()
+    const only = page.getByLabel('筛选建筑造型')
+    await only.selectOption('single')
     const term = page.getByLabel('搜索公司或排名')
     await term.fill('滨海大厦')
     const city = page.getByTestId('city')
@@ -162,7 +162,7 @@ for (const renderer of ['cpu', 'webgl']) {
       await expect(detail).toHaveAttribute('aria-expanded', 'true')
       await detail.click()
     }
-    await expect(only).toHaveAttribute('aria-pressed', 'true')
+    await expect(only).toHaveValue('single')
   })
 }
 test('从市值快照查价时不替换旧挂牌，也不会向只读证券提供单股查询', async ({ page }) => {

@@ -122,13 +122,18 @@
   white-space: nowrap;
 }
 .lm .lm-site-filter {
-  gap: 4px;
+  flex: none;
+  max-width: 38%;
+  padding-left: 6px;
+  height: 32px;
+  font-size: 12px;
+  cursor: pointer;
   border-radius: 8px;
   border: 1px solid #80b8ff40;
   background: #122238;
   color: #c9dfff;
 }
-.lm .lm-site-filter[aria-pressed='true'] {
+.lm .lm-site-filter[data-filtered='true'] {
   color: #ffdb9e;
   border-color: #e1b67299;
   background: #3a2d1f;

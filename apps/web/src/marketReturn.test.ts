@@ -39,7 +39,7 @@ it('从楼栋查价只保留本次页面的准确往返记录，不用地址栏�
     size: 25,
     page: 0,
     companies: true,
-    onlySites: true,
+    edition: 'single',
     focused: true,
     day: false,
     labels: true,

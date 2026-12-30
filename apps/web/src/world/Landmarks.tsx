@@ -1,5 +1,6 @@
 import {
   aimLandmark,
+  type LandmarkPoint,
   landmarkEntry,
   leaveLandmarks,
   lookupFromLandmarks,
@@ -224,7 +225,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   const list = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLDivElement>(null)
   const [companies, group] = useState(view?.companies ?? arrival?.companies ?? true)
-  const [onlySites, selectSites] = useState(view?.onlySites ?? false)
+  const [edition, setEdition] = useState<LandmarkPoint['edition']>(view?.edition ?? 'all')
   const [businessId, setBusinessId] = useState(view?.businessId)
   useLayoutEffect(() => {
     if (!view) return
@@ -250,15 +251,16 @@ export default function Landmarks({ market }: { market: Venue }) {
     const term = query.normalize('NFKC').trim().toLowerCase()
     const matches = marketRows.filter(
       (q) =>
-        (!onlySites || !!q.site) &&
+        (edition === 'all' || (edition === 'both' ? q.hasChoice : !q.hasChoice)) &&
         (!theme || q.theme === theme) &&
         (!term || (term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term))),
     )
     // Exact short tickers such as V, F and DE must not get buried among
     // issuers whose English names happen to contain the same letters.
-    const exact = term && matches.find((q) => q.symbol.toLowerCase() === term)
-    return exact ? [exact] : matches
-  }, [marketRows, theme, query, onlySites])
+    const exact = term && marketRows.find((q) => q.symbol.toLowerCase() === term)
+    if (exact) return matches.includes(exact) ? [exact] : []
+    return matches
+  }, [marketRows, theme, query, edition])
   const camera = useMemo(
     () => (command?.filter && rows.length === 1 ? { action: 'inspect' as const } : command),
     [command, rows],
@@ -300,7 +302,7 @@ export default function Landmarks({ market }: { market: Venue }) {
       size,
       page,
       companies,
-      onlySites,
+      edition,
       businessId,
       focused,
       day,
@@ -490,20 +492,24 @@ export default function Landmarks({ market }: { market: Venue }) {
           >
             {companies ? '按公司' : '按挂牌'} ⇄
           </button>
-          <button
-            type="button"
+          <select
             className="lm-site-filter"
-            aria-label="只看实景取材"
-            aria-pressed={onlySites}
-            title="只看参考实际建筑或设施的原创地标"
-            onClick={() => {
-              selectSites(!onlySites)
-              reset()
+            aria-label="筛选建筑造型"
+            title="双造型可在实景取材和业务意象之间切换"
+            value={edition}
+            data-filtered={edition !== 'all'}
+            onChange={(e) => {
+              const next = e.currentTarget.value
+              if (next === 'all' || next === 'both' || next === 'single') {
+                setEdition(next)
+                reset()
+              }
             }}
           >
-            <Landmark size={13} />
-            实景取材
-          </button>
+            <option value="all">全部造型</option>
+            <option value="both">双造型</option>
+            <option value="single">单造型</option>
+          </select>
           <span>总市值（{units[market]}）</span>
         </div>
         <div className="lm-list" ref={list} data-testid="landmark-list">
@@ -515,7 +521,7 @@ export default function Landmarks({ market }: { market: Venue }) {
                 <b>{a.name}</b>
                 <small>
                   {a.symbol}
-                  {a.site && <em>实景</em>}
+                  {a.site && <em>{a.hasChoice ? '双造型' : '实景'}</em>}
                 </small>
               </span>
               <span>{compact(a.cap)}</span>
@@ -616,7 +622,7 @@ export default function Landmarks({ market }: { market: Venue }) {
               onClick={() => {
                 search('')
                 filter('')
-                selectSites(false)
+                setEdition('all')
                 reset()
               }}
             >
