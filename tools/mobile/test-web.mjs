@@ -467,6 +467,15 @@ async function switchTracing() {
     ),
   )
   assert.equal(trace.switchPath.length, 4)
+  assert.equal(trace.switchStages.length, 4)
+  for (const [i, marks] of trace.switchStages.entries()) {
+    assert.equal(marks.length, 3)
+    assert(
+      marks.every(
+        (n, j) => Number.isSafeInteger(n) && n >= (marks[j - 1] ?? 0) && n <= trace.switchDrawMs[i],
+      ),
+    )
+  }
   assert(trace.switchPath.every((path) => path === 'frame' || path === 'timer'))
   assert.deepEqual(calls, [])
   await page.close()

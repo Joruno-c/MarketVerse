@@ -241,31 +241,43 @@ function contact() {
   }
   return tile
 }
-function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
-  // These brushes are repeatedly read by the 2D ground layer. Keep the
-  // original tiles and their scaled copies together in software memory.
-  const pavement = levels(parcelCanvas(day, large, theme, true), 96, true)
+// Keep one set of theme-independent bitmaps per active daylight, snow and
+// resolution choice. A different market needs a new road and entrance light,
+// not new copies of the parks, paving legends, trees and storefront pads.
+function commonBrushes(day: boolean, snow: boolean, large: boolean) {
   let sectors: HTMLCanvasElement | undefined
   let gardens: ReturnType<typeof levels> | undefined
   let squares: ReturnType<typeof levels>[] | undefined
-  let doors: HTMLCanvasElement[] | undefined
   let pad: HTMLCanvasElement | undefined
-  const spots = new Map<number, HTMLCanvasElement>()
   return {
-    pavement,
     get sectors() {
       return (sectors ??= sectorAtlas(day, true))
     },
     // Dense close-ups may contain only occupied lots. Build each atlas
-    // on its first visible tile, scoped to this theme and resolution.
+    // on its first visible tile, scoped to this light and resolution.
     get gardens() {
       return (gardens ??= levels(gardenCanvas(day, large, true)))
     },
     get squares() {
       return (squares ??= [levels(square(day, 0)), levels(square(day, 1))])
     },
-    entrance: () => (doors ??= [entranceLight(theme, false), entranceLight(theme, true)]),
     pad: () => (pad ??= contact()),
+    trees: [0, 1, 2, 3].map((i) => foliage(day, i, snow)),
+  }
+}
+function brushes(
+  day: boolean,
+  theme: District,
+  large: boolean,
+  common: ReturnType<typeof commonBrushes>,
+) {
+  const pavement = levels(parcelCanvas(day, large, theme, true), 96, true)
+  let doors: HTMLCanvasElement[] | undefined
+  const spots = new Map<number, HTMLCanvasElement>()
+  return {
+    common,
+    pavement,
+    entrance: () => (doors ??= [entranceLight(theme, false), entranceLight(theme, true)]),
     // One small stamp per tint. Lamplight, shop spill and tree shadows
     // use this only when baking a stationary, close street view.
     spot(color: number) {
@@ -286,22 +298,29 @@ function brushes(day: boolean, theme: District, snow: boolean, large: boolean) {
       return tile
     },
     profiles: new SolarProfiles(),
-    trees: [0, 1, 2, 3].map((i) => foliage(day, i, snow)),
   }
 }
 type Tiles = ReturnType<typeof brushes>
-const cache = new WeakMap<Context, { id: string; tiles: Tiles }>()
+const cache = new WeakMap<Context, { id: string; baseId: string; tiles: Tiles }>()
 function atlas(ctx: Context, p: CityProps, large: boolean, owner?: Context) {
   const theme = district(p)
-  const id = [theme, p.day, p.weather === 'snow', large].join('/')
+  const snow = p.weather === 'snow'
+  const baseId = [p.day, snow, large].join('/')
+  const id = theme + '/' + baseId
   const current = cache.get(ctx)
   if (current?.id === id) return current.tiles
   // The stationary ground usually already has this exact set of textures.
   // Borrow it on first motion without evicting a higher-resolution atlas.
   const shared = owner && cache.get(owner)
   if (shared?.id === id) return shared.tiles
-  const tiles = brushes(p.day, theme, p.weather === 'snow', large)
-  cache.set(ctx, { id, tiles })
+  const same = current?.baseId === baseId ? current : shared?.baseId === baseId ? shared : undefined
+  const tiles = brushes(
+    p.day,
+    theme,
+    large,
+    same?.tiles.common ?? commonBrushes(p.day, snow, large),
+  )
+  cache.set(ctx, { id, baseId, tiles })
   return tiles
 }
 
@@ -431,7 +450,7 @@ function tile(c: Context, f: GroundFrame, o: Plot, brush: Tiles) {
     return
   }
   if (usage === 'square') {
-    const square = brush.squares[seed % 2](f.scale * 3.2)
+    const square = brush.common.squares[seed % 2](f.scale * 3.2)
     if (seed % 2 === 0 && (seed >>> 11) & 1) {
       c.save()
       c.transform(0, 1, -1, 0, x, z)
@@ -443,7 +462,7 @@ function tile(c: Context, f: GroundFrame, o: Plot, brush: Tiles) {
   const park = gardenSite(Math.round(x / pitch), Math.round(z / pitch), district(f.p))
   const index = kinds.indexOf(park.kind)
   const [cos, sin] = gardenAxes(park)
-  const atlas = brush.gardens(f.scale * 9.7)
+  const atlas = brush.common.gardens(f.scale * 9.7)
   const n = atlas.height / 2
   const margin = Math.min(2, n / 81)
   c.save()
@@ -703,7 +722,7 @@ function detailed(
       const n = pavingFor(tower)
       if (n)
         ctx.drawImage(
-          tiles.sectors,
+          tiles.common.sectors,
           (n % 4) * districtCell,
           (n >> 2) * districtCell,
           districtCell,
@@ -716,7 +735,7 @@ function detailed(
     }
     if (!f.quick && tower && scale > 6) {
       const r = (storefront(tower).wall + 0.021) * 1.36
-      ctx.drawImage(tiles.pad(), x - r, z - r, r * 2, r * 2)
+      ctx.drawImage(tiles.common.pad(), x - r, z - r, r * 2, r * 2)
       if (scale >= 15 && Math.max(Math.abs(tower.x), Math.abs(tower.z)) <= (p.high ? 3 : 1)) {
         plot.fixtures = frontage(tower, p.day)
         if (close)
@@ -774,7 +793,7 @@ function detailed(
       const tree = f.project(x, 0.223, z),
         size = scale * (0.284 + (o.seed % 41) * 0.002)
       ctx.drawImage(
-        tiles.trees[o.seed % 4],
+        tiles.common.trees[o.seed % 4],
         tree.x - size * 0.5,
         tree.y - size * 0.66,
         size,
@@ -785,7 +804,7 @@ function detailed(
           const pt = f.project(o.x + side * 1.125, 0.35, o.z + sign * 1.14),
             r = scale * (0.39 + (o.seed % 11) * 0.013)
           ctx.drawImage(
-            tiles.trees[(o.seed + sign + 4) % 4],
+            tiles.common.trees[(o.seed + sign + 4) % 4],
             pt.x - r * 0.5,
             pt.y - r * 0.63,
             r,

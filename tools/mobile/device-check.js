@@ -113,7 +113,7 @@
     // Keep deliberate pauses out of click-to-draw timing. Record oversleep
     // separately to tell a blocked WebView from a slow canvas redraw.
     must(id('city')?.dataset.paintedMarket === 'US')
-    const times = [], draws = [], pauses = [], events = [], paths = []
+    const times = [], draws = [], pauses = [], events = [], paths = [], stages = []
     const waitForMarket = (key, market) =>
       new Promise((done, fail) => {
         const observer = new window.MutationObserver(check)
@@ -146,6 +146,11 @@
       const ms = Number(info.marketDrawMs)
       must(info.renderer === 'cpu' && ['timer', 'frame'].includes(info.marketDrawPath))
       must(Number.isSafeInteger(ms) && ms >= 0)
+      const marks = info.marketDrawStages?.split(',').map(Number)
+      must(marks?.length === 3 && marks.every((n,i) =>
+        Number.isSafeInteger(n) && n >= (marks[i-1] || 0) && n <= ms,
+      ))
+      stages.push(marks)
       draws.push(ms)
       paths.push(info.marketDrawPath)
       times.push(Math.round(shown - t))
@@ -189,6 +194,7 @@
       switchEventMs: events,
       switchDrawMs: draws,
       switchPath: paths,
+      switchStages: stages,
       switchPauseMs: pauses,
       elapsed: Math.round(performance.now() - start),
     })

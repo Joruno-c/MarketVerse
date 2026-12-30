@@ -95,3 +95,127 @@ test('手机街面使用屏内连续贴图，平移、绕楼和临水时与完�
     expect(sample.mean).toBeLessThan(1)
   }
 })
+
+test('手机切区复用同一昼夜的公园和行业贴图，仍逐像素匹配各市场独立重绘', async ({ page }) => {
+  const bundle = await build({
+    stdin: {
+      loader: 'ts',
+      resolveDir: process.cwd(),
+      contents: [
+        "export {ground} from './packages/city-engine/src/liteGround'",
+        "export {projection,home} from './packages/city-engine/src/liteProjection'",
+        "export {districtCell} from './packages/city-engine/src/districtPaint'",
+      ].join('\n'),
+    },
+    platform: 'browser',
+    format: 'iife',
+    bundle: true,
+    globalName: 'groundCheck',
+    write: false,
+    alias: { '@marketverse/market-engine': './packages/market-engine/src/demo.ts' },
+  })
+  await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  const result = await page.evaluate(() => {
+    type Check = Surface &
+      typeof import('../packages/city-engine/src/liteGround') &
+      typeof import('../packages/city-engine/src/districtPaint')
+    const { home, projection, ground, districtCell } = (window as unknown as { groundCheck: Check })
+      .groundCheck
+    const context = () => {
+      const c = document.createElement('canvas')
+      c.width = 275
+      c.height = 436
+      return c.getContext('2d', { willReadFrequently: true })!
+    }
+    const ctx = context()
+    const touched = new Set<HTMLCanvasElement>()
+    ctx.drawImage = new Proxy(ctx.drawImage, {
+      apply(draw, self, args) {
+        const img = args[0]
+        if (img instanceof HTMLCanvasElement) touched.add(img)
+        return Reflect.apply(draw, self, args)
+      },
+    })
+    let last = new Set<HTMLCanvasElement>()
+    const output = []
+    const scenes = [
+      ['US', false, 'clear', 1],
+      ['HK', false, 'clear', 1],
+      ['CN', false, 'clear', 1],
+      ['CRYPTO', false, 'clear', 1],
+      ['US', false, 'clear', 1],
+      ['HK', true, 'clear', 1],
+      ['CN', true, 'clear', 1],
+      ['CN', true, 'snow', 1],
+      ['US', true, 'snow', 1],
+      ['US', true, 'snow', 7],
+      ['CN', true, 'snow', 7],
+      ['US', true, 'clear', 1],
+    ] as const
+    for (const [scene, day, weather, zoom] of scenes) {
+      touched.clear()
+      const p = {
+        scene,
+        day,
+        weather,
+        ensureFirstPaint: true,
+        high: false,
+        selected: 'sample',
+        towers: [
+          {
+            id: 'sample',
+            symbol: 'SAMPLE',
+            kind: 'stock',
+            market: 'US',
+            industry: '金融',
+            sector: '金融',
+            x: 0,
+            z: 0,
+            width: 1.5,
+            height: 2.1,
+            activity: 0,
+            change: 0,
+          },
+        ],
+      } as unknown as Parameters<Surface['projection']>[2]
+      const frame = projection(275, 436, p, { ...home(), zoom, y: 0 })
+      const ref = context()
+      ctx.clearRect(0, 0, 275, 436)
+      ground(ctx, frame, [])
+      ground(ref, frame, [])
+      const sheets = [...touched]
+      const district = sheets.find(
+        (x) => x.width === 4 * districtCell && x.height === 2 * districtCell,
+      )
+      const trees = sheets.filter((x) => x.width === 64 && x.height === 73)
+      const same = ctx.canvas.toDataURL() === ref.canvas.toDataURL()
+      output.push({
+        same,
+        seen: !!district && trees.length > 0,
+        shared: !!district && last.has(district),
+        trees: trees.some((t) => last.has(t)),
+        large: frame.scale > 90,
+      })
+      last = new Set(touched)
+    }
+    return output
+  })
+  expect(result.map((r) => r.large)).toEqual([
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    false,
+  ])
+  const reuse = [false, true, true, true, true, false, true, false, true, false, true, false]
+  expect(result.map((r) => r.shared)).toEqual(reuse)
+  expect(result.map((r) => r.trees)).toEqual(reuse)
+  for (const item of result) expect(item).toMatchObject({ same: true, seen: true })
+})

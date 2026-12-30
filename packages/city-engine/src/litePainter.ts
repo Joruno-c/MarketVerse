@@ -146,14 +146,20 @@ export function mount(
   const schedule = () => {
     if (disposed || document.hidden || lost.size) return
     if (!ticket) ticket = requestAnimationFrame(draw)
+    // Keep the launch budget until the first screen is ready. When a
+    // surface exists, allow four frames at 60 Hz before the one-shot draw.
     if (p.ensureFirstPaint && (!number || repaintView) && launchTask === undefined)
-      launchTask = window.setTimeout(() => {
-        launchTask = undefined
-        if (!ticket || (number && !repaintView) || disposed || document.hidden || lost.size) return
-        cancelAnimationFrame(ticket)
-        if (!number) p.firstLayer?.('fallback')
-        draw(performance.now(), true)
-      }, 250)
+      launchTask = window.setTimeout(
+        () => {
+          launchTask = undefined
+          if (!ticket || (number && !repaintView) || disposed || document.hidden || lost.size)
+            return
+          cancelAnimationFrame(ticket)
+          if (!number) p.firstLayer?.('fallback')
+          draw(performance.now(), true)
+        },
+        number ? 64 : 250,
+      )
   }
   const wake = () => {
     const gap = rest.resume()
@@ -340,6 +346,7 @@ export function mount(
     // Start from the latest actual targets. No one saw the placeholder heights,
     // so animating from those values would depict a spurious price movement.
     if (!number) frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
+    const timing: number[] | undefined = p.ensureFirstPaint && repaintView ? [] : undefined
     const start = performance.now(),
       elapsed = last ? Math.max(1, now - last) : 16
     const delta = Math.min(0.105, elapsed * 0.001)
@@ -517,10 +524,12 @@ export function mount(
           liveLights = undefined
         }
         stage?.('ground')
+        if (timing) timing.push(Math.round(performance.now() - start))
         ctx.drawImage(base.canvas, 0, 0)
         liveLights?.(ctx, f)
         stats = traffic(ctx, f, streetTime)
         stage?.('street')
+        if (timing) timing.push(Math.round(performance.now() - start))
         if (sk !== frontKey) {
           frontKey = sk
           nav.rows = visible(f)
@@ -531,6 +540,7 @@ export function mount(
         }
         ctx.drawImage(skyline.canvas, 0, 0)
         stage?.('towers')
+        if (timing) timing.push(Math.round(performance.now() - start))
       }
       if (old.length) nav.rows = nav.rows.filter(({ t }) => frame.byId.has(t.id))
       if (!p.plain) atmosphere(ctx, f, seconds)
@@ -592,6 +602,8 @@ export function mount(
       info.paintedMarket = ['US', 'HK', 'CN', 'CRYPTO'].includes(p.scene) ? p.scene : 'other'
       info.marketDrawMs = String(Math.round(performance.now() - start))
       info.marketDrawPath = fallback ? 'timer' : 'frame'
+      if (timing?.length === 3) info.marketDrawStages = timing.join(',')
+      else delete info.marketDrawStages
     }
     if (repaintView) {
       root.removeAttribute('aria-busy')
