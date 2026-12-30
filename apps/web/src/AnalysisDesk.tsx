@@ -18,6 +18,8 @@ import FundFlows from './FundFlows'
 import StockCompare from './StockCompare'
 import StockHeatmap from './StockHeatmap'
 import Watchlist from './Watchlist'
+import type { SearchListing } from './guideQuote'
+import type { StockBook } from './world/stockBook'
 
 const views = [
   ['chart', '专业图表', '图表', ChartCandlestick],
@@ -39,6 +41,8 @@ export default function AnalysisDesk({
   real,
   choose,
   open,
+  book,
+  lookup,
   monitor,
   issue,
   onChart,
@@ -52,6 +56,8 @@ export default function AnalysisDesk({
   real: boolean
   choose: (q: Quote) => void
   open: (market: Market) => void
+  book?: StockBook
+  lookup: (item: SearchListing) => void
   monitor: MonitorActions
   issue?: string
   onChart?: (focus: ChartFocus | undefined) => void
@@ -198,6 +204,8 @@ export default function AnalysisDesk({
           real={real}
           choose={choose}
           open={open}
+          lookup={lookup}
+          book={book}
           monitor={monitor}
         />
       )}

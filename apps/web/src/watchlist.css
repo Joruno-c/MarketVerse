@@ -206,3 +206,124 @@
     max-height: 56dvh;
   }
 }
+
+.wl-faq {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: #b5c7df;
+}
+.wl-faq summary {
+  cursor: pointer;
+  padding: 10px 0;
+  line-height: 1.55;
+}
+.wl-faq summary::marker {
+  color: #74bfe7;
+}
+.wl-faq summary span {
+  color: #87cff8;
+  margin-left: 12px;
+}
+.wl-faq summary:hover span {
+  text-decoration: underline;
+}
+.wl-faq[open] summary span {
+  color: #89e1d1;
+}
+.modal .wl-faq .wl-desc {
+  margin: 0 0 8px;
+}
+.wl-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(124px, auto);
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 10px;
+}
+.wl-filter input,
+.wl-filter select,
+.wl-pages button,
+.wl-empty button {
+  border: 1px solid #314966;
+  border-radius: 8px;
+  background: #102038;
+  color: #deeeff;
+  min-width: 0;
+  padding: 8px 10px;
+  min-height: 38px;
+}
+.wl-filter input {
+  width: 100%;
+}
+.wl-filter input::placeholder {
+  color: #9baec8;
+}
+.wl-name > div {
+  min-width: 0;
+}
+.wl-look,
+.wl-feed {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.5;
+}
+.wl-look {
+  color: #7adfcf;
+  font-size: 12px;
+}
+.wl-feed {
+  color: #a2b4cf;
+}
+.wl-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.wl-pages button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 700px) {
+  .wl-filter input,
+  .wl-filter select {
+    font-size: 16px;
+  }
+  .wl-filter input,
+  .wl-filter select,
+  .wl-levels,
+  .wl-pages button,
+  .wl-empty button {
+    min-height: 44px;
+  }
+  .wl-row .wl-line {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .wl-name .brand-mark {
+    width: 27px;
+    height: 27px;
+  }
+  .wl-name svg {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .wl-filter {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+  }
+  .wl-filter select {
+    width: 100%;
+    padding: 6px;
+  }
+  .wl-faq summary {
+    min-height: 44px;
+  }
+  .wl-faq summary span {
+    margin-left: 8px;
+  }
+}
+@media (max-width: 305px) {
+  .wl-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

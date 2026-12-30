@@ -999,6 +999,41 @@ async function manualGroup() {
   await page.close()
   log('手机手动多股询价、返回、两楼更新、单次请求验证通过')
 }
+async function watchSelection() {
+  const { page, button, table, venue, calls, back, quoted } = await open(320, 670)
+  await page.getByTestId('live').click()
+  for (const [index, symbol] of [
+    [0, 'AAPL'],
+    [1, '0700.HK'],
+    [2, '600519.SH'],
+  ]) {
+    await venue(index)
+    await table.getByLabel('搜索全部股票').fill(symbol)
+    await table.getByLabel('加入自选 ' + symbol).click()
+  }
+  await back()
+  await button('自选列表').click()
+  const watch = page.getByTestId('watchlist')
+  await expect(watch).toContainText('0 / 3 有报价')
+  await watch.getByLabel('自选市场').selectOption('HK')
+  await expect(watch.getByTestId('watch-row')).toHaveCount(1)
+  await watch.getByTitle('核对挂牌 0700.HK').click()
+  await expect(table.getByLabel('搜索全部股票')).toHaveValue('0700.HK')
+  await expect(table.getByLabel('查询报价 0700.HK')).toBeVisible()
+  assert.deepEqual(calls, ['ecb'])
+  await table.getByLabel('查询报价 0700.HK').click()
+  await quoted('0700.HK').click()
+  await button('自选列表').click()
+  await expect(watch).toContainText('1 / 3 有报价')
+  await expect(watch).toContainText('108.62')
+  await expect(watch).toContainText('交易日参考')
+  await expect(watch).not.toContainText('00:00:00 UTC')
+  assert(await watch.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await back()
+  assert.deepEqual(calls.sort(), ['ecb', 'stock/hk00700'])
+  await page.close()
+  log('手机跨市场自选保留原挂牌，明确点查价后只取一只港股，不用零时替代成交时间')
+}
 async function compare() {
   const { page, panel, table, ask, quoted, venue, calls, back } = await open()
   await page.getByTestId('live').click()
@@ -1088,6 +1123,7 @@ try {
   await unverifiedClose()
   await guidedGroup()
   await manualGroup()
+  await watchSelection()
   await compare()
   await throttle()
   await crypto()

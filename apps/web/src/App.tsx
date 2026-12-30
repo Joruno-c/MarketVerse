@@ -1299,6 +1299,15 @@ function Markets() {
                   selected={active?.id ?? ''}
                   choose={go}
                   open={openMarket}
+                  book={book}
+                  lookup={(item) => {
+                    if (!real) {
+                      play(false)
+                      switchSource(true)
+                    }
+                    openMarket(item.market)
+                    openBook(item)
+                  }}
                   monitor={monitor}
                   issue={book ? directory.error : snapshot?.error}
                 />
