@@ -59,6 +59,10 @@
 | [港交所 OMD 试用说明](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing/Market-Data-Vendor-Licence/Licence-Agreements_Guiding-Notes/Guiding-Notes/Guiding-Note-on-Free-Trial-Programme-and-product-description-%28v202211%29.pdf#page=1) | 条款列出新企业客户内部试用实时 FullTick 的程序 | 需事前批准和使用协议，另有接入安排。个人使用不能沿用企业试用资格 |
 | [Saxo OpenAPI](https://www.developer.saxo/openapi/learn/core-business-concepts) | 文档说明免费实时价格适用于外汇和债券 | 交易所产品需要相应行情订阅，不开通付费方案 |
 | [Massive 国际覆盖范围](https://massive.com/knowledge-base/article/does-massive-offer-international-data) | 股票行情覆盖美国交易所与美国场外市场 | 即使是同一家公司的美国存托凭证，也不能替代香港柜台逐笔成交 |
+| [InfoWay 试用清单](https://docs.infoway.io/getting-started/api-limitation/free-plan) | [试用档](https://infoway.io/hk/pricing)允许 10 个并发订阅，但港股只列出腾讯和盈富基金 | 五个目标只覆盖腾讯。账户上限不等于可选名单，不能以另一只基金替代其余四个柜台。未申请试用 |
+| [BIT Securities 行情权限](https://securities.bit.com/docs/quote/overview) | 基础港股行情不含实时推送 | [快照页面](https://securities.bit.com/docs/quote/stocks/quote)的级别描述不同，无法据此确认免费的推送权。未购买订阅 |
+| [咕咕数据接口](https://www.gugudata.com/api/details/stockhkrealtime) | 购买前可预览响应结构 | 正式密钥需付费。快照中的累计成交量也不足以证明连续成交 |
+| [Tick Data 港股](https://www.tickdata.com/equity-data/hong-kong-equities) | 逐笔历史记录和分钟文件 | 未确认免费实时接入及本次五个柜台的完整推送权限 |
 
 本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
