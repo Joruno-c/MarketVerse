@@ -47,6 +47,9 @@
 | [港交所 BMP](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing/Licence-Agreements-Guiding-Notes-Vendor-Licence/Guiding-Notes/Guiding-Notes-on-Basic-Market-Prices-Service_eng.pdf?la=en#page=3) | 可按具体产品查看基本报价 | 价格快照缺少连续的逐笔和完整分钟数据 |
 | [老虎证券](https://docs.itigerup.com/docs/permission) | 港股 BMP 可按次手动刷新 | 不提供连续逐笔。历史数据和订阅数量额度不能证明实时权限 |
 | [AllTick](https://alltick.co/blog/hk-stock-data-api) | 免费档供支持的示例产品联调 | [方案说明](https://alltick.co/blog/how-to-choose-the-right-alltick-plan)将逐笔更新列入付费扩展，尚无五只股票的免费连续推送证据 |
+| [iTick 免费计划](https://itick.org/zh-cn/pricing) | 热门股票，单条连接最多订阅 3 个代码，[每 7 天需联系续期](https://docs.itick.org/zh-cn/faq/renewal) | [免费与付费比较](https://itick.org/free-market-data-api)将逐笔列为付费内容。三只的上限也无法同时覆盖五只 |
+| [Twelve Data](https://support.twelvedata.com/en/articles/12682324-end-of-day-eod-pricing-market-data) | XHKG 列在收盘行情的覆盖清单 | 这项记录只证明日末价格覆盖，不能证明免费完整逐笔推送 |
+| [NOAH](https://securities-open-api.noahgroup.com/index-mcp.html) | 文档列出经 OAuth 授权的只读逐笔查询，包含序号、时间与数量 | 尚无本机授权和连续订阅证据。一次成交查询不足以证明无遗漏 |
 
 本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
