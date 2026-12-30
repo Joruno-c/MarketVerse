@@ -25,6 +25,18 @@ test('每条推荐问题都可输入并得到对应指南', () => {
   }
 })
 
+test('特写指引区分楼顶、全城移动和行情分析，动作由用户决定', () => {
+  for (const text of ['怎么放大看楼顶？', '怎么打开建筑特写', '切到基座', '屋顶在哪看']) {
+    expect(matchTopic(text), text).toBe('closeup')
+  }
+  expect(operationTopic('手机上怎么放大看楼顶')).toBe('closeup')
+  expect(operationTopic('不要打开建筑特写')).toBeUndefined()
+  expect(operationTopic('怎么打开建筑特写，顺便分析这只股票')).toBeUndefined()
+  expect(matchTopic('楼顶的灯能预测涨跌吗')).toBe('safety')
+  expect(matchTopic('其他大楼挡住我看行情')).toBe('focus')
+  expect(explain('closeup', context).text).toContain('不改变街区')
+})
+
 test('把图鉴建筑用于街区与查看原型、调整流畅度分别指引，不改变用户偏好', () => {
   for (const text of [
     '怎么把实景取材用到我的帝国？',

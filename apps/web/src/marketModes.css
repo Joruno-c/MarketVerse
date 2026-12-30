@@ -382,10 +382,10 @@ header .mobile-assistant {
     justify-content: start;
     overflow-wrap: anywhere;
   }
-  #market-asset-panel .asset-architecture .at-model .study-name + canvas {
+  #market-asset-panel .asset-architecture .at-model .study-name + .study-stage {
     grid-column: 2;
   }
-  #market-asset-panel .asset-architecture .at-model canvas {
+  #market-asset-panel .asset-architecture .at-model .study-stage {
     max-width: min(100%, 32dvh);
     margin-inline: auto;
   }
@@ -402,7 +402,7 @@ header .mobile-assistant {
   }
 }
 @media (max-width: 800px) and (min-height: 711px) {
-  #market-asset-panel .asset-architecture .at-model canvas {
+  #market-asset-panel .asset-architecture .at-model .study-stage {
     max-width: min(100%, 34dvh);
   }
 }

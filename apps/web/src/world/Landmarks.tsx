@@ -367,6 +367,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     const cancel = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
+        !document.querySelector('dialog[open]') &&
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLSelectElement)
       )

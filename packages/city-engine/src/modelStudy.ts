@@ -4,6 +4,24 @@ import { home, projection, visible } from './liteProjection'
 import type { Tower } from './layout'
 import type { CityProps } from './City'
 
+export type StudyFrame = 'whole' | 'roof' | 'base'
+
+// Keep a fixed orthographic scale across issuers. The full and overhead
+// views include the entire pedestal even at diagonal yaw. The close views
+// crop the opposite end of the tower, never the selected end.
+const lenses = {
+  whole: { tilt: 0.52, y: 2.02, zoom: 3.29 },
+  aerial: { tilt: 1.309, y: 1.8, zoom: 3.8 },
+  roof: { tilt: 0.88, y: 4.05, zoom: 5.28 },
+  base: { tilt: 0.39, y: 0.91, zoom: 5.54 },
+  small: { tilt: 0.52, y: 2.25, zoom: 3.32 },
+}
+
+export function studyEye(step: number, aerial: boolean, frame?: StudyFrame) {
+  const lens = frame && frame !== 'whole' ? frame : aerial ? 'aerial' : (frame ?? 'small')
+  return { ...home(), ...lenses[lens], yaw: 0.6 + (Math.PI / 4) * step }
+}
+
 // Draw on demand. Only the identity, design and seed are taken from the
 // active plot. Neither price nor traffic changes the comparative scale.
 export function paintStudy(
@@ -16,13 +34,14 @@ export function paintStudy(
   day: boolean,
   marks: boolean,
   aerial = false,
+  frame?: StudyFrame,
 ) {
   // A study is a still, repainted only on user input. Keep its raster path
   // stable when a visitor compares the same angle after a full turn.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
-  const w = (canvas.width = 640),
-    h = (canvas.height = 520)
+  const w = (canvas.width = frame ? 860 : 640),
+    h = (canvas.height = frame ? 860 : 520)
   const tower: Tower = {
     ...source,
     x: 0,
@@ -50,21 +69,13 @@ export function paintStudy(
     hideMarks: !marks,
     onSelect: () => {},
   }
-  const f = projection(w, h, p, {
-    ...home(),
-    tilt: aerial ? 1.309 : 0.52,
-    yaw: 0.6 + (Math.PI / 4) * step,
-    // Raise the camera above the court without crushing the model or
-    // cropping a corner of the plinth at diagonal yaw.
-    y: aerial ? 1.8 : 2.25,
-    zoom: aerial ? 3.8 : 3.32,
-  })
+  const f = projection(w, h, p, studyEye(step, aerial, frame))
   // The size reset already clears any previous clip and transform. Keep this
   // dedicated canvas at its default drawing state for subsequent consumers.
   const painter = new Facades(true)
   ctx.save()
   try {
-    const glow = ctx.createRadialGradient(320, 255, 24, 320, 260, 430)
+    const glow = ctx.createRadialGradient(w / 2, h / 2 - 5, 24, w / 2, h / 2, frame ? 640 : 430)
     glow.addColorStop(0, day ? '#bcd9e8' : '#244565')
     glow.addColorStop(1, day ? '#66829e' : '#091628')
     ctx.fillStyle = glow
@@ -80,7 +91,22 @@ export function paintStudy(
       }
     }
     ctx.strokeStyle = day ? '#ffffff2b' : '#92c8ff18'
+    ctx.lineWidth = frame ? 1.4 : 1
     ctx.stroke()
+    if (frame) {
+      // A soft contact patch under the plinth, with the same orientation
+      // as the ground plane. No external texture or animation loop.
+      const centre = f.project(0, -0.28, 0)
+      ctx.save()
+      ctx.translate(centre.x, centre.y)
+      ctx.scale(f.scale, f.scale * f.up)
+      const shade = ctx.createRadialGradient(0, 0, 1.3, 0, 0, 2.78)
+      shade.addColorStop(0, '#081727b0')
+      shade.addColorStop(1, '#08172700')
+      ctx.fillStyle = shade
+      ctx.fillRect(-3, -3, 6, 6)
+      ctx.restore()
+    }
     for (const y of [-0.2, -0.11, 0]) {
       ctx.beginPath()
       for (const [x, z] of [
@@ -96,7 +122,7 @@ export function paintStudy(
       ctx.fillStyle = y < 0 ? '#132741' : day ? '#5d7686' : '#243850'
       ctx.fill()
       ctx.strokeStyle = y === -0.11 ? '#75e0e3' : '#94b0d0'
-      ctx.lineWidth = 2
+      ctx.lineWidth = frame ? 3 : 2
       ctx.stroke()
     }
     painter.draw(ctx, f, visible(f), studySilhouettes(canvas))

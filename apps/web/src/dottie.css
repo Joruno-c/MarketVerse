@@ -526,7 +526,35 @@
   box-shadow: 0 0 0 1px #85b1df42;
   background: #102239;
 }
+.dt-tour-stop .dt-study button {
+  display: block;
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dt-tour-stop .dt-study button[hidden] {
+  display: none;
+}
+.dt-study button:focus-visible {
+  outline: 3px solid #ffdca9;
+  outline-offset: -3px;
+}
+.dt-study button svg {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 4px;
+  width: 23px;
+  height: 23px;
+  border-radius: 6px;
+  color: #f8fcff;
+  background: #07172ac9;
+}
 .dt-study canvas {
+  display: block;
   width: 100%;
   height: auto;
 }

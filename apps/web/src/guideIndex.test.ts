@@ -14,6 +14,9 @@ it('操作索引包含全部向导主题，支持标题和同义词，不把 Mac
     ['自选', 'watch'],
     ['时间轴', 'replay'],
     ['半透明', 'focus'],
+    ['基座', 'closeup'],
+    ['建筑特写', 'closeup'],
+    ['楼顶', 'closeup'],
     ['上手', 'start'],
     ['富途', 'hkStream'],
     ['手 机 选 股', 'table'],
@@ -32,6 +35,7 @@ it('操作索引包含全部向导主题，支持标题和同义词，不把 Mac
   expect(find('设备')).toEqual(['backup', 'install'])
   expect(find('城市与视角')).toEqual([
     'landmarks',
+    'closeup',
     'street',
     'building',
     'focus',

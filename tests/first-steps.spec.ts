@@ -119,7 +119,9 @@ test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的�
     for (let i = 0; i < 3; i++) {
       await steps.nth(i).click()
       await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step')
-      await expect(dialog.locator('.dt-tour-stop button')).toBeInViewport({ ratio: 1 })
+      await expect(dialog.locator('.dt-tour-stop > button')).toBeInViewport({ ratio: 1 })
+      if (i === 2)
+        await expect(button('打开建筑特写')).toBeInViewport({ ratio: 1 })
       await expect(button('跳过引导')).toBeInViewport({ ratio: 1 })
       await expect(button(i === 2 ? '完成引导' : '下一步')).toBeInViewport({ ratio: 1 })
       expect(
@@ -127,7 +129,7 @@ test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的�
           const rect = (s: string) => el.querySelector(s)!.getBoundingClientRect()
           return (
             el.scrollWidth <= el.clientWidth &&
-            rect('.dt-tour-nav').top >= rect('.dt-tour-stop button').bottom
+            rect('.dt-tour-nav').top >= rect('.dt-tour-stop > button').bottom
           )
         }),
       ).toBe(true)

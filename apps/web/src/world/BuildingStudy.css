@@ -196,7 +196,7 @@
   .panel-open:has(.detail .at-model[open]) .camera {
     visibility: hidden;
   }
-  .detail .at-model canvas {
+  .detail .at-model .study-stage:not([hidden]) {
     display: block;
     max-width: min(415px, 40dvh);
     margin-inline: auto;

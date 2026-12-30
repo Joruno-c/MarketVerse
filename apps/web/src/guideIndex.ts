@@ -3,7 +3,7 @@ import { matchTopic, topics, type Topic } from './dottieGuide'
 const sections = [
   ['市场与数据', ['start', 'table', 'groupQuote', 'feed', 'hkStream', 'heat', 'flow', 'compare']],
   ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
-  ['城市与视角', ['landmarks', 'street', 'building', 'focus', 'camera', 'settings']],
+  ['城市与视角', ['landmarks', 'closeup', 'street', 'building', 'focus', 'camera', 'settings']],
   ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
   ['设备', ['install']],
 ] as const
@@ -25,6 +25,7 @@ const hints: Record<Topic, string> = {
   watch: '自选股 盯盘 监控 提醒 星标 收藏 关注',
   assistant: 'Dottie AI解读 操作索引 本地大模型 一键安装 本机核对',
   landmarks: '三地市值500 地标 大楼 企业 总部 原型 造型 双造型 单造型 建筑图鉴 实景取材 街区',
+  closeup: '建筑特写 模型特写 放大 屋顶 俯看 基座 立面 楼体标识',
   street: '街区优先实景取材 业务意象 换造型 选择外观',
   building: '市值 股价 高度 建筑 成长 基准价 量价 波动率 换手率 VWAP',
   focus: '半透明 遮挡 看清 聚焦 复位 恢复全城',

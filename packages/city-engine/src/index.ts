@@ -7,7 +7,7 @@ export {
 } from './renderMode'
 export { miniature } from './miniature'
 export { paintCityPair } from './cityPair'
-export { paintStudy } from './modelStudy'
+export { paintStudy, type StudyFrame } from './modelStudy'
 export { prepareStudyModels } from './studyModels'
 export { useStudyModels } from './useStudyModels'
 export { companyDesign, type CompanyDesign } from './companyDesign'

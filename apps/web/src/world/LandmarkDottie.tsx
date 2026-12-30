@@ -211,6 +211,18 @@ function ask(raw: string, q?: Stop): Answer {
   }
   if (!hit && /[a-z]{2,}|\d{3,}/i.test(text.replace(/wasd|shift|500|3d/gi, '')))
     return explain('unknown', q)
+  if (topic === 'closeup') {
+    // A camera question about an unknown company must not silently attach
+    // to the selected building. Strip only ordinary viewing vocabulary.
+    const subject=text.replace(/请问|请|我想|能否|可以|怎么|怎样|如何|帮我|带我|把|放大|打开|查看|看清|看看?|这座|这栋楼?|当前|选中|建筑|模型|大楼|的|楼体标识|楼体|切换到|切到|在?手机上|图鉴里|一下|楼顶|屋顶|基座|特写|细节|不清|在哪|吗|呢|[?。!]/g,'')
+    if (!hit && subject) return explain('unknown', q)
+    if (!q) return explain('filter')
+    return {
+      heading: q.symbol+' · 建筑特写',
+      text: '在图鉴里点模型右上角的放大按钮，选「楼顶」看轮廓，选「基座」看底部细节。横向拖动可旋转。试试切换日夜，或打开楼体标识。关闭特写后会回到原先的角度。',
+      command: 'inspect',
+    }
+  }
   if (topic === 'camera' || topic === 'focus' || /转动|换角度|放大|缩小/.test(text))
     return explain('camera', q)
   // A named company outside this directory must not borrow the visible

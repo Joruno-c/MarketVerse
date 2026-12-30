@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 import { matchesInstrument } from '@marketverse/shared'
 import { beforeAll, expect, it } from 'vitest'
 import { prepareStudyModels } from './studyModels'
+import { studyEye } from './modelStudy'
+import { projection } from './liteProjection'
+import type { CityProps } from './City'
 import { building, courtyardRatio, curveFlag, surfaces, type Piece } from './architecture'
 import { companyDesign, companyPlan, modelTitle, streetArchitecture } from './companyDesign'
 import { capDimensions, type Tower } from './layout'
@@ -118,6 +121,69 @@ it('全名单等高等宽比较时近景和远景分别有独立几何，刷新�
     }
     expect(sections.size).toBe(topCompanies.length)
   }
+})
+
+it('所有挂牌在特写的八个方向可见，完整视角保留地台，近镜头只裁另一端', () => {
+  const props = { panel: false, towers: [] as Tower[] } as CityProps
+  const margin = 10
+  const shots = Array.from({ length: 8 }, (_, step) =>
+    (['whole', 'aerial', 'roof', 'base'] as const).map((view) => ({
+      view,
+      lens: projection(
+        860,
+        860,
+        props,
+        studyEye(step, view === 'aerial', view === 'aerial' ? 'whole' : view),
+      ),
+    })),
+  ).flat()
+  let total = 0
+  for (const row of topCompanies) {
+    for (const siteStudy of [false, true]) {
+      const t = { ...listing(row), width: 2.7, grade: 0, luxury: 0, siteStudy }
+      let extentX = 0,
+        extentZ = 0,
+        top = 0
+      // Enclose every profile of a tapered part, including its full
+      // yaw. Ellipses use the true extremum along each world axis.
+      for (const part of building(t, false, false, false)) {
+        const {
+          pos: [x, y, z, w, h, d],
+          round,
+          yaw,
+        } = part
+        const c = Math.abs(Math.cos(yaw)),
+          s = Math.abs(Math.sin(yaw))
+        const reach = (u: number, v: number) =>
+          (round ? Math.hypot(u * c, v * s) : u * c + v * s) * 0.5
+        extentX = Math.max(extentX, Math.abs(x) + reach(w, d))
+        extentZ = Math.max(extentZ, Math.abs(z) + reach(d, w))
+        top = Math.max(top, y + 0.5 * h)
+      }
+      for (const { view, lens } of shots) {
+        const full = view === 'whole' || view === 'aerial'
+        for (const i of [-1, 1])
+          for (const j of [-1, 1]) {
+            const upper = lens.project(i * extentX, top, j * extentZ)
+            const lower = lens.project(
+              i * (full ? 1.73 : extentX),
+              full ? -0.2 : 0,
+              j * (full ? 1.73 : extentZ),
+            )
+            if (
+              !top ||
+              Math.abs(upper.x - 430) > 430 - margin ||
+              Math.abs(lower.x - 430) > 430 - margin ||
+              (view !== 'base' && upper.y < margin) ||
+              (view !== 'roof' && lower.y > 860 - margin)
+            )
+              throw Error(t.symbol + ' ' + view + ' 画面边缘不足')
+          }
+      }
+      total++
+    }
+  }
+  expect(total).toBe(1590 * 2)
 })
 
 function inBore(ring: Piece, other: Piece) {
