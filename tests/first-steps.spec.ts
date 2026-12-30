@@ -247,7 +247,7 @@ test('窄屏可直接提问打开上手和操作索引，跨市选股后图表�
   await expect(answer).toContainText('港股 · 0700.HK · 腾讯控股')
   await expect(answer).not.toContainText('NVDA')
   await expect(answer).toBeFocused()
-  const action = answer.getByRole('button', { name: '打开专业图表' })
+  const action = answer.getByRole('button', { name: '0700.HK · 打开专业图表', exact: true })
   await expect(action).toBeInViewport({ ratio: 1 })
   expect(
     await page
@@ -312,7 +312,7 @@ test('解读请求若指向其他市场，先拦截再让用户选择，不能�
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
   await btn('核对证券与市场').click()
   await expect(helper.locator('.dg-reply')).toContainText('港股 · 0700.HK · 腾讯控股')
-  await btn('查看行情').click()
+  await btn('0700.HK · 查看行情').click()
   await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
   expect(other).toEqual([])
 })

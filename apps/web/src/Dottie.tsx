@@ -308,7 +308,7 @@ function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic })
           act ? (
             <button key={item.id} type="button" onClick={act}>
               <span>
-                {multiple && <strong>{title}</strong>}
+                {multiple ? <strong>{title}</strong> : item.symbol + ' · '}
                 {label}
               </span>
               <ArrowRight size={16} aria-hidden />
