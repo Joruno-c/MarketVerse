@@ -369,6 +369,46 @@ async function lateFrame() {
   log('手机模拟缺少首个动画回调，仍能先绘制城市，恢复后使用正常帧循环')
 }
 
+async function recoverCanvas() {
+  const { page, city, calls } = await open(390, 844, false, true)
+  const c = city.locator('canvas').first()
+  const before = await city.getAttribute('data-camera')
+  const pixels = () =>
+    c.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data
+      const colors = new Set()
+      for (let i = 0; i < rgba.length; i += 1132)
+        colors.add(((rgba[i] >> 3) << 10) | ((rgba[i + 1] >> 3) << 5) | (rgba[i + 2] >> 3))
+      return colors.size
+    })
+  assert((await pixels()) >= 20)
+  assert(
+    await c.evaluate((canvas) => {
+      const allowed = canvas.dispatchEvent(new window.Event('contextlost', { cancelable: true }))
+      canvas.setAttribute('width', String(canvas.width))
+      return allowed
+    }),
+    '不能取消画布的原生恢复',
+  )
+  await expect(city).toHaveAttribute('data-ready', 'false')
+  await expect(city).toHaveAttribute('aria-busy', 'true')
+  assert.equal(await pixels(), 1)
+  await c.evaluate((canvas) => canvas.dispatchEvent(new window.Event('contextrestored')))
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(city).not.toHaveAttribute('aria-busy', 'true')
+  assert((await pixels()) >= 20)
+  assert.equal(await city.getAttribute('data-camera'), before)
+  assert.equal(await city.getAttribute('data-frames'), '2')
+  await page.evaluate(() => window.resumeFrames())
+  await page.getByTestId('market-HK').click()
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  assert((await pixels()) >= 20)
+  assert.deepEqual(calls, [])
+  await page.close()
+  log('模拟画布丢失和首帧停滞，恢复像素、行情视角及切换市场通过')
+}
+
 async function offlineStudy() {
   const { page, calls, city } = await open(390, 844)
   await page.getByRole('button', { name: '展开行情' }).click()
@@ -705,6 +745,7 @@ async function crypto() {
 try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
+  await recoverCanvas()
   await offlineStudy()
   await missingStudy()
   await landmarkQuote()

@@ -20,12 +20,16 @@
   const id = (key) => query('[data-testid="' + key + '"]')
   // A canvas element can be present even if its backing buffer is empty.
   // Sample the rendered city itself without status bars, dialogs or labels.
+  let pixelCheck
   const paintedCity = () => {
+    const t=performance.now()
     const canvas = id('city').querySelector('canvas')
+    pixelCheck={width:canvas?.width??0,height:canvas?.height??0,shades:0,readMs:-1}
     must(canvas && canvas.width >= 100 && canvas.height >= 100)
     const card = document.createElement('canvas')
     card.width = card.height = 64
-    const ctx = card.getContext('2d')
+    const ctx = card.getContext('2d',{willReadFrequently:true})
+    must(ctx)
     ctx.drawImage(canvas, 0, 0, 64, 64)
     const pixels = ctx.getImageData(0, 0, 64, 64).data
     const shades = new Set()
@@ -33,6 +37,8 @@
       if (pixels[i + 3] > 100)
         shades.add(((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3))
     }
+    pixelCheck.shades=shades.size
+    pixelCheck.readMs=Math.round(performance.now()-t)
     must(shades.size >= 20)
     return [canvas.width, canvas.height, shades.size]
   }
@@ -125,6 +131,7 @@
     )
     window.__cityResult = JSON.stringify({
       ok: true,
+      pixelCheck,
       updated,
       ready,
       dom,
@@ -154,6 +161,7 @@
   } catch {
     window.__cityResult = JSON.stringify({
       ok: false,
+      pixelCheck,
       phase: phase === 'city-wait' ? startupPhase() : phase,
       phases: milestones(),
       injected: Math.round(start),

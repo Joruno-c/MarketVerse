@@ -60,7 +60,12 @@ export function mount(
   first: CityProps,
   order: Tower[],
 ) {
-  const ctx = canvas.getContext('2d', { alpha: false })
+  // Phone WebViews use the lightweight path. Keep the final layer with its
+  // software-backed sources instead of relying on a GPU texture at first draw.
+  const ctx = canvas.getContext('2d', {
+    alpha: false,
+    willReadFrequently: !!first.ensureFirstPaint,
+  })
   if (!ctx) return
   let p = first,
     priority = order
@@ -127,20 +132,22 @@ export function mount(
   // promptly. Race just that first callback with one ordinary task. Never
   // animate on a timer, draw while hidden, or leave two frame loops running.
   let launchTask: number | undefined
+  const lost = new Set<EventTarget>()
+  let restoring = false
   const cancelLaunch = () => {
     if (launchTask === undefined) return
     window.clearTimeout(launchTask)
     launchTask = undefined
   }
   const schedule = () => {
-    if (ticket || disposed || document.hidden) return
+    if (ticket || disposed || document.hidden || lost.size) return
     ticket = requestAnimationFrame(draw)
-    if (p.ensureFirstPaint && !number && launchTask === undefined)
+    if (p.ensureFirstPaint && (!number || restoring) && launchTask === undefined)
       launchTask = window.setTimeout(() => {
         launchTask = undefined
-        if (!ticket || number || disposed || document.hidden) return
+        if (!ticket || (number && !restoring) || disposed || document.hidden || lost.size) return
         cancelAnimationFrame(ticket)
-        p.firstLayer?.('fallback')
+        if (!number) p.firstLayer?.('fallback')
         draw(performance.now())
       }, 250)
   }
@@ -165,6 +172,32 @@ export function mount(
     floorKey = ''
     frontKey = ''
     labelsKey = ''
+  }
+  // A restored Canvas2D context has an empty drawing buffer, even if the
+  // viewport, camera and quote versions are unchanged. Wait for all persistent
+  // layers, then force a full draw. Leave the native restoration event enabled.
+  const layers = [canvas, base.canvas, skyline.canvas]
+  function unavailable(e: Event) {
+    if (!e.currentTarget || disposed) return
+    lost.add(e.currentTarget)
+    root.dataset.ready = 'false'
+    root.dataset.settled = 'false'
+    root.setAttribute('aria-busy', 'true')
+    rest.cancel()
+    cancelLaunch()
+    cancelAnimationFrame(ticket)
+    ticket = last = 0
+    frame.resetClock()
+  }
+  function restored(e: Event) {
+    if (!e.currentTarget || !lost.delete(e.currentTarget) || lost.size || disposed) return
+    clear()
+    restoring = true
+    redraw()
+  }
+  for (const layer of layers) {
+    layer.addEventListener('contextlost', unavailable)
+    layer.addEventListener('contextrestored', restored)
   }
   const resize = new ResizeObserver(() => {
     clear()
@@ -282,9 +315,9 @@ export function mount(
     }
   }
   function draw(now: number) {
-    if (!number) cancelLaunch()
+    if (!number || restoring) cancelLaunch()
     ticket = 0
-    if (disposed || document.hidden || !ctx) return
+    if (disposed || document.hidden || !ctx || lost.size) return
     const width = root.clientWidth,
       height = root.clientHeight
     if (!width || !height) return
@@ -541,6 +574,10 @@ export function mount(
     const row = frame.byId.get(p.selected)
     const info = root.dataset
     root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
+    if (restoring) {
+      root.removeAttribute('aria-busy')
+      restoring = false
+    }
     info.ready = 'true'
     info.camera = signature
     const settled = !moving && !interacting && !recovery && retract === 1
@@ -587,6 +624,12 @@ export function mount(
     dispose() {
       if (process.env.NODE_ENV !== 'production') root.removeEventListener('city-census', census)
       disposed = true
+      for (const layer of layers) {
+        layer.removeEventListener('contextlost', unavailable)
+        layer.removeEventListener('contextrestored', restored)
+      }
+      lost.clear()
+      root.removeAttribute('aria-busy')
       rest.cancel()
       cancelLaunch()
       cancelAnimationFrame(ticket)
