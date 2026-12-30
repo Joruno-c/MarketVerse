@@ -316,3 +316,92 @@ test('解读请求若指向其他市场，先拦截再让用户选择，不能�
   await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
   expect(other).toEqual([])
 })
+
+test('小屏横竖切换后两地股份和下一次提问都在视窗内，索引列表单独滚动', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/?renderer=cpu')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await btn('Dottie').click()
+  const field = page.getByLabel('向 Dottie 提问', { exact: true })
+  const reply = page.getByTestId('dottie').locator('.dg-reply')
+  const modal = page.getByRole('dialog').last()
+  const send = async (text: string) => {
+    await field.fill(text)
+    await field.press('Enter')
+    await expect(reply).toBeFocused()
+  }
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [375, 413],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await send('看工商银行的 K 线')
+    const choice = reply.getByRole('button')
+    await expect(choice).toHaveCount(2)
+    for (const button of await choice.all()) await expect(button).toBeInViewport({ ratio: 0.99 })
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await expect(btn('提问')).toBeInViewport({ ratio: 1 })
+    await send('打开港股腾讯的 K 线')
+    await expect(reply.getByRole('button')).toBeInViewport({ ratio: 0.99 })
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await btn('操作索引').click()
+    const index = page.getByRole('region', { name: '操作索引', exact: true })
+    await index.getByRole('button').last().focus()
+    await expect(page.getByLabel('筛选操作索引')).toBeInViewport({ ratio: 0.99 })
+    await expect(field).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        modal.evaluate((e) => [
+          e.scrollWidth <= e.clientWidth + 1,
+          e.scrollHeight <= e.clientHeight + 1,
+        ]),
+      )
+      .toEqual([true, true])
+    await btn('返回问答').click()
+  }
+})
+test('软键盘只缩小可视视窗时避开遮挡，放大和离开问答时交还浏览器', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 })
+  await page.goto('/?renderer=cpu')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  await btn('Dottie').click()
+  const field = page.getByLabel('向 Dottie 提问', { exact: true })
+  await field.focus()
+  const modal = page.getByRole('dialog').last()
+  const resize = async (height: number, offsetTop: number, scale = 1) =>
+    page.evaluate(
+      ([h, top, s]) => {
+        const visual = window.visualViewport!
+        for (const [key, value] of Object.entries({ height: h, offsetTop: top, scale: s }))
+          Object.defineProperty(visual, key, { configurable: true, value })
+        visual.dispatchEvent(new Event('resize'))
+        visual.dispatchEvent(new Event('scroll'))
+      },
+      [height, offsetTop, scale],
+    )
+  for (const [h, top] of [
+    [325, 35],
+    [270, 0],
+    [420, 70],
+  ]) {
+    await resize(h, top)
+    const box = await modal.boundingBox()
+    expect(box!.y).toBeGreaterThanOrEqual(top)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(top + h)
+    await expect(field).toBeFocused()
+    await expect(field).toBeInViewport({ ratio: 1 })
+    const pos = await field.boundingBox()
+    expect(pos!.y + pos!.height).toBeLessThan(top + h)
+  }
+  await resize(275, 21, 1.5)
+  await expect(modal).not.toHaveAttribute('data-dg-compact')
+  expect(await modal.evaluate((e) => e.style.getPropertyValue('--dg-height'))).toBe('')
+  await resize(330, 0)
+  await expect(modal).toHaveAttribute('data-dg-compact')
+  await btn('本机核对').click()
+  await expect(modal).not.toHaveAttribute('data-dg-compact')
+  await resize(240, 90)
+  expect(await modal.evaluate((e) => e.style.getPropertyValue('--dg-height'))).toBe('')
+})

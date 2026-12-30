@@ -299,10 +299,8 @@ function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic })
   const multiple = links.length > 1
   return (
     <>
-      <b>{multiple ? '请选择要看的证券' : links[0].title}</b>
-      <p>
-        {multiple ? '我找到了多个挂牌。请核对市场、代码和股类，点选后再切换。' : links[0].detail}
-      </p>
+      <b>{multiple ? '请按市场、代码和股类选择证券' : links[0].title}</b>
+      {!multiple && <p>{links[0].detail}</p>}
       <div className="dg-landmarks dg-targets">
         {links.map(({ item, title, label, act, detail }) =>
           act ? (
@@ -324,6 +322,47 @@ function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic })
   )
 }
 
+// Some mobile WebViews keep 100dvh at the pre-keyboard size. Use the
+// remaining viewport only in that case. At non-default zoom leave panning,
+// magnification and focus scrolling entirely to the browser.
+function useGuideViewport() {
+  const sheet = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const view = window.visualViewport
+    const dialog = sheet.current?.closest('dialog')
+    if (!view || !dialog) return
+    function restore() {
+      if (!dialog) return
+      dialog.style.removeProperty('--dg-height')
+      dialog.style.removeProperty('--dg-top')
+      dialog.style.removeProperty('--dg-bottom')
+      dialog.removeAttribute('data-dg-compact')
+    }
+    function fit() {
+      if (!view || !dialog) return
+      const gap = window.innerHeight - view.height
+      if (Math.abs(view.scale - 1) > 0.01 || gap < 72 || view.height < 160) {
+        restore()
+        return
+      }
+      const top = Math.max(0, Math.min(gap, view.offsetTop))
+      dialog.style.setProperty('--dg-height', Math.floor(view.height - 8) + 'px')
+      dialog.style.setProperty('--dg-top', Math.floor(top) + 'px')
+      dialog.style.setProperty('--dg-bottom', Math.ceil(gap - top) + 'px')
+      dialog.toggleAttribute('data-dg-compact', view.height < 410)
+    }
+    fit()
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
+    return () => {
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit)
+      restore()
+    }
+  }, [])
+  return sheet
+}
+
 function Guide(
   props: Props & {
     initial?: Topic
@@ -338,6 +377,7 @@ function Guide(
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(props.initialIndex)
   const [requested, focus] = useState(props.initialRequest)
+  const sheet = useGuideViewport()
   const answer = useRef<HTMLDivElement>(null)
   // Only move to a new answer on an explicit request, never on a quote update.
   const [request, revealAnswer] = useReducer((id: number) => id + 1, props.initial ? 1 : 0)
@@ -367,93 +407,95 @@ function Guide(
     : (reply && reply.related) || suggestions
   return (
     <>
-      <div className={requested ? 'dg-welcome dg-origin' : 'dg-welcome'}>
-        <i>
-          <Bot size={27} />
-        </i>
-        <div>
-          <strong>你好，我是 Dottie。</strong>
+      <div ref={sheet} className="dg-sheet" role="region" aria-label="向导内容" tabIndex={0}>
+        <div className={requested ? 'dg-welcome dg-origin' : 'dg-welcome'}>
+          <i>
+            <Bot size={27} />
+          </i>
           <div>
-            {requested ? '当前' : '本机向导'} ·{' '}
-            {empire ? '我的帝国' : cities[market][0] + (q ? ' · ' + q.symbol : '')} ·{' '}
-            {real ? '真实行情' : '离线模拟'}
+            <strong>你好，我是 Dottie。</strong>
+            <div>
+              {requested ? '当前' : '本机向导'} ·{' '}
+              {empire ? '我的帝国' : cities[market][0] + (q ? ' · ' + q.symbol : '')} ·{' '}
+              {real ? '真实行情' : '离线模拟'}
+            </div>
           </div>
         </div>
-      </div>
-      <div className="dt-index-bar">
-        <button onClick={props.begin}>
-          <MapPinned size={16} />
-          {props.step !== 0 && props.step !== 'closed' ? '继续上手' : '三步上手'}
-        </button>
-        <button aria-expanded={index} onClick={() => browse(!index)}>
-          {index ? <ChevronLeft size={16} /> : <BookOpen size={16} />}
-          {index ? '返回问答' : '操作索引'}
-        </button>
-      </div>
-      {index ? (
-        <OperationIndex pick={pick} />
-      ) : (
-        <>
-          <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
-            {visit && !empire ? (
-              <>
-                <b>市值 500 · 建筑图鉴</b>
-                <p>{visit.text}</p>
-                <div className="dg-landmarks">
-                  {visit.choices.map((c) => (
-                    <button
-                      type="button"
-                      key={c.id}
-                      onClick={() => props.visitTower(c.id, c.market)}
-                    >
-                      <Landmark size={16} />
-                      <span>{c.label}</span>
+        <div className="dt-index-bar">
+          <button onClick={props.begin}>
+            <MapPinned size={16} />
+            {props.step !== 0 && props.step !== 'closed' ? '继续上手' : '三步上手'}
+          </button>
+          <button aria-expanded={index} onClick={() => browse(!index)}>
+            {index ? <ChevronLeft size={16} /> : <BookOpen size={16} />}
+            {index ? '返回问答' : '操作索引'}
+          </button>
+        </div>
+        {index ? (
+          <OperationIndex pick={pick} />
+        ) : (
+          <>
+            <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
+              {visit && !empire ? (
+                <>
+                  <b>市值 500 · 建筑图鉴</b>
+                  <p>{visit.text}</p>
+                  <div className="dg-landmarks">
+                    {visit.choices.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        onClick={() => props.visitTower(c.id, c.market)}
+                      >
+                        <Landmark size={16} />
+                        <span>{c.label}</span>
+                        <ArrowRight size={15} />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : requested && !empire ? (
+                <QuoteChoices
+                  {...props}
+                  requested={requested}
+                  intent={!topic || topic === 'unknown' ? 'table' : topic}
+                />
+              ) : reply ? (
+                <>
+                  <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
+                  <p>{reply.text}</p>
+                  {link && (
+                    <button type="button" onClick={() => navigate(link[0])}>
+                      {link[1]}
                       <ArrowRight size={15} />
                     </button>
-                  ))}
-                </div>
-              </>
-            ) : requested && !empire ? (
-              <QuoteChoices
-                {...props}
-                requested={requested}
-                intent={!topic || topic === 'unknown' ? 'table' : topic}
-              />
-            ) : reply ? (
-              <>
-                <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
-                <p>{reply.text}</p>
-                {link && (
-                  <button type="button" onClick={() => navigate(link[0])}>
-                    {link[1]}
-                    <ArrowRight size={15} />
-                  </button>
-                )}
-              </>
-            ) : (
-              <p>
-                {empire
-                  ? '想回到第一笔持仓，看看这座城是怎么长起来的吗？'
-                  : error || frozen
-                    ? '有些报价还没有更新。我可以带你检查数据源。'
-                    : '输入「看港股腾讯的 K 线」，或从下面选个问题。'}
-              </p>
-            )}
-          </div>
-          <div className="dg-topics">
-            {next.map((key) => (
-              <button key={key} onClick={() => pick(key)}>
-                {topics[key]}
-              </button>
-            ))}
-            {topic && (
-              <button type="button" onClick={() => pick()}>
-                回到开始
-              </button>
-            )}
-          </div>
-        </>
-      )}
+                  )}
+                </>
+              ) : (
+                <p>
+                  {empire
+                    ? '想回到第一笔持仓，看看这座城是怎么长起来的吗？'
+                    : error || frozen
+                      ? '有些报价还没有更新。我可以带你检查数据源。'
+                      : '输入「看港股腾讯的 K 线」，或从下面选个问题。'}
+                </p>
+              )}
+            </div>
+            <div className="dg-topics">
+              {next.map((key) => (
+                <button key={key} onClick={() => pick(key)}>
+                  {topics[key]}
+                </button>
+              ))}
+              {topic && (
+                <button type="button" onClick={() => pick()}>
+                  回到开始
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
       <form
         autoComplete="off"
         onSubmit={(e) => {

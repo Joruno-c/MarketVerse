@@ -554,3 +554,177 @@
     line-height: 1.5;
   }
 }
+
+/* Keep the question field reachable when two listings or several buildings
+   match. Use one scroll area for the answer/index; avoid overlaying a result
+   with a sticky form or moving the whole dialog after a quote update. */
+.modal:has(.dg-sheet) > .modal-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--dg-height, 94dvh) - 4px);
+}
+.modal:has(.dg-sheet) .panel-top,
+.dottie:has(.dg-sheet) > :not(.dg-sheet) {
+  flex: none;
+}
+.dottie:has(.dg-sheet) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dg-sheet {
+  min-height: min(112px, 32dvh);
+  margin-inline: -5px;
+  padding-inline: 5px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.dg-sheet .dt-index {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+.dg-sheet .dt-find {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow:
+    0 -7px #0f192a,
+    0 5px #0f192a;
+}
+.dg-sheet:has(.dt-index) {
+  scroll-padding-block-start: 60px;
+}
+.dottie:has(.dg-sheet) form {
+  margin-top: 10px;
+}
+@media (max-height: 670px) {
+  .modal:has(.dg-sheet) > .modal-inner {
+    padding: 10px 12px;
+  }
+  .modal:has(.dg-sheet) .panel-top {
+    margin-bottom: 5px;
+    padding-block: 0;
+  }
+  .modal:has(.dg-sheet) .dt-tabs {
+    margin-bottom: 6px;
+  }
+  .dottie:has(.dg-sheet) small {
+    line-height: 1.38;
+  }
+  .dottie:has(.dg-sheet) form {
+    margin-block: 7px 5px;
+    padding-block: 3px;
+  }
+  .dg-sheet .dt-index-bar {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 480px) {
+  .modal:has(.dg-sheet) > .modal-inner {
+    padding-block: 6px;
+  }
+  .dg-sheet .dg-reply {
+    margin-block: 7px;
+    padding: 9px 11px;
+  }
+}
+
+@media (max-height: 670px) {
+  .dg-sheet .dg-targets button {
+    margin-top: 5px;
+    padding-block: 5px;
+  }
+  .dg-sheet .dg-reply:has(.dg-targets) {
+    margin-block: 7px 8px;
+  }
+  .dg-sheet .dg-targets strong {
+    padding-bottom: 1px;
+  }
+  .dg-sheet .dg-reply b {
+    margin-bottom: 4px;
+  }
+}
+@media (min-width: 540px) and (max-height: 500px) {
+  .modal:has(.dg-sheet) {
+    width: min(760px, 96vw);
+  }
+  .dottie:has(.dg-sheet) {
+    display: grid;
+    grid-template-areas: 'rail sheet' 'rail ask' 'rail note';
+    grid-template-columns: 108px minmax(0, 1fr);
+    height: calc(var(--dg-height, 94dvh) - 55px);
+    grid-template-rows: minmax(0, 1fr) max-content max-content;
+    column-gap: 12px;
+  }
+  .dottie:has(.dg-sheet) .dt-tabs {
+    grid-area: rail;
+    flex-direction: column;
+    align-self: start;
+    margin: 0;
+  }
+  .dottie:has(.dg-sheet) .dt-tabs button {
+    padding-inline: 2px;
+    min-height: 43px;
+    font-size: 13px;
+  }
+  .dg-sheet {
+    grid-area: sheet;
+    min-height: 0;
+  }
+  .dottie:has(.dg-sheet) form {
+    grid-area: ask;
+    margin: 4px 0;
+  }
+  .dottie:has(.dg-sheet) small {
+    grid-area: note;
+  }
+  .dg-sheet .dg-targets:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 6px;
+  }
+  .dg-targets button {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .dg-targets button svg {
+    flex: none;
+  }
+  .dg-sheet .dg-targets strong {
+    font-size: 12px;
+  }
+  .dg-sheet .dg-reply b {
+    margin-bottom: 2px;
+  }
+  .modal .dg-sheet .dg-reply p {
+    line-height: 1.45;
+  }
+}
+
+.modal:has(.dg-sheet) {
+  top: var(--dg-top, 0);
+  bottom: var(--dg-bottom, 0);
+  max-height: var(--dg-height, 94dvh);
+}
+.modal[data-dg-compact]:has(.dg-sheet) > .modal-inner {
+  padding-block: 6px;
+}
+.modal[data-dg-compact] .panel-top {
+  position: static;
+  padding-block: 0;
+  margin-bottom: 3px;
+}
+.modal[data-dg-compact] .dg-sheet {
+  min-height: 0;
+}
+.modal[data-dg-compact] .dt-tabs {
+  margin-bottom: 4px;
+}
+.modal[data-dg-compact] .dottie form {
+  margin-block: 3px;
+  padding-block: 2px;
+}
+.modal[data-dg-compact] .dottie small {
+  line-height: 1.35;
+}
