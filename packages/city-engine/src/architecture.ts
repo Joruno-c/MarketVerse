@@ -114,6 +114,8 @@ const {
 } = surfaces
 type Placement = { x?: number; z?: number; yaw?: number; round?: boolean }
 export type Finish = Placement & {
+  /** An exposed thin surface (pool, yard) needs a filled top in the 2D painter. */
+  exposedTop?: true
   ring?: true
   color?: Color
   skin?: number
@@ -302,6 +304,7 @@ export function building(
       yaw,
       id: t.id,
     })
+    if (opts.exposedTop) parts[parts.length - 1].exposedTop = true
   }
   // Every occupied volume uses [0,1] above the podium. Keep silhouettes at
   // low detail, excluding the separate caps, machinery, louvers and lights.
