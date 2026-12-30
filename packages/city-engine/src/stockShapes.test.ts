@@ -10,6 +10,7 @@ import { companyDesign, companyPlan, modelTitle, streetArchitecture } from './co
 import { capDimensions, type Tower } from './layout'
 import { stockFeatures, stockParameters, stockThemes } from './stockThemes'
 import { topCompanies, type LandmarkRow } from './topCompanies'
+import { landmarkRow, listingVenue } from './landmarkIndex'
 import { isSitePlan, newSites } from './sites'
 import { isSecondSitePlan, secondSite } from './secondSites'
 import { modelKey } from './towerMotion'
@@ -48,6 +49,9 @@ it('三地市值前五百名均有独立公司方案，扩展名次逐项核对�
     const t = listing(row)
     const [, exchange, theme, variant, title, intro, name, rank, kind, cap] = row
     const data = { ...t, kind, exchange }
+    expect(landmarkRow(t.id), t.id).toBe(row)
+    expect(listingVenue(exchange)).toBe(t.market)
+    expect(landmarkRow(t.id + '.other')).toBeUndefined()
     const currency = t.market === 'CN' ? 'CNY' : t.market === 'HK' ? 'HKD' : 'USD'
     if (kind === 'stock') expect(matchesInstrument({ ...data, kind, currency }), t.id).toBe(true)
     expect(name && title && intro && Number.isFinite(cap) && cap > 0, t.id).toBe(true)

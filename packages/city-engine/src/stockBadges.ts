@@ -1,4 +1,4 @@
-import { topCompanies } from './topCompanies'
+import { landmarkRow, listingVenue } from './landmarkIndex'
 import { stockMarks, sheet } from './stockMarks'
 import { themeIcon } from './themeIcon'
 import { markVectors } from './marks-vectors'
@@ -57,24 +57,14 @@ export function prepareStockMarks(early?: Promise<ImageBitmap | undefined>) {
   })())
 }
 
-const plans = new Map(
-  topCompanies.map(([symbol, exchange, theme, n, , , , , kind]) => {
-    const market =
-      exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'
-    const code = market === 'US' ? 'USD' : market === 'HK' ? 'HKD' : 'CNY'
-    const id = [exchange, kind, symbol.replaceAll('$', '_'), code].join(':')
-    return [id, { symbol, market, kind, theme, n }] as const
-  }),
-)
-
 export function stockBadge(symbol: string, kind?: string, id?: string, market?: string) {
   if (!id || !market || !(kind === 'stock' || kind === 'security')) return
-  const plan = plans.get(id)
+  const plan = landmarkRow(id)
   if (plan) {
     if (
-      plan.symbol !== symbol ||
-      plan.market !== market ||
-      (kind !== 'stock' && plan.kind !== kind)
+      plan[0] !== symbol ||
+      listingVenue(plan[1]) !== market ||
+      (kind !== 'stock' && plan[8] !== kind)
     )
       return
   } else if (!['0823.HK', 'NEM'].includes(symbol) || !matchesListing(symbol, kind, id, market))
@@ -89,7 +79,10 @@ export function stockBadge(symbol: string, kind?: string, id?: string, market?: 
       source: (source === 'V' || source === 'B' ? '品牌标识' : '网站图标') + ' · ' + domain,
     }
   }
-  if (plan) return { icon: themeIcon(plan.theme, plan.n), source: plan.theme + '主题图形' }
+  if (plan) {
+    const [, , theme, variant] = plan
+    return { icon: themeIcon(theme, variant), source: theme + '主题图形' }
+  }
 }
 
 export function markSource(q: Pick<Tower, 'id' | 'symbol' | 'market' | 'kind'>) {

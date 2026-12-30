@@ -4,7 +4,8 @@ import { buildingDesign, type BuildingDesign } from './industry'
 import type { Tower } from './layout'
 import { matchesListing } from './markIdentity'
 import { stockFeatures } from './stockThemes'
-import { topCompanies } from './topCompanies'
+import type { LandmarkRow } from './topCompanies'
+import { landmarkRow, listingVenue } from './landmarkIndex'
 import { isSitePlan, newSites, type SitePlan } from './sites'
 import type { SecondSitePlan } from './secondSites'
 import { studyTitles } from './studyTitles'
@@ -180,44 +181,48 @@ const studios = {
 }
 type StudioPlan = keyof typeof studios
 
-// Use the complete listing, never a company name, an ADR alias, or a
-// punctuation-folded ticker. matchesInstrument also checks market and venue.
-const themes = new Map(
-  topCompanies.map(([symbol, exchange, theme, variant, title, intro, , , kind = 'stock']) => {
-    const currency =
-      exchange === 'HKEX' ? 'HKD' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CNY' : 'USD'
-    const id = [exchange, kind, symbol.replaceAll('$', '_'), currency].join(':')
-    const plan = isSitePlan(symbol)
-      ? symbol
-      : Object.hasOwn(studios, symbol)
-        ? (symbol as StudioPlan)
-        : undefined
-    return [
-      id,
-      {
-        title: plan && isSitePlan(plan) ? newSites[plan][0] : title,
-        // Only an open guide needs the prose. A city just needs the plan.
-        get inspiration() {
-          return plan
-            ? isSitePlan(plan)
-              ? newSites[plan][2]
-              : studios[plan]
-            : intro + stockFeatures(theme, variant)
-        },
-        symbol,
-        kind,
-        market: currency === 'USD' ? 'US' : currency === 'HKD' ? 'HK' : 'CN',
-        bespoke: true,
-        form: undefined,
-        plan,
-        theme: plan ? undefined : { name: theme, variant },
-      },
-    ] as const
-  }),
-)
+// Only the streets that are actually viewed need presentation objects.
+// Reuse them when a new quotation arrives for the same immutable listing.
+function describe(row: LandmarkRow) {
+  const [symbol, exchange, theme, variant, title, intro, , , kind] = row
+  const plan = isSitePlan(symbol)
+    ? symbol
+    : Object.hasOwn(studios, symbol)
+      ? (symbol as StudioPlan)
+      : undefined
+  return {
+    title: plan && isSitePlan(plan) ? newSites[plan][0] : title,
+    get inspiration() {
+      return plan
+        ? isSitePlan(plan)
+          ? newSites[plan][2]
+          : studios[plan]
+        : intro + stockFeatures(theme, variant)
+    },
+    symbol,
+    kind,
+    market: listingVenue(exchange),
+    bespoke: true,
+    form: undefined,
+    plan,
+    theme: plan ? undefined : { name: theme, variant },
+  } as const
+}
+
+const themes = new WeakMap<LandmarkRow, ReturnType<typeof describe>>()
+function themeFor(id: string) {
+  const row = landmarkRow(id)
+  if (!row) return
+  let theme = themes.get(row)
+  if (!theme) {
+    theme = describe(row)
+    themes.set(row, theme)
+  }
+  return theme
+}
 
 export function rankedCompany(t: Listing) {
-  return themes.has(t.id)
+  return !!landmarkRow(t.id)
 }
 
 function stockListing(t: Listing) {
@@ -231,7 +236,7 @@ function stockListing(t: Listing) {
 }
 
 function alternatePlan(t: Listing) {
-  if (t.siteStudy && isSecondSitePlan(t.symbol) && themes.get(t.id)?.symbol === t.symbol) {
+  if (t.siteStudy && isSecondSitePlan(t.symbol) && landmarkRow(t.id)?.[0] === t.symbol) {
     return {
       title: studyTitles[t.symbol],
       form: undefined,
@@ -247,7 +252,7 @@ export function companyStructure(t: Listing) {
   // the stock rendering class. Never turn :security: into :stock: here.
   if (t.id.includes(':security:')) {
     if ((t.kind !== 'security' && t.kind !== 'stock') || hkRestrictedCounter(t)) return
-    const row = themes.get(t.id)
+    const row = themeFor(t.id)
     if (row?.kind === 'security' && row.symbol === t.symbol && row.market === t.market)
       return alternatePlan(t) ?? row
     return
@@ -267,7 +272,7 @@ export function companyStructure(t: Listing) {
       theme: undefined,
     }
   }
-  const theme = themes.get(t.id)
+  const theme = themeFor(t.id)
   if (theme) return theme
   const form = buildingDesign(t)
   return {
@@ -295,7 +300,7 @@ export function streetArchitecture<T extends Tower>(towers: T[], preferSites: bo
   if (preferSites !== true) return towers
   let result: T[] | undefined
   for (const [slot, t] of towers.entries()) {
-    if (t.siteStudy || !isSecondSitePlan(t.symbol) || !themes.has(t.id)) continue
+    if (t.siteStudy || !isSecondSitePlan(t.symbol) || !rankedCompany(t)) continue
     const candidate = { ...t, siteStudy: true }
     if (typeof companyStructure(candidate)?.plan !== 'object') continue
     result ??= towers.slice()
