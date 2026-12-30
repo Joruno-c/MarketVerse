@@ -226,6 +226,117 @@
   color: #c2d5ea;
   white-space: nowrap;
 }
+.lm-list.lm-one {
+  flex: 0 0 auto;
+}
+.lm-near {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  border-top: 1px solid #25435e;
+}
+.lm-near-actions {
+  display: flex;
+  padding: 10px 12px;
+  gap: 8px;
+}
+.lm-near-actions button {
+  min-width: 0;
+  flex: 1;
+  border-radius: 8px;
+  border: 1px solid #345577;
+  color: #cbebff;
+  background: #102940;
+  min-height: 40px;
+  gap: 6px;
+  font-size: 13px;
+}
+.lm-near-actions .lm-near-shortcut {
+  display: none;
+  background: #183652;
+}
+.lm-near-actions small {
+  color: #a1c6e3;
+  font-size: 11px;
+}
+.lm-near-content {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0 12px;
+}
+.lm-near-caption {
+  padding: 13px 0 6px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.lm-near-caption h2 {
+  font-size: 13px;
+  color: #e4effe;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lm-near-content button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 30px 30px minmax(0, 1fr) auto 14px;
+  text-align: left;
+  align-items: center;
+  gap: 7px;
+  min-height: 54px;
+  color: #dce9fa;
+  border-top: 1px solid #97aec713;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lm-near-content button:focus-visible {
+  outline-offset: -3px;
+}
+.lm-near-content button i,
+.lm-near-content small,
+.lm-near-content button > svg {
+  font-size: 11px;
+  color: var(--dim);
+  font-style: normal;
+}
+.lm-near-content .brand-mark {
+  width: 28px;
+  height: 28px;
+}
+.lm-near-content b,
+.lm-near-content small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .lm-near-actions .lm-near-shortcut {
+    display: flex;
+  }
+  .lm-near-actions {
+    padding: 8px;
+  }
+  .lm-near-actions button {
+    font-size: 12px;
+    gap: 4px;
+    min-height: 42px;
+  }
+}
+@media (max-width: 800px) {
+  .lm-near-caption {
+    padding-top: 6px;
+  }
+  .lm-near-content button {
+    min-height: 49px;
+  }
+}
 .lm-pages {
   border-top: 1px solid var(--line);
   padding: 9px 12px;
@@ -513,7 +624,7 @@
     padding: 0 9px;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 539px), (max-width: 800px) and (min-height: 501px) {
   .lm {
     grid-template-columns: 100%;
     grid-template-rows: auto minmax(224px, 47%) minmax(0, 1fr);
@@ -684,7 +795,8 @@
 }
 /* Keep the price, rotating model and its controls together on short phones.
    The description and market-cap notes stay readable just below the model. */
-@media (max-width: 800px) and (max-height: 775px) {
+@media (max-width: 539px) and (max-height: 775px),
+  (max-width: 800px) and (min-height: 501px) and (max-height: 775px) {
   .lm-study.open .lm-detail {
     padding: 8px 12px 22px;
     column-gap: 7px;
@@ -778,5 +890,138 @@
   }
   .lm-top nav button {
     padding: 0 6px;
+  }
+}
+/* On a short screen the directory and study share one column. The
+   toolbar, selected building and market selector stay on screen together. */
+@media (max-width: 539px) and (max-height: 650px) {
+  .lm:not(:has(.lm-study.open)) {
+    grid-template-rows: auto minmax(220px, 39%) minmax(0, 1fr);
+    min-height: 560px;
+  }
+}
+@media (min-width: 540px) and (max-width: 1100px) and (max-height: 500px) {
+  .lm {
+    grid-template-columns: clamp(242px, 34vw, 296px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 300px;
+  }
+  .lm-top {
+    padding: 4px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .lm-top h1 {
+    font-size: 16px;
+  }
+  .lm-top nav button {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .lm-top small {
+    font-size: 11px;
+  }
+  .lm-query {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .lm-query label,
+  .lm select {
+    height: 33px;
+    font-size: 12px;
+  }
+  .lm-legend {
+    padding: 0 7px 4px;
+  }
+  .lm-list button {
+    padding: 6px;
+  }
+  .lm-near-actions {
+    padding: 6px;
+    gap: 4px;
+  }
+  .lm-near-actions button {
+    gap: 3px;
+    min-height: 38px;
+  }
+  .lm-near-caption {
+    padding-top: 5px;
+  }
+  .lm-pages {
+    padding: 3px 8px;
+  }
+  .lm-heading {
+    top: 13px;
+    left: 12px;
+  }
+  .lm-heading h2 {
+    font-size: 15px;
+  }
+  .lm-toggle {
+    top: 6px;
+    right: 6px;
+    max-width: 64%;
+    padding: 4px 6px;
+  }
+  .lm-heading span,
+  .lm-dock span {
+    display: none;
+  }
+  .lm-dock {
+    bottom: 5px;
+  }
+  .lm-dock > div {
+    gap: 2px;
+    padding: 3px;
+  }
+  .lm:has(.lm-study.open) .lm-directory {
+    visibility: hidden;
+    grid-area: 2/1;
+  }
+  .lm-scene {
+    grid-area: 2/2;
+  }
+  .lm-study.open {
+    grid-area: 2/1;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    box-shadow: none;
+    border-left: none;
+    border-right: 1px solid var(--line);
+  }
+  .lm-study.open .lm-detail {
+    padding: 10px;
+  }
+  .lm-study.open .lm-issuer h2 {
+    font-size: 15px;
+  }
+  .lm-study.open .lm-value {
+    margin: 7px 0;
+  }
+}
+@media (min-width: 540px) and (max-width: 670px) and (max-height: 500px) {
+  .lm-top .lm-guide span,
+  .lm-top .flag {
+    display: none;
+  }
+  .lm-top h1 {
+    font-size: 14px;
+  }
+  .lm-top nav button {
+    min-width: 36px;
+  }
+  .lm-near-actions .lm-near-shortcut svg {
+    display: none;
+  }
+}
+
+@media (min-width: 540px) and (max-width: 1100px) and (max-height: 350px) {
+  .lm-near-caption {
+    display: none;
+  }
+  .lm-near-content button {
+    min-height: 45px;
   }
 }

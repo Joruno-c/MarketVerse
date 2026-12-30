@@ -41,7 +41,13 @@ import {
 import { BrandMark, Flag } from '../Controls'
 import { cities, compact, usePrefs } from '../state'
 import { coordinate } from './mapModel'
-import { rankCurrency as currency, rankDate, rankDirectory, rankLanding } from './landmarkRank'
+import {
+  rankCurrency as currency,
+  rankDate,
+  rankDirectory,
+  rankLanding,
+  rankNeighborhood,
+} from './landmarkRank'
 import Preview from './BuildingPreview'
 import { EditionSwitch } from './BuildingComparison'
 import './Landmarks.css'
@@ -251,20 +257,27 @@ export default function Landmarks({ market }: { market: Venue }) {
       ),
     [marketRows],
   )
+  const filtered = useMemo(
+    () =>
+      marketRows.filter(
+        (q) =>
+          (edition === 'all' || (edition === 'both' ? q.hasChoice : !q.hasChoice)) &&
+          (!theme || q.theme === theme),
+      ),
+    [marketRows, theme, edition],
+  )
   const rows = useMemo(() => {
     const term = query.normalize('NFKC').trim().toLowerCase()
-    const matches = marketRows.filter(
-      (q) =>
-        (edition === 'all' || (edition === 'both' ? q.hasChoice : !q.hasChoice)) &&
-        (!theme || q.theme === theme) &&
-        (!term || (term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term))),
+    if (!term) return filtered
+    const matches = filtered.filter((q) =>
+      term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term),
     )
     // Exact short tickers such as V, F and DE must not get buried among
     // issuers whose English names happen to contain the same letters.
     const exact = term && marketRows.find((q) => q.symbol.toLowerCase() === term)
     if (exact) return matches.includes(exact) ? [exact] : []
     return matches
-  }, [marketRows, theme, query, edition])
+  }, [marketRows, filtered, query])
   const camera = useMemo(
     () => (command?.filter && rows.length === 1 ? { action: 'inspect' as const } : command),
     [command, rows],
@@ -289,6 +302,11 @@ export default function Landmarks({ market }: { market: Venue }) {
   )
   const q = visible[index],
     t = towers[index]
+  const neighborhood = useMemo(
+    () =>
+      rows.length === 1 && q && query.trim() ? rankNeighborhood(filtered, q.id, size) : undefined,
+    [rows, q, query, filtered, size],
+  )
   const rooftop = labels && (visible.length === 1 || focused)
   const design = asking && t ? companyDesign(t) : undefined
   function readGuide() {
@@ -334,6 +352,16 @@ export default function Landmarks({ market }: { market: Venue }) {
     selectBuilding(id)
     move({ action: 'focus' })
   }
+  const pendingListFocus = useRef(false)
+  function reveal() {
+    if (!q || !neighborhood) return
+    pendingListFocus.current = true
+    show(false)
+    search('')
+    limit(neighborhood.size)
+    turn(neighborhood.page)
+    choose(q.id)
+  }
   useEffect(() => {
     if (!focused || asking) return
     const cancel = (e: KeyboardEvent) => {
@@ -351,11 +379,15 @@ export default function Landmarks({ market }: { market: Venue }) {
     const root = list.current,
       active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
     if (root && active) {
+      if (pendingListFocus.current) {
+        pendingListFocus.current = false
+        active.focus({ preventScroll: true })
+      }
       const y = active.offsetTop - root.scrollTop
       if (y < 0 || y + active.offsetHeight > root.clientHeight)
         root.scrollTop = active.offsetTop - (root.clientHeight - active.offsetHeight) / 2
     }
-  }, [q])
+  }, [q, visible])
   return (
     <div className="lm" data-testid="landmarks-page">
       <div className="lm-top">
@@ -427,6 +459,11 @@ export default function Landmarks({ market }: { market: Venue }) {
                   site: !!design.site,
                   canLookup: canLookup(q),
                   choice: q.hasChoice,
+                  neighborhood: neighborhood && {
+                    page: neighborhood.page,
+                    size: neighborhood.size,
+                    cross: !size,
+                  },
                 }
               : undefined
           }
@@ -441,7 +478,8 @@ export default function Landmarks({ market }: { market: Venue }) {
           act={(action) => {
             ask(false)
             if (!q) return
-            if (action === 'lookup') lookup()
+            if (action === 'neighbors') reveal()
+            else if (action === 'lookup') lookup()
             else if (action === 'focus') {
               show(false)
               choose(q.id)
@@ -525,7 +563,11 @@ export default function Landmarks({ market }: { market: Venue }) {
           </select>
           <span>总市值（{units[market]}）</span>
         </div>
-        <div className="lm-list" ref={list} data-testid="landmark-list">
+        <div
+          className={'lm-list' + (neighborhood ? ' lm-one' : '')}
+          ref={list}
+          data-testid="landmark-list"
+        >
           {visible.map((a) => (
             <button key={a.id} aria-pressed={q === a} onClick={() => choose(a.id)}>
               <i>{a.rank}</i>
@@ -541,31 +583,99 @@ export default function Landmarks({ market }: { market: Venue }) {
             </button>
           ))}
         </div>
-        <div className="lm-pages">
-          <button title="上一街区" disabled={!page} onClick={() => reset(page - 1)}>
-            <ChevronLeft size={16} />
-          </button>
-          {size ? (
-            <select
-              value={page}
-              aria-label="选择街区"
-              onChange={(e) => reset(Number(e.target.value))}
-            >
-              {Array.from({ length: pages }, (_, n) => (
-                <option key={n} value={n}>
-                  {n + 1} / {pages} · 共 {rows.length} 条
-                </option>
+        {q && neighborhood ? (
+          <section key={q.id} className="lm-near" aria-label="搜索结果与所在街区">
+            <div className="lm-near-actions">
+              {canLookup(q) ? (
+                <button
+                  type="button"
+                  className="lm-near-shortcut"
+                  aria-label={'打开 ' + q.symbol + ' 的行情表'}
+                  onClick={lookup}
+                >
+                  <ChartNoAxesCombined size={16} aria-hidden />
+                  行情表<small>{phoneBuild ? '按需' : '联网'}</small>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="lm-near-shortcut"
+                  aria-label={'查看 ' + q.symbol + ' 的建筑图鉴'}
+                  onClick={readGuide}
+                >
+                  <Landmark size={16} aria-hidden />
+                  看图鉴
+                </button>
+              )}
+              <button
+                type="button"
+                className="lm-near-locate"
+                onClick={reveal}
+                title={'清除搜索，保留行业、造型和排名口径' + (size ? '' : '，切换到 25 栋一组')}
+              >
+                <Focus size={16} aria-hidden />
+                {size ? '回到第 ' + (neighborhood.page + 1) + ' 街区' : '定位到 25 栋街区'}
+              </button>
+            </div>
+            <div className="lm-near-content" role="group" aria-label="附近排名">
+              <div className="lm-near-caption">
+                <h2>附近排名</h2>
+                <span>
+                  {theme || '全部行业'} ·{' '}
+                  {edition === 'all' ? '全部造型' : edition === 'both' ? '双造型' : '单造型'}
+                </span>
+              </div>
+              {neighborhood.nearby.map((a) => (
+                <button
+                  type="button"
+                  key={a.id}
+                  aria-label={'单独看第 ' + a.rank + ' 名 ' + a.name + ' ' + a.symbol}
+                  onClick={() => {
+                    search('#' + a.rank)
+                    reset()
+                    show(false)
+                    pendingListFocus.current = true
+                  }}
+                >
+                  <i>#{a.rank}</i>
+                  <BrandMark q={a} />
+                  <span>
+                    <b>{a.name}</b>
+                    <small>{a.symbol}</small>
+                  </span>
+                  <span>{compact(a.cap)}</span>
+                  <ChevronRight size={14} aria-hidden />
+                </button>
               ))}
-            </select>
-          ) : (
-            <small>
-              选取 {visible.length} / {rows.length} 栋
-            </small>
-          )}
-          <button title="下一街区" disabled={page >= pages - 1} onClick={() => reset(page + 1)}>
-            <ChevronRight size={16} />
-          </button>
-        </div>
+            </div>
+          </section>
+        ) : (
+          <div className="lm-pages">
+            <button title="上一街区" disabled={!page} onClick={() => reset(page - 1)}>
+              <ChevronLeft size={16} />
+            </button>
+            {size ? (
+              <select
+                value={page}
+                aria-label="选择街区"
+                onChange={(e) => reset(Number(e.target.value))}
+              >
+                {Array.from({ length: pages }, (_, n) => (
+                  <option key={n} value={n}>
+                    {n + 1} / {pages} · 共 {rows.length} 条
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <small>
+                选取 {visible.length} / {rows.length} 栋
+              </small>
+            )}
+            <button title="下一街区" disabled={page >= pages - 1} onClick={() => reset(page + 1)}>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
       </div>
       <div className="lm-scene">
         {q ? (
@@ -596,8 +706,13 @@ export default function Landmarks({ market }: { market: Venue }) {
             <div className="lm-heading">
               <h2>{cities[market][1]}</h2>
               <span>
-                {theme || '全部行业'} · {size ? '第 ' + (page + 1) + ' 街区' : '跨排名对比'} ·{' '}
-                {visible.length} 栋
+                {theme || '全部行业'} ·{' '}
+                {neighborhood
+                  ? '单栋查看 · #' + q.rank
+                  : (size ? '第 ' + (page + 1) + ' 街区' : '跨排名对比') +
+                    ' · ' +
+                    visible.length +
+                    ' 栋'}
               </span>
             </div>
             <div className="lm-dock">

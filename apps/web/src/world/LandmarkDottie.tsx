@@ -24,14 +24,16 @@ export type Stop = {
   site: boolean
   canLookup: boolean
   choice: boolean
+  neighborhood?: { page: number; size: number; cross: boolean }
 }
 type Move = 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
 type Edition = LandmarkPoint['edition']
+type Command = 'inspect' | 'focus' | 'lookup' | 'neighbors'
 type Answer = {
   edition?: Edition
   heading: string
   text: string
-  command?: 'inspect' | 'focus' | 'lookup'
+  command?: Command
   visit?: LandmarkGuide['choices']
 }
 type Props = {
@@ -41,7 +43,7 @@ type Props = {
   market: Venue
   current?: Stop
   jump: (id: string, market: Venue) => void
-  act: (action: 'inspect' | 'focus' | 'lookup') => void
+  act: (action: Command) => void
 }
 const prompts = [
   ['origin', '这栋楼的原型'],
@@ -49,7 +51,12 @@ const prompts = [
   ['price', '查实际股价'],
   ['camera', '移动镜头'],
 ] as const
-const commands = { inspect: '打开建筑图鉴', focus: '聚焦这栋楼', lookup: '去真实行情表' }
+const commands = {
+  inspect: '打开建筑图鉴',
+  focus: '聚焦这栋楼',
+  lookup: '去真实行情表',
+  neighbors: '带我回到所在街区',
+}
 const names = { US: '美股', CN: 'A 股', HK: '港股' }
 
 // Use the on-screen counter and rank. No account, quote endpoint or
@@ -156,6 +163,26 @@ function ask(raw: string, q?: Stop): Answer {
       heading: '请只说要看的那一栋',
       text: '我会保留当前视角。请再给我一个公司名称或股票代码。',
     }
+  if (
+    /^(?:请|能否|可以|我想|如何|怎么)?(?:帮我|带我)?(?:看一下|查看|看看?|回到|返回|回|去|定位到)?(?:(?:这栋楼|它|这家公司)的?)?(?:所在街区|原街区|周围的楼|旁边的楼|邻楼|附近排名|邻近排名|相邻排名|附近的公司|周围的公司|邻居)(?:有谁|有哪些|是谁|吗|呢|在哪)?[?。!]*$/.test(
+      text,
+    )
+  ) {
+    const area = q?.neighborhood
+    if (!area || !q)
+      return {
+        heading: '看附近排名',
+        text: '搜到一家公司后，可在结果下方看同一筛选范围内的附近排名。也可以点「重置视角」看整个街区。',
+      }
+    return {
+      heading: q.symbol + ' · 第 ' + (area.page + 1) + ' 街区',
+      text:
+        '点下方按钮会清除搜索，保留市场、行业、造型和排名口径。' +
+        (area.cross ? '跨排名抽样可能跳过这家公司，将切换到 ' + area.size + ' 栋一组。' : '') +
+        '镜头会对准这栋楼，附近的楼会半透明。',
+      command: 'neighbors',
+    }
+  }
   // Only an explicit directory question can offer a filter. Keep a named
   // company, its single-model status and its own guide separate.
   const edition = editionFilter(text)

@@ -533,6 +533,28 @@ async function referenceCounter() {
   log('手机图鉴主动核对 TSM，只读挂牌与组合隔离，同一交易日短时复用')
 }
 
+async function rankShortcut() {
+  const { page, calls, table } = await open(568, 320)
+  await page.goto('/#landmarks-HK')
+  const query = page.getByLabel('搜索公司或排名')
+  await query.fill('0700.HK')
+  const shortcut = page.getByRole('button', { name: '打开 0700.HK 的行情表' })
+  await expect(shortcut).toBeInViewport({ ratio: 1 })
+  await shortcut.click()
+  await expect(table.getByLabel('搜索全部股票')).toHaveValue('0700.HK')
+  await expect(table.getByLabel('查询报价 0700.HK')).toBeVisible()
+  await table.getByTestId('stock-landmarks').click()
+  await expect(query).toHaveValue('0700.HK')
+  await expect(shortcut).toBeVisible()
+  await page.getByRole('button', { name: '回到第 1 街区' }).click()
+  await expect(page.getByTestId('city')).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(
+    page.getByTestId('landmark-list').getByRole('button', { pressed: true }),
+  ).toContainText('0700.HK')
+  assert(!calls.some((item) => item.startsWith('stock')))
+  await page.close()
+  log('手机横屏查找港股，直接打开行情表再回到原楼和所在街区，未请求个股报价')
+}
 async function landmarkQuote() {
   const { page, calls, table, quoted } = await open(320, 658)
   await page.goto('/#landmarks-US')
@@ -931,6 +953,7 @@ try {
   await recoverCanvas()
   await offlineStudy()
   await missingStudy()
+  await rankShortcut()
   await landmarkQuote()
   await referenceCounter()
   await onboard()

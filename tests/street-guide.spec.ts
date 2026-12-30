@@ -10,6 +10,50 @@ async function offline(page: Page) {
   })
   return calls
 }
+test('街区向导定位按筛选后的排名，保留挂牌和双造型，只有确认才退出跨排名抽样', async ({ page }) => {
+  const calls = await offline(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?renderer=cpu#landmarks-US')
+  await page.getByTitle('切换公司或挂牌排名').click()
+  const size = page.getByLabel('街区规模')
+  const edition = page.getByLabel('筛选建筑造型')
+  await size.selectOption('0')
+  await edition.selectOption('both')
+  const ticker = await page
+    .getByTestId('landmark-list')
+    .getByRole('button')
+    .last()
+    .locator('small')
+    .evaluate((el) => el.firstChild!.textContent!)
+  const search = page.getByLabel('搜索公司或排名')
+  await search.fill(ticker)
+  await expect(page.getByRole('button', { name: '定位到 25 栋街区' })).toBeVisible()
+  await page.getByRole('button', { name: '问 Dottie' }).click()
+  const form = page.getByRole('dialog', { name: 'Dottie · 街区向导' })
+  const ask = async (text: string) => {
+    const box = page.getByLabel('向 Dottie 询问街区')
+    await box.fill(text)
+    await box.press('Enter')
+  }
+  const button = form.getByRole('button', { name: '带我回到所在街区' })
+  await ask('不要回到所在街区')
+  await expect(button).toHaveCount(0)
+  await ask('带我回到这栋楼的所在街区')
+  await expect(form).toContainText('跨排名抽样')
+  await expect(button).toBeVisible()
+  await expect(search).toHaveValue(ticker)
+  await expect(size).toHaveValue('0')
+  await button.click()
+  await expect(size).toHaveValue('25')
+  await expect(search).toHaveValue('')
+  await expect(edition).toHaveValue('both')
+  await expect(page.getByTitle('切换公司或挂牌排名')).toContainText('按挂牌')
+  await expect(
+    page.getByTestId('landmark-list').getByRole('button', { pressed: true }),
+  ).toContainText(ticker)
+  expect(calls).toEqual([])
+})
+
 test('小屏 Dottie 能按市场列出单双造型，只有点按钮才清空搜索和行业', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   const calls = await offline(page)

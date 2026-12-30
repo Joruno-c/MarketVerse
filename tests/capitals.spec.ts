@@ -242,6 +242,74 @@ test('市值对比保留首尾的高度与外观差，搜索框不驱动相机',
   await expect(last).toHaveAttribute('data-grade', '0')
 })
 
+for (const [width, height] of [
+  [320, 568],
+  [568, 320],
+  [844, 390],
+  [1280, 832],
+]) {
+  test(
+    width + ' × ' + height + ' · 从单栋楼回到按公司排名的街区，不丢失焦点与排名',
+    async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const calls: string[] = []
+      await page.route('**/api/**', (r) => {
+        calls.push(r.request().url())
+        return r.abort()
+      })
+      await page.goto('/?renderer=' + (width > 1000 ? 'webgl' : 'cpu') + '#landmarks-HK')
+      const query = page.getByLabel('搜索公司或排名')
+      const city = page.getByTestId('city')
+      const list = page.getByTestId('landmark-list')
+      const peers = page.getByRole('group', { name: '附近排名' })
+      const reveal = page.getByRole('button', { name: '回到第 20 街区' })
+      await query.fill('#500')
+      await expect(list.getByRole('button')).toHaveCount(1)
+      await expect(peers.getByRole('button').first()).toHaveAccessibleName(/第 499 名/)
+      await expect(reveal).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('button', { name: '问 Dottie' })).toBeInViewport({ ratio: 1 })
+      if (width <= 1100) {
+        await expect(page.getByRole('button', { name: '打开 1117.HK 的行情表' })).toBeInViewport({
+          ratio: 1,
+        })
+        if (height < width) {
+          const toggle = page.locator('.lm-toggle')
+          await toggle.click()
+          await expect(query).toBeHidden()
+          await expect(page.getByTestId('landmark-lookup')).toBeInViewport()
+          const chart = await page.locator('.lm-study').boundingBox()
+          const scene = await page.locator('.lm-scene').boundingBox()
+          expect(chart!.x + chart!.width).toBeLessThanOrEqual(scene!.x + 1)
+          await toggle.click()
+        }
+      }
+      await peers.getByRole('button').first().click()
+      await expect(query).toHaveValue('#499')
+      await expect(list.getByRole('button')).toBeFocused()
+      await expect(list).toContainText('0336.HK')
+      await peers.getByRole('button', { name: /第 500 名/ }).click()
+      await expect(query).toHaveValue('#500')
+      await reveal.click()
+      await expect(query).toHaveValue('')
+      await expect(page.getByLabel('选择街区')).toHaveValue('19')
+      await expect(city).toHaveAttribute('data-count', '25')
+      await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+      const selected = list.getByRole('button', { pressed: true })
+      await expect(selected).toContainText('1117.HK')
+      await expect(selected).toBeFocused()
+      await expect(selected).toBeInViewport({ ratio: 0.95 })
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight + 1,
+        ),
+      ).toBe(true)
+      expect(calls).toEqual([])
+    },
+  )
+}
+
 test('小屏在市值街区和独栋图鉴间切换，控件可用', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?renderer=cpu#landmarks-CN')

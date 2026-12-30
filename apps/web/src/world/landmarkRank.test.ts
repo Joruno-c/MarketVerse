@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { companyDesign } from '@marketverse/city-engine'
-import { rankDirectory, landmarkFor, rankLanding, searchedLandmark } from './landmarkRank'
+import {
+  rankDirectory,
+  landmarkFor,
+  rankLanding,
+  searchedLandmark,
+  rankNeighborhood,
+} from './landmarkRank'
 
 const all = rankDirectory()
 const symbol = (wanted: string) => all.find((s) => s.symbol === wanted)!
@@ -32,6 +38,32 @@ it('按挂牌和按公司两种口径都能进入正确的街区，不把榜外�
   expect(landmarkFor(symbol('0087.HK'))).toMatchObject({ companies: false, rank: 227, page: 9 })
   expect(landmarkFor(symbol('1117.HK'))).toMatchObject({ companies: true, rank: 500, page: 19 })
 })
+it('回到街区用筛选后的实际顺序，保留每个市场的公司或挂牌口径', () => {
+  for (const market of ['US', 'CN', 'HK']) {
+    const rows = all.filter((s) => s.market === market)
+    for (const group of [rows.slice(0, 500), rows.filter((s) => s.companyRank).slice(0, 500)]) {
+      for (const filtered of [group, group.filter((_, i) => i % 3 === 0)]) {
+        for (const size of [0, 25, 50, 100, 500]) {
+          for (const index of [0, 1, 24, 25, 49, 50, filtered.length - 1]) {
+            const current = filtered[index]
+            const choice = rankNeighborhood(filtered, current.id, size)!
+            expect(choice.size).toBe(size || 25)
+            expect(choice.page).toBe(Math.floor(index / choice.size))
+            expect(choice.nearby).toHaveLength(4)
+            expect(choice.nearby).not.toContain(current)
+            expect(choice.nearby.every((q) => filtered.includes(q))).toBe(true)
+            expect(choice.nearby).toContain(filtered[index ? index - 1 : 1])
+          }
+        }
+      }
+    }
+  }
+  const { id } = all[0]
+  expect(rankNeighborhood(all.slice(0, 2), id, 0)?.nearby).toEqual([all[1]])
+  expect(rankNeighborhood([all[0]], id, 25)).toBeUndefined()
+  expect(rankNeighborhood(all.slice(1), id, 25)).toBeUndefined()
+})
+
 it('三地前 500 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {
   for (const market of ['US', 'CN', 'HK'] as const) {
     const rows = all.filter((s) => s.market === market)

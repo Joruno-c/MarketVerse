@@ -53,6 +53,27 @@ export function rankLanding(id: string | undefined, market: Market) {
   return { id, rank, companies, page: Math.floor((rank - 1) / slots), size: slots }
 }
 
+// Use the actual filtered order. A rank is a label, not a page offset
+// once a sector, a design filter or a different share grouping is active.
+export function rankNeighborhood<T extends { id: string }>(
+  filtered: readonly T[],
+  id: string,
+  requestedSize: number,
+) {
+  const index = filtered.findIndex((item) => item.id === id)
+  if (index < 0 || filtered.length < 2) return
+  // A cross-section samples the list and may omit the selected issuer.
+  const size = [25, 50, 100, 500].includes(requestedSize) ? requestedSize : slots
+  const page = Math.floor(index / size)
+  const nearby: T[] = []
+  for (let distance = 1; distance <= 4 && nearby.length < 4; distance++) {
+    if (index >= distance) nearby.push(filtered[index - distance])
+    if (index + distance < filtered.length && nearby.length < 4)
+      nearby.push(filtered[index + distance])
+  }
+  return { size, page, nearby }
+}
+
 type ListingKey = Pick<WorldItem, 'market' | 'symbol' | 'currency' | 'exchange' | 'id'> & {
   kind: AssetKind | 'security'
 }
