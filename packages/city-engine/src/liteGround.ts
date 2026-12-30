@@ -1,6 +1,7 @@
 import { gardenAxes, gardenCanvas, gardenSite, kinds } from './gardenPaint'
 import { sceneryLot, type SceneryLot } from './scenery'
 import { drawRim, rimPlan, rimHeight, type RimLot } from './liteScenery'
+import { paintPaving } from './litePaving'
 import { parcelCanvas } from './streetPaint'
 import { districtCell, pavingFor, sectorAtlas } from './districtPaint'
 import { frontage, frontageLights } from './frontage'
@@ -32,6 +33,7 @@ import type { CityProps } from './City'
 export type GroundFrame = {
   p: CityProps
   radius: number
+  unproject?: (x: number, y: number) => { x: number; z: number }
   w: number
   h: number
   scale: number
@@ -659,8 +661,11 @@ function detailed(
     ctx.lineWidth = 0.138
     ctx.strokeRect(-r, -r, 2 * r, 2 * r)
   }
+  stage?.('coast')
   const pavement = tiles.pavement(f.scale * pitch * 1.08)
-  const asphalt = ctx.createPattern(pavement, 'repeat')
+  const compact = !f.quick && p.ensureFirstPaint && paintPaving(ctx, f, pavement)
+  const asphalt = compact ? null : ctx.createPattern(pavement, 'repeat')
+  if (compact) stage?.('pavedView')
   if (asphalt) {
     ctx.save()
     // Only the top-down survey has an integer number of pixels per lot.
@@ -680,6 +685,7 @@ function detailed(
     }
     ctx.restore()
   }
+  stage?.('asphalt')
   if (p.scene === 'HK' && !p.personal) port(ctx, f)
   stage?.('paving')
   for (const o of visible) tile(ctx, f, o, tiles)

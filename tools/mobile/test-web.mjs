@@ -201,6 +201,8 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
         'layout',
         'blocks',
         'brushes',
+        'coast',
+        'asphalt',
         'paving',
         'gardens',
         'plots',
@@ -217,6 +219,11 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
     assert(
       marks.every((t, i) => t >= 0 && (!i || t >= marks[i - 1])),
       '首帧分层时间缺失或倒序',
+    )
+    assert.equal(
+      await page.evaluate(() => window.performance.getEntriesByName('paint-pavedView').length),
+      1,
+      '手机首次绘制没有调用可见路面',
     )
   }
   if (animated) {

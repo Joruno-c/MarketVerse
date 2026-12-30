@@ -140,11 +140,12 @@
         Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
       ),
       ground: Object.fromEntries(
-        ['layout', 'blocks', 'brushes', 'paving', 'gardens', 'plots', 'trees'].map((k) => [
+        ['layout', 'blocks', 'brushes', 'coast', 'asphalt', 'paving', 'gardens', 'plots', 'trees'].map((k) => [
           k,
           Math.round(performance.getEntriesByName('paint-' + k)[0]?.startTime ?? -1),
         ]),
       ),
+      pavedView: performance.getEntriesByName('paint-pavedView').length > 0,
       delayedFrame: performance.getEntriesByName('paint-fallback').length > 0,
       viewport: innerWidth,
       switchMs: times,
