@@ -1,4 +1,4 @@
-import { BuildingComparison } from './world/BuildingStudy'
+import { BuildingComparison } from './world/BuildingComparison'
 import { Box, ChevronRight, History, Landmark } from 'lucide-react'
 import { architectureProfile, companyDesign, type Tower } from '@marketverse/city-engine'
 import { landmarkFor, rankDate } from './world/landmarkRank'

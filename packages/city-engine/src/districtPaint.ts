@@ -1,4 +1,4 @@
-import { buildingDistrict } from './architectureProfile'
+import { buildingDistrict } from './streetProfile'
 import { pitch, type Tower } from './layout'
 
 // Cell 0 is transparent, preserving the ordinary city paving. Use one small

@@ -1,5 +1,5 @@
 import { buildingDesign } from './industry'
-import { buildingDistrict } from './architectureProfile'
+import { buildingDistrict } from './streetProfile'
 import { pitch, type Tower } from './layout'
 import type { Prop } from './landmark'
 import { sunX, sunZ } from './sunlight'

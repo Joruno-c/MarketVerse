@@ -6,11 +6,19 @@ import { quotes } from '../../market-engine/src/demo'
 import { building, storefront, surfaces, type Piece } from './architecture'
 import { createTowers } from './buildings'
 import { companyDesign, modelTitle } from './companyDesign'
+import { secondSite } from './secondSites'
+import { studyTitles } from './studyTitles'
 import { glazing } from './companyShapes'
 import { marketLayout, pitch, type Tower } from './layout'
 import { miniatureModel } from './liteFacades'
 import { modelKey, TowerMotion } from './towerMotion'
 
+it('首屏索引仅投影标题，折叠时的楼名和图鉴一致', () => {
+  expect(Object.keys(studyTitles).sort()).toEqual(Object.keys(secondSite).sort())
+  for (const [symbol, [title]] of Object.entries(secondSite)) {
+    expect(studyTitles[symbol as keyof typeof secondSite]).toBe(title)
+  }
+})
 const stocks = marketLayout(quotes.filter((q) => q.kind === 'stock')).map((t) => ({
   ...t,
   x: 0,

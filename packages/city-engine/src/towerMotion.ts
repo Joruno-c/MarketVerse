@@ -1,6 +1,6 @@
 import type { Tower } from './layout'
 import type { CityProps } from './City'
-import { growthProgress } from './architectureProfile'
+import { growthProgress } from './streetProfile'
 
 // Only the render copy carries fractional stages. Portfolio levels stay
 // integral, including when a replay is interrupted or runs backwards.

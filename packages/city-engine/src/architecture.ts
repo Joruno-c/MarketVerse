@@ -1,5 +1,5 @@
 import { fundFamily, fundShape } from './fundShape'
-import { companyPlan } from './companyDesign'
+import { companyStructure } from './companyStructure'
 import { companyShape, glazing } from './companyShapes'
 import { companyGrowth } from './companyGrowth'
 import { buildingDesign, isDebtDesign, type BuildingDesign } from './industry'
@@ -248,7 +248,7 @@ export function building(
   pooled = false,
 ) {
   const parts: Piece[] = []
-  const company = companyPlan(t)
+  const company = companyStructure(t)
   const identity = company && !pooled ? seedOf(t.id) : (t.seed ?? seedOf(t.id))
   const seed = identity % 1000
   const design = company?.form ?? buildingDesign(t)
@@ -401,7 +401,7 @@ export function building(
     }
   }
   // Old standalone model examples carry just a ticker. A fully qualified
-  // listing goes through companyPlan and cannot claim these by name alone.
+  // listing goes through companyStructure and cannot claim these by name alone.
   const example = t.kind === 'stock' && !t.id.includes(':') ? t.symbol : undefined
   const form = company?.theme ?? (company?.plan ? { company: company.plan } : design)
   switch (form) {

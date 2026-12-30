@@ -23,7 +23,6 @@ import {
 } from 'lucide-react'
 import { drawMark, type Tower } from '@marketverse/city-engine'
 import { BuildingStudy } from './world/BuildingStudy'
-import { AssetArchitecture } from './AssetArchitecture'
 import { quoteMovement } from './growth/explain'
 import { AssetDaily } from './AssetDaily'
 import { dailySnapshot, sessionBar } from './assetSnapshot'
@@ -34,6 +33,9 @@ import { cachedHistory, historyPath, stockDaySource } from './ChartData'
 import { hkVendorFor } from './hkQuotes'
 import { cities, money, unit, compact, sign, pct, usePrefs } from './state'
 import './mobile-quotes.css'
+const AssetArchitecture = lazy(() =>
+  import('./AssetArchitecture').then(({ AssetArchitecture }) => ({ default: AssetArchitecture })),
+)
 const Chart = lazy(() => import('./Chart').then(({ Chart }) => ({ default: Chart })))
 export function Flag({ market }: { market: Market }) {
   if (market === 'CRYPTO') return <i className="coin">₿</i>
@@ -474,21 +476,23 @@ export function AssetPanel({
             </p>
           )}
           {sheet === '建筑' ? (
-            <AssetArchitecture
-              q={q}
-              chart={() => {
-                setSheet('图表')
-                panel.current?.scrollTo({ top: 0 })
-                panel.current
-                  ?.querySelector<HTMLButtonElement>('#asset-tab-' + sheets.indexOf('图表'))
-                  ?.focus({ preventScroll: true })
-              }}
-              tower={tower}
-              observe={observe}
-              landmarks={(id) => landmarks(id, expanded)}
-              cap={cap}
-              frozen={frozen}
-            />
+            <Suspense fallback={<p role="status">正在载入建筑说明…</p>}>
+              <AssetArchitecture
+                q={q}
+                chart={() => {
+                  setSheet('图表')
+                  panel.current?.scrollTo({ top: 0 })
+                  panel.current
+                    ?.querySelector<HTMLButtonElement>('#asset-tab-' + sheets.indexOf('图表'))
+                    ?.focus({ preventScroll: true })
+                }}
+                tower={tower}
+                observe={observe}
+                landmarks={(id) => landmarks(id, expanded)}
+                cap={cap}
+                frozen={frozen}
+              />
+            </Suspense>
           ) : (
             <>
               <div className="asset-quote">

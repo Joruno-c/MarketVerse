@@ -38,6 +38,18 @@ export default defineConfig({
       },
     },
     {
+      // Project the checked catalogue into a small eager title index at
+      // build time. No hand-written second list of ticker symbols to update.
+      name: 'marketverse-study-titles',
+      apply: 'build',
+      async load(id) {
+        if (!id.endsWith('/city-engine/src/studyTitles.ts')) return
+        const { studyTitles }: typeof import('../../packages/city-engine/src/studyTitles') =
+          await tsImport('../../packages/city-engine/src/studyTitles.ts', import.meta.url)
+        return 'export const studyTitles = ' + JSON.stringify(studyTitles)
+      },
+    },
+    {
       name: 'marketverse-light-entry',
       apply: 'build',
       generateBundle(_, bundle) {
@@ -58,6 +70,8 @@ export default defineConfig({
           }
           if (chunk.moduleIds.some((id) => id.endsWith('/secondShapes.ts')))
             this.error('普通行情首屏不应载入可选的实景造型，请检查 ' + file)
+          if (chunk.moduleIds.some((id) => id.endsWith('/secondSites.ts')))
+            this.error('行情首屏不应载入建筑图鉴正文，请检查 ' + file)
           for (const dependency of chunk.imports) visit(dependency)
         }
         for (const chunk of Object.values(bundle)) {

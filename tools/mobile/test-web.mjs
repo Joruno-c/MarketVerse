@@ -233,14 +233,17 @@ async function open(width = 390, height = 844, animated = false, holdFrames = fa
   }
   assert(
     ![...loadedCode].some((n) =>
-      /^assets\/(?:charts|three-core|three-webgl|react-three|secondShapes)-/.test(n),
+      /^assets\/(?:charts|three-core|three-webgl|react-three|secondSites|secondShapes|AssetArchitecture|BuildingComparison)-/.test(
+        n,
+      ),
     ),
-    '手机首次绘制不应加载图表、WebGL 引擎或可选实景几何',
+    '手机首次绘制不应加载图表、WebGL 引擎、建筑图鉴正文或可选实景几何',
   )
   assert.equal(streams.opened, 0)
   assert.deepEqual(calls, [])
   return {
     page,
+    loadedCode,
     city,
     panel,
     table,
@@ -410,7 +413,9 @@ async function recoverCanvas() {
 }
 
 async function offlineStudy() {
-  const { page, calls, city } = await open(390, 844)
+  const { page, calls, city, loadedCode } = await open(390, 844)
+  const notes = [...assets].find((name) => /^assets\/secondSites-[\w-]+\.js$/.test(name))
+  assert(notes, '安装包缺少建筑资料')
   await page.getByRole('button', { name: '展开行情' }).click()
   const label = page.getByTestId('label-NVDA')
   const study = page.getByTestId('building-study')
@@ -426,8 +431,11 @@ async function offlineStudy() {
     await route.fallback()
   })
   try {
+    await expect(study.locator('summary')).toContainText('并行算芯塔')
+    assert(!loadedCode.has(notes), '展开行情时应只读折叠标题')
     await study.locator('summary').click()
     await expect(study.getByRole('img')).toHaveAccessibleName(/并行算芯塔/)
+    assert(loadedCode.has(notes), '打开图鉴时应从本机读取建筑资料')
     assert.equal(requests, 0)
     await edition.getByText('实景取材').click()
     await expect.poll(() => requests).toBe(1)
@@ -443,6 +451,7 @@ async function offlineStudy() {
   await pref.check()
   await expect(label).toHaveAttribute('data-site-study', 'true')
   await expect(study.getByRole('img')).toHaveAccessibleName(/三角天窗谷/)
+  await expect(study.locator('summary')).toContainText('三角天窗谷')
   await expect(city).toHaveAttribute('data-camera', camera)
   await expect(label).toHaveAttribute('data-height', height)
   assert.equal(requests, 1)

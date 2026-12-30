@@ -1,5 +1,5 @@
 import { annulus } from './annulus'
-import { growthProgress } from './architectureProfile'
+import { growthProgress } from './streetProfile'
 import * as T from 'three'
 import { facadeMaterial } from './facade'
 import { InstancePicker } from './instancePicker'

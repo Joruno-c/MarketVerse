@@ -41,7 +41,7 @@ import { cities, compact, usePrefs } from '../state'
 import { coordinate } from './mapModel'
 import { rankCurrency as currency, rankDate, rankDirectory, rankLanding } from './landmarkRank'
 import Preview from './BuildingPreview'
-import { EditionSwitch } from './BuildingStudy'
+import { EditionSwitch } from './BuildingComparison'
 import './Landmarks.css'
 import LandmarkDottie from './LandmarkDottie'
 

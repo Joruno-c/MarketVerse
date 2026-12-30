@@ -9,7 +9,7 @@ import {
   type Piece,
   type Color,
 } from './architecture'
-import { growthProgress } from './architectureProfile'
+import { growthProgress } from './streetProfile'
 import { orbitSample, reuseMiniature, type MiniView } from './liteMotion'
 import { brassFacet, brassSeal, glazedHall } from './liteGlazing'
 import { roofPlate } from './roofPlate'
@@ -17,7 +17,7 @@ import { editorWall } from './editorWall'
 import { serverPlate } from './serverPlate'
 import { drawMark } from './marks'
 import { buildingDesign } from './industry'
-import { companyPlan } from './companyDesign'
+import { companyStructure } from './companyStructure'
 import { glazing } from './companyShapes'
 import { fundFamily } from './fundShape'
 import { pitch, seedOf, type Tower } from './layout'
@@ -824,7 +824,7 @@ export class Facades {
     if (!tag || tag.tint !== tint || tag.size !== size || tag.day !== day) {
       // A stock with a dedicated plan cannot borrow a neighbour's silhouette.
       // Other distant stocks still share their industry's low-detail tile.
-      const company = tag ? undefined : companyPlan(t)
+      const company = tag ? undefined : companyStructure(t)
       const design = tag?.design ?? (company?.bespoke ? t.id : (company?.form ?? buildingDesign(t)))
       // The two resolver landmarks intentionally have opposite skylines.
       const shape = t.siteStudy
