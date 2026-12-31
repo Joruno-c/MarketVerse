@@ -1,0 +1,129 @@
+.dg-height {
+  margin-top: 10px;
+  border: 1px solid #395e80;
+  border-radius: 12px;
+  padding: 0 11px 9px;
+  background: #102138;
+  color: #eaf3ff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  scroll-margin: 6px;
+  line-height: 1.45;
+}
+.dg-height:not([open]) {
+  padding-bottom: 0;
+}
+.dg-height summary {
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 46px;
+  color: #dfebff;
+  list-style: none;
+}
+.dg-height summary::-webkit-details-marker {
+  display: none;
+}
+.dg-height summary:focus-visible {
+  outline: 2px solid #9acedf;
+  outline-offset: 2px;
+}
+.dg-height summary span {
+  margin-left: auto;
+  flex: none;
+  font-weight: 600;
+  color: #89e1d5;
+  font-size: 12px;
+}
+.dg-height summary svg {
+  flex: none;
+  color: #b7d0ef;
+}
+.dg-height[open] summary svg {
+  transform: rotate(180deg);
+}
+.dh-source {
+  color: #b8cee4;
+  border-top: 1px solid #314c69;
+  padding: 8px 0 6px;
+  font-size: 12px;
+}
+.dg-height .dh-pair {
+  display: grid;
+  grid-template-columns: min(26%, 86px) 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.dh-pair svg {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+}
+.dg-height dl {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.dg-height dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 5px;
+}
+.dg-height dt {
+  color: #bfd1e9;
+}
+.dg-height dd {
+  margin: 0 0 0 auto;
+  font-weight: 680;
+  color: #f1f8ff;
+}
+.dg-height .dh-pair dd {
+  color: #97ebdd;
+}
+.dg-height .dh-pair div:first-child dd {
+  color: #b8d2ee;
+}
+.dh-caption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ebd39c;
+}
+.dh-caption i {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px dashed #ffdb8c;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.dh-explain {
+  display: block;
+  margin: 6px 0 2px;
+}
+.dg-reply .dg-height button {
+  width: 100%;
+  background: #1b3b5c;
+  justify-content: center;
+  color: #c2e5ff;
+  min-height: 40px;
+  border: 1px solid #43688c;
+  border-radius: 8px;
+}
+.dg-reply .dg-height button:hover {
+  background: #22507b;
+}
+@media (max-width: 369px), (max-height: 500px) {
+  .dg-height {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .dg-height .dh-pair {
+    gap: 6px;
+  }
+  .dh-caption,
+  .dh-source {
+    font-size: 11.5px;
+  }
+}

@@ -266,6 +266,7 @@ export function AssetPanel({
   observe,
   landmarks,
   resumeExpanded,
+  onHeightArrival,
   focused,
   release,
   unavailable,
@@ -289,6 +290,7 @@ export function AssetPanel({
   observe: (history: boolean) => void
   landmarks: (id: string, expanded: boolean) => void
   resumeExpanded?: boolean
+  onHeightArrival?: () => void
   focused: boolean
   release: () => void
   unavailable?: string
@@ -348,6 +350,9 @@ export function AssetPanel({
     resize()
     return () => narrow.removeEventListener('change', resize)
   }, [compactCard, sheet])
+  useLayoutEffect(() => {
+    if (onHeightArrival && matchMedia('(max-width: 800px)').matches) setExpanded(true)
+  }, [onHeightArrival])
   function resizePanel(next: boolean) {
     panel.current?.scrollTo({ top: 0 })
     toggle.current?.focus({ preventScroll: true })
@@ -519,6 +524,7 @@ export function AssetPanel({
             <Suspense fallback={<p role="status">正在载入建筑说明…</p>}>
               <AssetArchitecture
                 q={q}
+                onHeightArrival={onHeightArrival}
                 chart={() => {
                   setSheet('图表')
                   panel.current?.scrollTo({ top: 0 })

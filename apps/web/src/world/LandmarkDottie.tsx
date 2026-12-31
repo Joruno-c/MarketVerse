@@ -74,7 +74,7 @@ function explain(move: Move, q?: Stop): Answer {
   if (move === 'gallery' && q)
     return {
       heading: '按楼找公司',
-      text: '图册沿用当前市场和筛选。每页最多六栋，可翻页或跳到某一段排名。点图回到对应街区并打开图鉴，再按需查行情。缩略图楼高统一，市值大小要回街区看。',
+      text: '图册沿用当前市场和筛选。点放大镜搜公司、代码、建筑原型或 #排名，清空回到原页。每页最多六栋。点图回到对应街区并打开图鉴，再按需查行情。缩略图楼高统一，市值大小要回街区看。',
       command: 'gallery',
     }
   if (move === 'camera')

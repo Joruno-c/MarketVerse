@@ -6,7 +6,7 @@ import {
   lookupFromLandmarks,
   switchLandmarks,
 } from '../marketReturn'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { investable, referenceCode } from '@marketverse/market-engine'
 import { ReferenceQuote } from './ReferenceQuote'
 import { stockQueryCode } from '@marketverse/market-engine/public'
@@ -54,6 +54,7 @@ import { EditionSwitch } from './BuildingComparison'
 import './Landmarks.css'
 import LandmarkDottie from './LandmarkDottie'
 import LandmarkGallery from './LandmarkGallery'
+import { galleryMatches } from './galleryFind'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
@@ -77,6 +78,10 @@ const catalogue = rankDirectory().map(
       quotedStock: kind === 'stock',
       kind: 'stock' as const,
       site: design?.site,
+      detail: [design?.inspiration, original === design ? undefined : original?.inspiration]
+        .join(' ')
+        .normalize('NFKC')
+        .toLowerCase(),
       hasChoice: !!design?.site && !original?.site,
       key: [
         name,
@@ -277,18 +282,11 @@ export default function Landmarks({ market }: { market: Venue }) {
       ),
     [marketRows, theme, edition],
   )
+  const symbols = useMemo(() => marketRows.map((q) => q.symbol), [marketRows])
   const rows = useMemo(() => {
-    const term = query.normalize('NFKC').trim().toLowerCase()
-    if (!term) return filtered
-    const matches = filtered.filter((q) =>
-      term.startsWith('#') ? '#' + q.rank === term : q.key.includes(term),
-    )
-    // Exact short tickers such as V, F and DE must not get buried among
-    // issuers whose English names happen to contain the same letters.
-    const exact = term && marketRows.find((q) => q.symbol.toLowerCase() === term)
-    if (exact) return matches.includes(exact) ? [exact] : []
-    return matches
-  }, [marketRows, filtered, query])
+    if (!query.trim()) return filtered
+    return galleryMatches(filtered, symbols, query).map((index) => filtered[index])
+  }, [symbols, filtered, query])
   const camera = useMemo(
     () => (command?.filter && rows.length === 1 ? { action: 'inspect' as const } : command),
     [command, rows],
@@ -304,6 +302,10 @@ export default function Landmarks({ market }: { market: Venue }) {
     [rows, page, size],
   )
   const galleryItems = size ? rows : visible
+  const galleryTower = useCallback(
+    (i: number) => tower(galleryItems[i], 0, 1, businessId),
+    [galleryItems, businessId],
+  )
   const towers = useMemo(
     () => visible.map((q, i) => tower(q, i, visible.length, businessId)),
     [visible, businessId],
@@ -461,13 +463,14 @@ export default function Landmarks({ market }: { market: Venue }) {
         <LandmarkGallery
           key={market}
           items={galleryItems}
+          symbols={symbols}
           market={cities[market][0]}
           companies={companies}
           sampled={!size}
           theme={theme}
           selected={q.id}
           date={rankDate[market]}
-          model={(i) => tower(galleryItems[i], 0, 1, businessId)}
+          model={galleryTower}
           close={() => {
             fromGallery.current = 'dismiss'
             browse(false)

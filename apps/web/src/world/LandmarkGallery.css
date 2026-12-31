@@ -72,7 +72,6 @@
   margin: 0;
 }
 .lg-header .lg-light {
-  margin-left: auto;
   border: 1px solid #415975;
   color: #f6cf95;
   background: #172d46;
@@ -476,5 +475,403 @@
 @media (min-width: 456px) and (max-width: 705px) and (max-height: 500px) {
   .lg-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lg-header .lg-find {
+  margin-left: auto;
+  flex: none;
+  border: 1px solid #3b5775;
+  color: #daeafd;
+}
+.lg-header .lg-find[aria-expanded='true'] {
+  background: #20466a;
+  border-color: #78bdf0;
+  color: #b9edff;
+}
+.lg-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px var(--gutter);
+  background: #0e1c2d;
+  color: #bad3e6;
+  font-size: 13px;
+}
+.lg-search label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  gap: 7px;
+  padding-left: 11px;
+  background: #122840;
+  border: 1px solid #395977;
+  border-radius: 10px;
+}
+.lg-search label:focus-within {
+  border-color: #9ddcff;
+  box-shadow: 0 0 0 1px #81caec;
+}
+.lg-search label > svg {
+  flex: none;
+  color: #9ac6db;
+}
+.lg-search label input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 38px;
+  line-height: 1.4;
+  outline: none;
+  border: 0;
+  background: transparent;
+  color: #f0f8ff;
+  font-size: 16px;
+}
+.lg-search input::placeholder {
+  font-size: 13px;
+  color: #a9bfd9;
+}
+.lg-search span {
+  flex: none;
+  white-space: nowrap;
+  text-align: right;
+}
+.lg-search button,
+.lg-header .lg-light,
+.lg-header .lg-close {
+  flex: none;
+}
+.lg-search button {
+  color: #bcd9ff;
+}
+.lg-empty {
+  grid-column: 1/-1;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 12px;
+}
+.lg-empty span {
+  max-width: 34em;
+  color: #c3d8ea;
+  font-size: 13px;
+  line-height: 1.6;
+}
+@media (max-width: 469px) {
+  .lg-header .lg-light span {
+    display: none;
+  }
+  .lg-header .lg-light {
+    padding: 0;
+  }
+  .lg-search {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .lg-search label {
+    gap: 4px;
+    padding-left: 7px;
+  }
+  .lg-search input::placeholder {
+    font-size: 12px;
+  }
+}
+@media (max-width: 359px) {
+  .lg-header {
+    gap: 4px;
+  }
+  .lg-header .lg-light,
+  .lg-header .lg-close,
+  .lg-header .lg-find {
+    min-width: 35px;
+  }
+  .lg-search label > svg {
+    display: none;
+  }
+}
+@media (max-height: 500px) {
+  .lg-search {
+    padding-block: 4px;
+  }
+  .lg-search label {
+    height: 38px;
+  }
+  .lg-empty {
+    padding-block: 4px;
+    gap: 4px;
+  }
+}
+.lm-gallery {
+  top: var(--lg-top, 0);
+  bottom: var(--lg-bottom, 0);
+}
+.lm-gallery .lg-body:has(.lg-search) {
+  max-height: min(var(--lg-height, 960px), 960px, calc(100dvh - 12px));
+}
+.lm-gallery[data-lg-compact] .lg-header {
+  padding-block: 4px;
+}
+.lm-gallery[data-lg-compact] .lg-header p {
+  display: none;
+}
+.lm-gallery[data-lg-compact] .lg-bottom {
+  padding-block: 4px;
+}
+.lm-gallery[data-lg-compact] .lg-search {
+  padding-block: 4px;
+}
+.lm-gallery[data-lg-compact] .lg-grid .lg-card {
+  display: grid;
+  grid-template-columns: min(44%, 70px) 1fr;
+  align-items: center;
+}
+.lm-gallery[data-lg-compact] .lg-caption {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  padding: 6px;
+}
+.lm-gallery[data-lg-compact] .lg-caption .brand-mark,
+.lm-gallery[data-lg-compact] .lg-current {
+  display: none;
+}
+.lm-gallery[data-lg-compact] .lg-caption strong {
+  grid-column: 1;
+  font-size: 11px;
+}
+.lm-gallery[data-lg-compact] .lg-empty {
+  padding-block: 4px;
+}
+
+.lg-header p {
+  text-wrap: balance;
+}
+.lg-header .lg-total {
+  white-space: nowrap;
+}
+@media (max-width: 365px) {
+  .lg-header .lg-total {
+    display: none;
+  }
+}
+
+/* A single match can show its source of inspiration alongside the model.
+ * It is still the same button, with the same focus and selection behavior. */
+.lg-grid .lg-card.lg-feature {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: min(40%, 300px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  align-items: start;
+  gap: 0;
+  background: linear-gradient(116deg, #173453, #102238);
+}
+.lg-feature .lg-scene {
+  grid-row: 1/3;
+  align-self: stretch;
+  min-height: 0;
+}
+.lg-feature .lg-caption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 22px 23px 0;
+  gap: 10px;
+  min-width: 0;
+  align-items: center;
+}
+.lg-feature .lg-caption b,
+.lg-feature .lg-caption small,
+.lg-feature .lg-caption strong {
+  max-height: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #f2f6fb;
+  max-width: 100%;
+}
+.lg-feature .lg-caption b {
+  font-size: 17px;
+}
+.lg-feature .lg-caption small {
+  font-size: 13px;
+  color: #b7cfe6;
+}
+.lg-feature .lg-caption strong {
+  grid-column: 1/-1;
+  justify-self: stretch;
+  font-size: 19px;
+  color: #ffdb9d;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.lg-feature .lg-fact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  color: #c6d6e9;
+  line-height: 1.6;
+  font-size: 14px;
+  gap: 9px;
+  padding: 5px 23px 17px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lg-fact .lg-site {
+  color: #9ae6dd;
+  font-size: 13px;
+}
+.lg-fact .lg-visit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 620;
+  margin-top: 3px;
+  font-size: 13px;
+  color: #f3f8ff;
+  background: #204468;
+  padding: 6px 13px;
+  border: 1px solid #407299;
+  border-radius: 9px;
+}
+.lg-card:is(:hover, :focus-visible) .lg-visit {
+  border-color: #a3deef;
+}
+@media (max-width: 710px) {
+  .lg-feature .lg-caption {
+    padding: 14px 14px 0;
+    gap: 7px;
+  }
+  .lg-feature .lg-fact {
+    font-size: 13px;
+    padding: 4px 14px 11px;
+    gap: 6px;
+  }
+  .lg-feature .lg-caption strong {
+    font-size: 16px;
+  }
+  .lg-feature .lg-caption b {
+    font-size: 15px;
+  }
+}
+@media (max-width: 540px) and (min-height: 501px) {
+  .lg-grid .lg-card.lg-feature {
+    grid-template-columns: min(46%, 182px) minmax(0, 1fr);
+    align-items: center;
+  }
+  .lg-feature .lg-scene {
+    grid-row: 1;
+    min-height: 0;
+  }
+  .lg-feature .lg-caption {
+    padding: 12px;
+    grid-template-columns: 1fr;
+  }
+  .lg-feature .lg-caption .brand-mark {
+    width: 31px;
+    height: 31px;
+  }
+  .lg-feature .lg-caption strong {
+    font-size: 15px;
+  }
+  .lg-feature .lg-fact {
+    grid-column: 1/-1;
+    padding: 11px 14px 14px;
+    border-top: 1px solid #37526d;
+  }
+  .lg-feature .lg-visit {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+  }
+}
+@media (max-height: 500px) {
+  .lg-grid .lg-card.lg-feature {
+    grid-template-columns: min(29%, 142px) minmax(0, 1fr);
+  }
+  .lg-feature .lg-scene {
+    grid-row: 1/3;
+  }
+  .lg-feature .lg-caption {
+    padding: 9px 13px 0;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 42%);
+    gap: 8px;
+  }
+  .lg-feature .lg-caption :is(b, strong) {
+    font-size: 13px;
+  }
+  .lg-feature .lg-caption small {
+    font-size: 11px;
+  }
+  .lg-feature .lg-caption strong {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+  .lg-feature .lg-fact {
+    gap: 2px;
+    font-size: 12px;
+    padding: 5px 13px 9px;
+  }
+  .lg-feature .lg-fact .lg-visit {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lg-feature .lg-fact .lg-site {
+    font-size: 12px;
+  }
+}
+.lm-gallery[data-lg-compact] .lg-grid .lg-feature {
+  grid-template-columns: min(31%, 99px) minmax(0, 1fr);
+  grid-template-rows: auto;
+  gap: 0;
+}
+.lm-gallery[data-lg-compact] .lg-feature .lg-caption {
+  padding: 4px 10px;
+  gap: 2px;
+  grid-template-columns: 1fr;
+}
+.lm-gallery[data-lg-compact] .lg-feature .lg-caption :is(b, strong) {
+  font-size: 13px;
+  text-align: left;
+  grid-column: 1;
+  grid-row: auto;
+}
+.lm-gallery[data-lg-compact] .lg-feature .lg-scene {
+  grid-row: 1;
+}
+.lm-gallery[data-lg-compact] .lg-feature .lg-fact {
+  display: none;
+}
+.lg-bottom.lg-return {
+  justify-content: space-between;
+  font-size: 13px;
+  color: #bdccdd;
+}
+.lg-return button {
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 369px), (max-height: 430px) {
+  .lg-bottom.lg-return {
+    font-size: 12px;
+  }
+  .lg-return button {
+    padding: 0 9px;
   }
 }

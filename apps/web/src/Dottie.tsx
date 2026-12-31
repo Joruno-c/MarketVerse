@@ -43,12 +43,14 @@ import {
   type QuoteRequest,
   type GuideSearch,
 } from './guideQuote'
+import { useKeyboardViewport } from './useKeyboardViewport'
 import './dottie.css'
 import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
 const DottieAI = lazy(() => import('./DottieAI'))
 const MarketClocks = lazy(() => import('./MarketClocks'))
 const StudyCard = lazy(() => import('./StudyCard'))
+const DottieHeight = lazy(() => import('./DottieHeight'))
 
 type Props = Context & {
   guideTower?: Tower
@@ -522,47 +524,6 @@ function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic })
   )
 }
 
-// Some mobile WebViews keep 100dvh at the pre-keyboard size. Use the
-// remaining viewport only in that case. At non-default zoom leave panning,
-// magnification and focus scrolling entirely to the browser.
-function useGuideViewport() {
-  const sheet = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const view = window.visualViewport
-    const dialog = sheet.current?.closest('dialog')
-    if (!view || !dialog) return
-    function restore() {
-      if (!dialog) return
-      dialog.style.removeProperty('--dg-height')
-      dialog.style.removeProperty('--dg-top')
-      dialog.style.removeProperty('--dg-bottom')
-      dialog.removeAttribute('data-dg-compact')
-    }
-    function fit() {
-      if (!view || !dialog) return
-      const gap = window.innerHeight - view.height
-      if (Math.abs(view.scale - 1) > 0.01 || gap < 72 || view.height < 160) {
-        restore()
-        return
-      }
-      const top = Math.max(0, Math.min(gap, view.offsetTop))
-      dialog.style.setProperty('--dg-height', Math.floor(view.height - 8) + 'px')
-      dialog.style.setProperty('--dg-top', Math.floor(top) + 'px')
-      dialog.style.setProperty('--dg-bottom', Math.ceil(gap - top) + 'px')
-      dialog.toggleAttribute('data-dg-compact', view.height < 410)
-    }
-    fit()
-    view.addEventListener('resize', fit)
-    view.addEventListener('scroll', fit)
-    return () => {
-      view.removeEventListener('resize', fit)
-      view.removeEventListener('scroll', fit)
-      restore()
-    }
-  }, [])
-  return sheet
-}
-
 function Guide(
   props: Props & {
     initial?: Topic
@@ -582,7 +543,8 @@ function Guide(
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(props.initialIndex)
   const [requested, focus] = useState(props.initialRequest)
-  const sheet = useGuideViewport()
+  const sheet = useRef<HTMLDivElement>(null)
+  useKeyboardViewport(sheet, 'dg')
   const answer = useRef<HTMLDivElement>(null)
   // Only move to a new answer on an explicit request, never on a quote update.
   const [request, revealAnswer] = useReducer((id: number) => id + 1, props.initial ? 1 : 0)
@@ -675,7 +637,13 @@ function Guide(
           />
         ) : (
           <>
-            <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
+            <div
+              role="status"
+              aria-live={topic === 'building' ? 'off' : undefined}
+              className="dg-reply"
+              ref={answer}
+              tabIndex={-1}
+            >
               {draft ? (
                 sameView(draft, props) && q ? (
                   <section className="dg-draft" aria-label="待核对的行情问题">
@@ -772,6 +740,30 @@ function Guide(
                     </div>
                   )}
                   <p>{reply.text}</p>
+                  {topic === 'building' && !empire && q && props.guideTower && props.guideBasis && (
+                    <Suspense fallback={<p>正在核对街区楼高…</p>}>
+                      <DottieHeight
+                        key={
+                          q.id +
+                          ':' +
+                          q.mode +
+                          ':' +
+                          q.source +
+                          ':' +
+                          props.guideBasis +
+                          ':' +
+                          request
+                        }
+                        q={q}
+                        tower={props.guideTower}
+                        model={props.analysis.models.get(q.id)}
+                        basis={props.guideBasis}
+                        real={real}
+                        frozen={frozen}
+                        open={() => navigate('heightRecord', q)}
+                      />
+                    </Suspense>
+                  )}
                   {topic === 'street' && <StreetOption />}
                   {topic === 'groupQuote' && !empire && (
                     <button

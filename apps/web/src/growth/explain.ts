@@ -1,7 +1,13 @@
-import type { Quote } from '@marketverse/shared'
+import { dateOnly, type Quote } from '@marketverse/shared'
 import { activityView } from '@marketverse/market-engine'
 import { matchingView } from '../insights/matching'
 import type { GrowthView } from './store'
+
+export function observation(source: string, timestamp: string) {
+  if (!Number.isFinite(Date.parse(timestamp))) return '时间待核'
+  if (dateOnly(source) || source === 'Tushare · 港股日终') return timestamp.slice(0, 10) + ' 交易日'
+  return new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
+}
 
 // Missing absolute moves stay missing. A rounded percentage is never enough
 // to reconstruct a previous price. Rolling crypto moves have no daily close.

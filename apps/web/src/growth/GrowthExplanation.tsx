@@ -1,16 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tiers } from '@marketverse/city-engine'
-import { dateOnly, type Quote } from '@marketverse/shared'
+import type { Quote } from '@marketverse/shared'
 import { money, pct, sign, unit } from '../state'
 import { ActivityReadout, modes } from './Metrics'
 import { growthDate } from './store'
-import type { explainGrowth } from './explain'
-
-function observation(source: string, timestamp: string) {
-  if (!Number.isFinite(Date.parse(timestamp))) return '时间待核'
-  if (dateOnly(source) || source === 'Tushare · 港股日终') return timestamp.slice(0, 10) + ' 交易日'
-  return new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'
-}
+import { observation, type explainGrowth } from './explain'
 
 function Wait({ since, up, next }: { since: number; up: boolean; next: number }) {
   const remaining = () => Math.max(0, Math.ceil((since + 5000 - performance.now()) / 1000))
@@ -32,16 +26,37 @@ function Wait({ since, up, next }: { since: number; up: boolean; next: number })
 export function GrowthExplanation({
   q,
   data,
+  onHeightArrival,
   chart,
 }: {
   q: Quote
   data: ReturnType<typeof explainGrowth>
+  onHeightArrival?: () => void
   chart: () => void
 }) {
   const [open, toggle] = useState(false)
+  const start = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (!onHeightArrival) return
+    if (data.ok && !open) {
+      toggle(true)
+      return
+    }
+    // The architecture tab is lazy and the narrow sheet may still be
+    // expanding. Run once, after commit, never for subsequent ticks.
+    const frame = requestAnimationFrame(() => {
+      const node = start.current
+      if (node) {
+        node.focus({ preventScroll: true })
+        node.scrollIntoView({ block: 'start' })
+      }
+      onHeightArrival()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [onHeightArrival, data.ok, open])
   if (!data.ok)
     return (
-      <section className="growth-why">
+      <section ref={start} tabIndex={-1} className="growth-why">
         <h4>成长记录</h4>
         {data.reason}
         {data.last && <p>最后可信报价 {observation(q.source, data.last)}</p>}
@@ -56,7 +71,7 @@ export function GrowthExplanation({
       open={open}
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
-      <summary>
+      <summary ref={start}>
         {data.reason}
         {v.bound ? ' · ' + v.bound : ''}
       </summary>

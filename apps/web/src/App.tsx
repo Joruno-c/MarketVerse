@@ -470,6 +470,27 @@ function Markets() {
     ? local.find((q) => q.id === currentId)
     : undefined
   const panelShown = !!active && !full && (!roam || roamPanel)
+  // A one-shot handoff from Dottie's price diagram, not a preference.
+  // Cancel on any change of listing, market source, sheet or open dialog.
+  const [heightRequest, requestHeight] = useState<{
+    id: string
+    source: string
+    mode: Quote['mode']
+  }>()
+  const heightArrival =
+    !!heightRequest &&
+    panelShown &&
+    !!active &&
+    !empire &&
+    !pop &&
+    sheet === '建筑' &&
+    heightRequest.id === active.id &&
+    heightRequest.source === active.source &&
+    heightRequest.mode === active.mode
+  const endArrival = useCallback(() => requestHeight(undefined), [])
+  useEffect(() => {
+    if (heightRequest && !heightArrival) endArrival()
+  }, [heightRequest, heightArrival, endArrival])
   const singleLot = phoneBuild && equities && focused && towers.length === 1
   const { stage, area } = usePortraitArea(
     (singleLot || shortScreen) && panelShown && !roam && !benchmark && !empire,
@@ -1051,6 +1072,7 @@ function Markets() {
                         saved?.selected === active.id && saved.expanded && sheet === '建筑'
                       }
                       setSheet={setSheet}
+                      onHeightArrival={heightArrival ? endArrival : undefined}
                       unavailable={missing?.symbol}
                       frozen={real && !available.some((q) => q.id === active.id)}
                       tools={
@@ -1357,6 +1379,7 @@ function Markets() {
                         }
                       : undefined
                   }
+                  guideBasis={heightByCap ? 'cap' : longPrice ? 'long' : 'short'}
                   guideTower={
                     !empire && subject && activeTower?.id === subject.id ? activeTower : undefined
                   }
@@ -1381,6 +1404,23 @@ function Markets() {
                   hkVendor={real ? feeds.markets.HK?.hkVendor : undefined}
                   stars={stars.length}
                   navigate={(target, focus) => {
+                    if (target === 'heightRecord') {
+                      if (
+                        !focus ||
+                        !active ||
+                        empire ||
+                        active.id !== focus.id ||
+                        active.mode !== focus.mode ||
+                        active.source !== focus.source
+                      )
+                        return
+                      // Keep the user's market filter, camera and selected share.
+                      show(undefined)
+                      if (!panelShown) reveal(true)
+                      setSheet('建筑')
+                      requestHeight({ id: focus.id, source: focus.source, mode: focus.mode })
+                      return
+                    }
                     if (target === 'building') {
                       const row = focus ?? subject
                       if (row && !empire) {

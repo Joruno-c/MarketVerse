@@ -27,7 +27,8 @@ async function open(
     await expect(cards).toHaveCount(count)
     await expect(gallery.locator('canvas.lg-tile[data-paint=drawn]')).toHaveCount(count)
     await expect(gallery.getByLabel('关闭建筑图册')).toBeInViewport({ ratio: 1 })
-    await expect(jump).toBeInViewport({ ratio: 1 })
+    const back = gallery.getByRole('button', { name: '返回原页' })
+    await expect(jump.or(back)).toBeInViewport({ ratio: 1 })
     expect(
       await cards.evaluateAll((buttons) =>
         buttons.every((b) => {
@@ -219,5 +220,167 @@ test('街区向导根据口语说明图册，否定、未知挂牌和买卖问�
   await expect(cards.first()).toContainText('AAPL')
   await page.keyboard.press('Escape')
   await expect(button).toBeFocused()
+  expect(calls).toEqual([])
+})
+
+for (const [w, h] of [
+  [1280, 850],
+  [320, 568],
+  [568, 320],
+]) {
+  test('图册内搜香港原型和代码，保留原页并按原排名定位 · ' + w, async ({ page }) => {
+    const { button, gallery, jump, ready, cards, detail, calls } = await open(page, 'HK', w, h)
+    const find = gallery.getByLabel('在本图册内搜索')
+    const keyword = gallery.getByRole('button', { name: '搜索建筑图册' })
+    await button.click()
+    await jump.selectOption('83')
+    await ready(2)
+    await keyword.click()
+    await expect(find).toBeFocused()
+    await expect(find).toBeInViewport({ ratio: 1 })
+    await find.fill('＃４')
+    await ready(1)
+    await expect(cards.first()).toContainText('1288.HK')
+    await expect(jump).toHaveCount(0)
+    await expect(cards.first().locator('.lg-rank')).toHaveText('#4')
+    await expect(gallery.locator('.lg-return')).toContainText('统一楼高')
+    await find.fill('干诺道中 50')
+    await ready(1)
+    await expect(cards.first()).toContainText('干诺石廊')
+    await expect(cards.first()).toHaveAccessibleDescription(/干诺道中 50 号.*银行门厅.*在街区查看/)
+    await expect(cards.first().locator('.lg-site')).toBeInViewport()
+    await expect(cards.first().locator('.lg-site')).toContainText('香港 · 干诺道中 50 号')
+    await find.fill('香港')
+    await expect(gallery.locator('.lg-fact')).toHaveCount(0)
+    await expect(jump.locator('option').nth(1)).toBeAttached()
+    await find.press('ArrowRight')
+    await expect(jump).toHaveValue('0')
+    await find.fill('不存在的测试建筑')
+    await expect(cards).toHaveCount(0)
+    await expect(jump).toHaveCount(0)
+    await expect(gallery.getByRole('button', { name: '返回原页' })).toBeInViewport()
+    await expect(gallery).toContainText('当前图册里没有匹配的建筑')
+    await find.press('Escape')
+    await expect(find).toHaveValue('')
+    await expect(jump).toHaveValue('83')
+    await ready(2)
+    await find.press('Escape')
+    await expect(find).toHaveCount(0)
+    await expect(keyword).toBeFocused()
+    await page.keyboard.press('/')
+    await expect(find).toBeFocused()
+    await find.fill('00939.hk')
+    await ready(1)
+    await expect(cards.first()).toContainText('0939.HK')
+    await find.press('Enter')
+    await expect(cards.first()).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(gallery).toHaveCount(0)
+    await expect(detail).toContainText('0939.HK')
+    await expect(detail).toContainText('#3')
+    await expect(page.getByLabel('搜索公司或排名')).toHaveValue('')
+    expect(calls).toEqual([])
+  })
+}
+
+test('跨排名抽样从搜索结果回到选中柜台，筛选不变，软键盘可见时保留输入框', async ({ page }) => {
+  const { button, gallery, jump, cards, list, detail, calls, ready } = await open(
+    page,
+    'US',
+    390,
+    844,
+  )
+  await page.getByTitle('切换公司或挂牌排名').click()
+  await page.getByLabel('筛选建筑造型').selectOption('both')
+  await page.getByLabel('街区规模').selectOption('0')
+  const tags = await list
+    .locator('button small')
+    .evaluateAll((nodes) => nodes.map((n) => n.firstChild?.textContent?.trim()))
+  expect(tags.length).toBe(25)
+  await button.click()
+  await gallery.getByLabel('搜索建筑图册').click()
+  const field = gallery.getByLabel('在本图册内搜索')
+  const resize = async (height: number, offsetTop: number, scale = 1) =>
+    page.evaluate(
+      ([h, top, s]) => {
+        const view = window.visualViewport!
+        for (const [key, value] of Object.entries({ height: h, offsetTop: top, scale: s }))
+          Object.defineProperty(view, key, { configurable: true, value })
+        view.dispatchEvent(new Event('resize'))
+        view.dispatchEvent(new Event('scroll'))
+      },
+      [height, offsetTop, scale],
+    )
+  for (const [height, top] of [
+    [315, 40],
+    [230, 25],
+    [410, 40],
+  ]) {
+    await resize(height, top)
+    const box = await gallery.boundingBox()
+    expect(box!.y).toBeGreaterThanOrEqual(top)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(top + height)
+    await expect(field).toBeFocused()
+    const pos = await field.boundingBox()
+    expect(pos!.y + pos!.height).toBeLessThan(top + height)
+  }
+  await resize(270, 24, 1.5)
+  await expect(gallery).not.toHaveAttribute('data-lg-compact')
+  await resize(844, 0)
+  await field.fill(tags[16]!)
+  await ready(1)
+  await expect(jump).toHaveCount(0)
+  await expect(gallery.getByRole('button', { name: '返回原页' })).toBeVisible()
+  await expect(cards.first().locator('small')).toHaveText(tags[16]!)
+  await gallery.getByLabel('清空图册搜索').click()
+  await expect(field).toBeFocused()
+  await field.fill(tags[20]!)
+  await ready(1)
+  await cards.first().click()
+  await expect(detail).toContainText(tags[20]!)
+  await expect(page.getByLabel('街区规模')).toHaveValue('0')
+  await expect(page.getByLabel('筛选建筑造型')).toHaveValue('both')
+  expect(calls).toEqual([])
+})
+
+test('街区与图册识别同一挂牌的五位代码、实景原型和造型词，保留上一层筛选', async ({ page }) => {
+  const { button, gallery, ready, list, cards, detail, calls } = await open(
+    page,
+    'HK',
+    1280,
+    900,
+    'webgl',
+  )
+  const input = page.getByLabel('搜索公司或排名')
+  const results = list.getByRole('button')
+  for (const [outer, inner, symbol] of [
+    ['００９３９．ｈｋ', '建设银行 光屏', '0939.HK'],
+    ['干诺道中 ５０ 号', '门厅 石材', '1288.HK'],
+    ['#３', '00939.hk', '0939.HK'],
+    ['ＨＫ００７００', '700', '0700.HK'],
+    ['流动导览词不会命中', '', ''],
+    ['00939.SH', '', ''],
+  ]) {
+    await input.fill(outer)
+    if (!symbol) {
+      await expect(results).toHaveCount(0)
+      continue
+    }
+    await expect(results).toHaveCount(1)
+    await expect(results.first()).toContainText(symbol)
+    await button.click()
+    await gallery.getByLabel('搜索建筑图册').click()
+    const second = gallery.getByLabel('在本图册内搜索')
+    await second.fill('0005.HK')
+    await expect(cards).toHaveCount(0)
+    await second.fill(inner)
+    await ready(1)
+    await expect(cards.first().locator('small')).toHaveText(symbol)
+    await cards.first().click()
+    await expect(detail).toContainText(symbol)
+    if (symbol === '1288.HK')
+      await expect(page.getByTestId('landmark-lookup')).toContainText('查看真实行情')
+    await expect(input).toHaveValue(outer)
+  }
   expect(calls).toEqual([])
 })

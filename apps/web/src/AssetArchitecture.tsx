@@ -16,6 +16,7 @@ export function AssetArchitecture({
   cap,
   observe,
   landmarks,
+  onHeightArrival,
   frozen,
 }: {
   q: Quote
@@ -24,6 +25,7 @@ export function AssetArchitecture({
   cap: boolean
   observe: (history: boolean) => void
   landmarks: (id: string) => void
+  onHeightArrival?: () => void
   frozen: boolean
 }) {
   const model = architectureProfile(tower)
@@ -89,6 +91,7 @@ export function AssetArchitecture({
         key={JSON.stringify([tower.id, q.mode, q.source, view?.anchor.active])}
         data={data}
         q={q}
+        onHeightArrival={onHeightArrival}
         chart={chart}
       />
       <div className="model-row">

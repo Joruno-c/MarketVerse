@@ -1,5 +1,6 @@
 import type { Market, Quote } from '@marketverse/shared'
 import type { Tool } from './AnalysisDesk'
+import type { GuideBasis } from './growth/guideHeight'
 import { hkVendorFor, type HkVendor } from './hkQuotes'
 import { phoneBuild } from './phone/runtime'
 import { guideChart, dailyGuide } from './guideChart'
@@ -15,6 +16,7 @@ export type Destination =
   | 'locate'
   | 'landmarks'
   | 'building'
+  | 'heightRecord'
   | 'desk'
   | 'settings'
 export type Context = {
@@ -23,6 +25,7 @@ export type Context = {
   real: boolean
   frozen: boolean
   empire: boolean
+  guideBasis?: GuideBasis
   stars: number
   hkVendor?: HkVendor
   error?: string
@@ -256,7 +259,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       }
     case 'landmarks':
       return {
-        text: '打开「市值 500」，按公司查看能跳过同一发行人的重复股类。按外观找公司时点右上角的「建筑图册」，选图后会回到对应街区。缩略图用统一楼高。在「全部造型」里选「双造型」，点一栋楼，手机上再点「图鉴」。试试在美股输入 NVDA，在「实景取材」和「业务意象」间切换。要把实景楼带回城市，请在「显示设置」打开「街区优先实景取材」。这里是历史榜单。点「查看真实行情」核对同一挂牌，点「返回市值 500」回到刚才的街区。',
+        text: '打开「市值 500」，按公司查看能跳过同一发行人的重复股类。点「建筑图册」里的放大镜，搜公司、建筑原型或 #排名。选图后回到对应街区。缩略图用统一楼高。在「全部造型」里选「双造型」，点一栋楼，手机上再点「图鉴」。试试在美股输入 NVDA，在「实景取材」和「业务意象」间切换。要把实景楼带回城市，请在「显示设置」打开「街区优先实景取材」。这里是历史榜单。点「查看真实行情」核对同一挂牌，点「返回市值 500」回到刚才的街区。',
         link: ['landmarks', '参观市值 500'],
         related: ['focus', 'building', 'table'],
       }
@@ -470,7 +473,12 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       return {
         text: c.empire
           ? '个人城市按持仓的美元估值分级。楼体缩小可能是价格下跌，也可能是仓位减少，先对照自己的流水。'
-          : '基准市值影响起始体量，之后用可比价格看楼的成长与回撤。光环表示波动，青色刻度表示换手率。楼高是视觉尺度，不能直接当成投资回报或风险评级。',
+          : c.guideBasis === 'cap' && !c.real
+            ? '现在按市值查看体量。同一市场内，市值越大，楼通常越高。要看价格怎么改变楼高，在筛选里切回「按价格」。'
+            : (c.guideBasis === 'long'
+                ? '长期成长把价格变化平滑地映射到楼高。'
+                : '短期价格按可比价相对起点的变化调整楼高。') +
+              '起始体量参考基准市值。光环表示波动，青色刻度表示换手率。楼高不能直接当成投资回报或风险评级。',
         link: ['legend', '打开建筑图例'],
         related: ['replay', 'camera'],
       }
