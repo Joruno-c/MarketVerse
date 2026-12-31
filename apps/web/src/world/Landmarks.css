@@ -624,7 +624,7 @@
     padding: 0 9px;
   }
 }
-@media (max-width: 539px), (max-width: 800px) and (min-height: 501px) {
+@media (max-width: 459px), (max-width: 800px) and (min-height: 501px) {
   .lm {
     grid-template-columns: 100%;
     grid-template-rows: auto minmax(224px, 47%) minmax(0, 1fr);
@@ -795,7 +795,7 @@
 }
 /* Keep the price, rotating model and its controls together on short phones.
    The description and market-cap notes stay readable just below the model. */
-@media (max-width: 539px) and (max-height: 775px),
+@media (max-width: 459px) and (max-height: 775px),
   (max-width: 800px) and (min-height: 501px) and (max-height: 775px) {
   .lm-study.open .lm-detail {
     padding: 8px 12px 22px;
@@ -894,13 +894,14 @@
 }
 /* On a short screen the directory and study share one column. The
    toolbar, selected building and market selector stay on screen together. */
-@media (max-width: 539px) and (max-height: 650px) {
+@media (max-width: 459px) and (max-height: 650px),
+  (max-width: 539px) and (min-height: 501px) and (max-height: 650px) {
   .lm:not(:has(.lm-study.open)) {
     grid-template-rows: auto minmax(220px, 39%) minmax(0, 1fr);
     min-height: 560px;
   }
 }
-@media (min-width: 540px) and (max-width: 1100px) and (max-height: 500px) {
+@media (min-width: 460px) and (max-width: 1100px) and (max-height: 500px) {
   .lm {
     grid-template-columns: clamp(242px, 34vw, 296px) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -1001,7 +1002,7 @@
     margin: 7px 0;
   }
 }
-@media (min-width: 540px) and (max-width: 670px) and (max-height: 500px) {
+@media (min-width: 460px) and (max-width: 670px) and (max-height: 500px) {
   .lm-top .lm-guide span,
   .lm-top .flag {
     display: none;
@@ -1017,11 +1018,51 @@
   }
 }
 
-@media (min-width: 540px) and (max-width: 1100px) and (max-height: 350px) {
+@media (min-width: 460px) and (max-width: 1100px) and (max-height: 350px) {
   .lm-near-caption {
     display: none;
   }
   .lm-near-content button {
     min-height: 45px;
+  }
+}
+
+@media (min-width: 460px) and (max-width: 575px) and (max-height: 500px) {
+  .lm-top small .lm-offline {
+    display: none;
+  }
+  .lm-top {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .lm-top nav button {
+    min-width: 30px;
+    padding-inline: 4px;
+  }
+  .lm {
+    grid-template-columns: clamp(218px, 47vw, 242px) minmax(0, 1fr);
+  }
+  .lm .lm-dock button {
+    min-width: 30px;
+    width: 30px;
+    height: 34px;
+  }
+  .lm .lm-dock > div {
+    gap: 1px;
+  }
+  .lm .lm-heading {
+    left: 6px;
+  }
+  .lm .lm-toggle {
+    max-width: 61%;
+  }
+  .lm .lm-top .lm-guide span {
+    display: none;
+  }
+  .lm-query select {
+    max-width: 50%;
+  }
+  .lm-legend {
+    gap: 3px;
   }
 }

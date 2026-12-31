@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Focus,
   Landmark,
+  LayoutGrid,
   Minus,
   Moon,
   Plus,
@@ -52,6 +53,7 @@ import Preview from './BuildingPreview'
 import { EditionSwitch } from './BuildingComparison'
 import './Landmarks.css'
 import LandmarkDottie from './LandmarkDottie'
+import LandmarkGallery from './LandmarkGallery'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
@@ -223,6 +225,9 @@ export default function Landmarks({ market }: { market: Venue }) {
     [page, turn] = useState(view?.page ?? arrival?.page ?? 0)
   const [selected, pick] = useState(view?.id ?? arrival?.id ?? '')
   const [asking, ask] = useState(false)
+  const [gallery, browse] = useState(false)
+  const galleryButton = useRef<HTMLButtonElement>(null)
+  const fromGallery = useRef<'card' | 'dismiss' | undefined>(undefined)
   const [focused, isolate] = useState(view?.focused ?? !!arrival)
   const [command, move] = useState<{ action: CameraAction; filter?: boolean } | undefined>(
     arrival ? { action: 'focus' } : undefined,
@@ -230,6 +235,12 @@ export default function Landmarks({ market }: { market: Venue }) {
   const [info, show] = useState(view?.info ?? !!arrival)
   const list = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (gallery || !fromGallery.current) return
+    const target = fromGallery.current === 'card' ? detail : galleryButton
+    fromGallery.current = undefined
+    target.current?.focus({ preventScroll: true })
+  }, [gallery])
   const [companies, group] = useState(view?.companies ?? arrival?.companies ?? true)
   const [edition, setEdition] = useState<LandmarkPoint['edition']>(view?.edition ?? 'all')
   const [businessId, setBusinessId] = useState(view?.businessId)
@@ -292,6 +303,7 @@ export default function Landmarks({ market }: { market: Venue }) {
         : rows.slice(page * size, (page + 1) * size),
     [rows, page, size],
   )
+  const galleryItems = size ? rows : visible
   const towers = useMemo(
     () => visible.map((q, i) => tower(q, i, visible.length, businessId)),
     [visible, businessId],
@@ -363,7 +375,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     choose(q.id)
   }
   useEffect(() => {
-    if (!focused || asking) return
+    if (!focused || asking || gallery) return
     const cancel = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
@@ -375,7 +387,7 @@ export default function Landmarks({ market }: { market: Venue }) {
     }
     window.addEventListener('keydown', cancel)
     return () => window.removeEventListener('keydown', cancel)
-  }, [focused, asking])
+  }, [focused, asking, gallery])
   useEffect(() => {
     const root = list.current,
       active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
@@ -418,8 +430,22 @@ export default function Landmarks({ market }: { market: Venue }) {
           ))}
         </nav>
         <small>
-          {rankDate[market]} 收盘快照 · {currency[market]} · 离线可用
+          {rankDate[market]} 收盘快照 · {currency[market]}
+          <span className="lm-offline"> · 离线可用</span>
         </small>
+        <button
+          className="lm-gallery-button"
+          type="button"
+          ref={galleryButton}
+          title="按楼找公司"
+          aria-label="打开建筑图册"
+          aria-haspopup="dialog"
+          disabled={!q}
+          onClick={() => browse(true)}
+        >
+          <LayoutGrid size={17} aria-hidden />
+          <span>建筑图册</span>
+        </button>
         <button
           className="lm-guide"
           aria-label="问 Dottie"
@@ -431,6 +457,32 @@ export default function Landmarks({ market }: { market: Venue }) {
           <span>问 Dottie</span>
         </button>
       </div>
+      {gallery && q && (
+        <LandmarkGallery
+          key={market}
+          items={galleryItems}
+          market={cities[market][0]}
+          companies={companies}
+          sampled={!size}
+          theme={theme}
+          selected={q.id}
+          date={rankDate[market]}
+          model={(i) => tower(galleryItems[i], 0, 1, businessId)}
+          close={() => {
+            fromGallery.current = 'dismiss'
+            browse(false)
+          }}
+          choose={(i) => {
+            const row = galleryItems[i]
+            if (!row) return
+            if (size) turn(Math.floor(i / size))
+            choose(row.id)
+            readGuide()
+            fromGallery.current = 'card'
+            browse(false)
+          }}
+        />
+      )}
       {asking && (
         <LandmarkDottie
           market={market}
@@ -479,7 +531,8 @@ export default function Landmarks({ market }: { market: Venue }) {
           act={(action) => {
             ask(false)
             if (!q) return
-            if (action === 'neighbors') reveal()
+            if (action === 'gallery') browse(true)
+            else if (action === 'neighbors') reveal()
             else if (action === 'lookup') lookup()
             else if (action === 'focus') {
               show(false)
@@ -760,7 +813,13 @@ export default function Landmarks({ market }: { market: Venue }) {
           </div>
         )}
       </div>
-      <div ref={detail} className={'lm-study' + (info ? ' open' : '')}>
+      <div
+        ref={detail}
+        tabIndex={-1}
+        role="region"
+        aria-label="建筑详情"
+        className={'lm-study' + (info ? ' open' : '')}
+      >
         {q && (
           <View
             q={q}

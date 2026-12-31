@@ -36,14 +36,17 @@ export function paintStudy(
   day: boolean,
   marks: boolean,
   aerial = false,
-  frame?: StudyFrame,
+  frame?: StudyFrame | 'tile',
 ) {
   // A study is a still, repainted only on user input. Keep its raster path
   // stable when a visitor compares the same angle after a full turn.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
-  const w = (canvas.width = frame ? 860 : 640),
-    h = (canvas.height = frame ? 860 : 520)
+  // The album uses the same camera and geometry as the closeup. Bound
+  // each static preview instead of keeping six full-size studies in memory.
+  const tile = frame === 'tile'
+  const w = (canvas.width = tile ? 320 : frame ? 860 : 640),
+    h = (canvas.height = tile ? 320 : frame ? 860 : 520)
   const tower: Tower = {
     ...source,
     x: 0,
@@ -72,13 +75,20 @@ export function paintStudy(
     hideMarks: !marks || plaza,
     onSelect: () => {},
   }
-  const f = projection(w, h, p, studyEye(step, aerial, frame))
+  const f = projection(w, h, p, studyEye(step, aerial, tile ? 'whole' : frame))
   // The size reset already clears any previous clip and transform. Keep this
   // dedicated canvas at its default drawing state for subsequent consumers.
   const painter = new Facades(true)
   ctx.save()
   try {
-    const glow = ctx.createRadialGradient(w / 2, h / 2 - 5, 24, w / 2, h / 2, frame ? 640 : 430)
+    const glow = ctx.createRadialGradient(
+      w / 2,
+      h / 2 - (tile ? 2 : 5),
+      tile ? 9 : 24,
+      w / 2,
+      h / 2,
+      tile ? 238 : frame ? 640 : 430,
+    )
     glow.addColorStop(0, day ? '#bcd9e8' : '#244565')
     glow.addColorStop(1, day ? '#66829e' : '#091628')
     ctx.fillStyle = glow
@@ -94,7 +104,7 @@ export function paintStudy(
       }
     }
     ctx.strokeStyle = day ? '#ffffff2b' : '#92c8ff18'
-    ctx.lineWidth = frame ? 1.4 : 1
+    ctx.lineWidth = tile ? 0.56 : frame ? 1.4 : 1
     ctx.stroke()
     if (frame) {
       // A soft contact patch under the plinth, with the same orientation
@@ -125,7 +135,7 @@ export function paintStudy(
       ctx.fillStyle = y < 0 ? '#132741' : day ? '#5d7686' : '#243850'
       ctx.fill()
       ctx.strokeStyle = y === -0.11 ? '#75e0e3' : '#94b0d0'
-      ctx.lineWidth = frame ? 3 : 2
+      ctx.lineWidth = tile ? 1.1 : frame ? 3 : 2
       ctx.stroke()
     }
     if (plaza) {
