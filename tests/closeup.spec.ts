@@ -122,6 +122,8 @@ test('手机向 Dottie 询问楼顶，特写可横竖切换，退出后邻楼仍
   const view = page.getByRole('dialog', { name: 'NVDA · 建筑特写' })
   for (const [width, height] of [
     [320, 568],
+    [460, 320],
+    [480, 320],
     [568, 320],
     [390, 844],
     [844, 390],
@@ -132,6 +134,21 @@ test('手机向 Dottie 询问楼顶，特写可横竖切换，退出后邻楼仍
     await expect(view.getByRole('img')).toBeInViewport({ ratio: 0.98 })
     await expect(view.getByRole('group', { name: '特写镜头' })).toBeInViewport({ ratio: 0.98 })
     await expect(view.getByRole('button', { name: '关闭建筑特写' })).toBeInViewport({ ratio: 0.98 })
+    await expect(view.getByRole('group', { name: '特写旋转和外观' })).toBeInViewport({
+      ratio: 0.98,
+    })
+    if (height <= 390 && width >= 460) {
+      const { modelEnd, controlStart, scroll } = await view.evaluate((el) => {
+        const bar = el.querySelector<HTMLElement>('.study-controls')!
+        return {
+          modelEnd: el.querySelector('canvas.study-drag')!.getBoundingClientRect().right,
+          controlStart: bar.getBoundingClientRect().left,
+          scroll: bar.scrollWidth - bar.clientWidth,
+        }
+      })
+      expect(modelEnd).toBeLessThanOrEqual(controlStart + 1)
+      expect(scroll).toBeLessThanOrEqual(1)
+    }
     expect(await view.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   }
   await view.getByRole('button', { name: '楼顶' }).click()

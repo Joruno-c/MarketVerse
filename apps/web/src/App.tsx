@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
+import { QuoteStudy } from './phone/QuoteStudy'
 import { scheduleStartupCheck } from './modelStartup'
 import { usePortraitArea, useShortScreen } from './phone/portrait'
 import {
@@ -764,6 +765,16 @@ function Markets() {
             <img src="/mark.svg" width="36" alt="" />
             <span>MarketVerse</span>
             {invitation}
+            {phoneBuild &&
+              real &&
+              activeTower &&
+              panelShown &&
+              !missing &&
+              !expanded &&
+              !empire &&
+              !roam &&
+              !pop &&
+              !benchmark && <QuoteStudy key={activeTower.id} tower={activeTower} />}
           </div>
           <nav aria-label="切换市场">
             {markets.map((m) => (

@@ -37,7 +37,7 @@
 .rail-secondary {
   display: contents;
 }
-.app .guide-invite {
+.app :is(.guide-invite, .quote-study) {
   min-height: 29px;
   padding: 0 9px;
   border: 1px solid #9185ed66;
@@ -52,74 +52,87 @@
   color: #e3dcff;
   flex: none;
 }
-.app .guide-invite svg {
+.app :is(.guide-invite, .quote-study) svg {
   color: #c8baff;
 }
-.app .guide-invite:hover {
+.app :is(.guide-invite, .quote-study):hover {
   border-color: #c4b6ff;
   color: white;
 }
-.app .guide-invite b {
+.app :is(.guide-invite, .quote-study) b {
   font-variant-numeric: tabular-nums;
   color: #b9e0ff;
 }
-.app .brand .guide-invite {
+.app .brand :is(.guide-invite, .quote-study) {
   display: none;
 }
-#market-asset-panel .panel-top:has(.guide-invite):has(.quick-restore) h2 {
+#market-asset-panel .panel-top:has(:is(.guide-invite, .quote-study)):has(.quick-restore) h2 {
   position: absolute;
   clip-path: inset(100%);
   width: 1px;
   height: 1px;
   overflow: hidden;
 }
-#market-asset-panel .guide-invite:has(+ .quick-restore) {
+#market-asset-panel :is(.guide-invite, .quote-study):has(+ .quick-restore) {
   margin-right: auto;
 }
 @media (max-width: 800px) {
-  #market-asset-panel .panel-top .guide-invite,
-  .app .brand:has(.guide-invite) > span {
+  #market-asset-panel .panel-top :is(.guide-invite, .quote-study),
+  .app .brand:has(:is(.guide-invite, .quote-study)) > span {
     display: none;
   }
-  .app .brand:has(.guide-invite) {
+  .app .brand:has(:is(.guide-invite, .quote-study)) {
     container-type: inline-size;
     min-width: 0;
     gap: 8px;
   }
-  .app .brand .guide-invite {
+  .app .brand :is(.guide-invite, .quote-study) {
     display: inline-flex;
     min-height: 38px;
   }
   @container (max-width: 127px) {
-    .app .brand .guide-invite {
+    .app .brand :is(.guide-invite, .quote-study) {
       padding-inline: 6px;
       gap: 4px;
     }
-    .app .brand .guide-invite svg {
+    .app .brand :is(.guide-invite, .quote-study) svg {
       display: none;
     }
   }
   @container (max-width: 95px) {
-    .app .brand:has(.guide-invite) img {
+    .app .brand:has(:is(.guide-invite, .quote-study)) img {
       width: 20px;
       margin-right: 4px;
     }
-    .app .brand .guide-invite {
+    .app .brand :is(.guide-invite, .quote-study) {
       padding-inline: 4px;
       gap: 3px;
     }
   }
   @container (max-width: 83px) {
-    .app .brand .guide-invite {
+    .app .brand :is(.guide-invite, .quote-study) {
       width: min(100%, 70px);
       min-width: 0;
       min-height: 38px;
       padding-inline: 2px;
     }
-    .app .brand:has(.guide-invite) img {
+    .app .brand:has(:is(.guide-invite, .quote-study)) img {
       display: none;
     }
   }
+}
+.app .brand button.quote-study {
+  border-color: #4b7796;
+  color: #caebff;
+  background: #15344c;
+  font-size: 12px;
+}
+.app .brand button.quote-study svg {
+  color: #9cdafe;
+}
+.app .brand button.quote-study:hover {
+  border-color: #95d4ff;
+  color: #fff;
 }
 .rail .rail-more,
 header .mobile-assistant {
