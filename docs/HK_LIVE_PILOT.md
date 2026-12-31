@@ -64,6 +64,14 @@
 | [咕咕数据接口](https://www.gugudata.com/api/details/stockhkrealtime) | 购买前可预览响应结构 | 正式密钥需付费。快照中的累计成交量也不足以证明连续成交 |
 | [Tick Data 港股](https://www.tickdata.com/equity-data/hong-kong-equities) | 逐笔历史记录和分钟文件 | 未确认免费实时接入及本次五个柜台的完整推送权限 |
 
+12 月 31 日又核对了三种接口，没有申请付费服务。
+
+| 来源 | 可查到的能力 | 验收决定 |
+| --- | --- | --- |
+| [Marketstack 接口问答](https://marketstack.com/faq) | 提供按次拉取的 REST 接口。供应商明确说明没有 WebSocket 或连续推送接口。 | 即使能轮询到新价格，仍不能证明两次拉取之间的每笔成交。 |
+| [Finage 股票行情](https://finage.co.uk/product/stocks) | 提供试用及双向报价推送。说明中列出场外交易、流动性提供商等数据来源，与交易所成交记录不能直接等同。 | 未核实香港挂牌的完整逐笔、盘中修正和可核对的分钟股数。 |
+| [Financial Modeling Prep 订阅范围](https://site.financialmodelingprep.com/developer/docs/pricing) | 免费档说明列出日终历史和参考信息，全球覆盖单列在收费方案中。 | 不能仅凭免费请求次数确认港股实时成交权限。 |
+
 本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
 | 核查项 | 供应商与账户需提供的证据 | 本机边界 |
