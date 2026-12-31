@@ -75,6 +75,13 @@
 | [Financial Modeling Prep 订阅范围](https://site.financialmodelingprep.com/developer/docs/pricing) | 免费档说明列出日终历史和参考信息，全球覆盖单列在收费方案中。 | 不能仅凭免费请求次数确认港股实时成交权限。 |
 | [阿里云港股云行情](https://help.aliyun.com/zh/cloudquotation/product-overview/description-of-cloudquotation-for-hkex) | 有实时成交产品。[计费规则](https://help.aliyun.com/zh/cloudquotation/product-overview/pricing-of-cloudquotation-for-hkex)包含基础费并按月申报终端使用量。 | 属于后付费服务，不开通。 |
 
+2027 年 1 月 1 日（香港时间）另查两家提供逐笔接口的券商。
+
+- [盈立证券行情推送](https://api-doc.usmart.sg/zh-cn/quote-push.html)有逐笔订阅。[开放条件](https://api-doc.usmart.sg/zh-cn/)要求已开户且在该券商持有资产。无法以当前的行情账户直接核实五个柜台。
+- [致富证券的推送协议](https://documents.chiefgroup.com.hk/open-link/ws/)列有港股逐笔。[申请流程](https://documents.chiefgroup.com.hk/open-link/)需要证券账户、风险测评、联系客户经理和量化交易权限。本项目只需行情，未申请该权限。
+
+这两项仅核对官方文档，未开户、入金、申请交易权限或订购服务。未找到能用当前免费行情账户独立核对五个柜台成交、更正和撤销的证据，实际观察计数不变。
+
 ### 免费交易日数据与实盘试点分开验收
 
 2026 年 12 月 31 日半日市，在桌面浏览器载入手机端生产资源。香港时间 11 时 41 分使用 [4f98532](https://github.com/Joruno-c/MarketVerse/commit/4f985321af77ee6f491ec53a46ca4e58437506d5)，12 时 25 分使用 [ce848c8](https://github.com/Joruno-c/MarketVerse/commit/ce848c843cb6af8843e5c264c0664617e675ac92)。各向 AShareAPI 发送一次五股查询，复用当次响应检查本表的五个港元柜台。
