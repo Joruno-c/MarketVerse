@@ -37,9 +37,8 @@ export type CliAttempt = {
 }
 export type StartupTiming = { verifyMs: number; loadMs: number; cliAttempts?: CliAttempt[] }
 export interface LocalModel {
-  installed(): Promise<boolean>
+  installed(detail?: { prepared: boolean }): Promise<boolean>
   prepare?: (signal: AbortSignal) => Promise<void>
-  inspect?: () => Promise<{ installed: boolean; prepared: boolean }>
   complete(input: LocalPrompt, signal: AbortSignal, timing?: StartupTiming): Promise<string>
   close(): void
 }
@@ -388,16 +387,6 @@ export class LocalRuntime implements LocalModel {
 
   // The Intel Mac panel and the opt-in first-frame check share a process.
   // Neither one sends a prompt, starts the model or begins a download.
-  readonly inspect = lightIntelMac()
-    ? async () => {
-        const files = await installation()
-        return {
-          installed: !!files,
-          prepared: !!files && (await this.weights.current(files.model)),
-        }
-      }
-    : undefined
-
   readonly prepare = lightIntelMac()
     ? async (signal: AbortSignal) => {
         signal.throwIfAborted()
@@ -407,8 +396,13 @@ export class LocalRuntime implements LocalModel {
       }
     : undefined
 
-  async installed() {
-    return !!(await installation())
+  async installed(detail?: { prepared: boolean }) {
+    // Keep installation failures on the same path on every architecture.
+    // Only the status endpoint needs the additional in-process observation.
+    const files = await installation()
+    if (detail)
+      detail.prepared = !!this.prepare && !!files && (await this.weights.current(files.model))
+    return !!files
   }
   private async connect(signal: AbortSignal, timing: StartupTiming) {
     if (this.instance && alive(this.instance.proc)) return this.instance

@@ -70,19 +70,13 @@ async function listen(handle: RequestListener, close: () => void) {
   }
 }
 
-async function setup(
-  supported = true,
-  cached = 0,
-  prepare?: LocalModel['prepare'],
-  inspect?: LocalModel['inspect'],
-) {
+async function setup(supported = true, cached = 0, prepare?: LocalModel['prepare']) {
   vi.stubEnv('MARKETVERSE_TEST', '0')
   vi.spyOn(installer, 'installerInfo').mockReturnValue({ supported, total: 100 })
   vi.spyOn(installer, 'pendingBytes').mockReturnValue(cached)
   const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
     prepare,
-    inspect,
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
     complete: vi.fn<LocalModel['complete']>().mockResolvedValue('{"id":1}'),
     close: vi.fn<LocalModel['close']>(),
@@ -105,13 +99,18 @@ async function verify(response: Response, status: number, expected: unknown) {
 }
 
 it('提前检查的状态仅表示本机当前文件，替换或卸载后不会沿用', async () => {
-  const inspect = vi
-    .fn<NonNullable<LocalModel['inspect']>>()
-    .mockResolvedValueOnce({ installed: true, prepared: true })
-    .mockResolvedValueOnce({ installed: true, prepared: false })
-    .mockResolvedValueOnce({ installed: false, prepared: true })
   const prepare = vi.fn(async () => {})
-  const api = await setup(true, 0, prepare, inspect)
+  const api = await setup(true, 0, prepare)
+  api.installed
+    .mockImplementationOnce(async (detail) => {
+      if (detail) detail.prepared = true
+      return true
+    })
+    .mockResolvedValueOnce(true)
+    .mockImplementationOnce(async (detail) => {
+      if (detail) detail.prepared = true
+      return false
+    })
   const first = await (await api.status()).json()
   expect(first).toMatchObject({ installed: true, earlyCheck: true, prepared: true })
   expect(Object.keys(first).sort()).toEqual([
@@ -128,7 +127,10 @@ it('提前检查的状态仅表示本机当前文件，替换或卸载后不会�
   expect(final.installed).toBe(false)
   expect(final).not.toHaveProperty('prepared')
   expect(final).not.toHaveProperty('earlyCheck')
-  expect(api.installed).not.toHaveBeenCalled()
+  await expect(api.status().then((r) => r.json())).resolves.not.toHaveProperty('prepared')
+  api.installed.mockRejectedValueOnce(Error('private model path'))
+  await verify(await api.status(), 503, { code: 'unavailable' })
+  expect(api.installed).toHaveBeenCalledTimes(5)
   expect(prepare).not.toHaveBeenCalled()
   expect(api.complete).not.toHaveBeenCalled()
 })
