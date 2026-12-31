@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { startupCheckRunning } from './modelStartup'
 import { Download, HardDriveDownload, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { compactModel, fastModel, localModel } from '@marketverse/shared'
 
@@ -57,6 +58,7 @@ async function request(task: Task, signal: AbortSignal) {
     keepalive: action,
     mode: 'same-origin',
     credentials: 'omit',
+    referrerPolicy: 'no-referrer',
     cache: 'no-store',
     redirect: 'error',
     method: action ? 'POST' : 'GET',
@@ -70,9 +72,15 @@ async function request(task: Task, signal: AbortSignal) {
 async function status(
   signal: AbortSignal,
 ): Promise<{ model: ModelName; installed: boolean; earlyCheck: boolean }> {
+  const opening = startupCheckRunning()
   const { model, installed, earlyCheck } = await request('status', signal)
   if (!knownModel(model) || typeof installed !== 'boolean') throw Error()
-  return { model, installed, earlyCheck: model === fastModel && installed && earlyCheck === true }
+  return {
+    model,
+    installed,
+    earlyCheck:
+      model === fastModel && installed && (earlyCheck === true || opening || startupCheckRunning()),
+  }
 }
 
 async function progress(task: Exclude<Task, 'status'>, signal: AbortSignal): Promise<Install> {

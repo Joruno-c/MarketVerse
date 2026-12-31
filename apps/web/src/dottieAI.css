@@ -204,6 +204,39 @@
   font-size: 12px;
   margin: 0 0 10px;
 }
+.da-check-choice {
+  border: 1px solid #294561;
+  border-radius: 10px;
+  padding: 5px 10px 9px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  background: #112339;
+}
+.da-check-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 34px;
+  color: #e6f1ff;
+}
+.da-check-choice input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: #54adff;
+}
+.da-check-choice small,
+.da-check-choice span {
+  display: block;
+  font-size: 12px;
+  color: #b2c7df;
+  line-height: 1.5;
+}
+.da-check-choice span {
+  color: #ffcf99;
+}
 .da-asked {
   margin-bottom: 14px;
   border-left: 2px solid #6487e1;

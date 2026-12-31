@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
+import { scheduleStartupCheck } from './modelStartup'
 import { usePortraitArea, useShortScreen } from './phone/portrait'
 import {
   Globe2,
@@ -218,6 +219,9 @@ export default function App() {
   return <Markets key={route.serial} />
 }
 function Markets() {
+  useEffect(() => {
+    if (!phoneBuild) return scheduleStartupCheck()
+  }, [])
   const {
     day,
     reverse,

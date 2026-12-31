@@ -346,3 +346,105 @@ test('重启发现下载缓存后先显示进度和各平台工具，明确点�
   await expect(panel).toContainText('正在下载 Qwen3 模型')
   expect(service.calls.filter((c) => c === 'start')).toHaveLength(1)
 })
+
+test('Intel Mac 记住提前校验的开关，先画城市，再发空请求，打开面板共享同一轮校验', async ({
+  page,
+}) => {
+  const calls: string[] = []
+  let activity = false,
+    release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/dottie/**', async (r) => {
+    const request = r.request(),
+      url = new URL(request.url())
+    expect(url.origin).toBe(new URL(page.url()).origin)
+    expect(request.headers()['x-marketverse']).toBe('1')
+    expect(request.headers()['cookie']).toBeUndefined()
+    expect(request.headers()['referer']).toBeUndefined()
+    expect(url.search).toBe('')
+    const path = url.pathname.slice('/api/dottie/'.length)
+    calls.push(path)
+    if (path === 'status')
+      return r.fulfill({
+        json: {
+          installed: true,
+          model: fastModel,
+          busy: false,
+          ...(!activity && { earlyCheck: true }),
+        },
+      })
+    expect(path).toBe('check')
+    expect(request.method()).toBe('POST')
+    expect(request.postData()).toBe('{}')
+    expect(await page.locator('.city').getAttribute('data-ready')).toBe('true')
+    if (activity) await gate
+    await r.fulfill({ json: { checked: true, elapsedMs: 1459 } })
+  })
+  await page.goto('/?renderer=cpu')
+  const city = page.getByTestId('city')
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await open(page)
+  const choice = page.getByRole('checkbox', { name: '下次打开行情后提前校验模型' })
+  await expect(choice).not.toBeChecked()
+  await expect(page.getByText(/已核验 · 1459/)).toBeVisible()
+  await choice.check()
+  expect(calls).toEqual(['status', 'check'])
+  await page.reload()
+  await expect.poll(() => calls.join(',')).toBe('status,check,status,check')
+  await expect(page.getByTestId('dottie')).toHaveCount(0)
+  await open(page)
+  await expect(choice).toBeChecked()
+  await expect(page.getByText(/已核验 · 1459/)).toBeVisible()
+  expect(calls.splice(0)).toEqual(['status', 'check', 'status', 'check', 'status', 'check'])
+  // Simulate a second launch with slow local I/O. Status omits earlyCheck
+  // while the verification is in progress. Opening AI must not restart it.
+  await page.route('**/api/dottie/check', async (r) => {
+    activity = true
+    await r.fallback()
+  })
+  await page.reload()
+  await expect.poll(() => calls.join(',')).toBe('status,check')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await expect(choice).toBeChecked()
+  await expect(page.getByText(/正在本机校验模型/)).toBeVisible()
+  await input(page).fill('解读当前股票')
+  await expect(button(page, '开始解读')).toBeEnabled()
+  release()
+  await expect(page.getByText(/已核验 · 1459/)).toBeVisible()
+  expect(calls.splice(0)).toEqual(['status', 'check', 'status'])
+  await choice.uncheck()
+  await expect(choice).not.toBeChecked()
+  await page.reload()
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await button(page, 'Dottie').click()
+  await expect(button(page, 'AI 解读')).toBeVisible()
+  expect(calls).toEqual([])
+})
+
+test('提前校验只在本机权限仍匹配时启动，拒绝异常设置、不可用模型和安装入口', async ({ page }) => {
+  const calls: string[] = []
+  const key = 'marketverse.dottie.verify-on-start.1'
+  await page.route('**/api/dottie/**', async (r) => {
+    const path = new URL(r.request().url()).pathname
+    calls.push(path)
+    if (path === '/api/dottie/status')
+      return r.fulfill({
+        json: { installed: true, model: localModel, busy: false, earlyCheck: true },
+      })
+    return r.abort()
+  })
+  await page.goto('/?renderer=cpu')
+  await page.evaluate((k) => localStorage.setItem(k, 'on'), key)
+  await page.reload()
+  await expect.poll(() => calls).toEqual(['/api/dottie/status'])
+  await page.evaluate((k) => localStorage.setItem(k, 'not-enabled'), key)
+  await page.reload()
+  await expect(page.getByTestId('city')).toHaveAttribute('data-ready', 'true')
+  await open(page)
+  await expect(input(page)).toBeEnabled()
+  await expect(page.getByRole('checkbox', { name: '下次打开行情后提前校验模型' })).toHaveCount(0)
+  expect(calls).toEqual(['/api/dottie/status', '/api/dottie/status'])
+})

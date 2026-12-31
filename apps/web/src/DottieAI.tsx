@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { sameView, type GuideDraft } from './guideDraft'
 import { confirmedObservations } from './confirmedObservations'
 import { useLocalWeightCheck } from './useLocalWeightCheck'
+import { rememberedCheck, rememberCheck } from './modelStartup'
 import { analysisTarget, type QuoteRequest } from './guideQuote'
 import { phoneBuild } from './phone/runtime'
 import {
@@ -377,6 +378,32 @@ function Insights({
           {answer.guide}
         </div>
       )}
+    </div>
+  )
+}
+
+function StartupCheckChoice() {
+  const [enabled, setEnabled] = useState(rememberedCheck)
+  const [error, failed] = useState(false)
+  const help = useId()
+  return (
+    <div className="da-check-choice">
+      <label>
+        <input
+          type="checkbox"
+          checked={enabled}
+          aria-describedby={help}
+          onChange={(e) => {
+            const on = e.target.checked
+            const saved = rememberCheck(on)
+            if (saved) setEnabled(on)
+            failed(!saved)
+          }}
+        />
+        下次打开行情后提前校验模型
+      </label>
+      <small id={help}>仅在这个浏览器生效。首屏显示后在本机读取约 660 MB，不启动推理。</small>
+      {error && <span role="status">无法保存这个选项，请检查浏览器的本地存储设置。</span>}
     </div>
   )
 }
@@ -790,6 +817,7 @@ function Session({
           <>
             <div className="da-result" aria-live="polite">
               {checkNote && <p className="da-file-check">{checkNote}</p>}
+              {checkNote && !snapshot && <StartupCheckChoice />}
               {snapshot ? (
                 <div className="da-asked">
                   <small>
