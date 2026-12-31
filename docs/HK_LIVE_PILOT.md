@@ -84,6 +84,8 @@
 
 ### 免费交易日数据与实盘试点分开验收
 
+2026 年 12 月 31 日另查港交所 [《免费试用单位指引》第 3 条](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing_/HKEX_IS-Guiding-Note/Guiding-Note-on-Free-Trial-Unit-%28v202501%29.pdf#page=1)。获批供应商在指定设备或独立账户上提供的按月连续访问，适用试用期最多 30 天。该指引明确排除数据流服务。用户在网页上看到实时价格，不代表有权把逐笔推送交给程序处理。还需逐一核对供应商的免费 API 权限、交易所许可、五个柜台、成交撤销和更正能力。
+
 2026 年 12 月 31 日半日市，在桌面浏览器载入手机端生产资源。香港时间 11 时 41 分使用 [4f98532](https://github.com/Joruno-c/MarketVerse/commit/4f985321af77ee6f491ec53a46ca4e58437506d5)，12 时 25 分使用 [ce848c8](https://github.com/Joruno-c/MarketVerse/commit/ce848c843cb6af8843e5c264c0664617e675ac92)。各向 AShareAPI 发送一次五股查询，复用当次响应检查本表的五个港元柜台。
 
 - 盘中五张报价卡均保留 12 月 31 日参考价，已完成日 K 各 29 根，截至 12 月 30 日。收市后五张卡均显示日线参考，各 30 根，截至 12 月 31 日。
