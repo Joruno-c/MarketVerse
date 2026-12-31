@@ -2,6 +2,10 @@
 
 [查看主分支最新跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。下文按验证日期保留当时的本地结果。托管检查使用临时用户目录，无法覆盖真实桌面的首次下载和签名提示。
 
+## 建筑图册与街区向导
+
+`pnpm exec playwright test tests/landmark-gallery.spec.ts tests/street-guide.spec.ts` 检查筛选、排名末尾、键盘、街区定位、行情返回和向导回复。手机打包后的交互检查用 `pnpm verify:phone`。再运行 `node tools/mobile/test-web.mjs --all-galleries` 对三地、两种口径的 6,000 张昼夜缩略图逐张检查。这一步较慢，检查像素、榜单身份和重复挂牌在两种口径下的稳定性，不评判人的识别能力。详见[图册验证](TOP500.md)。
+
 ## 港股和 Intel Mac 增量验收
 
 港股先用[离线命令](HK_LIVE_PILOT.md)核对协议、权限拒绝、午休释放、断线和浏览器撤回。现场按顺序单独记录 OpenD 短检、60 秒只读观察、两个交易日的完整逐笔证据。前三项不能代替两日验收。Intel 首答记录安装包 API 首题和四轮交错对照，按[计时说明](DOTTIE.md)分别解读。
