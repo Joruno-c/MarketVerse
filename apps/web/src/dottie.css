@@ -705,6 +705,95 @@
   box-shadow: 0 0 0 1px #85b1df42;
   background: #102239;
 }
+.dg-reply .dg-site-quote {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: #072542;
+  background: #9ed6ff;
+}
+.dg-reply .dg-site-quote svg:last-child {
+  margin-left: auto;
+}
+.dg-reply .dg-site-quote:is(:hover, :focus-visible) {
+  background: #c6e6ff;
+}
+.dg-site {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 13px;
+  margin-block: 8px;
+  padding: 11px;
+  background: #0b1b31;
+  border: 1px solid #355374;
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+.dg-site .dt-study {
+  width: clamp(86px, 28vw, 132px);
+  aspect-ratio: 1;
+}
+.dg-site .dt-study button {
+  width: 100%;
+  margin: 0;
+}
+.dg-site :is(small, strong, span) {
+  display: block;
+}
+.dg-site small {
+  color: #a5c7ea;
+  font-size: 11.5px;
+}
+.dg-site strong {
+  color: #f8fbff;
+  font-size: 16px;
+  line-height: 1.4;
+  margin-block: 4px;
+}
+.dg-site span {
+  color: #a9ddff;
+  font-size: 12px;
+}
+.modal .dg-reply .dg-site p {
+  grid-column: 1/-1;
+  line-height: 1.64;
+  color: #d1e5fb;
+}
+@media (max-width: 370px) {
+  .dg-site {
+    padding: 8px;
+    gap: 8px;
+  }
+  .dg-site strong {
+    font-size: 14px;
+  }
+  .dg-site small,
+  .dg-site span {
+    font-size: 11px;
+  }
+}
+/* Leave the entire model and its magnifier clear of the composer on short screens. */
+@media (max-height: 400px) and (min-width: 480px) {
+  .dg-site {
+    gap: 6px 10px;
+    margin-block: 5px;
+    padding: 7px;
+  }
+  .dg-site .dt-study {
+    width: clamp(78px, 29dvh, 106px);
+  }
+  .dg-site strong {
+    font-size: 15px;
+    margin-block: 2px;
+  }
+}
+.dg-site .dt-study button,
 .dt-tour-stop .dt-study button {
   display: block;
   position: relative;
@@ -714,6 +803,7 @@
   border: 0;
   background: transparent;
 }
+.dg-site .dt-study button[hidden],
 .dt-tour-stop .dt-study button[hidden] {
   display: none;
 }

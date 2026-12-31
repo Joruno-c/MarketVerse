@@ -41,6 +41,7 @@ test('Dottie 按原型跨市定位，双重上市先给出选择，不查询个�
   await question.fill('工商银行总部的原型是哪一座？')
   await question.press('Enter')
   await expect(answer.locator('.dg-landmarks button')).toHaveCount(2)
+  await expect(answer.getByTestId('dottie-landmark')).toHaveCount(0)
   await expect(answer).toContainText('601398.SH')
   await expect(answer).toContainText('1398.HK')
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
@@ -76,6 +77,7 @@ test('在 AI 解读中询问楼宇位置时复用本机图鉴，不调用模型�
   await button('查看指引').click()
   const helper = page.getByTestId('dottie')
   await expect(helper).toContainText('腾讯滨海大厦')
+  await expect(helper.getByTestId('dottie-landmark')).toContainText('0700.HK')
   await expect(helper).toContainText('2026-12-16 收盘快照')
   await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
   await page.setViewportSize({ width: 320, height: 670 })
@@ -84,6 +86,76 @@ test('在 AI 解读中询问楼宇位置时复用本机图鉴，不调用模型�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(other).toEqual([])
 })
+
+for (const [width, height] of [
+  [320, 568],
+  [568, 320],
+  [1280, 820],
+]) {
+  test(
+    '操作向导 · ' + width + ' · 问不同市场的建筑，在回答中看特写，不切行情或存问题',
+    async ({ page }) => {
+      const calls: string[] = []
+      await page.setViewportSize({ width, height })
+      await page.route('**/api/**', (r) => {
+        calls.push(new URL(r.request().url()).pathname)
+        return r.abort()
+      })
+      await page.goto('/?renderer=cpu')
+      await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+      const helper = page.getByTestId('dottie')
+      const field = helper.getByLabel('向 Dottie 提问', { exact: true })
+      const visit = helper.getByTestId('dottie-landmark')
+      const zoom = visit.getByRole('button', { name: '打开建筑特写' })
+      for (const [ask, symbol] of [
+        ['A股比亚迪大楼长什么样', '002594.SZ'],
+        ['香港市场比亚迪大楼长什么样', '1211.HK'],
+        ['TSM 的总部', 'TSM'],
+      ]) {
+        await field.fill(ask)
+        await field.press('Enter')
+        await expect(visit).toContainText(symbol + ' · 统一楼高')
+        await expect(zoom).toBeVisible()
+        await expect(visit.locator('canvas')).toHaveAttribute('width', '320')
+        await expect(visit.locator('canvas')).toHaveAttribute('height', '320')
+        expect(
+          await visit.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+            const pixels = canvas.getContext('2d')!.getImageData(0, 0, 320, 320).data
+            return new Set(new Uint32Array(pixels.buffer)).size
+          }),
+        ).toBeGreaterThan(120)
+        await expect(visit).toBeInViewport()
+        await expect(zoom).toBeInViewport({ ratio: 0.99 })
+        expect(await visit.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+        await zoom.click()
+        const pop = page.getByRole('dialog', { name: symbol + ' · 建筑特写', exact: true })
+        await expect(pop).toBeVisible()
+        await pop.getByRole('button', { name: '楼顶', exact: true }).click()
+        await expect(pop.getByRole('img')).toHaveAccessibleName(new RegExp('楼顶'))
+        await page.keyboard.press('Escape')
+        await expect(pop).toHaveCount(0)
+        await expect(zoom).toBeFocused()
+        await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+      }
+      await expect(helper).toContainText('只读挂牌不计入持仓')
+      await expect(helper.locator('.dg-site-quote')).toHaveCount(0)
+      await field.fill('为什么这栋楼的高度会变化')
+      await field.press('Enter')
+      await expect(visit).toHaveCount(0)
+      await field.fill('AAPL 的建筑特色和总部原型')
+      await field.press('Enter')
+      await expect(visit).toContainText('AAPL')
+      await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+      await helper.getByRole('button', { name: '查看模拟行情', exact: true }).click()
+      await expect(page.getByTestId('asset-symbol')).toHaveText('AAPL')
+      await expect(helper).toHaveCount(0)
+      expect(calls).toEqual([])
+      expect(await page.evaluate(() => location.href + JSON.stringify(localStorage))).not.toContain(
+        '大楼长什么样',
+      )
+    },
+  )
+}
 
 test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的步骤在重开后保留', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })

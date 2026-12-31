@@ -60,6 +60,37 @@ async function open(
   return { id, calls, dialog: page.getByRole('dialog') }
 }
 
+test('从 Dottie 建筑预览定位到同一证券，保留真实模式与延迟标记', async ({ page }) => {
+  const { id, calls } = await open(page, {
+    US: (route) =>
+      route.fulfill({
+        json: {
+          rows: [apple, amazon],
+          slots: [apple.id, amazon.id],
+          expected: 2,
+          expires: now + 300_000,
+        },
+      }),
+  })
+  await expect(id('feed-status')).toContainText('EODHD 延迟 · 2/2')
+  await expect(id('asset-symbol')).toHaveText('AAPL')
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  const ask = id('dottie').getByLabel('向 Dottie 提问', { exact: true })
+  await ask.fill('AMZN 的总部原型')
+  await ask.press('Enter')
+  await expect(id('dottie-landmark')).toContainText('AMZN')
+  const answer = id('dottie').locator('.dg-reply')
+  await expect(answer).not.toContainText('查看模拟行情')
+  await expect(id('asset-symbol')).toHaveText('AAPL')
+  await answer.getByRole('button', { name: '看延迟或日终行情', exact: true }).click()
+  await expect(id('asset-symbol')).toHaveText('AMZN')
+  await expect(id('feed-status')).toContainText('EODHD 延迟 · 2/2')
+  await id('feed-status').click()
+  await expect(id('quote-mode')).toHaveText('延迟')
+  await expect(id('quote-times')).toContainText('2026-12-11 22:45:00 至 22:46:00')
+  expect(calls.filter((m) => m !== 'FX')).toEqual(['US'])
+})
+
 test('股票刷新中到期立即退出报价列表，迟到的旧缓存无法恢复估值，换源后不混入旧楼', async ({
   page,
 }, info) => {

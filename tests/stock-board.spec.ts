@@ -396,6 +396,27 @@ test('逐笔成交在明确点击后跟踪，结束后单列最近成交时间�
   expect(seen).toBeGreaterThan(0)
 })
 
+test('Dottie 跨市看楼，先看本机模型，再按需前往该挂牌核对报价', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const calls = await intercept(page)
+  await page.goto('/?renderer=cpu')
+  await page.getByTestId('live').click()
+  await expect(page.getByTestId('stocks-open')).toContainText('64 / 65')
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  const ask = page.getByLabel('向 Dottie 提问', { exact: true })
+  await ask.fill('港股腾讯的总部')
+  await ask.press('Enter')
+  const answer = page.getByTestId('dottie').locator('.dg-reply')
+  await expect(answer.getByTestId('dottie-landmark')).toContainText('0700.HK')
+  await expect(page.getByTestId('market-US')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('stock-table')).toHaveCount(0)
+  await answer.getByRole('button', { name: '去行情表核对挂牌', exact: true }).click()
+  const panel = page.getByTestId('stock-table')
+  await expect(panel.getByLabel('搜索全部股票')).toHaveValue('0700.HK')
+  await expect(panel.locator('tbody')).toContainText('0700.HK')
+  expect(calls.filter((x) => /\/(?:stock|stocks|history)$/.test(x))).toEqual([])
+})
+
 test('Dottie 真实模式跨市先打开准确挂牌，历史记录不代替新报价', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const calls = await intercept(page)

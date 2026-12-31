@@ -1,11 +1,17 @@
-import { companyDesign } from '@marketverse/city-engine'
+import { companyDesign, seedOf, type Tower } from '@marketverse/city-engine'
 import { referenceCode } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
 import { rankDirectory, rankDate, rankLanding } from './world/landmarkRank'
 
 type Venue = Exclude<Market, 'CRYPTO'>
 type Choice = { market: Venue; id: string; label: string }
-export type LandmarkGuide = { text: string; choices: Choice[] }
+export type LandmarkGuide = {
+  text: string
+  choices: Choice[]
+  // The still and the closeup share the same immutable ranking identity.
+  // A read-only share class uses stock geometry but keeps its original ID.
+  preview?: { tower: Tower; detail: string; title: string; listing: Key }
+}
 const names = { US: '美股', HK: '港股', CN: 'A 股' }
 const venues = {
   US: /美股|美国市场|纳斯达克|纽交所/,
@@ -249,7 +255,34 @@ export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undef
     '，位于第 ' +
     (pos.page + 1) +
     ' 街区。'
+  const preview: LandmarkGuide['preview'] = study?.site
+    ? {
+        listing: item,
+        detail: study.inspiration,
+        title: study.title,
+        tower: {
+          id: item.id,
+          name: item.name,
+          market: item.market,
+          symbol: item.symbol,
+          sector: item.theme,
+          industry: item.theme,
+          kind: 'stock',
+          seed: seedOf(item.id),
+          siteStudy: !basic?.site || undefined,
+          rank: item.rank,
+          x: 0,
+          z: 0,
+          height: 4.6,
+          width: 2.7,
+          changeMissing: true,
+          change: 0,
+          activity: 0,
+        },
+      }
+    : undefined
   return {
+    preview,
     text:
       item.name +
       '（' +

@@ -5,10 +5,11 @@ import { Closeup } from './world/BuildingPreview'
 import { modelTitle, paintStudy, useStudyModels, type Tower } from '@marketverse/city-engine'
 
 const nightView = { step: 0, aerial: false, day: false }
+const albumView = { step: 0, aerial: false, day: true }
 
 // One still, no animation or second WebGL context. Quotes and market
 // movements must not repaint a sample whose scale and colour are fixed.
-export default function StudyCard({ tower }: { tower: Tower }) {
+export default function StudyCard({ tower, album = false }: { tower: Tower; album?: boolean }) {
   const { id, kind, market, symbol, name, sector, industry, seed, siteStudy } = tower
   const models = useStudyModels(siteStudy === true)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -22,14 +23,16 @@ export default function StudyCard({ tower }: { tower: Tower }) {
           canvas.current,
           { id, kind, market, symbol, name, sector, industry, seed, siteStudy },
           0,
+          album,
+          album,
           false,
-          false,
+          album ? 'tile' : undefined,
         ),
       )
     } catch {
       fail(true)
     }
-  }, [id, kind, market, symbol, name, sector, industry, seed, siteStudy, models])
+  }, [id, kind, market, symbol, name, sector, industry, seed, siteStudy, models, album])
   return (
     <>
       <button
@@ -51,7 +54,7 @@ export default function StudyCard({ tower }: { tower: Tower }) {
           <Closeup
             tower={tower}
             title={modelTitle(tower)}
-            initial={nightView}
+            initial={album ? albumView : nightView}
             dismiss={() => expand(false)}
           />,
           document.body,

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { companyDesign, seedOf } from '@marketverse/city-engine'
 import { quotes } from '@marketverse/market-engine'
 import { matchTopic } from './dottieGuide'
 import { landmarkGuide } from './landmarkGuide'
@@ -62,12 +63,49 @@ it('所有可见股票的完整代码都可直达同一挂牌，榜外和只读�
   const rows = entries.filter((x) => x.rank <= 500 || Number(x.companyRank) <= 500)
   const bad = []
   for (const x of rows) {
-    const found = landmarkGuide(x.symbol + '的建筑原型')?.choices ?? []
-    if (found.length !== 1 || found[0].id !== x.id) bad.push(x.symbol)
+    const guide = landmarkGuide(x.symbol + '的建筑原型')
+    const found = guide?.choices ?? []
+    const model = guide?.preview
+    const design = model && companyDesign(model.tower)
+    if (
+      found.length !== 1 ||
+      found[0].id !== x.id ||
+      !model ||
+      !design?.site ||
+      model.listing.kind !== x.kind ||
+      model.listing.id !== x.id ||
+      model.tower.id !== x.id ||
+      model.tower.symbol !== x.symbol ||
+      model.tower.kind !== 'stock' ||
+      model.tower.market !== x.market ||
+      model.tower.seed !== seedOf(x.id) ||
+      model.detail !== design.inspiration ||
+      model.title !== design.title ||
+      !guide?.text.includes(design.site)
+    )
+      bad.push(x.symbol)
   }
   expect(bad).toEqual([])
 }, 20000)
 
+it('模型说明区分同名挂牌，问楼高或价格时保留行情入口', () => {
+  for (const ask of [
+    '这栋楼有什么特色',
+    '英伟达的建筑看点',
+    'A 股比亚迪大楼长什么样',
+    'TSLA 大楼设计灵感',
+    '小米的建筑取材在哪里',
+  ]) {
+    expect(matchTopic(ask), ask).toBe('landmarks')
+  }
+  expect(matchTopic('这栋楼为什么这么高')).toBe('building')
+  expect(landmarkGuide('这栋楼有什么特色', q)?.preview?.tower.id).toBe(q.id)
+  expect(landmarkGuide('比亚迪的总部')?.preview).toBeUndefined()
+  expect(landmarkGuide('不存在的 XYZ123 的总部', q)?.preview).toBeUndefined()
+  expect(landmarkGuide('A股比亚迪大楼长什么样')?.preview?.tower.symbol).toBe('002594.SZ')
+  expect(landmarkGuide('港股比亚迪大楼长什么样')?.preview?.tower.symbol).toBe('1211.HK')
+  expect(landmarkGuide('TSM 总部')?.preview?.tower.id).toContain(':security:')
+})
 it('按完整公司名选择子公司，名称中含集团简称时也不替换柜台', () => {
   for (const [phrase, symbol] of [
     ['腾讯音乐总部', '1698.HK'],

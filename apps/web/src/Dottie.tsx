@@ -299,7 +299,15 @@ function Tour(props: Props & { end: () => void }) {
   )
 }
 
-function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
+function OperationIndex({
+  pick,
+  compose,
+  hasDraft,
+}: {
+  pick: (key: Topic, query: string) => void
+  compose: (term: string) => void
+  hasDraft: boolean
+}) {
   const [term, filter] = useState('')
   const search = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
@@ -323,7 +331,10 @@ function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
             if (e.nativeEvent.isComposing) return
             if (e.key === 'Enter' && keys.length === 1) {
               e.preventDefault()
-              pick(keys[0])
+              pick(keys[0], term)
+            } else if (e.key === 'Enter' && !keys.length && term.trim()) {
+              e.preventDefault()
+              compose(term)
             }
             if (e.key === 'Escape' && term) {
               e.preventDefault()
@@ -342,14 +353,21 @@ function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
           <section key={label}>
             <h3>{label}</h3>
             {keys.map((k) => (
-              <button key={k} onClick={() => pick(k)}>
+              <button key={k} onClick={() => pick(k, term)}>
                 {topics[k]}
                 <ArrowRight size={14} />
               </button>
             ))}
           </section>
         ))}
-        {!keys.length && <p>没有找到这项操作。试试短一点的关键词，或在下方直接提问。</p>}
+        {!keys.length && (
+          <p>
+            没有找到这项操作。
+            {hasDraft
+              ? '按回车回到未发出的提问。'
+              : '可换个关键词，或按回车把这句话填到下方，确认后再提问。'}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -358,6 +376,45 @@ function OperationIndex({ pick }: { pick: (key: Topic) => void }) {
 function requestFor(input: string, topic: Topic | undefined, props: Props) {
   if (props.empire) return
   return quoteRequest(input, topic, props.real, props.real ? props.rows : props.analysis.data)
+}
+
+// Prefer the already-loaded quote. Never use the visual tower's drawing
+// class as the quote identity, or automatically switch markets or feeds.
+function SiteMarket({
+  target,
+  real,
+  rows,
+  analysis,
+  navigate,
+  searchListing,
+  frozen,
+}: Props & { target: NonNullable<LandmarkGuide['preview']> }) {
+  const { listing } = target
+  if (frozen || listing.kind !== 'stock') return null
+  const quote = currentQuote(listing, real, real ? rows : analysis.data)
+  const { table } = lookupRoute(listing, real)
+  if (!quote && !table) return null
+  const caption = quote
+    ? real
+      ? quote.mode === 'delayed'
+        ? '看延迟或日终行情'
+        : '查看行情'
+      : '查看模拟行情'
+    : '去行情表核对挂牌'
+  return (
+    <button
+      type="button"
+      className="dg-site-quote"
+      onClick={() => {
+        if (quote) navigate('locate', quote)
+        else if (table) searchListing(table)
+      }}
+    >
+      <ChartCandlestick size={16} aria-hidden />
+      {caption}
+      <ArrowRight size={15} aria-hidden />
+    </button>
+  )
 }
 
 function QuoteChoices(props: Props & { requested: QuoteRequest; intent: Topic }) {
@@ -527,15 +584,24 @@ function Guide(
     if (!request) return
     answer.current?.focus({ preventScroll: true })
     answer.current?.scrollIntoView({
-      block: answer.current?.querySelector('.dg-basket, .dg-clock') ? 'start' : 'nearest',
+      block: answer.current?.querySelector('.dg-basket, .dg-clock, .dg-site') ? 'start' : 'nearest',
     })
   }, [request])
-  const pick = (key?: Topic) => {
-    orderClock(undefined)
+  const pick = (key?: Topic, query = '') => {
+    // Keep the search box inert. Resolve a named listing only after the
+    // user chooses a topic, without changing the current market or feed.
+    const term = query.trim()
+    const question = key && term && matchTopic(term) === key ? term : ''
+    const match = question && key ? requestFor(question, key, props) : undefined
+    orderClock(key === 'hours' ? requestedClock(term) : undefined)
     setDraft(undefined)
-    setVisit(undefined)
+    setVisit(
+      question && key === 'landmarks' && !props.empire
+        ? landmarkGuide(question, props.q)
+        : undefined,
+    )
     setTopic(key)
-    focus(undefined)
+    focus(match?.choices.length ? match : undefined)
     edit('')
     browse(false)
     revealAnswer()
@@ -591,7 +657,16 @@ function Guide(
           </button>
         </div>
         {index ? (
-          <OperationIndex pick={pick} />
+          <OperationIndex
+            pick={pick}
+            hasDraft={!!text.trim()}
+            compose={(question) => {
+              // If the user was already writing a question, never replace it.
+              if (!text.trim()) edit(question)
+              browse(false)
+              input.current?.focus()
+            }}
+          />
         ) : (
           <>
             <div role="status" className="dg-reply" ref={answer} tabIndex={-1}>
@@ -639,7 +714,27 @@ function Guide(
               ) : visit && !empire ? (
                 <>
                   <b>市值 500 · 建筑图鉴</b>
+                  {visit.preview && (
+                    <div className="dg-site" data-testid="dottie-landmark">
+                      <div className="dt-study">
+                        <Suspense fallback={<span>绘制中…</span>}>
+                          <StudyCard
+                            album
+                            tower={visit.preview.tower}
+                            key={visit.preview.tower.id}
+                          />
+                        </Suspense>
+                      </div>
+                      <div>
+                        <small>{visit.preview.tower.symbol} · 统一楼高</small>
+                        <strong>{visit.preview.title}</strong>
+                        <span>点模型看特写</span>
+                      </div>
+                      <p>{visit.preview.detail}</p>
+                    </div>
+                  )}
                   <p>{visit.text}</p>
+                  {visit.preview && <SiteMarket {...props} target={visit.preview} />}
                   <div className="dg-landmarks">
                     {visit.choices.map((c) => (
                       <button
