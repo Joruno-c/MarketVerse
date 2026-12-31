@@ -1168,6 +1168,7 @@ async function unverifiedClose() {
   await expect(summary).toContainText('盘中参考')
   await expect(summary).toContainText('2026-12-18')
   await expect(summary).not.toContainText('收盘比较')
+  await expect(summary.getByTestId('close-trace')).toHaveCount(0)
   await panel.getByRole('tab', { name: '图表' }).click()
   const boundary = '2026-12-17 收盘未核实，图表截至 2026-12-16'
   await expect(panel).toContainText(boundary)
@@ -1239,6 +1240,30 @@ async function single(width, height, index, symbol, route, currency) {
     )
   })
   assert(fits, '行情和镜头按钮重叠或溢出 ' + width)
+  const mini = summary.getByTestId('close-trace')
+  await expect(mini).toHaveAttribute(
+    'aria-label',
+    symbol +
+      ' 日线收盘，复权口径未列，最近 14 个数据点，从 2026-12-01 的 102.12 到 2026-12-18 的 108.62 ' +
+      currency,
+  )
+  if (width === 390) await expect(mini).toBeInViewport({ ratio: 0.99 })
+  if (height <= 510) await expect(mini).toBeHidden()
+  const see = button('查看 ' + symbol + ' 的建筑特写')
+  await expect(see).toBeInViewport({ ratio: 0.99 })
+  const prior = [...calls]
+  const price = await summary.innerText()
+  await see.tap()
+  const architecture = page.getByRole('dialog', { name: symbol + ' · 建筑特写' })
+  await expect(architecture.getByRole('img')).toBeVisible()
+  await architecture.getByRole('button', { name: '楼顶' }).tap()
+  await architecture.getByTitle('切换到夜间模型').tap()
+  await expect(architecture.getByRole('img')).toHaveAccessibleName(/夜间.*楼顶/)
+  await back()
+  await expect(architecture).toHaveCount(0)
+  await expect(see).toBeFocused()
+  assert.equal(await summary.innerText(), price)
+  assert.deepEqual(calls, prior)
   await panel.getByRole('tab', { name: '概览' }).press('ArrowRight')
   await expect(panel.getByRole('tab', { name: '图表' })).toHaveAttribute('aria-selected', 'true')
   await expect(panel).toContainText('MA5 107.62')

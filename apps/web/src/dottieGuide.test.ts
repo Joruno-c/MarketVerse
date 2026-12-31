@@ -26,7 +26,13 @@ test('每条推荐问题都可输入并得到对应指南', () => {
 })
 
 test('特写指引区分楼顶、全城移动和行情分析，动作由用户决定', () => {
-  for (const text of ['怎么放大看楼顶？', '怎么打开建筑特写', '切到基座', '屋顶在哪看']) {
+  for (const text of [
+    '怎么放大看楼顶？',
+    '手机怎么看特写？',
+    '怎么打开建筑特写',
+    '切到基座',
+    '屋顶在哪看',
+  ]) {
     expect(matchTopic(text), text).toBe('closeup')
   }
   expect(operationTopic('手机上怎么放大看楼顶')).toBe('closeup')
