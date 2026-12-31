@@ -50,7 +50,8 @@ export function Closeup({
   const site = both && choice
   const sample = site ? { ...original, siteStudy: true } : original
   const design = site ? alternate : base
-  const heading = both ? modelTitle(sample) : title
+  const heading =
+    sample.kind === 'crypto' && design ? design.title : both ? modelTitle(sample) : title
   useLayoutEffect(() => {
     const handle = dialog.current!
     handle.showModal()

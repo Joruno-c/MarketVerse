@@ -171,10 +171,10 @@ function Tour(props: Props & { end: () => void }) {
   const stop = route[page]
   const practice = page === 0 && props.practice ? practiceRows(props, props.analysis.data) : []
   const Icon = [TableProperties, ChartCandlestick, Landmark][page]
-  const tower =
-    stop.target === 'building' && props.guideTower?.kind === 'stock' ? props.guideTower : undefined
+  const tower = stop.target === 'building' ? props.guideTower : undefined
   const editions = tower && buildingEditions(tower)
   const design = editions?.street ? editions.alternate : editions?.base
+  const asset = tower?.kind === 'crypto'
   const close = () => {
     props.progress('closed')
     props.end()
@@ -228,7 +228,7 @@ function Tour(props: Props & { end: () => void }) {
               ))}
             </div>
           </div>
-        ) : tower && design?.bespoke ? (
+        ) : tower && design && (design.bespoke || asset) ? (
           <>
             <div className="dt-portrait">
               <div className="dt-study">
@@ -238,21 +238,25 @@ function Tour(props: Props & { end: () => void }) {
               </div>
               <div>
                 <strong>
-                  {tower.symbol} · {design.site ? '实景取材' : '业务意象'}
+                  {tower.symbol} · {asset ? '资产意象' : design.site ? '实景取材' : '业务意象'}
                 </strong>
                 <h3>{design.title}</h3>
                 <span>
-                  {design.site ??
-                    (editions?.alternate?.site
-                      ? '可换成' + editions.alternate.site.split(' · ').at(-1)
-                      : '点「建筑」查看设计来历')}
+                  {asset
+                    ? '点模型，换到「俯看」认轮廓'
+                    : (design.site ??
+                      (editions?.alternate?.site
+                        ? '可换成' + editions.alternate.site.split(' · ').at(-1)
+                        : '点「建筑」查看设计来历'))}
                 </span>
               </div>
             </div>
             <p className="dt-caption">
-              {phoneBuild
-                ? '在「建筑」看原型和楼高，双指缩放。'
-                : '周围的楼会变为半透明。点「建筑」看楼高，点「恢复全城」退出。'}
+              {asset
+                ? '特写使用统一高度。点「聚焦这栋楼」回到行情，查看楼高与价格。'
+                : phoneBuild
+                  ? '在「建筑」看原型和楼高，双指缩放。'
+                  : '周围的楼会变为半透明。点「建筑」看楼高，点「恢复全城」退出。'}
             </p>
             {editions?.choice && <StreetOption />}
           </>

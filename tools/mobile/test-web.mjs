@@ -716,6 +716,49 @@ async function landmarkQuote() {
   log('手机从图鉴进入对应柜台，点击查询后才取价，返回时保留楼栋')
 }
 
+async function assetPractice() {
+  const { page, panel, city, calls, streams, button, back } = await open(568, 320)
+  await button('跟 Dottie 三步上手').tap()
+  await button('聚焦加密资产示例 比特币 BTC').tap()
+  const symbol = page.getByTestId('asset-symbol')
+  await expect(symbol).toHaveText('BTC')
+  const resume = button('继续 Dottie 上手指引')
+  await resume.tap()
+  await button('查看专业 K 线').tap()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:BTC:/)
+  await back()
+  await resume.tap()
+  const openStudy = button('打开建筑特写')
+  await expect(openStudy).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.dt-portrait')).toContainText('铜环圆塔')
+  await openStudy.tap()
+  const dialog = page.getByRole('dialog', { name: 'BTC · 建筑特写' })
+  const model = dialog.getByRole('img')
+  await expect(model).toHaveAccessibleName(/铜环圆塔/)
+  await expect(dialog).not.toContainText('实景取材')
+  await dialog.getByRole('button', { name: '俯看', exact: true }).tap()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(model).toBeInViewport({ ratio: 0.98 })
+  await dialog.getByTitle('向右旋转 45 度').tap()
+  await expect(model).toHaveAccessibleName(/45 度/)
+  // Close only the topmost window. The tour must keep its third step.
+  assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await expect(openStudy).toBeInViewport({ ratio: 1 })
+  await button('聚焦这栋楼').tap()
+  await expect(symbol).toHaveText('BTC')
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(panel.getByRole('tab', { name: '建筑', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('横屏练习比特币，从图表到铜环圆塔，可转屏、俯看并返回本楼，零联网')
+}
+
 async function practice() {
   const { page, panel, city, calls, streams, button, back, loadedCode } = await open(568, 320)
   await button('跟 Dottie 三步上手').click()
@@ -1284,6 +1327,7 @@ try {
   await referenceCounter()
   await onboard()
   await practice()
+  await assetPractice()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
   await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')
