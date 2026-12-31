@@ -38,6 +38,7 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     private var web: WKWebView!
     private var exporting: URL?
     private var recoveredAt = Date.distantPast
+    private var opened = false
     private var staging: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("MarketVerseExports", isDirectory: true)
     }
@@ -87,6 +88,26 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
                 try? FileManager.default.removeItem(at: item)
             }
         }
+    }
+
+    // The constrained WebView is created at .zero. Only navigate after it
+    // belongs to a window and has a usable viewport. Presenting a document
+    // picker, rotating or opening the keyboard must never restart the city.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        openIfReady()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        openIfReady()
+    }
+
+    private func openIfReady() {
+        guard !opened, let city = web, city.window != nil,
+              city.bounds.width.isFinite, city.bounds.height.isFinite,
+              city.bounds.width > 0, city.bounds.height > 0 else { return }
+        opened = true
         start()
     }
 

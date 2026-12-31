@@ -81,19 +81,38 @@ export function prepareFrameCheck() {
     throw Error(
       '系统截图检查工具编译失败 ' + (compiler.error?.message || compiler.stderr.slice(0, 320)),
     )
-  return (frame) => {
-    if (frame.length < 50000 || frame.toString('hex', 0, 8) !== '89504e470d0a1a0a') return false
-    const start = Date.now()
-    const data = parseCapturedFrame(frame, folder)
-    log(
-      '系统截图 · 城市区域',
-      JSON.stringify(data),
-      frame.length,
-      sha256(frame),
-      '解析用时',
-      Date.now() - start,
-      'ms',
+  return (frame, diagnostic = false) =>
+    checkCapturedCity(frame, () => parseCapturedFrame(frame, folder), diagnostic)
+}
+
+// Distinguish an empty/small capture from valid geometry with too little
+// detail. On the last attempt, also collect the usual statistics for a
+// small PNG. Additional diagnostics can never turn a rejected image green.
+export function checkCapturedCity(frame, read, diagnostic = false, report = log) {
+  const png = frame.toString('hex', 0, 8) === '89504e470d0a1a0a'
+  const small = frame.length < 50000
+  if (!png || small) {
+    report(
+      '系统截图 · 文件检查',
+      JSON.stringify({
+        png,
+        bytes: frame.length,
+        small,
+        fingerprint: sha256(frame),
+      }),
     )
-    return data.visible === true
+    if (!png || !diagnostic) return false
   }
+  const start = Date.now()
+  const data = read()
+  report(
+    '系统截图 · 城市区域',
+    JSON.stringify(data),
+    frame.length,
+    sha256(frame),
+    '解析用时',
+    Date.now() - start,
+    'ms',
+  )
+  return !small && data.visible === true
 }

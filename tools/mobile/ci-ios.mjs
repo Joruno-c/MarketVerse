@@ -170,12 +170,13 @@ try {
   const launched = Date.now()
   sim('launch', id, identity)
   let visible = false
-  for (let i = 0; i < 6 && !visible; i++) {
+  const attempts = 6
+  for (let i = 0; i < attempts && !visible; i++) {
     await delay(i === 0 ? 7000 : 3000)
     const photo = join(folder, 'preview-' + i + '.png')
     sim('io', id, 'screenshot', photo)
     log('独立冷启动后截图', i + 1, Date.now() - launched, 'ms')
-    visible = checkFrame(readFileSync(photo))
+    visible = checkFrame(readFileSync(photo), i + 1 === attempts)
   }
   if (!visible) throw Error('系统截图没有显示完整的城市街区')
   sim('terminate', id, identity)

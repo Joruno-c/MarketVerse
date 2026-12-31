@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Buffer } from 'node:buffer'
-import { parseCapturedFrame } from './ci-frame.mjs'
+import { checkCapturedCity, parseCapturedFrame } from './ci-frame.mjs'
 import { simulatorFor } from './simulator.mjs'
 
 const runtime = (v) => 'com.apple.CoreSimulator.SimRuntime.iOS-' + v
@@ -121,4 +121,39 @@ test('截图分析器只有进程超时才重读同一图片一次，错误与�
   const slow = calls(timeout, timeout, parsed(values))
   assert.throws(slow.result, /timeout/)
   assert.equal(slow.count(), 2)
+})
+
+test('独立启动保留六次截图的文件与像素门槛，小图末次诊断不能放行', () => {
+  const png = (size) => {
+    const b = Buffer.alloc(size)
+    b.write('89504e470d0a1a0a', 'hex')
+    return b
+  }
+  const logs = []
+  const report = (...parts) => logs.push(parts)
+  let probes = 0
+  const seen = () => {
+    probes++
+    return { visible: true }
+  }
+  assert.equal(checkCapturedCity(Buffer.alloc(51000), seen, true, report), false)
+  assert.equal(checkCapturedCity(png(49999), seen, false, report), false)
+  assert.equal(probes, 0)
+  assert.equal(checkCapturedCity(png(49999), seen, true, report), false)
+  assert.equal(probes, 1)
+  const file = logs.slice(0, 3).map((x) => JSON.parse(x[1]))
+  assert.equal(file[0].png, false)
+  assert.equal(file[1].png, true)
+  assert.equal(file[1].fingerprint, file[2].fingerprint)
+  assert.equal(file[1].bytes, 49999)
+  assert.equal(
+    checkCapturedCity(png(50000), () => ({ visible: false }), true, report),
+    false,
+  )
+  assert.equal(checkCapturedCity(png(50000), seen, false, report), true)
+  assert.equal(probes, 2)
+  assert.equal(
+    logs.some((row) => row.some((p) => Buffer.isBuffer(p))),
+    false,
+  )
 })
