@@ -45,6 +45,7 @@ import {
   intelWarmSchedule,
   intelTwoJob,
   intelDecodeJob,
+  intelPipeJob,
   intelInstructionJob,
   intelStudyMode,
   standbyTemplate,
@@ -71,6 +72,72 @@ test('基准脚本和原生引擎共享题型标记，七类问题与八个口�
   assert.equal(typeof samples.candleFocus, 'symbol')
   assert.equal(typeof samples.fixedFocus, 'symbol')
   assert.notEqual(samples.candleFocus, samples.fixedFocus)
+})
+
+test('Intel 单次读入对照只用现有标准输入，参数和环境不含问题或用户目录', async () => {
+  const { nativeCompletionJob, classificationInstruction } = await benchmarkInputs()
+  const input = {
+    messages: [
+      { role: 'system', content: classificationInstruction },
+      {
+        role: 'user',
+        content:
+          '1. 上一根收盘价\n2. 价格和 MA5 的关系\n问句：不是不看 MA5，\r\n只说上一根？ --file=问题\\末尾 /no_think',
+      },
+    ],
+    temperature: 0,
+    top_p: 1,
+    response_format: {
+      json_schema: {
+        schema: {
+          type: 'object',
+          required: ['id'],
+          additionalProperties: false,
+          properties: { id: { type: 'integer', enum: [1, 2] } },
+        },
+      },
+    },
+  }
+  const original = nativeCompletionJob(
+    'fixture.gguf',
+    input,
+    'darwin',
+    'x64',
+    8 * 1024 ** 3,
+    'Qwen3 0.6B · Q8_0',
+    4,
+  )
+  const before = globalThis.structuredClone(original)
+  const together = intelPipeJob(original, 'pipe')
+  assert.deepEqual(intelPipeJob(original, 'current'), before)
+  assert.deepEqual(together, { ...before, args: [...before.args, '--file', '/dev/fd/0'] })
+  assertIntelClassifier(together, input)
+  assert.match(together.stdin, /不是不看 MA5/)
+  assert(!JSON.stringify([together.args, together.env]).includes('不是不看 MA5'))
+  for (const key of [
+    '--file',
+    '-f',
+    '--prompt',
+    '-p',
+    '--prompt-cache',
+    '--prompt-cache-all',
+    '--file=tmp',
+    '--single-turn',
+  ])
+    assert.throws(() => intelPipeJob({ ...original, args: [...original.args, key] }, 'pipe'))
+  for (const stdin of ['', '\n', '用户\n下一行\n', '空\u0000字节\n', '缺换行'])
+    assert.throws(() => intelPipeJob({ ...original, stdin }, 'pipe'))
+  assert.throws(() => intelPipeJob(original, 'two'))
+  assert.deepEqual(original, before)
+  const pairs = intelWarmSchedule('pipe')
+  assert.equal(pairs.length, 4)
+  for (const [i, row] of pairs[0].entries()) {
+    assert.equal(pairs.filter((block) => block[i].modes[0] === 'pipe').length, 2)
+    for (const block of pairs) {
+      assert.equal(block[i].name, row.name)
+      assert.deepEqual([...block[i].modes].sort(), ['current', 'pipe'])
+    }
+  }
 })
 
 test('Intel 双组交叉只合并明确日周 K 的已知分类说明，保留全部选项、问句、线程、语法和原始上下文预算', async () => {
@@ -523,6 +590,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
     'warm',
     'two',
     'solo',
+    'pipe',
     'threads',
     'small',
     'batch',

@@ -657,6 +657,7 @@ export function intelStudyMode(value) {
       'warm',
       'two',
       'solo',
+      'pipe',
       'prompt',
       'poll',
       'load',
@@ -819,8 +820,42 @@ export function intelDecodeJob(job, mode) {
   return trial
 }
 
+// Isolated macOS x64 study. b13000 --file reads the existing input stream
+// before formatting the chat template. Pass a constant descriptor alias, no
+// prompt in argv or on disk. The installed gateway never selects this mode.
+export function intelPipeJob(job, mode) {
+  assert(mode === 'current' || mode === 'pipe')
+  const trial = intelBatchJob(job, 'current')
+  for (const name of [
+    '--single-turn',
+    '--conversation',
+    '--system-prompt',
+    '--no-display-prompt',
+    '--no-escape',
+    '--json-schema',
+  ])
+    assert(trial.args.filter((x) => x === name).length === 1)
+  for (const name of [
+    '--file',
+    '-f',
+    '--prompt',
+    '-p',
+    '--prompt-cache',
+    '--prompt-cache-all',
+    '--prompt-cache-ro',
+  ])
+    assert(!trial.args.some((x) => x === name || x.startsWith(name + '=')))
+  assert(
+    typeof trial.stdin === 'string' &&
+      !trial.stdin.includes('\0') &&
+      /^[^\r\n\u2028\u2029]+\n$/u.test(trial.stdin),
+  )
+  if (mode === 'pipe') trial.args.push('--file', '/dev/fd/0')
+  return trial
+}
+
 export function intelWarmSchedule(treatment = 'decodePair') {
-  assert(['decodePair', 'instruction', 'two', 'solo'].includes(treatment))
+  assert(['decodePair', 'instruction', 'two', 'solo', 'pipe'].includes(treatment))
   return order.map((leader, block) =>
     Object.keys(candleCases).map((name, index) => {
       const originalFirst = (leader === 'baseline') === (index % 2 === 0)
@@ -840,7 +875,8 @@ async function comparePairedQuestions(source, study) {
   const merge = study === 'instruction',
     two = study === 'two',
     solo = study === 'solo',
-    cold = merge || two || solo
+    pipe = study === 'pipe',
+    cold = merge || two || solo || pipe
   const { LocalRuntime, modelStartup, chartReading, chartPrompt, evidenceSelection } = source
   const treatment = cold ? study : 'decodePair'
   const prefix = 'DOTTIE_INTEL_' + study.toUpperCase()
@@ -861,6 +897,7 @@ async function comparePairedQuestions(source, study) {
           completion(file, input) {
             const job = modelStartup.completion(file, input)
             if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
+            if (pipe) return intelPipeJob(job, mode)
             if (solo) return intelDecodeJob(job, mode)
             if (two) return intelTwoJob(job, mode)
             return intelThreadJob(job, mode)
@@ -918,6 +955,7 @@ async function comparePairedQuestions(source, study) {
               first,
               mode,
               ...(cold && { adjusted, verifyMs }),
+              ...(pipe && { prefilled: trial.args.includes('--file') }),
               elapsedMs,
               selection,
               decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
@@ -1194,7 +1232,7 @@ async function compareNative() {
   if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     await compareStandby(source)
-  } else if (['warm', 'instruction', 'two', 'solo'].includes(studyMode)) {
+  } else if (['warm', 'instruction', 'two', 'solo', 'pipe'].includes(studyMode)) {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePairedQuestions(source, studyMode)
   } else if (studyMode !== '0') {
@@ -1613,7 +1651,7 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: ['warm', 'standby', 'two', 'solo'].includes(requested) ? 900000 : 600000,
+    timeout: ['warm', 'standby', 'two', 'solo', 'pipe'].includes(requested) ? 900000 : 600000,
   })
   process.stdout.write(result)
   assert(
