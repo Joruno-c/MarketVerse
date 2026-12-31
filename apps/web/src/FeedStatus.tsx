@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
+import { fastReadMs, normalReadMs } from './feedCadence'
 import type { Market, Quote } from '@marketverse/shared'
 import { quotes, hkTradeSegment } from '@marketverse/market-engine'
 import { Radio, RefreshCw, ChevronRight, ArrowUpDown } from 'lucide-react'
@@ -223,7 +224,15 @@ function QuoteDetails({
             {row.mode === 'live'
               ? privateView
                 ? '保留最近一次读取的报价。'
-                : '前台约每 1.2 秒读取一次本机行情。休市或无成交时，报价时间可能不变。'
+                : phoneBuild
+                  ? '前台约每 ' +
+                    normalReadMs / 1000 +
+                    ' 秒读取一次本机行情。没有新成交时，报价时间可能不变。'
+                  : '当前市场收到新报价后，前台最快约每 ' +
+                    fastReadMs / 1000 +
+                    ' 秒读取一次本机行情，平时约 ' +
+                    normalReadMs / 1000 +
+                    ' 秒。休市或无成交时，报价时间可能不变。'
               : state.localExpiry
                 ? '本机最多保留 15 分钟，到期后暂停估值，请手动刷新。'
                 : '快照缓存 15 分钟，提前刷新可能读到同一份。到期后暂停估值，请手动刷新。'}
