@@ -1,5 +1,21 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
+// Reuse the small quotation card in short browser windows. Only layout
+// changes here. Native access, sources and rate limits still use phoneBuild.
+export function useShortScreen() {
+  const [media] = useState(() =>
+    window.matchMedia('(max-width: 800px) and (max-height: 730px), (max-height: 510px)'),
+  )
+  const [short, setShort] = useState(() => media.matches)
+  useLayoutEffect(() => {
+    const update = () => setShort(media.matches)
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
+  }, [media])
+  return short
+}
+
 // Convert the free rectangle between the title, controls and quote sheet to
 // fractions of the actual canvas parent. A software renderer uses fewer pixels
 // than a retina display. Both must still aim for exactly the same space.
@@ -19,7 +35,7 @@ export function freeFrame(stage: Box, title: Box, panel: Box, camera: Box) {
   }
 }
 const fallback = { x: 0.5, y: 0.42, width: 1, height: 0.42 }
-export function usePortraitArea(active: boolean) {
+export function usePortraitArea(active: boolean, listingId?: string) {
   const stage = useRef<HTMLElement>(null)
   const [area, frame] = useState(fallback)
   useLayoutEffect(() => {
@@ -51,6 +67,8 @@ export function usePortraitArea(active: boolean) {
     for (const item of [root, heading, card, controls]) observer.observe(item)
     measure()
     return () => observer.disconnect()
-  }, [active])
+    // Changing the active listing replaces the entire quotation panel.
+    // Reattach observers even when both panels initially have the same size.
+  }, [active, listingId])
   return { stage, area: active ? area : undefined }
 }

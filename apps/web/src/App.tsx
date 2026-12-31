@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
-import { usePortraitArea } from './phone/portrait'
+import { usePortraitArea, useShortScreen } from './phone/portrait'
 import {
   Globe2,
   Map as MapIcon,
@@ -254,6 +254,8 @@ function Markets() {
   const [filter, setFilter] = useState(saved?.filter ?? '全部涨跌')
   const [action, command] = useState<{ action: CameraAction }>()
   const [showFilters, showPhoneFilters] = useState(false)
+  const shortScreen = useShortScreen()
+  const compactDesk = (phoneBuild || shortScreen) && !roam
   const [pop, show] = useState<Pop | undefined>(
     (saved ? saved.tableOpen : entryMarket) ? '行情表' : undefined,
   )
@@ -463,8 +465,10 @@ function Markets() {
     ? local.find((q) => q.id === currentId)
     : undefined
   const panelShown = !!active && !full && (!roam || roamPanel)
+  const singleLot = phoneBuild && equities && focused && towers.length === 1
   const { stage, area } = usePortraitArea(
-    phoneBuild && equities && focused && panelShown && !roam && !benchmark && towers.length === 1,
+    (singleLot || shortScreen) && panelShown && !roam && !benchmark && !empire,
+    currentId,
   )
   const activeTower = active && towers.find((t) => t.id === active.id)
   const since = active && growthDate(models.get(active.id))
@@ -504,7 +508,7 @@ function Markets() {
     reveal(false)
   }
   function go(q: Quote, focus = true) {
-    if (phoneBuild) showPhoneFilters(false)
+    showPhoneFilters(false)
     viewAs('world')
     show(undefined)
     setSector(all)
@@ -515,7 +519,7 @@ function Markets() {
     command({ action: focus ? 'focus' : 'reset' })
   }
   function openMarket(m: Market, keepDesk = false) {
-    if (phoneBuild) showPhoneFilters(false)
+    showPhoneFilters(false)
     clearFocus()
     viewAs('world')
     if (!keepDesk) show(undefined)
@@ -731,6 +735,7 @@ function Markets() {
       <main
         data-workspace={currentMode}
         data-phone={phoneBuild || undefined}
+        data-compact-desk={compactDesk || phoneBuild || undefined}
         className={
           'app ' +
           (reverse ? 'reverse ' : '') +
@@ -888,7 +893,8 @@ function Markets() {
                 name={title}
                 priceMode={!heightByCap}
                 capView={heightByCap && !benchmark}
-                soloPortrait={area}
+                soloPortrait={singleLot ? area : undefined}
+                deskFrame={!singleLot ? area : undefined}
                 ensureFirstPaint={phoneBuild}
                 firstLayer={phoneBuild ? paintLayer : undefined}
                 towers={towers}
@@ -918,9 +924,9 @@ function Markets() {
                 <>
                   <div
                     className="city-title"
-                    data-solo={area ? true : undefined}
+                    data-solo={area && singleLot ? true : undefined}
                     key={market}
-                    data-filters={phoneBuild && !roam ? String(showFilters) : undefined}
+                    data-filters={compactDesk ? String(showFilters) : undefined}
                   >
                     <div className="flex items-center gap-3">
                       <h1>{title}</h1>
@@ -931,7 +937,7 @@ function Markets() {
                           open={() => show('行情排行')}
                         />
                       )}
-                      {phoneBuild && !roam && (
+                      {compactDesk && (
                         <button
                           type="button"
                           className="phone-filters"
@@ -1022,6 +1028,8 @@ function Markets() {
                   {panelShown && active && activeTower && (
                     <AssetPanel
                       key={active.id}
+                      compact={compactDesk || phoneBuild}
+                      openChart={() => analyze('chart')}
                       q={active}
                       sheet={sheet}
                       resumeExpanded={
@@ -1325,6 +1333,15 @@ function Markets() {
                     openBook(item)
                   }}
                   visitTower={(id, target) => landmarks(id, false, target)}
+                  practice={
+                    !real && !empire && !roam && !full && view === 'world' && !benchmark
+                      ? (q) => {
+                          progress(1)
+                          setSheet('概览')
+                          go(q)
+                        }
+                      : undefined
+                  }
                   guideTower={
                     !empire && subject && activeTower?.id === subject.id ? activeTower : undefined
                   }

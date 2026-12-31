@@ -120,8 +120,7 @@ test('三步上手 · 窄屏和横屏无需先滚动才能操作，直接选的�
       await steps.nth(i).click()
       await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step')
       await expect(dialog.locator('.dt-tour-stop > button')).toBeInViewport({ ratio: 1 })
-      if (i === 2)
-        await expect(button('打开建筑特写')).toBeInViewport({ ratio: 1 })
+      if (i === 2) await expect(button('打开建筑特写')).toBeInViewport({ ratio: 1 })
       await expect(button('跳过引导')).toBeInViewport({ ratio: 1 })
       await expect(button(i === 2 ? '完成引导' : '下一步')).toBeInViewport({ ratio: 1 })
       expect(
@@ -473,4 +472,59 @@ test('软键盘只缩小可视视窗时避开遮挡，放大和离开问答时�
   await expect(modal).not.toHaveAttribute('data-dg-compact')
   await resize(240, 90)
   expect(await modal.evaluate((e) => e.style.getPropertyValue('--dg-height'))).toBe('')
+})
+
+test('Dottie 在模拟行情选择练习，四个入口都聚焦原挂牌，图表接续，切换真实行情后收起练习', async ({
+  page,
+}) => {
+  const calls: string[] = []
+  await page.route('**/api/**', (r) => {
+    calls.push(new URL(r.request().url()).pathname)
+    return r.abort()
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/?renderer=cpu')
+  const city = page.getByTestId('city')
+  const btn = (name: string) => page.getByRole('button', { name, exact: true })
+  const examples = page.getByRole('group', { name: '四个市场的练习示例' })
+  const next = btn('继续 Dottie 上手指引')
+  const first = page.getByRole('group', { name: '选择上手步骤' }).getByRole('button').first()
+  for (const [width, height, market, name, symbol] of [
+    [480, 320, 'HK', '腾讯控股', '0700.HK'],
+    [320, 568, 'CN', '贵州茅台', '600519.SH'],
+    [568, 320, 'CRYPTO', '比特币', 'BTC'],
+    [1280, 800, 'US', '英伟达', 'NVDA'],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    if (market === 'HK') await btn('跟 Dottie 三步上手').click()
+    else {
+      await next.click()
+      await first.click()
+    }
+    await expect(examples.getByRole('button')).toHaveCount(4)
+    const card = examples.getByRole('button', { name: new RegExp('示例 ' + name) })
+    await expect(card).toBeInViewport({ ratio: 1 })
+    await expect(btn('打开行情表')).toBeInViewport({ ratio: 1 })
+    await card.click()
+    await expect(page.getByTestId('market-' + market)).toHaveAttribute('aria-pressed', 'true')
+    await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+    await expect(page.getByTestId('asset-symbol')).toHaveText(symbol)
+    expect(
+      await page.getByTestId('asset-symbol').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThan(2)
+    await expect(next).toBeInViewport({ ratio: 1 })
+    await next.click()
+    await expect(page.locator('.dt-tour-stop h3')).toContainText(symbol)
+    await btn('查看专业 K 线').click()
+    await expect(page.getByLabel('图表证券')).toHaveValue(new RegExp(':' + symbol + ':'))
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('asset-symbol')).toHaveText(symbol)
+  }
+  expect(calls).toEqual([])
+  await page.getByTestId('live').click()
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  await btn('继续上手').click()
+  await first.click()
+  await expect(examples).toHaveCount(0)
+  await expect(btn('打开行情表')).toBeVisible()
 })

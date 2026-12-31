@@ -716,6 +716,76 @@ async function landmarkQuote() {
   log('手机从图鉴进入对应柜台，点击查询后才取价，返回时保留楼栋')
 }
 
+async function practice() {
+  const { page, panel, city, calls, streams, button, back, loadedCode } = await open(568, 320)
+  await button('跟 Dottie 三步上手').click()
+  const example = button('聚焦港股示例 腾讯控股 0700.HK')
+  await expect(example).toBeInViewport({ ratio: 1 })
+  await example.tap()
+  const snap = panel.getByTestId('phone-snapshot')
+  await expect(snap.locator('b')).toContainText('HKD')
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('0700.HK')
+  for (const [width, height] of [
+    [568, 320],
+    [320, 568],
+    [480, 320],
+    [700, 360],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(snap).toBeInViewport({ ratio: 1 })
+    assert(
+      await panel
+        .getByTestId('asset-symbol')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await expect(page.getByTestId('reset-camera')).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+          const card = box('#market-asset-panel'),
+            title = box('.city-title'),
+            camera = box('.camera'),
+            tabs = box('.asset-tabs')
+          const apart = (a, b) =>
+            a.right <= b.left + 0.5 ||
+            b.right <= a.left + 0.5 ||
+            a.bottom <= b.top + 0.5 ||
+            b.bottom <= a.top + 0.5
+          return (
+            apart(card, title) &&
+            apart(card, camera) &&
+            apart(camera, title) &&
+            tabs.bottom <= card.bottom + 1
+          )
+        }),
+      )
+      .toBe(true)
+  }
+  const shortcut = button('专业 K 线')
+  await expect(shortcut).toBeInViewport({ ratio: 1 })
+  await shortcut.tap()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:0700\.HK:/)
+  await back()
+  await expect(snap).toBeVisible()
+  const resume = button('继续 Dottie 上手指引')
+  await resume.tap()
+  await button('查看专业 K 线').tap()
+  await expect(page.getByLabel('图表证券')).toHaveValue(/:0700\.HK:/)
+  await back()
+  await resume.tap()
+  await expect(page.locator('.dt-portrait')).toContainText('0700.HK')
+  await button('聚焦这栋楼').tap()
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  assert(![...loadedCode].some((name) => /^assets\/storage-[\w-]+\.js$/.test(name)))
+  await page.close()
+  log('横屏从 Dottie 练习聚焦港股，转屏保留报价与控制栏，读图后回到同一栋楼')
+}
+
 async function onboard() {
   const { page, city, panel, calls, streams, button, back, loaded, loadedCode } = await open(
     390,
@@ -1173,6 +1243,7 @@ try {
   await landmarkQuote()
   await referenceCounter()
   await onboard()
+  await practice()
   await single(320, 568, 2, '600519.SH', 'stock/sh600519', 'CNY')
   await single(390, 844, 0, 'AAPL', 'stock/usAAPL', 'USD')
   await single(770, 370, 1, '0700.HK', 'stock/hk00700', 'HKD')

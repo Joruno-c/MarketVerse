@@ -1,6 +1,6 @@
 import type { Quote } from '@marketverse/shared'
+import { snapshotCaption } from './snapshotCaption'
 import type { adjacentClose } from './comparison'
-import { stockDaySource } from '../ChartData'
 import { money, pct, sign, unit } from '../state'
 import './summary.css'
 
@@ -17,22 +17,8 @@ export function Summary({
   missing?: string
   pair?: ReturnType<typeof adjacentClose>
 }) {
-  const daily = stockDaySource(q.source)
+  const { date, stamp, at, source } = snapshotCaption(q, frozen)
   const movement = frozen ? undefined : (change ?? pair?.relative)
-  const date = q.timestamp.slice(0, 10)
-  const stamp = daily ? date : date.slice(5) + ' ' + q.timestamp.slice(11, 16) + ' UTC'
-  const tag = frozen
-    ? '旧报价'
-    : daily
-      ? q.source.includes('盘中')
-        ? '盘中参考'
-        : '日线参考'
-      : q.mode === 'demo'
-        ? '模拟'
-        : q.mode === 'live'
-          ? '实时'
-          : '延迟'
-  const source = daily ? 'AShareAPI' : q.mode === 'demo' ? 'MarketVerse' : q.source
   return (
     <div className="phone-snapshot" data-testid="phone-snapshot">
       <div>
@@ -57,15 +43,23 @@ export function Summary({
             {pct(movement)}
           </span>
         ) : (
-          <span>{frozen ? '等待更新' : '涨跌幅未提供'}</span>
+          <span>
+            {frozen ? (
+              <strong role="status" title="旧报价不计入排行和估值">
+                不计入排行和估值
+              </strong>
+            ) : (
+              '涨跌幅未提供'
+            )}
+          </span>
         )}
       </div>
       <small>
         <span>
-          {source} · {tag}
+          {source}
           {pair ? ' · 复权未列' : ''}
         </span>
-        <time dateTime={daily ? date : q.timestamp}>{stamp}</time>
+        <time dateTime={at}>{stamp}</time>
       </small>
       {missing && (
         <strong>

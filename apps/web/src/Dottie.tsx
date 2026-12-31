@@ -15,7 +15,8 @@ import {
   Landmark,
   ChevronLeft,
 } from 'lucide-react'
-import { steps, type Progress } from './firstSteps'
+import { steps, practiceRows, type Progress } from './firstSteps'
+import { BrandMark } from './Controls'
 import { offerDraft, sameView, type GuideDraft } from './guideDraft'
 import { guideMatches } from './guideIndex'
 import type { AnalysisContext } from './DottieAI'
@@ -49,6 +50,7 @@ const StudyCard = lazy(() => import('./StudyCard'))
 
 type Props = Context & {
   guideTower?: Tower
+  practice?: (q: Quote) => void
   step: Progress
   progress: (step: Progress) => void
   tour: boolean
@@ -167,6 +169,7 @@ function Tour(props: Props & { end: () => void }) {
   const route = steps(props)
   const [page, setPage] = useState(() => (props.step === 'closed' ? 0 : props.step))
   const stop = route[page]
+  const practice = page === 0 && props.practice ? practiceRows(props, props.analysis.data) : []
   const Icon = [TableProperties, ChartCandlestick, Landmark][page]
   const tower =
     stop.target === 'building' && props.guideTower?.kind === 'stock' ? props.guideTower : undefined
@@ -202,7 +205,30 @@ function Tour(props: Props & { end: () => void }) {
         ))}
       </div>
       <div className="dt-tour-stop" aria-live="polite" aria-atomic="true">
-        {tower && design?.bespoke ? (
+        {practice.length ? (
+          <div className="dt-practice">
+            <h3>
+              选一栋楼试试<span>离线模拟</span>
+            </h3>
+            <p>点选示例，或去行情表搜名称和代码。</p>
+            <div role="group" aria-label="四个市场的练习示例">
+              {practice.map((q) => (
+                <button
+                  type="button"
+                  key={q.id}
+                  aria-label={'聚焦' + cities[q.market][0] + '示例 ' + q.name + ' ' + q.symbol}
+                  onClick={() => props.practice?.(q)}
+                >
+                  <BrandMark q={q} />
+                  <span>
+                    <strong>{q.name}</strong>
+                    <small>{cities[q.market][0]}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : tower && design?.bespoke ? (
           <>
             <div className="dt-portrait">
               <div className="dt-study">

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { quotes, hkLiveSource } from '@marketverse/market-engine'
-import { initialStep, rememberStep, steps, guideKey } from './firstSteps'
+import { initialStep, rememberStep, steps, practiceRows, guideKey } from './firstSteps'
 import type { Context } from './dottieGuide'
 
 const context: Context = {
@@ -44,6 +44,30 @@ describe('Dottie 的本机路线', () => {
     expect(steps({ ...context, frozen: true, real: true })[1].target).toBe('status')
     expect(steps({ ...context, empire: true })[1].target).toBe('desk')
     expect(steps({ ...context, q: undefined })[2].target).toBe('landmarks')
+  })
+
+  it('离线练习必须来自本页对应的四个模拟柜台，缺失、重复、错币种和联网均不跨用', () => {
+    const rows = practiceRows(context, quotes)
+    expect(rows.map((x) => x.symbol)).toEqual(['NVDA', '0700.HK', '600519.SH', 'BTC'])
+    expect(practiceRows(context, [...quotes].reverse())).toEqual(rows)
+    expect(practiceRows(context, rows.slice(1))).toEqual([])
+    expect(practiceRows(context, [...rows, rows[1]])).toEqual([])
+    const [first, ...other] = rows
+    for (const changed of [
+      { mode: 'live' as const },
+      { mode: 'delayed' as const },
+      { price: NaN },
+      { price: -5 },
+      { currency: 'CNY' as const },
+      { source: 'Other' },
+      { symbol: 'AAPL' },
+      { exchange: 'INVALID' },
+      { worldQuote: true as const },
+      { market: 'HK' as const },
+    ])
+      expect(practiceRows(context, [{ ...first, ...changed }, ...other])).toEqual([])
+    for (const patch of [{ real: true }, { empire: true }, { frozen: true }])
+      expect(practiceRows({ ...context, ...patch }, quotes)).toEqual([])
   })
 
   it('只有有限的步数或关闭标记，禁用存储也可继续', () => {

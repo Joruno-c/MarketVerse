@@ -100,6 +100,12 @@ test('手机行情仅统计有涨跌幅的当批报价，平盘和缺报分开�
   await expect(ranking.locator('tbody tr')).toHaveCount(0)
   await expect(ranking).toContainText('当前没有可排序的涨跌幅')
   await page.keyboard.press('Escape')
+  const compactQuote = id('phone-snapshot')
+  await expect(compactQuote).toContainText('旧报价')
+  await expect(compactQuote.getByRole('status')).toHaveText('不计入排行和估值')
+  await expect(compactQuote.getByRole('status')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: '专业 K 线', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '展开行情' }).click()
   await expect(id('quote-frozen')).toBeVisible()
   await expect(page.getByRole('button', { name: '添加至持仓' })).toBeDisabled()
   expect([...new Set(requests)].sort()).toEqual([

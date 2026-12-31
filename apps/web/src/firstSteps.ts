@@ -1,4 +1,5 @@
 import type { Context, Destination } from './dottieGuide'
+import type { Quote } from '@marketverse/shared'
 import { dailyGuide, guideChart } from './guideChart'
 import { worldHistoryNotice } from './ChartData'
 import { phoneBuild } from './phone/runtime'
@@ -23,6 +24,36 @@ export function rememberStep(next: Progress) {
   } catch {
     // A sandboxed webview can still run the guide for this visit.
   }
+}
+
+// One explicit demo listing per market. Only use the same in-memory rows
+// that drive this street. Never resolve a live or missing listing by symbol.
+const practiceIds = [
+  ['US', 'NASDAQ:stock:NVDA:USD'],
+  ['HK', 'HKEX:stock:0700.HK:HKD'],
+  ['CN', 'SSE:stock:600519.SH:CNY'],
+  ['CRYPTO', 'DEMO:crypto:BTC:USD'],
+] as const
+export function practiceRows(context: Context, rows: readonly Quote[]): Quote[] {
+  if (context.real || context.empire || context.frozen || context.error) return []
+  const found: Quote[] = []
+  for (const [market, id] of practiceIds) {
+    const same = rows.filter((q) => q.id === id)
+    if (same.length !== 1) return []
+    const [q] = same
+    if (
+      q.mode !== 'demo' ||
+      q.source !== 'MarketVerse Demo' ||
+      q.worldQuote ||
+      q.market !== market ||
+      [q.exchange, q.kind, q.symbol, q.currency].join(':') !== id ||
+      !Number.isFinite(q.price) ||
+      q.price <= 0
+    )
+      return []
+    found.push(q)
+  }
+  return found
 }
 
 type Stop = Readonly<{

@@ -530,6 +530,159 @@
   background: #c3e6ff;
 }
 
+.dt-practice h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dt-practice h3 span {
+  border: 1px solid #e6c48952;
+  color: #f9d189;
+  border-radius: 7px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.modal .dt-tour-stop .dt-practice p {
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+.dt-practice [role='group'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 13px;
+}
+.dt-practice button {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 9px 10px;
+  gap: 10px;
+  border: 1px solid #55709688;
+  background: #112038c7;
+  color: #f3f7ff;
+  min-width: 0;
+}
+.dt-practice button:hover,
+.dt-practice button:focus-visible {
+  color: #fff;
+  border-color: #71dbd1;
+  background: #1d4154;
+}
+.dt-practice .brand-mark {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+}
+.dt-practice button strong,
+.dt-practice button small {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.dt-practice button strong {
+  font-size: 14px;
+}
+.dt-practice button small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #b4c9e6;
+}
+@media (max-width: 380px), (max-height: 650px) {
+  .dt-tour-stop:has(.dt-practice) {
+    padding: 11px;
+    margin-block: 8px;
+  }
+  .dt-practice [role='group'] {
+    gap: 6px;
+    margin-bottom: 9px;
+  }
+  .dt-practice button {
+    padding: 6px;
+    gap: 6px;
+  }
+  .dt-practice .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .dt-practice button strong {
+    font-size: 13px;
+  }
+  .modal .dt-tour-stop .dt-practice p {
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+}
+@media (max-height: 610px) {
+  .dt-tour:has(.dt-practice) > small {
+    display: none;
+  }
+}
+@media (max-height: 510px) and (min-width: 480px) {
+  .dt-practice [role='group'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dt-practice button {
+    flex-direction: column;
+    text-align: center;
+    gap: 3px;
+    padding: 4px;
+  }
+  .dt-practice button small {
+    font-size: 11px;
+  }
+  .dt-practice .brand-mark {
+    width: 23px;
+    height: 23px;
+  }
+}
+@media (max-height: 350px) and (min-width: 480px) {
+  .modal .dt-tour-stop:has(.dt-practice) {
+    padding: 6px 10px;
+    margin-block: 5px;
+  }
+  .dt-practice h3 {
+    margin-bottom: 2px;
+  }
+  .modal .dt-tour-stop .dt-practice p {
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .dt-practice button small {
+    display: none;
+  }
+  .dt-practice [role='group'] {
+    margin-bottom: 6px;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 539px) and (max-height: 510px) {
+  .modal:has(.dt-tour) .modal-inner {
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 0 9px;
+    padding-inline: 8px;
+  }
+  .dt-practice button {
+    padding-inline: 2px;
+  }
+  .dt-practice button strong {
+    font-size: 12px;
+  }
+  .dt-tour-map button {
+    gap: 3px;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .dt-tabs:has(+ .dt-tour) button {
+    font-size: 13px;
+  }
+}
+
 /* The neutral study belongs to the selected listing, never to a live tick. */
 .dt-portrait,
 .dt-street {
@@ -672,7 +825,7 @@
     margin: 0 0 7px;
   }
 }
-@media (max-height: 410px) and (min-width: 540px) {
+@media (max-height: 410px) and (min-width: 480px) {
   .dt-portrait {
     gap: 9px;
     margin-bottom: 6px;
@@ -770,7 +923,7 @@
     scroll-padding-bottom: 56px;
   }
 }
-@media (max-height: 510px) and (min-width: 540px) {
+@media (max-height: 510px) and (min-width: 480px) {
   .modal:has(.dt-tour) {
     width: min(736px, 96vw);
   }
@@ -810,7 +963,7 @@
     margin-top: 4px;
   }
 }
-@media (max-height: 340px) and (min-width: 540px) {
+@media (max-height: 340px) and (min-width: 480px) {
   .modal:has(.dt-tour) .modal-inner {
     padding-block: 8px;
   }

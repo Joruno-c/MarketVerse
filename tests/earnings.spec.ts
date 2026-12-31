@@ -47,6 +47,11 @@ test('手动财报日期只提醒选中的股票，不显示来源，不影响�
   await edit()
   await expect(source).toHaveValue('测试记录，仅本机可见')
   await page.setViewportSize({ width: 320, height: 680 })
+  await expect(page.getByRole('button', { name: '收起行情' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(source).toHaveValue('测试记录，仅本机可见')
   await source.scrollIntoViewIfNeeded()
   expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
   await page.screenshot({ path: info.outputPath('earnings-phone.png') })

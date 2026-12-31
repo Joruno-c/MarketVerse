@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -12,6 +13,7 @@ import { dateOnly, type Market, type Quote } from '@marketverse/shared'
 import {
   X,
   Check,
+  ChartCandlestick,
   ChevronDown,
   Search,
   SlidersHorizontal,
@@ -255,6 +257,8 @@ const sheets = ['概览', '图表', '建筑'] as const
 export type AssetSheet = (typeof sheets)[number]
 export function AssetPanel({
   q,
+  compact: compactCard,
+  openChart,
   tower,
   cap,
   ask,
@@ -276,6 +280,8 @@ export function AssetPanel({
   tools,
 }: {
   q: Quote
+  compact: boolean
+  openChart: () => void
   tower: Tower
   cap: boolean
   ask: () => void
@@ -316,18 +322,32 @@ export function AssetPanel({
     if (next) allowDetails(true)
     expand(next)
   }
-  useEffect(() => {
-    if (!expanded && detailsReady) return
+  // Don't fold an active detail tab or a form when a user rotates the
+  // device, changes window size or opens a keyboard. An explicitly closed
+  // panel stays closed while moving between compact layouts.
+  const wasCard = useRef(compactCard && matchMedia('(max-width: 800px)').matches)
+  useLayoutEffect(() => {
     const narrow = matchMedia('(max-width: 800px)')
-    const reset = () => {
+    const resize = () => {
+      const next = compactCard && narrow.matches
+      const entering = next && !wasCard.current
+      wasCard.current = next
       if (!narrow.matches) {
         expand(false)
         allowDetails(true)
+      } else if (
+        entering &&
+        (sheet !== '概览' ||
+          panel.current?.querySelector('#asset-content :focus, #asset-content details[open]'))
+      ) {
+        allowDetails(true)
+        expand(true)
       }
     }
-    narrow.addEventListener('change', reset)
-    return () => narrow.removeEventListener('change', reset)
-  }, [expanded, detailsReady])
+    narrow.addEventListener('change', resize)
+    resize()
+    return () => narrow.removeEventListener('change', resize)
+  }, [compactCard, sheet])
   function resizePanel(next: boolean) {
     panel.current?.scrollTo({ top: 0 })
     toggle.current?.focus({ preventScroll: true })
@@ -414,47 +434,60 @@ export function AssetPanel({
           </div>
         </div>
       </div>
-      {phoneBuild && !expanded && (
+      {compactCard && !expanded && (
         <Summary q={q} frozen={frozen} change={change} missing={unavailable} pair={closePair} />
       )}
-      <div className="asset-tabs" role="tablist" aria-label="详情页面">
-        {sheets.map((label, i) => (
+      <div className="asset-sheet-nav">
+        <div className="asset-tabs" role="tablist" aria-label="详情页面">
+          {sheets.map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              id={'asset-tab-' + i}
+              role="tab"
+              aria-selected={sheet === label}
+              aria-controls="asset-content"
+              tabIndex={sheet === label ? 0 : -1}
+              onClick={() => {
+                setSheet(label)
+                if (!expanded && matchMedia('(max-width: 800px)').matches) setExpanded(true)
+                panel.current?.scrollTo({ top: 0 })
+              }}
+              onKeyDown={(e) => {
+                const next =
+                  e.key === 'ArrowRight'
+                    ? (i + 1) % 3
+                    : e.key === 'ArrowLeft'
+                      ? (i + 2) % 3
+                      : e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? 2
+                          : undefined
+                if (next === undefined) return
+                e.preventDefault()
+                e.stopPropagation()
+                panel.current?.querySelector<HTMLButtonElement>('#asset-tab-' + next)?.focus()
+                setSheet(sheets[next])
+                if (compactCard && !expanded && matchMedia('(max-width: 800px)').matches)
+                  setExpanded(true)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {compactCard && !expanded && !frozen && (
           <button
-            key={label}
             type="button"
-            id={'asset-tab-' + i}
-            role="tab"
-            aria-selected={sheet === label}
-            aria-controls="asset-content"
-            tabIndex={sheet === label ? 0 : -1}
-            onClick={() => {
-              setSheet(label)
-              if (!expanded && matchMedia('(max-width: 800px)').matches) setExpanded(true)
-              panel.current?.scrollTo({ top: 0 })
-            }}
-            onKeyDown={(e) => {
-              const next =
-                e.key === 'ArrowRight'
-                  ? (i + 1) % 3
-                  : e.key === 'ArrowLeft'
-                    ? (i + 2) % 3
-                    : e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? 2
-                        : undefined
-              if (next === undefined) return
-              e.preventDefault()
-              e.stopPropagation()
-              panel.current?.querySelector<HTMLButtonElement>('#asset-tab-' + next)?.focus()
-              setSheet(sheets[next])
-              if (phoneBuild && !expanded && matchMedia('(max-width: 800px)').matches)
-                setExpanded(true)
-            }}
+            className="summary-chart"
+            aria-label="专业 K 线"
+            title="专业 K 线与分时"
+            onClick={openChart}
           >
-            {label}
+            <ChartCandlestick size={15} aria-hidden />K 线
           </button>
-        ))}
+        )}
       </div>
       {!detailsReady ? (
         <div id="asset-content" hidden />
