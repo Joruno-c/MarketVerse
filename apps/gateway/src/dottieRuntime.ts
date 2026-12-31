@@ -276,7 +276,7 @@ export function nativeCompletionJob(
   // jobs share the machine with the renderer. Leave a slot free when possible,
   // avoid workers spinning at barriers, and skip auto-fitting this CPU model.
   // Keep both phases on the same thread budget, without changing prompt bytes,
-  // batch boundaries, cache precision, context, sampling or the weight layout.
+  // batch boundaries, cache precision, context or the weight layout.
   const slots = cpuSlots ?? availableParallelism()
   const threads = String(Number.isSafeInteger(slots) ? Math.max(1, Math.min(4, slots - 1)) : 1)
   job.args.push(
@@ -291,6 +291,10 @@ export function nativeCompletionJob(
     '--fit',
     'off',
   )
+  // b13000 resolves a zero temperature by choosing the top allowed token.
+  // Keep the original JSON grammar and the entire question. No non-zero
+  // temperature or nucleus-sampling request can take this shortcut.
+  if (input.temperature === 0 && input.top_p === 1) job.args.push('--samplers', 'temperature')
   job.env.VECLIB_MAXIMUM_THREADS = threads
   return job
 }

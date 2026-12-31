@@ -35,6 +35,7 @@ import {
   intelPollJob,
   intelLoadBlocks,
   intelLoadJob,
+  samplerControl,
   intelPromptBlocks,
   intelPromptJob,
   intelThreadBlocks,
@@ -489,6 +490,13 @@ test('Intel 载入与采样只改变两个实验参数，保留完整文件、�
   ]) {
     assert.throws(() => intelLoadJob({ ...base, args: [...base.args, arg, '0'] }, 'greedy'))
   }
+  const actual = intelLoadJob(base, 'greedy')
+  assert.deepEqual(samplerControl(actual), base)
+  assert.deepEqual(actual.args.slice(-2), ['--samplers', 'temperature'])
+  assert.throws(() => samplerControl(base))
+  assert.throws(() =>
+    samplerControl({ ...actual, args: [...actual.args, '--samplers', 'temperature'] }),
+  )
   assert.throws(() => intelLoadJob(base, 'invalid'))
   assert.throws(() =>
     intelLoadJob({ ...base, args: base.args.map((v) => (v === '0' ? '0.8' : v)) }, 'greedy'),
@@ -680,10 +688,15 @@ test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒�
       '0',
       '--fit',
       'off',
+      '--samplers',
+      'temperature',
     ],
     env: { VECLIB_MAXIMUM_THREADS: limit },
   }
   assert.equal(intelThreadPolicy(baseline, candidate).threads, Number(limit))
+  assert.throws(() =>
+    intelThreadPolicy(baseline, { ...candidate, args: candidate.args.slice(0, -2) }),
+  )
   assert.throws(() => intelThreadPolicy(baseline, baseline))
   assert.throws(() => intelThreadPolicy(baseline, { ...candidate, stdin: 'altered' }))
   assert.throws(() => intelThreadPolicy(baseline, { ...candidate, args: candidate.args.slice(1) }))

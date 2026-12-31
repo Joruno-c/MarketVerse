@@ -170,10 +170,12 @@ export function intelThreadPolicy(previous, current) {
     '0',
     '--fit',
     'off',
+    '--samplers',
+    'temperature',
   ])
   assert.deepEqual(previous.env, {})
   assert.deepEqual(current.env, { VECLIB_MAXIMUM_THREADS: budget })
-  return { slots, threads: Number(budget), poll: 0, autoFit: false }
+  return { slots, threads: Number(budget), poll: 0, autoFit: false, sampling: 'temperature' }
 }
 
 // A balanced Williams design puts each policy in each slot once, with
@@ -375,7 +377,15 @@ export function intelPollJob(job, mode) {
 }
 
 // A separate 2x2 trial on the pinned Intel binary. A full copy of the
-// weights can consume more memory. Nothing here selects the shipping policy.
+// weights can consume more memory. Keep the historical 'current' control
+// unchanged for longitudinal comparisons. The shipped job must be exactly
+// the greedy arm, including the original grammar and prompt.
+export function samplerControl(job) {
+  assert.deepEqual(job.args.slice(-2), ['--samplers', 'temperature'])
+  const base = { ...job, args: job.args.slice(0, -2) }
+  assert.deepEqual(intelLoadJob(base, 'greedy'), job)
+  return base
+}
 const loadModes = ['current', 'readWeights', 'readGreedy', 'greedy']
 export const intelLoadBlocks = intelBlocks.map((order) =>
   order.map((name) => loadModes[intelBlocks[0].indexOf(name)]),
@@ -1026,7 +1036,7 @@ async function compareNative() {
       ...modelStartup,
       completion: (file, input) => {
         const job = modelStartup.completion(file, input)
-        if (loadStudy) return intelLoadJob(job, mode)
+        if (loadStudy) return intelLoadJob(samplerControl(job), mode)
         if (pollStudy) return intelPollJob(job, mode)
         if (promptStudy) return intelPromptJob(job, mode)
         if (threadStudy) return intelThreadJob(job, mode)

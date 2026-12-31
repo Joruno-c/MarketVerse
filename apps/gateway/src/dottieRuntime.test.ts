@@ -290,7 +290,7 @@ it('小内存 Apple 芯片新模型关闭 Metal 注册，不改变问题、约�
   }
 })
 
-it('Intel Mac 轻量模型仅限制单次推理线程与忙等，不缩短提示或改变精度和批次', () => {
+it('Intel Mac 轻量模型只在零温度下精简采样器，不缩短提示或改变精度和批次', () => {
   const request = {
     question: '看看分时均价和相邻变化',
     market: [
@@ -331,12 +331,28 @@ it('Intel Mac 轻量模型仅限制单次推理线程与忙等，不缩短提示
           '0',
           '--fit',
           'off',
+          '--samplers',
+          'temperature',
         ],
         env: { VECLIB_MAXIMUM_THREADS: String(limit) },
       })
       expect(job.args).toEqual(expect.arrayContaining(['--offline', '--no-warmup']))
       expect(job.args).not.toContain('--no-repack')
     }
+  }
+  for (const change of [{ temperature: 0.1 }, { top_p: 0.9 }]) {
+    const other = nativeCompletionJob(
+      file,
+      { ...prompt, ...change },
+      'darwin',
+      'x64',
+      8 * gb,
+      tiny,
+      4,
+    )
+    expect(other.args).not.toContain('--samplers')
+    expect(other.args).toContain('--threads')
+    expect(other.stdin).toEqual(completionJob(file, prompt, true).stdin)
   }
   expect(lightIntelMac('darwin', 'x64', tiny)).toBe(true)
   for (const platform of ['linux', 'win32'] as const) {
