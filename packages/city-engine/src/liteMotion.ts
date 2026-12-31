@@ -1,3 +1,40 @@
+import type { CityProps } from './City'
+
+// Use CSS pixels for framing and hit-testing. Only the backing store changes
+// when a gesture ends. Keep a small, stable budget for the selected company
+// even as its price changes, without resampling on every quote.
+export function drawingScale(
+  p: Pick<
+    CityProps,
+    | 'high'
+    | 'adaptive'
+    | 'soloPortrait'
+    | 'focusSelected'
+    | 'ensureFirstPaint'
+    | 'photo'
+    | 'capture'
+  >,
+  count: number,
+  quick: boolean,
+  pixels: number,
+  density: number,
+) {
+  if (p.soloPortrait && !quick && count === 1) return Math.min(density || 1, 1.6)
+  if (p.high) return Math.min(density || 1, 1.4)
+  if (
+    quick ||
+    !p.adaptive ||
+    !p.focusSelected ||
+    !p.ensureFirstPaint ||
+    p.photo ||
+    p.capture ||
+    !count ||
+    count > 96
+  )
+    return 0.7
+  return Math.max(0.7, Math.min(density || 1, 1.25, Math.sqrt(350000 / Math.max(1, pixels))))
+}
+
 // Use the time between frames as well as JavaScript time. Canvas can defer
 // rasterisation until after requestAnimationFrame returns. Timings that
 // straddle a pause, camera stop or photo must never lower the next frame.

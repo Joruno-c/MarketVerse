@@ -439,6 +439,62 @@ async function blankFirstFrame() {
   await page.close()
   log('手机初次像素读取中断和空白后重绘，持续空白不报成功，三次后停止，重开保留数据')
 }
+async function changingFirstFrame() {
+  const { page, city, calls, streams } = await open(390, 844, false, true)
+  await page.addInitScript(() => {
+    window.readyMarkets = []
+    window.checkedSurfaces = 0
+    window.replacedSurface = false
+    const original = window.CanvasRenderingContext2D.prototype.getImageData
+    window.CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+      if (this.canvas.closest('[data-testid="city"]') && args[2] === 128 && args[3] === 1) {
+        window.checkedSurfaces++
+        if (window.localStorage.getItem('restricted') === '1') {
+          throw new window.DOMException('read disabled', 'SecurityError')
+        }
+      }
+      return original.apply(this, args)
+    }
+    new window.MutationObserver(() => {
+      const root = document.querySelector('[data-testid="city"]')
+      if (!root) return
+      if (root.dataset.ready === 'true') window.readyMarkets.push(root.dataset.paintedMarket)
+      if (
+        !window.replacedSurface &&
+        root.dataset.surface === 'pending' &&
+        window.localStorage.getItem('restricted') !== '1'
+      ) {
+        window.replacedSurface = true
+        document.querySelector('[data-testid="market-HK"]').click()
+      }
+    }).observe(document, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['data-ready', 'data-surface'],
+    })
+  })
+  await page.reload()
+  await expect(city).toHaveAttribute('data-painted-market', 'HK')
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(city).toHaveAttribute('data-surface', 'drawn')
+  const read = () =>
+    page.evaluate(() => [
+      window.checkedSurfaces,
+      window.replacedSurface,
+      Array.from(new Set(window.readyMarkets)),
+    ])
+  assert.deepEqual(await read(), [1, true, ['HK']])
+  await page.evaluate(() => window.localStorage.setItem('restricted', '1'))
+  await page.reload()
+  await expect(city).toHaveAttribute('data-surface', 'restricted')
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await page.waitForTimeout(300)
+  assert.equal((await read())[0], 1)
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('首张画面提交后切换市场，不采纳旧画面。系统禁读时保留绘制并停止探测')
+}
 async function lateFrame() {
   const { page, city } = await open(402, 874, true, true)
   const first = await page.evaluate(() => {
@@ -516,7 +572,9 @@ async function switchTracing() {
   assert.equal(trace.ok, true, trace.phase)
   assert(trace.pixelCheck.readMs >= 0 && trace.pixelCheck.shades >= 20)
   assert.equal(trace.pixelCheck.strips, 8)
-  assert.deepEqual(trace.surface, { state: 'drawn', retries: 0 })
+  assert.equal(trace.surface.state, 'drawn')
+  assert.equal(trace.surface.retries, 0)
+  assert(trace.surface.readMs >= 0 && trace.surface.queueMs >= 0)
   assert.deepEqual(trace.frame, [
     trace.pixelCheck.width,
     trace.pixelCheck.height,
@@ -858,6 +916,25 @@ async function practice() {
   ]) {
     await page.setViewportSize({ width, height })
     await expect(snap).toBeInViewport({ ratio: 1 })
+    // Both a narrow desk and a tall phone should retain a readable facade.
+    // Compare the real backing store with its CSS box after the resize.
+    await expect
+      .poll(() =>
+        city
+          .locator('canvas')
+          .first()
+          .evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            return (
+              el.width >= box.width - 1 &&
+              el.height >= box.height - 1 &&
+              el.width * el.height <= 352000 &&
+              box.width > 100 &&
+              box.height > 100
+            )
+          }),
+      )
+      .toBe(true)
     assert(
       await panel
         .getByTestId('asset-symbol')
@@ -1397,6 +1474,7 @@ try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
   await blankFirstFrame()
+  await changingFirstFrame()
   await ordinaryImage()
   await recoverCanvas()
   await switchWithoutFrames()

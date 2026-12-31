@@ -7,7 +7,7 @@ import { Navigation, command } from './liteControls'
 import { cameraHint } from './cameraKeys'
 import { Facades } from './liteFacades'
 import { studySilhouettes } from './studyDepth'
-import { MotionBudget } from './liteMotion'
+import { drawingScale, MotionBudget } from './liteMotion'
 import { firstSurface } from './firstSurface'
 import { canRest, RestClock } from './liteRest'
 import { projection, visible, type Aerial, type Visible } from './liteProjection'
@@ -420,11 +420,7 @@ export function mount(
     if (!p.adaptive || p.photo || p.capture || p.dividend) refine = false
     const limit = quick ? budget.width : 1580
     const ratio = Math.min(
-      p.soloPortrait && !quick && targets.length === 1
-        ? Math.min(devicePixelRatio || 1, 1.6)
-        : p.high
-          ? Math.min(devicePixelRatio || 1, 1.4)
-          : 0.7,
+      drawingScale(p, targets.length, quick, width * height, devicePixelRatio),
       limit / Math.max(width, height),
       Math.sqrt((quick ? 580000 : 1600000) / (width * height)),
     )
@@ -494,7 +490,7 @@ export function mount(
       canvas.height = h
       labelsKey = ''
     }
-    let stats, progress: number | undefined
+    let stats: ReturnType<typeof traffic> | undefined, progress: number | undefined
     {
       const brief = quick || !!recovery || (moving && targets.length > 96)
       const f = projection(w, h, state, nav.eye, brief, width)
@@ -618,84 +614,117 @@ export function mount(
     const row = frame.byId.get(p.selected)
     const info = root.dataset
     if (p.ensureFirstPaint && !number) {
-      const surface = firstSurface(ctx)
-      info.surface = surface
-      if (surface === 'waiting') {
-        // No ready signal, storage notification or accepted frame for a
-        // black first paint. Rebuild both cached layers before trying again.
-        info.ready = info.settled = 'false'
-        root.setAttribute('aria-busy', 'true')
-        cancelLaunch()
-        cancelAnimationFrame(ticket)
-        ticket = last = 0
-        frame.resetClock()
-        clear()
-        const wait = delays[backingMisses++]
-        if (wait === undefined) {
-          info.surface = 'unavailable'
-          root.removeAttribute('aria-busy')
-          return
-        }
-        info.repaintAttempts = String(backingMisses)
-        backingTask = window.setTimeout(() => {
+      // Give the compositor a turn before reading the first pixels. A
+      // synchronous read inside the draw can stall the very presentation we
+      // are checking. Leave the ready marker unset until the read succeeds.
+      const submitted = p
+      const queuedAt = performance.now()
+      info.surface = 'pending'
+      backingTask = window.setTimeout(
+        () => {
           backingTask = undefined
           if (disposed || document.hidden || lost.size) return
-          for (const layer of layers) layer.width = 1
-          redraw()
-        }, wait)
-        return
-      }
-      if (info.repaintAttempts) root.removeAttribute('aria-busy')
-      resumeBacking()
-    }
-    root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
-    if (p.ensureFirstPaint && (!number || repaintView)) {
-      // Only bounded local diagnostics. No stock, account, or opaque view IDs.
-      info.paintedMarket = ['US', 'HK', 'CN', 'CRYPTO'].includes(p.scene) ? p.scene : 'other'
-      info.marketDrawMs = String(Math.round(performance.now() - start))
-      info.marketDrawPath = fallback ? 'timer' : 'frame'
-      if (timing?.length === 3) info.marketDrawStages = timing.join(',')
-      else delete info.marketDrawStages
-    }
-    if (repaintView) {
-      root.removeAttribute('aria-busy')
-      repaintView = false
-    }
-    info.ready = 'true'
-    info.camera = signature
-    const settled = !moving && !interacting && !recovery && retract === 1
-    info.settled = String(settled)
-    if (settled) p.settlement?.current?.()
-    if (old.length) info.departingHeight = targets[frame.rows.length].height.toFixed(5)
-    else if (info.departingHeight) delete info.departingHeight
-    info.drawnHeight = row?.height.toFixed(5) ?? ''
-    info.drawnBusy = row?.busy?.toFixed(5) ?? ''
-    info.drawnLuxury = row?.luxury?.toFixed(5) ?? ''
-    info.drawnGrade = row?.grade?.toFixed(5) ?? ''
-    info.clock = seconds.toFixed(3)
-    info.vehicles = String(stats?.vehicles ?? 0)
-    info.pedestrians = String(stats?.pedestrians ?? 0)
-    info.entrances = String(stats?.entrances ?? 0)
-    info.dividend = progress === undefined ? 'idle' : 'playing'
-    if (progress !== undefined) info.progress = progress.toFixed(4)
-    else if (info.progress) delete info.progress
-    info.frames = String(++number)
-    budget.sample(quick && lastQuick, elapsed, performance.now() - start)
-    lastQuick = quick
-    if (
-      running &&
-      settled &&
-      !nav.drop &&
-      stats &&
-      !stats.vehicles &&
-      !stats.pedestrians &&
-      canRest(nav.view)
-    ) {
-      rest.wait(now, seconds, nav.view.scale, redraw)
+          const readAt = performance.now()
+          const surface = firstSurface(ctx)
+          info.surfaceQueueMs = String(Math.round(readAt - queuedAt))
+          info.surfaceReadMs = String(Math.round(performance.now() - readAt))
+          info.surface = surface
+          if (surface === 'waiting') {
+            // No ready signal, storage notification or accepted frame for a
+            // black first paint. Rebuild both cached layers before trying again.
+            info.ready = info.settled = 'false'
+            root.setAttribute('aria-busy', 'true')
+            cancelLaunch()
+            cancelAnimationFrame(ticket)
+            ticket = last = 0
+            frame.resetClock()
+            clear()
+            const wait = delays[backingMisses++]
+            if (wait === undefined) {
+              info.surface = 'unavailable'
+              root.removeAttribute('aria-busy')
+              return
+            }
+            info.repaintAttempts = String(backingMisses)
+            backingTask = window.setTimeout(() => {
+              backingTask = undefined
+              if (disposed || document.hidden || lost.size) return
+              for (const layer of layers) layer.width = 1
+              redraw()
+            }, wait)
+            return
+          }
+          if (info.repaintAttempts) root.removeAttribute('aria-busy')
+          resumeBacking()
+
+          // A move, resize, or quote may have arrived while this frame was
+          // pending. A market change cancels the task in update().
+          if (
+            submitted.towers !== p.towers ||
+            submitted.reduced !== p.reduced ||
+            departureTrack(submitted) !== departureTrack(p)
+          ) {
+            frame.retarget(p.scene, p.towers, !!p.personal, p.reduced, departureTrack(p))
+          }
+          acceptFrame()
+          if (force) redraw()
+        },
+        fallback ? 16 : 0,
+      )
       return
     }
-    if (running || interacting || moving || recovery || retract < 1 || progress !== undefined)
-      schedule()
+    acceptFrame()
+    function acceptFrame() {
+      root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
+      if (p.ensureFirstPaint && (!number || repaintView)) {
+        // Only bounded local diagnostics. No stock, account, or opaque view IDs.
+        info.paintedMarket = ['US', 'HK', 'CN', 'CRYPTO'].includes(p.scene) ? p.scene : 'other'
+        info.marketDrawMs = String(Math.round(performance.now() - start))
+        info.marketDrawPath = fallback ? 'timer' : 'frame'
+        if (timing?.length === 3) info.marketDrawStages = timing.join(',')
+        else delete info.marketDrawStages
+      }
+      if (repaintView) {
+        root.removeAttribute('aria-busy')
+        repaintView = false
+      }
+      info.ready = 'true'
+      info.camera = signature
+      const settled = !moving && !interacting && !recovery && retract === 1
+      info.settled = String(settled)
+      if (settled) p.settlement?.current?.()
+      if (old.length) info.departingHeight = targets[frame.rows.length].height.toFixed(5)
+      else if (info.departingHeight) delete info.departingHeight
+      info.drawnHeight = row?.height.toFixed(5) ?? ''
+      info.drawnBusy = row?.busy?.toFixed(5) ?? ''
+      info.drawnLuxury = row?.luxury?.toFixed(5) ?? ''
+      info.drawnGrade = row?.grade?.toFixed(5) ?? ''
+      info.clock = seconds.toFixed(3)
+      info.vehicles = String(stats?.vehicles ?? 0)
+      info.pedestrians = String(stats?.pedestrians ?? 0)
+      info.entrances = String(stats?.entrances ?? 0)
+      info.dividend = progress === undefined ? 'idle' : 'playing'
+      if (progress !== undefined) info.progress = progress.toFixed(4)
+      else if (info.progress) delete info.progress
+      info.frames = String(++number)
+      budget.sample(quick && lastQuick, elapsed, performance.now() - start)
+      lastQuick = quick
+      if (
+        running &&
+        settled &&
+        !nav.drop &&
+        stats &&
+        !stats.vehicles &&
+        !stats.pedestrians &&
+        nav.view &&
+        canRest(nav.view)
+      ) {
+        rest.wait(now, seconds, nav.view.scale, redraw)
+        return
+      }
+      if (running || interacting || moving || recovery || retract < 1 || progress !== undefined)
+        schedule()
+    }
   }
   const census = () => {
     root.dataset.inView = String(nav.rows.length)

@@ -6,11 +6,45 @@ import { gardenGrounds, gardenSite } from './gardens'
 import { gardenAxes, half } from './gardenPaint'
 import { pitch } from './layout'
 import { Facades } from './liteFacades'
-import { MotionBudget } from './liteMotion'
+import { MotionBudget, drawingScale } from './liteMotion'
 import { projection, home, visible } from './liteProjection'
 import { InstancedMesh, OrthographicCamera } from 'three'
 import { createStreets } from './streets'
 import { TowerMotion } from './towerMotion'
+
+const phone = { high: false, adaptive: true, focusSelected: true, ensureFirstPaint: true }
+it('手机聚焦单个公司时补足静止画面，切换视角时继续使用拖动预算', () => {
+  for (const pixels of [320 * 365, 390 * 626, 480 * 235, 844 * 354, 1000 * 600]) {
+    const scale = drawingScale(phone, 48, false, pixels, 3)
+    expect(scale).toBeGreaterThan(0.7)
+    expect(scale).toBeLessThanOrEqual(1.25)
+    expect(scale * scale * pixels).toBeLessThanOrEqual(350000.001)
+    expect(drawingScale(phone, 48, true, pixels, 3)).toBe(0.7)
+  }
+  expect(drawingScale(phone, 48, false, 250000, 1)).toBe(1)
+  expect(drawingScale(phone, 48, false, 250000, 0)).toBe(1)
+  expect(drawingScale(phone, 48, false, 1000000, 3)).toBe(0.7)
+})
+it('无焦点、大街区、省电设置、导出和非手机视图都保留原来的预算', () => {
+  for (const override of [
+    { adaptive: false },
+    { focusSelected: false },
+    { ensureFirstPaint: false },
+    { photo: true },
+  ])
+    expect(drawingScale({ ...phone, ...override }, 48, false, 250000, 3)).toBe(0.7)
+  for (const count of [0, 97, 500]) expect(drawingScale(phone, count, false, 250000, 3)).toBe(0.7)
+  expect(drawingScale({ ...phone, high: true }, 48, false, 250000, 3)).toBe(1.4)
+  expect(
+    drawingScale(
+      { ...phone, soloPortrait: { x: 0.5, y: 0.5, width: 1, height: 0.6 } },
+      1,
+      false,
+      250000,
+      3,
+    ),
+  ).toBe(1.6)
+})
 
 function context() {
   let commands = 0
