@@ -99,6 +99,10 @@
 
 开发者可用 `pnpm lab:phone` 打开[离线手机检查](PERFORMANCE.md#运行离线手机检查)。选择快速检查，能核对美股、港股、A 股和加密城市的全城、聚焦与缩放。选择十分钟轮测，能查看各市场的运动帧间隔，保存本机报告。该工具只随源码提供，不在日常浏览中记录数据。
 
+### 复测首次布局与冷启动
+
+[9d243a34](https://github.com/Joruno-c/MarketVerse/commit/9d243a34c264833a401b089fd788a8e348156380) 在 iOS 窗口可见并取得有尺寸的布局后加载城市。两台 Intel 运行器模拟 iPhone SE 第三代，[第一次](https://github.com/Joruno-c/MarketVerse/actions/runs/53025405978/job/164188579239)和[独立复测](https://github.com/Joruno-c/MarketVerse/actions/runs/53027161110/job/164194418385)均通过首次安装、保留资料升级和独立启动。未注入测试脚本的构建都在第 1 次系统截图中通过，计时分别为 27.830 和 71.285 秒。[Apple 芯片上的 iPhone 16 Pro](https://github.com/Joruno-c/MarketVerse/actions/runs/53025535941/job/164189029461)也一次通过，计时为 12.607 秒。该计时包括模拟器命令调度和截图，仍有明显波动。不能据此推断真机速度或签名状态。
+
 ## 从源码构建
 
 使用仓库指定的 Node 和 pnpm 版本，在仓库根目录运行。构建过程不需要个人行情密钥。

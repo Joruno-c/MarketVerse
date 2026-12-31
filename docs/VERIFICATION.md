@@ -2,6 +2,15 @@
 
 [查看主分支最新跨平台检查](https://github.com/Joruno-c/MarketVerse/actions/workflows/ci.yml)。下文按验证日期保留当时的本地结果。托管检查使用临时用户目录，无法覆盖真实桌面的首次下载和签名提示。
 
+## 12 月 31 日第二次盘中检查与向导看楼
+
+以下记录对应 [9d243a34](https://github.com/Joruno-c/MarketVerse/commit/9d243a34c264833a401b089fd788a8e348156380)，在缩短当前市场的读取间隔之前测得。
+
+- Windows 独立构建通过 2,164 项 Vitest 和 94 项 Node 测试。重建手机资源后按市场、公司和挂牌、日夜检查 6,000 张缩略图。1,507 个挂牌的日景像素摘要各不相同。未用像素计数替代真人盲测。手机资源的离线浏览器测试在 320、390 和 568 像素视口，从操作索引找到目标、打开屋顶、返回提问再核对 AAPL 模拟报价。未触发对外行情请求。
+- 19:27:42 至 19:35:37 UTC 使用本机 Finnhub 个人授权，3 轮主动重订、18 组完整分钟量一致，差异 0 股。190 次前台目标更新的 P95 为 1,755 毫秒。17 个来源时差非负，222 个为负，不能用该样本估算网络耗时。
+- [公开源检查](https://github.com/Joruno-c/MarketVerse/actions/runs/53025612740/job/164189292763)中，Kraken 重连后有 48 个订阅确认和 48 份初始快照，28 个交易对在窗口内由成交触发更新。ETH 在 19:31 UTC 的完整分钟量与独立 OHLC 接口一致。前台 100 次目标更新的 P95 为 1,148 毫秒。港股在本机进行协议回放，240 条目标变化的 P95 为 473 毫秒，完整实盘交易日仍为 0/10。
+- [常规平台检查](https://github.com/Joruno-c/MarketVerse/actions/runs/53025405978)包含 Windows x64、Linux x64、两种 Mac、Android 36 模拟器与 Intel Mac 上的 iPhone SE 模拟器。另见 [iPhone 复查](MOBILE.md#复测首次布局与冷启动)和 [Intel 单线程实验](DOTTIE.md#intel-mac-单线程生成对照)。
+
 ## 12 月 31 日美股复查与四市场移动端
 
 [候选提交 bf3a5108](https://github.com/Joruno-c/MarketVerse/commit/bf3a510834da08e2e5634df0f59d33280ce04192)在纽约 12 月 31 日开市时复查，以下证据只覆盖该提交。客户端安装包、资料和公开提交不携带个人授权或原始个人行情。
