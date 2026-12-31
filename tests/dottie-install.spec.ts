@@ -439,6 +439,45 @@ test('Intel Mac 记住提前校验的开关，先画城市，再发空请求，�
   expect(calls).toEqual([])
 })
 
+test('Intel Mac 先在后台打开、再显示城市也能提前校验，切换标签不重复启动', async ({ page }) => {
+  const calls: string[] = []
+  await page.addInitScript(() => {
+    localStorage.setItem('marketverse.dottie.verify-on-start.1', 'on')
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+  })
+  await page.route('**/api/dottie/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    calls.push(path)
+    expect(await page.evaluate(() => document.hidden)).toBe(false)
+    await expect(page.getByTestId('city')).toHaveAttribute('data-ready', 'true')
+    if (path === '/api/dottie/status')
+      return route.fulfill({
+        json: { installed: true, model: fastModel, busy: false, earlyCheck: true },
+      })
+    expect(path).toBe('/api/dottie/check')
+    expect(request.postData()).toBe('{}')
+    return route.fulfill({ json: { checked: true, elapsedMs: 1580 } })
+  })
+  const visibility = (hidden: boolean) =>
+    page.evaluate((flag) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: flag })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await page.goto('/?renderer=cpu')
+  await expect(page.getByTestId('city')).toBeAttached()
+  expect(calls).toEqual([])
+  await visibility(false)
+  await expect.poll(() => calls.join(',')).toBe('/api/dottie/status,/api/dottie/check')
+  await visibility(true)
+  await visibility(false)
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  )
+  await expect(page.getByTestId('dottie')).toHaveCount(0)
+  expect(calls).toEqual(['/api/dottie/status', '/api/dottie/check'])
+})
+
 test('提前校验只在本机权限仍匹配时启动，拒绝异常设置、不可用模型和安装入口', async ({ page }) => {
   const calls: string[] = []
   const key = 'marketverse.dottie.verify-on-start.1'

@@ -94,37 +94,64 @@ async function background(signal: AbortSignal) {
   }
 }
 
-// Give the chart and first city frame priority. Do no work in a background
-// tab, outside the loopback desktop, or without the user's explicit choice.
+// Wait for the first city frame, including when a tab opens in the
+// background. The opt-in status read still happens at most once. Stop
+// observing the page as soon as it starts or its bounded window closes.
 export function scheduleStartupCheck() {
-  if (attempted || document.hidden || !rememberedCheck()) return
+  if (attempted || !rememberedCheck()) return
   const controller = new AbortController()
-  const stopAt = performance.now() + 12000
-  let frame = 0,
-    idle: number | undefined,
-    timer: number | undefined
-  function start() {
-    if (controller.signal.aborted || attempted || document.hidden || !rememberedCheck()) return
-    // Errors are recoverable. The normal panel and inference checks remain mandatory.
-    void background(controller.signal).catch(() => {})
-  }
-  function ready() {
-    if (document.hidden || attempted || performance.now() > stopAt) return
-    if (!document.querySelector('.city[data-ready="true"]')) {
-      timer = window.setTimeout(ready, 120)
-      return
-    }
-    frame = requestAnimationFrame(() => {
-      if (typeof window.requestIdleCallback === 'function')
-        idle = window.requestIdleCallback(start, { timeout: 1500 })
-      else timer = window.setTimeout(start, 200)
-    })
-  }
-  ready()
-  return () => {
-    controller.abort()
-    window.clearTimeout(timer)
+  let frame = 0
+  let idle: number | undefined, timer: number | undefined, stop: number | undefined
+  const ready = () => !!document.querySelector('.city[data-ready="true"]')
+  const city = new MutationObserver(() => {
+    if (ready()) onPaint()
+  })
+
+  function suspend() {
+    city.disconnect()
     window.cancelAnimationFrame(frame)
     if (idle !== undefined) window.cancelIdleCallback(idle)
+    window.clearTimeout(timer)
+    idle = timer = undefined
+  }
+  function finish() {
+    suspend()
+    window.clearTimeout(stop)
+    document.removeEventListener('visibilitychange', watch)
+  }
+  function start() {
+    if (document.hidden) return
+    finish()
+    if (controller.signal.aborted || attempted || !rememberedCheck() || !ready()) return
+    void background(controller.signal).catch(() => {})
+  }
+  function onPaint() {
+    city.disconnect()
+    frame = requestAnimationFrame(() => {
+      if (document.hidden || attempted || controller.signal.aborted) return
+      if (typeof window.requestIdleCallback === 'function')
+        idle = window.requestIdleCallback(start, { timeout: 300 })
+      else timer = window.setTimeout(start, 120)
+    })
+  }
+  function watch() {
+    suspend()
+    if (controller.signal.aborted || attempted || !rememberedCheck()) return finish()
+    if (document.hidden) return
+    stop ??= window.setTimeout(finish, 12000)
+    if (ready()) onPaint()
+    else
+      city.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-ready'],
+      })
+  }
+  document.addEventListener('visibilitychange', watch)
+  watch()
+  return () => {
+    controller.abort()
+    finish()
   }
 }

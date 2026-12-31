@@ -51,8 +51,26 @@ export async function measureFirstAnswer(page, trial, started, chartReading, tim
     if (response.url() === origin + '/api/dottie/check') checkResponse = response
   })
   const button = (name) => page.getByRole('button', { name, exact: true })
+  // Extra installed-app trial only. Browser visibility is synthetic and
+  // reported separately from all eight unmodified launch measurements.
+  if (trial.visibilityProbe) {
+    await page.addInitScript(() => {
+      Object.defineProperty(globalThis.document, 'hidden', { value: true, configurable: true })
+    })
+  }
   const readyAt = async () => {
     await page.goto(origin + '/?renderer=cpu', { waitUntil: 'domcontentloaded' })
+    if (trial.visibilityProbe) {
+      await page.getByTestId('city').waitFor({ state: 'attached' })
+      await wait(500)
+      assert.deepEqual(calls, [], '后台加载不应读取模型')
+      await page.evaluate(() => {
+        const d = globalThis.document
+        Reflect.deleteProperty(d, 'hidden')
+        if (d.hidden) throw Error('模拟切回失败')
+        d.dispatchEvent(new globalThis.Event('visibilitychange'))
+      })
+    }
     await page.locator('.city[data-ready="true"]').waitFor()
     return performance.now()
   }
@@ -126,7 +144,8 @@ export async function measureRestarts(reopen, chartReading, timings) {
   const records = []
   let reference
   try {
-    for (const trial of launchPairs()) {
+    const resumed = { enabled: true, browseMs: 3000, visibilityProbe: true }
+    for (const trial of [...launchPairs(), resumed]) {
       const page = await browser.newPage({
         reducedMotion: 'reduce',
         locale: 'zh-CN',
@@ -148,8 +167,13 @@ export async function measureRestarts(reopen, chartReading, timings) {
           )
           reference ??= { asked, answer }
           assert.deepEqual({ asked, answer }, reference, '同一演示行情的提问、答案或引用改变')
-          records.push(result)
-          log('DOTTIE_INTEL_DESKTOP', JSON.stringify(result))
+          if (trial.visibilityProbe) {
+            assert(result.beforePanel, '恢复可见后没有在打开面板前校验模型')
+            log('DOTTIE_INTEL_VISIBILITY_PROBE', JSON.stringify(result))
+          } else {
+            records.push(result)
+            log('DOTTIE_INTEL_DESKTOP', JSON.stringify(result))
+          }
         })
       } finally {
         await page.close()
