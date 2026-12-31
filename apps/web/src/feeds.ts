@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedName, Market, FxSnapshot } from '@marketverse/shared'
 import { observeAdjustedDaily, withAdjustedDaily } from './ChartData'
 import { receiveMarket } from './marketRefresh'
-import { activeUntil, nextLocalRead } from './feedCadence'
+import { StreamActivity, nextLocalRead } from './feedCadence'
 import { gatewayRead, phoneBuild } from './phone/runtime'
 import {
   FeedError,
@@ -66,6 +66,7 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
     let busy = false
     let completed = 0
     let activeThrough = 0
+    const activity = new StreamActivity()
     // Keep a slower background cadence for watch alerts. On return, resume
     // from the last completion without bypassing the vendor's Retry-After.
     function plan() {
@@ -95,11 +96,13 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
         const next = readMarket(market, data, now)
         live = !!next.stream
         if (live && !phoneBuild)
-          activeThrough = activeUntil(next.diagnostics, now, performance.now() - started)
+          activeThrough = activity.read(next.rows, now, performance.now() - started)
+        else activity.clear()
         schedule.current = { at: 0, auto: live }
         setState((prev) => receiveMarket(prev, next, now))
       } catch (error) {
         if (ctrl.signal.aborted) return
+        activity.clear()
         const failure = error instanceof FeedError ? error : new FeedError('gateway')
         const stream =
           market === 'CRYPTO' ||

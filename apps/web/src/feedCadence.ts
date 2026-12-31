@@ -1,19 +1,51 @@
-import type { Diagnostics } from './growth/latency'
+import type { Quote } from '@marketverse/shared'
 
-// The timestamps below belong to the loopback gateway and the page. Source
-// timestamps can be ahead of this machine, and do not measure local activity.
 export const fastReadMs = 600
 export const normalReadMs = 1200
 const backgroundMs = 10_000
+const burstMs = 3 * normalReadMs
 
-// Only a validated update for a displayed live price can enable fast reads.
-// Never extend the window simply because the same snapshot was read again.
-export function activeUntil(diagnostics: Diagnostics | undefined, now: number, duration: number) {
-  if (!diagnostics || !Number.isFinite(duration) || duration < 0 || duration > 250) return 0
-  let latest = 0
-  for (const { receivedAtMs: at } of diagnostics.updates)
-    if (at >= diagnostics.startedAtMs && at <= now && at > latest) latest = at
-  return latest && latest + normalReadMs * 3 > now ? latest + normalReadMs * 3 : 0
+type Seen = { source: string; time: number; until: number }
+
+// One polling loop per market. A quicker next read requires a second,
+// newer live quote for the same listing from the same source. Keep no
+// history, diagnostic session or server metadata in the ordinary path.
+export class StreamActivity {
+  private last = new Map<string, Seen>()
+  clear() {
+    this.last.clear()
+  }
+  read(rows: readonly Quote[], now: number, duration: number) {
+    if (
+      !Number.isFinite(duration) ||
+      duration < 0 ||
+      duration > 250 ||
+      !Number.isSafeInteger(now)
+    ) {
+      this.clear()
+      return 0
+    }
+    const next = new Map<string, Seen>()
+    let active = 0
+    for (const row of rows) {
+      if (row.mode !== 'live' || (row.marketStatus && row.marketStatus !== 'Open')) continue
+      const time = Date.parse(row.timestamp)
+      // A recently advancing source may lead the local clock slightly.
+      // A replay or a future-dated message cannot extend the local window.
+      if (!Number.isFinite(time) || time < now - 15000 || time > now + 5000) continue
+      const prior = this.last.get(row.id)
+      let until = 0
+      if (prior && prior.source === row.source) {
+        if (time < prior.time) continue
+        if (time > prior.time) until = now + burstMs
+        else if (prior.until > now && prior.until <= now + burstMs) until = prior.until
+      }
+      next.set(row.id, { source: row.source, time, until })
+      active = Math.max(active, until)
+    }
+    this.last = next
+    return active
+  }
 }
 
 // Always plan from the last finished request, even through a visibility or
