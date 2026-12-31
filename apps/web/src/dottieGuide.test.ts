@@ -199,3 +199,31 @@ test('多股查价与多股对比分开，引导不打开模拟行情或组合',
   expect(reply.text).toContain('5 分钟')
   expect(reply.text).toContain('共用每日条数')
 })
+
+test('给出转屏和模型预读指引，不吞掉正常分析或替用户改配置', () => {
+  for (const question of [
+    '怎么横屏看图？',
+    '手机怎么放大 K 线？',
+    '分时图怎么转屏？',
+    '怎样逐根看图',
+  ]) {
+    expect(matchTopic(question)).toBe('plotControls')
+    expect(operationTopic(question)).toBe('plotControls')
+  }
+  expect(explain('plotControls', context).text).toContain('End')
+  for (const question of [
+    'Dottie 首次回答慢怎么办',
+    'Intel Mac 怎么提前校验模型',
+    '本地模型怎么预读',
+  ]) {
+    expect(matchTopic(question)).toBe('firstAnswer')
+    expect(operationTopic(question)).toBe('firstAnswer')
+  }
+  expect(explain('firstAnswer', context).text).toContain('默认关闭')
+  expect(explain('firstAnswer', context).link).toBeUndefined()
+  expect(matchTopic('第一次怎么用 Dottie')).toBe('start')
+  expect(operationTopic('不要提前校验模型')).toBeUndefined()
+  expect(operationTopic('横屏看图，分析前一根 K 线的涨跌')).toBeUndefined()
+  expect(operationTopic('模型首次回答的成交量对不对？')).toBeUndefined()
+  expect(matchTopic('怎么放大看楼顶')).toBe('closeup')
+})

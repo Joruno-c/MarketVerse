@@ -25,6 +25,10 @@ it('操作索引包含全部向导主题，支持标题和同义词，不把 Mac
     ['粘贴股票代码', 'groupQuote'],
     ['多股对比', 'compare'],
     ['卡顿', 'settings'],
+    ['横屏', 'plotControls'],
+    ['逐根', 'plotControls'],
+    ['提前校验', 'firstAnswer'],
+    ['Intel', 'firstAnswer'],
     ['导入', 'portfolio'],
     ['分享', 'privacy'],
     ['收益怎么预测', 'safety'],
@@ -32,7 +36,7 @@ it('操作索引包含全部向导主题，支持标题和同义词，不把 Mac
   ])
     expect(find(word), word).toEqual([key])
   expect(find('未编入的功能名称')).toEqual([])
-  expect(find('设备')).toEqual(['backup', 'install'])
+  expect(find('设备')).toEqual(['backup', 'install', 'firstAnswer'])
   expect(find('城市与视角')).toEqual([
     'landmarks',
     'closeup',

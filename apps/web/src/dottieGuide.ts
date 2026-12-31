@@ -55,6 +55,14 @@ const intents = [
     /市场时钟|交易(?:时间|时段|日历)|全天交易|收市竞价|盘前盘后|开闭市|半日(?:市|交易)|提前(?:收市|收盘)|随机收市|(?:午间|中午)?休市|(?:午休|开市|复市|开盘|收市|收盘)(?:时[间段]|几点|了吗|了么|了没|了嘛|没|吗|了[？?]?$)|(?:几点(?:钟)?|什么时候|何时|多久|还要等多长时间|现在|已经|何时会|还有多长时间|多会儿)(?:会|才|可以|能|就|还|在|开始|停止|正常|下午|重新){0,3}(?:开盘|开市|收盘|收市|交易|复市|午休)(?!价|量|明细|数据|记录)|(?:市场|[美港a]股|港交所|沪市|深市|加密|现在|比特币)(?:现在|目前|今天|此刻|还|仍然|是否|有没有|在|是|正在|正常|全天){0,5}(?:交易中|交易(?:吗|么|嘛|[?？]|$)|[开收]市|[开收]盘(?!价))/,
   ],
   ['focus', /半透明|恢复全城|取消聚焦|遮挡|看清.*楼|聚焦|挡住/],
+  [
+    'firstAnswer',
+    /提前(?:检查|校验|核验)(?:模型|权重)|(?:模型|dottie|ai).{0,10}(?:第一次回答|首次回答|首答|冷启动|载入慢|回答慢|预读|预热|提前校验|提速)|(?:首次回答|第一次回答|首答).{0,8}(?:慢|时间|提速|等|稳定)/,
+  ],
+  [
+    'plotControls',
+    /(?:横屏|转屏|竖屏|逐根|逐点).{0,10}(?:看图|怎么看|k线|分时|图表|读图|选点)|(?:k线|分时|图表|看图).{0,8}(?:横屏|竖屏|转屏|放大|缩放|逐点|逐根|方向键|选日期)|(?:放大|缩放|平移|横过来).{0,5}(?:k线|分时图|图表)/,
+  ],
   ['settings', /卡顿|掉帧|流畅|不流畅|轻量|画质|关.*动效|减少动效|显示设置|反转.*颜色|颜色.*反转/],
   ['assistant', /安装.*(?:模型|dottie)|本地模型|本机模型|ai解读|本机核对|怎么问你|操作索引/],
   [
@@ -106,6 +114,8 @@ export const topics: Record<Topic, string> = {
   focus: '其他大楼挡住了怎么办？',
   settings: '画面卡顿怎么调？',
   assistant: '怎么用 AI 解读？',
+  firstAnswer: 'Dottie 首次回答慢怎么办？',
+  plotControls: '横屏怎么逐根看图？',
   table: '怎么找一只股票？',
   groupQuote: '怎么一次查几只股票？',
   chart: '怎么看 K 线？',
@@ -157,8 +167,15 @@ export function operationTopic(input: string) {
     )
   )
     return
+  const help = matchTopic(question)
   if (
-    matchTopic(question) === 'hours' &&
+    (help === 'firstAnswer' || help === 'plotControls') &&
+    !/价格|涨跌|持仓|成交量|比较|复盘|收益|市值/.test(question) &&
+    /怎么|如何|怎样|能否|哪里|慢|提前校验/.test(question)
+  )
+    return help
+  if (
+    help === 'hours' &&
     !/涨跌|涨了|跌了|价格|价差|成交量|市值|收益|仓位|持仓|组合|比较|复盘|为何上涨/.test(question)
   )
     return 'hours'
@@ -193,7 +210,13 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
   const status: Answer['link'] = c.real ? ['status', '检查行情来源'] : ['help', '查看连接说明']
   const missing = c.frozen || (!quote && c.error)
   const warning = '这里没有可用的新报价。先检查连接或选择有报价的资产。旧报价只用于保留楼的位置。'
-  if ((topic === 'chart' || topic === 'intraday') && !missing && c.q) {
+  if (
+    (topic === 'chart' ||
+      topic === 'intraday' ||
+      (topic === 'plotControls' && method === 'reference')) &&
+    !missing &&
+    c.q
+  ) {
     if (method === 'reference')
       return {
         text: (worldHistoryNotice(c.q) ?? '当前只有参考价。') + '请在行情表改选有同源历史的证券。',
@@ -256,6 +279,20 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         text: '在「显示设置」里试试轻量模式，打开「移动时自适应分辨率」。需要更安静的画面，可以减少动效。切换显示方式不会改写持仓。',
         link: ['settings', '打开显示设置'],
         related: ['camera', 'focus'],
+      }
+    case 'firstAnswer':
+      return {
+        text: phoneBuild
+          ? '手机的「本机核对」按行情逐项核对，不加载大模型。请先确认选中的证券和图表周期。桌面端的「AI 解读」才会使用另行安装的模型。'
+          : '用 Intel Mac 的 0.6B 模型时，在「AI 解读」勾选「下次打开行情后提前校验模型」。下次会在首屏显示后读取约 660 MB，默认关闭。可以直接提问。未显示开关时可以先用「本机核对」查看数据，不用等模型。',
+        related: ['assistant', 'settings'],
+      }
+    case 'plotControls':
+      if (missing) return { text: warning, link: status, related: ['feed', 'table'] }
+      return {
+        text: '打开专业图表，横屏时右侧显示选中时点，底部是可见范围的日期或时间。向下滑到图表下面，用左右箭头逐点看，点「全部」恢复范围。电脑也可以点选图表后按方向键，按 End 回到末点。',
+        link: method === 'session' ? ['intraday', '打开分时图'] : ['chart', '打开专业图表'],
+        related: ['chart', 'intraday'],
       }
     case 'assistant':
       return {

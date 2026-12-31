@@ -5,10 +5,10 @@ const sections = [
     '市场与数据',
     ['start', 'table', 'groupQuote', 'feed', 'hours', 'hkStream', 'heat', 'flow', 'compare'],
   ],
-  ['个股与提醒', ['chart', 'intraday', 'watch', 'assistant']],
+  ['个股与提醒', ['chart', 'intraday', 'plotControls', 'watch', 'assistant']],
   ['城市与视角', ['landmarks', 'closeup', 'street', 'building', 'focus', 'camera', 'settings']],
   ['个人城市', ['portfolio', 'replay', 'backup', 'privacy', 'safety']],
-  ['设备', ['install']],
+  ['设备', ['install', 'firstAnswer']],
 ] as const
 
 // These are search synonyms, not financial intent rules. Typing never
@@ -28,6 +28,8 @@ const hints: Record<Topic, string> = {
   chart: 'K线 走势 日线 技术指标 周线 专业K线 蜡烛 成交量 MA MACD RSI 图表',
   intraday: '分时图 日内 分钟 走势 空白',
   watch: '自选股 盯盘 监控 提醒 星标 收藏 关注',
+  firstAnswer: '首答 首次回答 提前校验 模型校验 英特尔 Intel 预读 预热 等待',
+  plotControls: '横屏 竖屏 逐点 逐根 选日期 转屏 读图',
   assistant: 'Dottie AI解读 操作索引 本地大模型 一键安装 本机核对',
   landmarks: '三地市值500 地标 大楼 企业 总部 原型 造型 双造型 单造型 建筑图鉴 实景取材 街区',
   closeup: '建筑特写 模型特写 放大 屋顶 俯看 基座 立面 楼体标识',
