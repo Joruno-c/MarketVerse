@@ -11,6 +11,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { priceTicks, smallChart, windowTicks } from './plotWindow'
 import type { Quote } from '@marketverse/shared'
 import {
   sampleTime,
@@ -78,7 +79,14 @@ export function makePlot(
   { candles, zone, reverse, overlay, subplot, select, previous }: Config,
 ) {
   const when = (time: Time) => sampleTime(Number(time), zone)
-  const chart = createChart(element, {
+  const compact = matchMedia(smallChart)
+  const mount = document.createElement('div')
+  mount.className = 'pc-mount'
+  const axis = document.createElement('div')
+  axis.className = 'pc-axis'
+  axis.setAttribute('aria-hidden', 'true')
+  element.append(mount, axis)
+  const chart = createChart(mount, {
     autoSize: true,
     layout: {
       background: { type: ColorType.Solid, color: 'transparent' },
@@ -92,8 +100,10 @@ export function makePlot(
       horzLines: { color: '#213247', style: LineStyle.Dashed },
     },
     timeScale: {
+      visible: !compact.matches,
       fixLeftEdge: true,
       fixRightEdge: true,
+      lockVisibleTimeRangeOnResize: true,
       minBarSpacing: 0.2,
       borderColor: '#283750',
       timeVisible: !!zone,
@@ -110,7 +120,11 @@ export function makePlot(
       horzLine: { color: '#91a8c7', labelBackgroundColor: '#33577c' },
       vertLine: { color: '#91a8c7', labelBackgroundColor: '#33577c' },
     },
-    rightPriceScale: { borderColor: '#263850', scaleMargins: { top: 0.1, bottom: 0.1 } },
+    rightPriceScale: {
+      entireTextOnly: true,
+      borderColor: '#263850',
+      scaleMargins: { top: 0.1, bottom: 0.1 },
+    },
     handleScroll: { vertTouchDrag: false },
   })
   const up = reverse ? '#ff667e' : '#2bdbad'
@@ -120,9 +134,17 @@ export function makePlot(
     priceFormat: { type: 'custom' as const, formatter: formatPrice, minMove: 1e-10 },
     priceLineStyle: LineStyle.Dashed,
   }
+  let rows: Analysis[] = []
+  const mainSeries = {
+    ...options,
+    priceFormat: {
+      ...options.priceFormat,
+      tickmarksFormatter: (prices: number[]) => priceTicks(prices, rows.at(-1)?.value, formatPrice),
+    },
+  }
   const candlestick = candles
     ? chart.addSeries(CandlestickSeries, {
-        ...options,
+        ...mainSeries,
         upColor: up,
         downColor: down,
         wickUpColor: up,
@@ -132,7 +154,7 @@ export function makePlot(
     : null
   const line = !candles
     ? chart.addSeries(AreaSeries, {
-        ...options,
+        ...mainSeries,
         lineColor: '#52acff',
         lineWidth: 2,
         topColor: 'rgba(52,147,255,0.36)',
@@ -186,10 +208,27 @@ export function makePlot(
     chart.panes()[0].setStretchFactor(3.1)
     chart.panes()[1].setStretchFactor(1)
   }
-  let rows: Analysis[] = []
   let keyboard = previous?.keyboard
   let paint = 0
+  // When a dialog opens underneath a stationary mouse the browser emits
+  // mouseenter. Keep the latest bar (or the user's prior keyboard choice)
+  // until they actually move over, press on, or touch the plot.
+  let pointing = false
+  const engage = () => {
+    pointing = true
+  }
+  const disengage = () => {
+    pointing = false
+  }
+  element.addEventListener('pointermove', engage, true)
+  element.addEventListener('pointerdown', engage, true)
+  element.addEventListener('pointerleave', disengage)
   chart.subscribeCrosshairMove((e) => {
+    if (e.point && e.sourceEvent && !pointing) {
+      if (keyboard !== undefined) drawCursor()
+      else chart.clearCrosshairPosition()
+      return
+    }
     // Repainting after a pan or a tick reprojects the *old* cursor position.
     // Only an actual user gesture should override a keyboard selection.
     if (keyboard !== undefined && !e.sourceEvent) return
@@ -199,8 +238,50 @@ export function makePlot(
   })
   const scale = chart.timeScale()
   let view = previous?.range
+  let tickFrame = 0
+  function updateTicks() {
+    if (!compact.matches || tickFrame) return
+    tickFrame = requestAnimationFrame(() => {
+      tickFrame = 0
+      const range = scale.getVisibleLogicalRange()
+      if (!range || !compact.matches) return axis.replaceChildren()
+      const width = chart.paneSize().width
+      const ticks = windowTicks(rows.length, range.from, range.to, width)
+      let count = 0
+      let right = 0
+      const coordinate = (index: number) => scale.timeToCoordinate(stamp(rows[index].time))
+      const lastX = ticks.length ? coordinate(ticks[ticks.length - 1]) : null
+      const labelLeft = (x: number) => Math.max(0, Math.min(width - 70, Math.round(x - 35)))
+      const lastLeft = lastX === null ? width : labelLeft(lastX)
+      for (const i of ticks) {
+        const x = coordinate(i)
+        if (x === null) continue
+        const left = labelLeft(x)
+        if (left < right || (i !== ticks[ticks.length - 1] && left + 72 > lastLeft)) continue
+        const node =
+          (axis.children[count] as HTMLTimeElement | undefined) ?? document.createElement('time')
+        const date = when(stamp(rows[i].time))
+        const label = zone ? date.slice(11) : date
+        if (node.textContent !== label) node.textContent = label
+        node.style.left = left + 'px'
+        if (!node.parentNode) axis.append(node)
+        right = left + 72
+        count++
+      }
+      while (axis.children.length > count) axis.lastElementChild!.remove()
+    })
+  }
+  function resize() {
+    scale.applyOptions({ visible: !compact.matches })
+    if (!compact.matches) axis.replaceChildren()
+    else updateTicks()
+  }
+  compact.addEventListener('change', resize)
+  const size = new ResizeObserver(updateTicks)
+  size.observe(mount)
   scale.subscribeVisibleLogicalRangeChange((range) => {
     if (range && range.to > range.from && element.clientWidth) view = range
+    updateTicks()
   })
   function drawCursor() {
     cancelAnimationFrame(paint)
@@ -215,6 +296,7 @@ export function makePlot(
     const point = rows[index]
     if (!point) return
     keyboard = index
+    disengage()
     const range = scale.getVisibleLogicalRange()
     if (range && (index < range.from || index > range.to)) {
       const width = range.to - range.from
@@ -239,6 +321,7 @@ export function makePlot(
   function update(next: Analysis[]) {
     const reset = !rows.length
     rows = next
+    updateTicks()
     candlestick?.setData(rows.map((p) => ({ ...p.bar!, time: stamp(p.time) })))
     line?.setData(rows.map((p) => ({ time: stamp(p.time), value: p.value })))
     histogram?.setData(
@@ -275,8 +358,16 @@ export function makePlot(
     update,
     snapshot: (): PlotView | undefined => view && { range: view, keyboard },
     destroy: () => {
+      element.removeEventListener('pointermove', engage, true)
+      element.removeEventListener('pointerdown', engage, true)
+      element.removeEventListener('pointerleave', disengage)
+      compact.removeEventListener('change', resize)
+      size.disconnect()
       cancelAnimationFrame(paint)
       chart.remove()
+      cancelAnimationFrame(tickFrame)
+      mount.remove()
+      axis.remove()
     },
   }
 }

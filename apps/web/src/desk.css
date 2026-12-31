@@ -110,6 +110,12 @@
   width: 34px;
   height: 34px;
 }
+.desk-picker {
+  display: contents;
+}
+.desk-picker > span {
+  display: none;
+}
 .desk-asset select {
   min-width: 0;
   max-width: min(260px, 45%);
@@ -276,5 +282,288 @@
   }
   .asset-analysis svg {
     width: 13px;
+  }
+}
+
+/* On a phone, put the price, period, candle values and plot first.
+   Keep all indicator controls, freshness notes and cached-data actions in
+   the same scroll area. These selectors do not change charts in the atlas. */
+@media (max-width: 670px), (max-height: 510px) {
+  .modal:has(.analysis-desk[data-active='chart']) {
+    width: min(1024px, 98vw);
+    max-height: 96dvh;
+    overscroll-behavior: contain;
+  }
+  .modal:has(.analysis-desk[data-active='chart']) > .modal-inner {
+    padding: 0 9px 12px;
+  }
+  .modal:has(.analysis-desk[data-active='chart']) > .modal-inner > .panel-top {
+    padding: 4px 0;
+    gap: 5px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav {
+    margin: 0 0 6px;
+    padding: 2px;
+    gap: 1px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav button {
+    min-height: 34px;
+    padding: 4px 0;
+    gap: 4px;
+    flex-direction: row;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav button svg {
+    width: 14px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav button:has(b) svg {
+    display: none;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav b {
+    position: static;
+    padding: 1px 3px;
+  }
+  .analysis-desk[data-active='chart'] .desk-asset {
+    margin: 0 0 5px;
+    gap: 4px;
+  }
+  .analysis-desk[data-active='chart'] .desk-asset .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .analysis-desk[data-active='chart'] .desk-price {
+    gap: 2px 5px;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+  }
+  .analysis-desk .pc-root:has(.pc-canvas) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'period' 'source' 'ohlc' 'plot' 'legend' 'tools' 'indicators' 'refresh' 'note';
+    align-items: center;
+    row-gap: 4px;
+  }
+  .analysis-desk .pc-controls {
+    grid-area: period;
+  }
+  .analysis-desk .pc-period {
+    width: 100%;
+  }
+  .analysis-desk .pc-source {
+    margin: 0;
+    grid-area: source;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .analysis-desk .pc-ohlc {
+    grid-area: ohlc;
+    line-height: 1.45;
+    gap: 1px 9px;
+  }
+  .modal:has(.analysis-desk[data-active='chart']) .desk-mode {
+    max-width: 92px;
+    flex-shrink: 1;
+  }
+  .analysis-desk .pc-root:has(.pc-warning) .pc-canvas {
+    height: clamp(155px, calc(96dvh - 349px), 355px);
+  }
+  .analysis-desk .pc-canvas {
+    grid-area: plot;
+    height: clamp(194px, calc(96dvh - 300px), 355px);
+  }
+  .analysis-desk .pc-legend {
+    grid-area: legend;
+    margin: 0;
+    line-height: 1.6;
+    gap: 1px 9px;
+  }
+  .analysis-desk .pc-tools {
+    grid-area: tools;
+    margin: 0;
+  }
+  .analysis-desk .pc-indicators {
+    grid-area: indicators;
+    margin: 4px 0;
+  }
+  .analysis-desk .pc-warning {
+    margin-block: 2px;
+  }
+  .analysis-desk .pc-refresh {
+    font-size: 11px;
+    color: #acbfd5;
+    grid-area: refresh;
+  }
+  .analysis-desk .pc-note {
+    grid-area: note;
+  }
+  .analysis-desk .pc-period button {
+    min-height: 32px;
+    min-width: 0;
+    flex: 1;
+  }
+  .analysis-desk .pc-tools button,
+  .analysis-desk .pc-indicators button {
+    min-height: 34px;
+  }
+  .analysis-desk .pc-empty {
+    min-height: min(200px, 38dvh);
+    padding: 10px;
+  }
+}
+@media (min-width: 480px) and (max-height: 510px) {
+  .modal:has(.analysis-desk[data-active='chart']) > .modal-inner {
+    padding-inline: 7px;
+  }
+  .modal:has(.analysis-desk[data-active='chart']) .desk-mode {
+    margin-left: auto;
+  }
+  .analysis-desk[data-active='chart'] {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 7px;
+  }
+  .analysis-desk[data-active='chart'] > :not(.desk-nav) {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav {
+    grid-template-columns: 1fr;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 4px;
+    gap: 2px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav button {
+    flex-direction: column;
+    min-height: 42px;
+    position: relative;
+    gap: 1px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav small {
+    display: block;
+    font-size: 11px;
+  }
+  .analysis-desk[data-active='chart'] .desk-nav span,
+  .analysis-desk[data-active='chart'] .desk-locate span {
+    display: none;
+  }
+  .analysis-desk[data-active='chart'] .desk-asset {
+    display: grid;
+    grid-template-columns: 28px minmax(78px, 230px) 32px 32px minmax(167px, 1fr);
+    gap: 4px;
+  }
+  .analysis-desk .desk-picker[data-empty='false'] {
+    display: block;
+    position: relative;
+    min-width: 0;
+  }
+  .analysis-desk .desk-picker > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14px;
+    grid-template-rows: 15px 15px;
+    align-items: center;
+    padding: 1px 5px;
+    background: #14243a;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 15px;
+    color: #bdcfe7;
+  }
+  .analysis-desk .desk-picker b,
+  .analysis-desk .desk-picker > span > span {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .analysis-desk .desk-picker b {
+    font-size: 12px;
+    color: #eef6ff;
+  }
+  .analysis-desk .desk-picker > span svg {
+    grid-area: 1 / 2 / 3;
+  }
+  .analysis-desk .desk-picker:focus-within > span {
+    outline: 2px solid #67a7ff;
+    outline-offset: 2px;
+  }
+  .analysis-desk .desk-picker[data-empty='false'] select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .analysis-desk[data-active='chart'] .desk-asset select {
+    max-width: none;
+    width: 100%;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .analysis-desk[data-active='chart'] .desk-price {
+    width: auto;
+    min-width: 167px;
+    margin-left: auto;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: end;
+    text-align: right;
+  }
+  .analysis-desk[data-active='chart'] .desk-price > small {
+    grid-column: 1 / -1;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .analysis-desk[data-active='chart'] .desk-price strong {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .analysis-desk[data-active='chart'] .desk-price b {
+    font-size: 13px;
+  }
+  .analysis-desk .pc-root:has(.pc-canvas) {
+    grid-template-columns: minmax(0, 1fr) clamp(100px, 18vw, 142px);
+    grid-template-areas: 'period period' 'source source' 'plot ohlc' 'legend legend' 'tools tools' 'indicators indicators' 'status status' 'refresh refresh' 'note note';
+    gap: 3px 8px;
+  }
+  .analysis-desk .pc-root .pc-period {
+    padding: 1px;
+  }
+  .analysis-desk .pc-period button {
+    min-height: 30px;
+  }
+  .analysis-desk .pc-ohlc {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    align-self: stretch;
+    gap: 4px;
+    line-height: 1.4;
+    border-radius: 6px;
+    background: #101f33;
+    padding: 5px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .analysis-desk .pc-ohlc time {
+    color: #b4cce5;
+    font-size: 11px;
+  }
+  .analysis-desk .pc-ohlc > span {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .analysis-desk .pc-ohlc b {
+    margin-left: auto;
+  }
+  .analysis-desk .pc-root:has(.pc-warning) .pc-ohlc {
+    gap: 2px;
+    line-height: 1.28;
+  }
+  .analysis-desk .pc-root:has(.pc-warning) .pc-canvas {
+    height: clamp(112px, calc(96dvh - 195px), 310px);
+  }
+  .analysis-desk .pc-canvas {
+    height: clamp(147px, calc(96dvh - 158px), 330px);
   }
 }

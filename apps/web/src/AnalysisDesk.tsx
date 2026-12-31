@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import {
   BellRing,
   ChartCandlestick,
+  ChevronDown,
   ChartNoAxesCombined,
   LayoutGrid,
   ArrowLeftRight,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import { dateOnly, type Market, type Quote, type RealPoint } from '@marketverse/shared'
 import { BrandMark } from './Controls'
+import { stockDayTag } from './ChartData'
 import { money, pct, sign, usePrefs } from './state'
 import type { MonitorActions } from './useMonitor'
 import type { ChartFocus } from './dottieMarket'
@@ -82,7 +84,7 @@ export default function AnalysisDesk({
     observations: monitor.observations,
   }
   return (
-    <div className="analysis-desk" data-testid="analysis-desk">
+    <div className="analysis-desk" data-active={tab} data-testid="analysis-desk">
       <div className="desk-nav" role="group" aria-label="分析工具">
         {views.map(([key, title, short, Icon]) => (
           <button
@@ -111,22 +113,32 @@ export default function AnalysisDesk({
           {rows.length > 0 && (
             <div className="desk-asset">
               {q && <BrandMark q={q} />}
-              <select
-                aria-label="图表证券"
-                value={q?.id ?? ''}
-                onChange={(e) => select(e.target.value)}
-              >
-                {!q && (
-                  <option value="" disabled>
-                    原证券暂无报价，请重选
-                  </option>
+              <div className="desk-picker" data-empty={!q}>
+                {q && (
+                  <span aria-hidden="true">
+                    <b>{q.symbol}</b>
+                    <span>{q.name}</span>
+                    <ChevronDown size={14} />
+                  </span>
                 )}
-                {rows.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.symbol} · {row.name}
-                  </option>
-                ))}
-              </select>
+                <select
+                  title={q ? q.symbol + ' · ' + q.name : undefined}
+                  aria-label="图表证券"
+                  value={q?.id ?? ''}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {!q && (
+                    <option value="" disabled>
+                      原证券暂无报价，请重选
+                    </option>
+                  )}
+                  {rows.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.symbol} · {row.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               {q && (
                 <>
                   <button
@@ -160,7 +172,7 @@ export default function AnalysisDesk({
                           : q.source.startsWith('Tushare')
                             ? '日终'
                             : dateOnly(q.source)
-                              ? '交易日参考'
+                              ? (stockDayTag(q.source) ?? '交易日参考')
                               : '延迟'}{' '}
                       · {q.timestamp.slice(0, 10)}{' '}
                       {!dateOnly(q.source) &&

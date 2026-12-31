@@ -768,6 +768,30 @@ async function practice() {
   await expect(shortcut).toBeInViewport({ ratio: 1 })
   await shortcut.tap()
   await expect(page.getByLabel('图表证券')).toHaveValue(/:0700\.HK:/)
+  const plot = page.getByTestId('pro-plot')
+  const values = page.getByTestId('pro-values')
+  const axis = plot.locator('.pc-axis time')
+  await expect(plot).toBeInViewport({ ratio: 1 })
+  const end = await values.locator('time').innerText()
+  await expect(axis.last()).toHaveText(end)
+  const start = await axis.first().innerText()
+  assert.notEqual(start, end)
+  await plot.press('ArrowLeft')
+  const selected = await values.locator('time').innerText()
+  assert.notEqual(selected, end)
+  for (const [width, height] of [
+    [480, 320],
+    [320, 568],
+    [844, 390],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(plot).toBeInViewport({ ratio: 1 })
+    await expect(values).toBeInViewport({ ratio: 1 })
+    await expect(values.locator('time')).toHaveText(selected)
+    await expect(axis.first()).toHaveText(start)
+    await expect(axis.last()).toHaveText(end)
+  }
   await back()
   await expect(snap).toBeVisible()
   const resume = button('继续 Dottie 上手指引')
@@ -913,6 +937,19 @@ async function unverifiedClose() {
   const slider = chart.getByRole('slider', { name: 'MSFT 开高低收' })
   await expect(slider).toHaveAttribute('aria-valuemax', '2')
   await expect(slider).toHaveAttribute('aria-valuetext', /2026-12-16.*收 103\.00/)
+  const headline = page.locator('.analysis-desk .desk-price')
+  await expect(headline).toContainText('盘中参考')
+  await expect(headline).not.toContainText('00:00:00')
+  for (const [width, height] of [
+    [320, 568],
+    [480, 320],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(chart.locator('.pc-warning')).toBeInViewport({ ratio: 1 })
+    await expect(slider).toBeInViewport({ ratio: 1 })
+    await expect(slider.locator('.pc-axis time').last()).toHaveText('2026-12-16')
+  }
   await back()
   await button('收起行情').click()
   await button('Dottie').first().click()
@@ -972,6 +1009,9 @@ async function single(width, height, index, symbol, route, currency) {
   const slider = chart.getByRole('slider', { name: symbol + ' 开高低收' })
   await expect(slider).toHaveAttribute('aria-valuemax', '14')
   await expect(slider).toHaveAttribute('aria-valuetext', /开 105.*高 113.*低 95.*收 108\.62/)
+  await expect(page.locator('.analysis-desk .desk-price')).toContainText('日线参考')
+  await expect(page.locator('.analysis-desk .desk-price')).not.toContainText('00:00:00')
+  await expect(slider).toBeInViewport({ ratio: 1 })
   const quantity = chart.getByRole('button', { name: '成交量', exact: true })
   if (index === 2) await expect(quantity).toBeEnabled()
   else {

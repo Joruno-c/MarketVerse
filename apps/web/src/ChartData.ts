@@ -15,8 +15,12 @@ import { hkVendorFor, hkVendorTag, type HkVendor } from './hkQuotes'
 const nominal = 'AlphaDojo · 港股名义收市参考'
 const partialDay = 'AShareAPI · 盘中日线（仅日期）'
 const fullDay = 'AShareAPI · 交易日日线（仅日期）'
+export function stockDayTag(source: string) {
+  return source === partialDay ? '盘中参考' : source === fullDay ? '日线参考' : undefined
+}
+
 export function stockDaySource(source: string) {
-  return source === partialDay || source === fullDay
+  return stockDayTag(source) !== undefined
 }
 
 // Times are UTC midnights denoting exchange trading dates. Calendar gaps

@@ -128,6 +128,36 @@
   border-radius: 5px;
   overflow: hidden;
 }
+.pc-mount {
+  position: absolute;
+  inset: 0;
+}
+.pc-axis {
+  display: none;
+}
+@media (max-width: 670px), (max-height: 510px) {
+  .pc-mount {
+    bottom: 21px;
+  }
+  .pc-axis {
+    display: block;
+    position: absolute;
+    inset: auto 0 0;
+    height: 21px;
+    border-top: 1px solid #283750;
+    color: #aec4df;
+    font:
+      11px/20px system-ui,
+      sans-serif;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .pc-axis time {
+    position: absolute;
+    width: 70px;
+    text-align: center;
+  }
+}
 .pc-canvas:focus-visible {
   outline: 2px solid #67a7ff;
   outline-offset: 2px;

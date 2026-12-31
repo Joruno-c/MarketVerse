@@ -37,6 +37,7 @@ import {
   type Subplot,
 } from './proChartData'
 import { formatPrice, formatVolume, makePlot, traces, type PlotView } from './proChartPlot'
+import { smallChart } from './plotWindow'
 import './proChart.css'
 
 interface ChartProps {
@@ -348,6 +349,79 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
             : publicDays
               ? '复权口径未列 · 仅已结束交易日'
               : '未复权 · 按交易日期显示'
+  const [small, setSmall] = useState(
+    () => typeof matchMedia === 'function' && matchMedia(smallChart).matches,
+  )
+  useLayoutEffect(() => {
+    const media = matchMedia(smallChart)
+    const resize = () => setSmall(media.matches)
+    resize()
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
+  // Move the actual controls, not just their pixels. Keep the plot mounted
+  // when rotating, with the same keyboard selection and chart viewport.
+  const compact = small && show
+  const indicators = show && (
+    <div className="pc-indicators">
+      <div role="group" aria-label="主图指标">
+        {intraday ? (
+          <button type="button" aria-pressed={average} onClick={() => setAverage((v) => !v)}>
+            均价
+          </button>
+        ) : (
+          (['MA', 'BOLL'] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={overlay === key}
+              onClick={() => setOverlay(overlay === key ? '无' : key)}
+            >
+              {key}
+            </button>
+          ))
+        )}
+      </div>
+      <div role="group" aria-label="副图指标">
+        {(['成交量', 'MACD', 'RSI'] as const).map((key) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={activeSub === key}
+            disabled={(key === '成交量' && !haveVolume) || (key === 'RSI' && rows.length < 15)}
+            title={
+              key === 'RSI'
+                ? 'RSI14 至少需要 15 个样本'
+                : key === 'MACD'
+                  ? 'MACD 12, 26, 9'
+                  : '仅显示有成交量的样本'
+            }
+            onClick={() => setSubplot(subplot === key ? '无' : key)}
+          >
+            {key}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+  const refresh = !intraday && raw && (
+    <div className="pc-refresh">
+      <span>
+        {publicDays
+          ? '随查报价读取 · 缓存 15 分钟'
+          : q.worldQuote
+            ? '按交易日核验 · 页面缓存 1 小时'
+            : crypto
+              ? '缓存 1 分钟'
+              : '页面缓存 1 小时，网关缓存 24 小时'}
+        {!crypto && !q.worldQuote && !q.source.includes('公开样本') && ' · 更新可能消耗额度'}
+      </span>
+      <button type="button" disabled={busy} onClick={load}>
+        {busy ? '正在检查…' : '检查更新'}
+      </button>
+      <span role="status">{error ? error + '已保留上次结果。' : status}</span>
+    </div>
+  )
   return (
     <section className="pc-root" data-testid="pro-chart" aria-label={q.symbol + ' 专业图表'}>
       <div className="pc-controls">
@@ -358,72 +432,18 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
             </button>
           ))}
         </div>
-        {show && (
-          <div className="pc-indicators">
-            <div role="group" aria-label="主图指标">
-              {intraday ? (
-                <button type="button" aria-pressed={average} onClick={() => setAverage((v) => !v)}>
-                  均价
-                </button>
-              ) : (
-                (['MA', 'BOLL'] as const).map((key) => (
-                  <button
-                    type="button"
-                    key={key}
-                    aria-pressed={overlay === key}
-                    onClick={() => setOverlay(overlay === key ? '无' : key)}
-                  >
-                    {key}
-                  </button>
-                ))
-              )}
-            </div>
-            <div role="group" aria-label="副图指标">
-              {(['成交量', 'MACD', 'RSI'] as const).map((key) => (
-                <button
-                  type="button"
-                  key={key}
-                  aria-pressed={activeSub === key}
-                  disabled={
-                    (key === '成交量' && !haveVolume) || (key === 'RSI' && rows.length < 15)
-                  }
-                  title={
-                    key === 'RSI'
-                      ? 'RSI14 至少需要 15 个样本'
-                      : key === 'MACD'
-                        ? 'MACD 12, 26, 9'
-                        : '仅显示有成交量的样本'
-                  }
-                  onClick={() => setSubplot(subplot === key ? '无' : key)}
-                >
-                  {key}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {!compact && indicators}
       </div>
       <div className="pc-source">
-        <strong>{source}</strong> · {q.currency} · {note}
-        {historyStatus && <div className="text-amber-200">{historyStatus.note}</div>}
-        {!intraday && raw && (
-          <div className="pc-refresh">
-            <span>
-              {publicDays
-                ? '随查报价读取 · 缓存 15 分钟'
-                : q.worldQuote
-                  ? '按交易日核验 · 页面缓存 1 小时'
-                  : crypto
-                    ? '缓存 1 分钟'
-                    : '页面缓存 1 小时，网关缓存 24 小时'}
-              {!crypto && !q.worldQuote && !q.source.includes('公开样本') && ' · 更新可能消耗额度'}
-            </span>
-            <button type="button" disabled={busy} onClick={load}>
-              {busy ? '正在检查…' : '检查更新'}
-            </button>
-            <span role="status">{error ? error + '已保留上次结果。' : status}</span>
+        <span className="pc-origin">
+          <strong>{source}</strong> · {q.currency} · {note}
+        </span>
+        {historyStatus && (
+          <div className="pc-warning text-amber-200" role="status">
+            {historyStatus.note}
           </div>
         )}
+        {!compact && refresh}
       </div>
       {show ? (
         <>
@@ -436,6 +456,8 @@ function Panel({ q, observations, initialView, onChart }: ChartProps) {
             subplot={activeSub}
             report={report}
           />
+          {compact && indicators}
+          {compact && refresh}
           <div className="pc-note">
             {!intraday && !rows[0].bar && <p>缺少完整开高低收与成交量，仅显示收盘线。</p>}
             {!intraday && raw && rows[0].bar && bars && bars.length < raw.length && (
