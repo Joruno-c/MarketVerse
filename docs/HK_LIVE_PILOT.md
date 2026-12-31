@@ -64,13 +64,22 @@
 | [咕咕数据接口](https://www.gugudata.com/api/details/stockhkrealtime) | 购买前可预览响应结构 | 正式密钥需付费。快照中的累计成交量也不足以证明连续成交 |
 | [Tick Data 港股](https://www.tickdata.com/equity-data/hong-kong-equities) | 逐笔历史记录和分钟文件 | 未确认免费实时接入及本次五个柜台的完整推送权限 |
 
-12 月 31 日又核对了三种接口，没有申请付费服务。
+12 月 31 日又核对了四种接口，没有申请付费服务。
 
 | 来源 | 可查到的能力 | 验收决定 |
 | --- | --- | --- |
 | [Marketstack 接口问答](https://marketstack.com/faq) | 提供按次拉取的 REST 接口。供应商明确说明没有 WebSocket 或连续推送接口。 | 即使能轮询到新价格，仍不能证明两次拉取之间的每笔成交。 |
 | [Finage 股票行情](https://finage.co.uk/product/stocks) | 提供试用及双向报价推送。说明中列出场外交易、流动性提供商等数据来源，与交易所成交记录不能直接等同。 | 未核实香港挂牌的完整逐笔、盘中修正和可核对的分钟股数。 |
 | [Financial Modeling Prep 订阅范围](https://site.financialmodelingprep.com/developer/docs/pricing) | 免费档说明列出日终历史和参考信息，全球覆盖单列在收费方案中。 | 不能仅凭免费请求次数确认港股实时成交权限。 |
+| [阿里云港股云行情](https://help.aliyun.com/zh/cloudquotation/product-overview/description-of-cloudquotation-for-hkex) | 有实时成交产品。[计费规则](https://help.aliyun.com/zh/cloudquotation/product-overview/pricing-of-cloudquotation-for-hkex)包含基础费并按月申报终端使用量。 | 属于后付费服务，不开通。 |
+
+### 免费交易日数据与实盘试点分开验收
+
+2026 年 12 月 31 日半日市，在桌面浏览器载入手机端生产资源。香港时间 11 时 41 分使用 [4f98532](https://github.com/Joruno-c/MarketVerse/commit/4f985321af77ee6f491ec53a46ca4e58437506d5)，12 时 25 分使用 [ce848c8](https://github.com/Joruno-c/MarketVerse/commit/ce848c843cb6af8843e5c264c0664617e675ac92)。各向 AShareAPI 发送一次五股查询，复用当次响应检查本表的五个港元柜台。
+
+- 盘中五张报价卡均保留 12 月 31 日参考价，已完成日 K 各 29 根，截至 12 月 30 日。收市后五张卡均显示日线参考，各 30 根，截至 12 月 31 日。
+- 用图表的逐点读数逐根比较交易日与开高低收。两次合计 295 根、1,180 项价格均与各自响应按界面精度一致。Dottie 本机规则逐只复核最近两日的收盘与方向。在缺乏成交量单位证明时，不画量柱，也不回答放量或缩量。
+- 这里比较的是同一份响应与界面，仅确认交易日参考处理。上游未返回逐笔时刻和序列，不合成交易时间，不计入下表的实盘单元。
 
 本机只读取已获授权的行情，不会自动开户或代签协议。确认有合适的只读权限后，仍须核对以下各项。
 
