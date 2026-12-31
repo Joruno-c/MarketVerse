@@ -11,6 +11,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { formatPrice } from './chartPrice'
 import { priceTicks, smallChart, windowTicks } from './plotWindow'
 import type { Quote } from '@marketverse/shared'
 import {
@@ -42,17 +43,7 @@ export const traces: Record<Overlay | Subplot, [keyof Measures, string, string][
   无: [],
 }
 
-const price = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
-const precise = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 10,
-})
-export const formatPrice = (v?: number) => {
-  if (v === undefined || !Number.isFinite(v)) return '—'
-  if (!v || Math.abs(v) >= 1) return price.format(v)
-  if (Math.abs(v) < 1e-9) return v.toPrecision(4)
-  return precise.format(Number(v.toPrecision(6)))
-}
+export { formatPrice } from './chartPrice'
 const quantity = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 2 })
 export const formatVolume = (v?: number) =>
   v !== undefined ? (v > 0 && v < 0.01 ? v.toPrecision(3) : quantity.format(v)) : '—'

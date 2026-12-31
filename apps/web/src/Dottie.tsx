@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { steps, practiceRows, type Progress } from './firstSteps'
 import { BrandMark } from './Controls'
+import { CandleLesson } from './CandleLesson'
+import { practiceDay } from './candlePractice'
 import { offerDraft, sameView, type GuideDraft } from './guideDraft'
 import { guideMatches } from './guideIndex'
 import type { AnalysisContext } from './DottieAI'
@@ -170,6 +172,8 @@ function Tour(props: Props & { end: () => void }) {
   const [page, setPage] = useState(() => (props.step === 'closed' ? 0 : props.step))
   const stop = route[page]
   const practice = page === 0 && props.practice ? practiceRows(props, props.analysis.data) : []
+  const lesson =
+    page === 1 && stop.target === 'chart' ? practiceDay(props, props.analysis.data) : undefined
   const Icon = [TableProperties, ChartCandlestick, Landmark][page]
   const tower = stop.target === 'building' ? props.guideTower : undefined
   const editions = tower && buildingEditions(tower)
@@ -228,6 +232,8 @@ function Tour(props: Props & { end: () => void }) {
               ))}
             </div>
           </div>
+        ) : lesson && props.q ? (
+          <CandleLesson key={props.q.id} bar={lesson} q={props.q} />
         ) : tower && design && (design.bespoke || asset) ? (
           <>
             <div className="dt-portrait">

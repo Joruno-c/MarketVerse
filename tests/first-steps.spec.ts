@@ -587,8 +587,35 @@ test('Dottie 在模拟行情选择练习，四个入口都聚焦原挂牌，图�
     await expect(next).toBeInViewport({ ratio: 1 })
     await next.click()
     await expect(page.locator('.dt-tour-stop h3')).toContainText(symbol)
+    const lesson = page.locator('.dt-candle')
+    const corners = lesson.getByRole('button')
+    await expect(corners).toHaveCount(4)
+    await expect(lesson).toBeInViewport({ ratio: 1 })
+    await expect(btn('查看专业 K 线')).toBeInViewport({ ratio: 1 })
+    const day = await lesson.locator('h3 span').innerText()
+    expect(day).toMatch(/^模拟 · \d{4}-\d\d-\d\d$/)
+    const prices = await corners.locator('strong').allTextContents()
+    for (const [i, label] of ['开盘', '最高', '收盘', '最低'].entries()) {
+      const field = corners.nth(i)
+      await expect(field).toContainText(label)
+      await field.press('Space')
+      await expect(field).toHaveAttribute('aria-pressed', 'true')
+      await expect(lesson.getByRole('button', { pressed: true })).toHaveCount(1)
+      await expect(lesson.locator('p strong')).toContainText(label)
+      expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+    }
     await btn('查看专业 K 线').click()
     await expect(page.getByLabel('图表证券')).toHaveValue(new RegExp(':' + symbol + ':'))
+    const readout = page.getByTestId('pro-values')
+    await expect(readout.locator('time')).toHaveText(day.split(' · ')[1])
+    const [open, high, close, low] = prices
+    await expect(readout.locator('span b').first()).toHaveText(open)
+    expect((await readout.locator('span b').allTextContents()).slice(0, 4)).toEqual([
+      open,
+      high,
+      low,
+      close,
+    ])
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('asset-symbol')).toHaveText(symbol)
     if (symbol === 'BTC') {

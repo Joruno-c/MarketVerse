@@ -1155,8 +1155,36 @@ async function practice() {
   await expect(snap).toBeVisible()
   const resume = button('继续 Dottie 上手指引')
   await resume.tap()
+  const lesson = page.getByRole('group', { name: '选择要定位的价格，单位 HKD' })
+  await expect(lesson.getByRole('button')).toHaveCount(4)
+  for (const [w, h] of [
+    [320, 568],
+    [480, 320],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width: w, height: h })
+    await expect(lesson).toBeInViewport({ ratio: 1 })
+    await expect(button('查看专业 K 线')).toBeInViewport({ ratio: 1 })
+    const lowest = lesson.getByRole('button', { name: /最低/ })
+    await lowest.tap()
+    await expect(lowest).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.dt-candle p strong')).toContainText('最低价')
+    await lesson.getByRole('button', { name: /最高/ }).tap()
+    await expect(lowest).toHaveAttribute('aria-pressed', 'false')
+  }
+  const [openPrice, highPrice, closePrice, lowPrice] = await lesson
+    .locator('strong')
+    .allTextContents()
   await button('查看专业 K 线').tap()
   await expect(page.getByLabel('图表证券')).toHaveValue(/:0700\.HK:/)
+  await expect(values.locator('time')).toHaveText(end)
+  assert.deepEqual((await values.locator('span b').allTextContents()).slice(0, 4), [
+    openPrice,
+    highPrice,
+    lowPrice,
+    closePrice,
+  ])
   await back()
   await resume.tap()
   await expect(page.locator('.dt-portrait')).toContainText('0700.HK')
