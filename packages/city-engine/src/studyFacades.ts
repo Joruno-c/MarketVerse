@@ -1,5 +1,6 @@
 import { surfaces, type Piece } from './architecture'
 import { glazing } from './companyShapes'
+import { curtainMaterial, curtainWall } from './studyCurtain'
 import type { Brush, TowerKey } from './studyFinish'
 
 // These are details on the existing parts of each real-site model. Do not
@@ -12,6 +13,8 @@ export function facadeMaterial(t: TowerKey, p: Piece, skin: number) {
     if (skin === surfaces.solid && Math.min(w, d) > 1.8) return 'bankBase'
     return
   }
+  const curtain = curtainMaterial(t, p, skin)
+  if (curtain) return curtain
   if (!t.siteStudy) return
   switch (t.id) {
     case 'NASDAQ:stock:TSLA:USD':
@@ -322,6 +325,7 @@ export function facadeWall(b: Brush, m: Material, day: boolean, wide: number, he
     line(0, 0.012, 1, 0.012, trim, 3.4)
     return
   }
+  curtainWall(b, m, day, wide, height)
   if (m === 'cellVent') {
     rect(0, 0, 1, 1, day ? '#3f6974' : '#163348')
     for (let j = 1; j < 5; j++) line(0, j / 5, 1, j / 5, day ? '#9dc8c4' : '#49a9ae', 1)
