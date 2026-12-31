@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Buffer } from 'node:buffer'
+import { parseCapturedFrame } from './ci-frame.mjs'
 import { simulatorFor } from './simulator.mjs'
 
 const runtime = (v) => 'com.apple.CoreSimulator.SimRuntime.iOS-' + v
@@ -48,4 +50,56 @@ test('跳过过低版本、不可用设备、iPad、非 iOS 和缺少设备类�
   assert.throws(() => simulatorFor(bad, '18.5'), /可用 iPhone/)
   assert.throws(() => simulatorFor(setup('26-2'), '18beta'), /SDK/)
   assert.equal(simulatorFor({ ...bad, ...setup('17-5') }, '18.5').os, runtime('17-5'))
+})
+
+test('截图分析器只有进程超时才重读同一图片一次，错误与空画面均不放过', () => {
+  const png = Buffer.from('identical frame')
+  const values = {
+    width: 1206,
+    height: 2622,
+    shades: 622,
+    edges: 1646,
+    columns: 4,
+    dark: 4327,
+    visible: true,
+  }
+  const timeout = { error: { code: 'ETIMEDOUT', message: 'timeout' }, status: null }
+  const parsed = (data) => ({ status: 0, stdout: JSON.stringify(data) })
+  const calls = (...outputs) => {
+    let count = 0
+    const result = () =>
+      parseCapturedFrame(
+        png,
+        'classes',
+        (name, args, opts) => {
+          assert.equal(name, 'java')
+          assert(args.includes('CheckFrame'))
+          assert.equal(opts.input, png)
+          assert.equal(opts.timeout, 25000)
+          return outputs[count++]
+        },
+        () => {},
+      )
+    return { count: () => count, result }
+  }
+  const recovered = calls(timeout, parsed(values))
+  assert.deepEqual(recovered.result(), values)
+  assert.equal(recovered.count(), 2)
+  const blank = calls(parsed({ ...values, shades: 1, visible: false }), parsed(values))
+  assert.equal(blank.result().visible, false)
+  assert.equal(blank.count(), 1)
+  for (const error of [
+    { status: 1, stderr: 'failed' },
+    { status: 0, stdout: '{' },
+    parsed({ ...values, shades: 1 }),
+    parsed({ ...values, edges: null }),
+    { error: { code: 'ENOENT', message: 'missing' }, status: null },
+  ]) {
+    const bad = calls(error, parsed(values))
+    assert.throws(bad.result)
+    assert.equal(bad.count(), 1)
+  }
+  const slow = calls(timeout, timeout, parsed(values))
+  assert.throws(slow.result, /timeout/)
+  assert.equal(slow.count(), 2)
 })

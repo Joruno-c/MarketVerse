@@ -6,6 +6,59 @@ import { log } from 'node:console'
 import process from 'node:process'
 import { root, sha256 } from './web.mjs'
 
+// Retry only a launcher timeout, once, using the identical PNG in memory.
+// The simulator can be slow to start a JVM. A negative visibility check,
+// non-zero exit or malformed response must never be retried as a pass.
+export function parseCapturedFrame(frame, folder, run = spawnSync, report = log) {
+  if (frame.length > 32 * 1024 * 1024) throw Error('系统截图超出检查工具的大小上限')
+  const fingerprint = sha256(frame)
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (attempt === 2 && sha256(frame) !== fingerprint) throw Error('重试解析时系统截图已改变')
+    const result = run(
+      'java',
+      [
+        '-Djava.awt.headless=true',
+        '-Xmx128m',
+        '-XX:+UseSerialGC',
+        '-XX:TieredStopAtLevel=1',
+        '-cp',
+        folder,
+        'CheckFrame',
+      ],
+      {
+        input: frame,
+        timeout: 25000,
+        windowsHide: true,
+        encoding: 'utf8',
+      },
+    )
+    if (result.error?.code === 'ETIMEDOUT' && attempt === 1) {
+      report('系统截图解析器超时，使用原始图片再试一次', fingerprint)
+      continue
+    }
+    if (result.status !== 0 || result.error)
+      throw Error('系统截图解析失败 ' + (result.error?.message || result.stderr.slice(0, 320)))
+    const data = JSON.parse(result.stdout)
+    if (
+      typeof data?.visible !== 'boolean' ||
+      !['width', 'height', 'shades', 'edges', 'columns', 'dark'].every(
+        (k) => Number.isSafeInteger(data[k]) && data[k] >= 0,
+      ) ||
+      data.width < 280 ||
+      data.height < 480 ||
+      data.columns > 4 ||
+      data.shades > 4608 ||
+      data.edges > 4560 ||
+      data.dark > 4608 ||
+      data.visible !==
+        (data.shades >= 180 && data.edges >= 500 && data.columns >= 3 && data.dark >= 2048)
+    )
+      throw Error('截图统计与可见性不一致')
+    return data
+  }
+  throw Error('截图未完成解析')
+}
+
 // Compile before the emulator's cold start. Launching a fresh compiler for
 // every frame made the screenshot test contend with the WebView for memory.
 export function prepareFrameCheck() {
@@ -31,27 +84,7 @@ export function prepareFrameCheck() {
   return (frame) => {
     if (frame.length < 50000 || frame.toString('hex', 0, 8) !== '89504e470d0a1a0a') return false
     const start = Date.now()
-    const result = spawnSync(
-      'java',
-      [
-        '-Djava.awt.headless=true',
-        '-Xmx128m',
-        '-XX:+UseSerialGC',
-        '-XX:TieredStopAtLevel=1',
-        '-cp',
-        folder,
-        'CheckFrame',
-      ],
-      {
-        input: frame,
-        timeout: 25000,
-        windowsHide: true,
-        encoding: 'utf8',
-      },
-    )
-    if (result.status !== 0 || result.error)
-      throw Error('系统截图解析失败 ' + (result.error?.message || result.stderr.slice(0, 320)))
-    const data = JSON.parse(result.stdout)
+    const data = parseCapturedFrame(frame, folder)
     log(
       '系统截图 · 城市区域',
       JSON.stringify(data),
