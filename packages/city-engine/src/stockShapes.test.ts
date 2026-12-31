@@ -48,6 +48,18 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
     ['600519.SH', true, ['timber', 'tiles', 'lacquer', 'panel', 'court']],
     ['AAPL', false, ['canopy', 'garden', 'pool', 'campus']],
     ['0700.HK', false, ['copper']],
+    ['GOOG', false, ['scales']],
+    ['GOOGL', false, ['scales']],
+    ['AMZN', false, ['sphere']],
+    ['MSFT', true, ['boardwalk', 'porch']],
+    ['0005.HK', false, ['column', 'sling']],
+    ['HSBC', false, ['column', 'sling', 'mast']],
+    ['601318.SH', false, ['ribs', 'crown']],
+    ['2318.HK', false, ['ribs', 'crown']],
+    ['601398.SH', true, ['portico', 'drum', 'oculus']],
+    ['1398.HK', true, ['portico', 'drum', 'oculus']],
+    ['9988.HK', true, ['arcade', 'grove']],
+    ['BABA', true, ['arcade', 'grove']],
   ] as const
   for (const [symbol, siteStudy, materials] of expected) {
     const row = topCompanies.find((c) => c[0] === symbol)!
@@ -65,7 +77,39 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
     const unique = (s: ReturnType<typeof studyMaterial>) => !!s && s !== 'garden' && s !== 'deck'
     expect(actual.filter((m) => m === 'deck' || m === 'campus' || m === 'court')).toHaveLength(1)
     if (symbol === 'AAPL') expect(actual.filter((m) => m === 'pool')).toHaveLength(1)
-    for (const material of materials) expect(actual, symbol).toContain(material)
+    const repetitions: Record<string, number> = {
+      scales: 2,
+      sphere: 12,
+      column: 4,
+      sling: 6,
+      mast: 2,
+      ribs: 3,
+      crown: 1,
+      portico: 1,
+      drum: 2,
+      oculus: 1,
+      arcade: 5,
+      grove: 5,
+      boardwalk: 1,
+      porch: 1,
+    }
+    for (const material of materials) {
+      expect(actual, symbol).toContain(material)
+      if (material in repetitions)
+        expect(
+          actual.filter((v) => v === material),
+          symbol + ' ' + material,
+        ).toHaveLength(repetitions[material])
+    }
+    if (siteStudy) {
+      const standard = { ...t, siteStudy: false }
+      expect(
+        building(standard, false, false, false)
+          .map((p) => studyMaterial(standard, p))
+          .filter(unique),
+        symbol,
+      ).toEqual([])
+    }
     expect(
       pieces.map((p) => studyMaterial({ ...t, id: t.id + '.unknown' }, p)).filter(unique),
     ).toEqual([])
@@ -78,6 +122,45 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
     )
   }
 })
+it('温室弧面和平安塔冠在高低楼层之间连续，简化后保持同一栋楼的高度', () => {
+  for (const symbol of ['AMZN', '2318.HK', '601318.SH']) {
+    const row = topCompanies.find((r) => r[0] === symbol)!
+    const original = listing(row)
+    for (const height of [2.3, 4.6, 18.72]) {
+      const t = { ...original, height, changeMissing: true }
+      const full = building(t, false, false, false)
+      const simple = building(t, false, false, true)
+      const sections = full.filter((p) => {
+        const material = studyMaterial(t, p)
+        return material === 'sphere' || material === 'ribs' || material === 'crown'
+      })
+      const groups = new Map<string, Piece[]>()
+      for (const p of sections) {
+        const key = [p.pos[0], p.pos[2]].join('/')
+        const group = groups.get(key) ?? []
+        group.push(p)
+        groups.set(key, group)
+      }
+      expect(groups.size).toBe(symbol === 'AMZN' ? 3 : 1)
+      for (const group of groups.values()) {
+        expect(group).toHaveLength(4)
+        group.sort((a, b) => a.pos[1] - b.pos[1])
+        for (let i = 1; i < group.length; i++) {
+          const a = group[i - 1],
+            b = group[i]
+          expect(a.pos[1] + a.pos[4] / 2).toBeCloseTo(b.pos[1] - b.pos[4] / 2, 8)
+          expect(a.pos[3] * a.profile![2]).toBeCloseTo(b.pos[3] * b.profile![0], 8)
+          expect(a.pos[5] * a.profile![3]).toBeCloseTo(b.pos[5] * b.profile![1], 8)
+        }
+      }
+      const tip = (parts: Piece[]) =>
+        Math.max(...parts.filter((p) => p.mount === 'body').map((p) => p.pos[1] + p.pos[4] / 2))
+      expect(tip(full)).toBeCloseTo(height, 8)
+      expect(tip(simple)).toBeCloseTo(height, 8)
+    }
+  }
+})
+
 it('折板纹理由四个角投影，在竖直和斜面上都保持连接', () => {
   const face = [
     { x: 37, y: 13 },

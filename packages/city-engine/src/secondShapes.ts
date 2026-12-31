@@ -267,12 +267,14 @@ export function secondShape(plan: SecondSitePlan, model: SiteParts) {
         lower = at(0.288, 0.082)
       part(0.096, 1, 0.316, 0.691, { ...upper, ...glass, cap: s.solar })
       part(0.096, 0.674, 0.34, 0.637, { ...lower, skin: 1, cap: s.garden })
-      part(0.374, 0.428, 0.339, 0.145, { ...ivory, z: 0.028 })
+      // Move the crossing out of the deep courtyard. Both ends still
+      // overlap their respective wings, just above the entrance canopy.
+      part(0.41, 0.476, 0.339, 0.145, { ...ivory, z: 0.24 })
       part(0.096, 0.351, 0.327, 0.237, { ...upper, ...clear, z: 0.297 })
       part(0.096, 0.5, 0.319, 0.142, { ...lower, ...lattice, z: -0.304 })
       if (!simple) {
         for (const sign of signs)
-          part(0.408, 0.448, 0.261, 0.026, { ...light, z: 0.028 + sign * 0.061 })
+          part(0.454, 0.496, 0.261, 0.026, { ...light, z: 0.24 + sign * 0.061 })
         for (const y of [0.667, 0.866]) belt(y, 0.356, 0.721, { ...upper, ...ivory })
         for (const y of [0.291, 0.493]) belt(y, 0.361, 0.653, { ...lower, ...timber })
         part(0.092, 0.129, 0.126, 0.872, { ...stone })

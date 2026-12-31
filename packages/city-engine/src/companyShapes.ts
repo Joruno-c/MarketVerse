@@ -325,13 +325,23 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       for (const i of [-1, 0, 1]) {
         const radius = i ? 0.153 : 0.217
         const p = { ...at(i * 0.336, i ? 0.076 : 0.242), skin: lattice }
-        const y = i ? 0.313 : 0.423
-        if (simple) disk(0.17, y + radius, radius * 2, { ...p, profile: taper(0.62) })
+        // Trade the separate equator belt for a fourth curved band. Adjacent
+        // rings have identical radii, including when the price stretches the tower.
+        const end = i ? 0.405 : 0.52
+        if (simple) disk(0.17, end, radius * 2, { ...p, profile: taper(0.62) })
         else {
-          disk(0.17, y, radius * 2, { ...p, profile: flare(0.56) })
-          disk(y, y + radius * 0.64, radius * 2, { ...p, profile: taper(0.792) })
-          disk(y + radius * 0.64, y + radius, radius * 1.584, { ...p, profile: taper(0.338) })
-          trim(y, radius * 2, radius * 2, { ...p, round: true, ...porcelain })
+          const r = [0.54, 0.897, 1, 0.823, 0.224]
+          const z = [0, 0.206, 0.476, 0.805, 1]
+          for (let k = 0; k < 4; k++) {
+            const from = r[k],
+              to = r[k + 1],
+              widest = Math.max(from, to)
+            const level = (j: number) => 0.17 + (end - 0.17) * z[j]
+            disk(level(k), level(k + 1), radius * 2 * widest, {
+              ...p,
+              profile: from < to ? flare(from / to) : taper(to / from),
+            })
+          }
         }
       }
       break
@@ -886,15 +896,22 @@ export function companyShape(plan: CompanyPlan, b: ShapeBuilder) {
       const rise = sh ? 0.162 : 0.253
       deck(rise)
       const top = sh ? 0.863 : 0.786
-      const body = sh ? 0.648 : 0.759
+      // A continuous façade. Each silver fin runs up the centre of the
+      // same face and follows its slope instead of stepping out at each tier.
+      const widths = sh ? [0.508, 0.491, 0.44, 0.353] : [0.591, 0.557, 0.488, 0.374]
       const step = (top - rise) / 3
       for (let i = 0; i < 3; i++) {
-        const w = body * (1 - i * 0.119)
+        const w = widths[i],
+          end = widths[i + 1]
         const y = rise + step * i
-        volume(y, y + step, w, w, { skin: 1, profile: taper(0.921) })
-        columns(y, y + step, w * 0.468, w * 0.468, porcelain)
+        volume(y, y + step, w, w, { skin: 1, profile: taper(end / w) })
+        if (!simple) {
+          const slope = (end + 0.013) / (w + 0.013)
+          volume(y, y + step, w + 0.013, 0.029, { ...porcelain, profile: taper(slope, 1) })
+          volume(y, y + step, 0.029, w + 0.013, { ...porcelain, profile: taper(1, slope) })
+        }
       }
-      volume(top, 1, body * 0.708, body * 0.708, {
+      volume(top, 1, widths[3], widths[3], {
         skin: lattice,
         profile: taper(sh ? 0.231 : 0.17),
       })

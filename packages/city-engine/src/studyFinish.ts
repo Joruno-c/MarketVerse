@@ -2,11 +2,12 @@ import { curveFlag, surfaces, type Piece } from './architecture'
 import type { Tower } from './layout'
 import type { Point } from './liteProjection'
 import type { Prism } from './studyDepth'
+import { bankRing, greenhouse, grove, siteMaterial, siteWall } from './studySites'
 
 type Pen = CanvasRenderingContext2D
 type XY = Pick<Point, 'x' | 'y'>
 type Face = readonly [XY, XY, XY, XY]
-type TowerKey = Pick<Tower, 'id' | 'kind' | 'siteStudy' | 'height'>
+export type TowerKey = Pick<Tower, 'id' | 'kind' | 'siteStudy' | 'height'>
 
 // Ornament is attached to an existing face, inside that part's depth clip.
 // Nothing is added to collision geometry, city batching or quote animation.
@@ -19,6 +20,8 @@ export function studyMaterial(t: TowerKey, piece: Piece) {
   } = piece
   const skin = piece.attr[0] - (round ? curveFlag : 0)
   if (t.kind !== 'stock') return
+  const site = siteMaterial(t, piece, skin)
+  if (site) return site
   if (t.id === 'NASDAQ:stock:AAPL:USD' && piece.ring && skin === surfaces.enamel) return 'canopy'
   if (round) return
   if (skin === surfaces.podium && !profile && piece.mount === 'base') {
@@ -81,7 +84,7 @@ function tools(ctx: Pen, quad: Face) {
     fill(color, at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1))
   return { at, stroke, line, fill, rect }
 }
-type Brush = ReturnType<typeof tools>
+export type Brush = ReturnType<typeof tools>
 
 function roofTiles({ line, rect }: Brush, day: boolean, wide: number) {
   rect(0, 0, 1, 1, day ? '#172c48b5' : '#172738a3')
@@ -264,10 +267,32 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     }
     return
   }
+  if (material === 'oculus' && rim) {
+    for (let i = 0; i < top.length; i++) {
+      const j = (i + 1) % top.length
+      bankRing(tools(ctx, [top[i], top[j], rim[j], rim[i]]), day, i, true)
+    }
+    return
+  }
+  if (material === 'sphere' || material === 'drum') {
+    for (let i = 0; i < top.length; i++) {
+      const j = (i + 1) % top.length
+      // Do not paint the back half through the opening of the circular court.
+      if (Math.max(top[i].x - top[j].x, bottom[i].x - bottom[j].x) < 0.7) continue
+      const brush = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
+      if (material === 'sphere') greenhouse(brush, day, i)
+      else bankRing(brush, day, i, false)
+    }
+    return
+  }
   if (top.length !== 4) return
   const cap = [top[0], top[1], top[2], top[3]] as const
   if (material === 'court' || material === 'deck' || material === 'campus') {
     terrace(tools(ctx, cap), day, material)
+    return
+  }
+  if (material === 'grove') {
+    grove(tools(ctx, cap), day)
     return
   }
   if (material === 'pool') {
@@ -297,6 +322,7 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     if (height < 3) continue
     const brush = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
     const { line, rect } = brush
+    siteWall(brush, material, day, wide, height)
     if (material === 'triangles') foldedGlass(brush, day)
     if (material === 'tiles') roofTiles(brush, day, wide)
     if (material === 'timber') timber(brush, day, wide, height)
