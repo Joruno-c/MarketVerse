@@ -58,7 +58,7 @@ export function runnerEnv(key?: string) {
 
 // Match the installer: resolve the home directory itself, but never follow
 // links under it. A missing HOME must not break offline startup or select cwd.
-async function installation() {
+export async function installation() {
   if (process.env.MARKETVERSE_TEST === '1') return
   try {
     const home = homedir()

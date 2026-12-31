@@ -41,6 +41,8 @@ import {
   intelThreadJob,
   intelWarmSchedule,
   intelStudyMode,
+  standbyTemplate,
+  standbySchedule,
   intelBlocks,
   benchmarkInputs,
   intelReadBlocks,
@@ -259,9 +261,144 @@ test('Intel 提示词实验平衡运行顺序，不改答案线程、输出约�
   }
 })
 
+test('预载模板不含用户输入，仍须匹配原上下文和完整备选编号', async () => {
+  const { nativeCompletionJob, compatible } = await benchmarkInputs()
+  const template = standbyTemplate()
+  const job = (data) =>
+    nativeCompletionJob(
+      'fixture.gguf',
+      data,
+      'darwin',
+      'x64',
+      8 * 1024 ** 3,
+      'Qwen3 0.6B · Q8_0',
+      4,
+    )
+  const dry = job(template)
+  assert.equal(dry.stdin, '\n')
+  const submitted = {
+    ...template,
+    messages: [{ role: 'user', content: '收盘价与均线有什么关系？' }],
+  }
+  const described = (a) => ({
+    engine: 'fake',
+    model: 'fixture.gguf',
+    revision: ['engine1', 'model1'],
+    args: a.args,
+    env: a.env,
+  })
+  const blank = described(dry)
+  assert(compatible(blank, described(job(submitted))))
+  assert(!JSON.stringify(blank).includes('收盘价'))
+  assert(
+    !compatible(
+      blank,
+      described(job({ ...submitted, messages: [{ role: 'user', content: '样本'.repeat(600) }] })),
+    ),
+  )
+  const more = standbyTemplate()
+  more.response_format.json_schema.schema.properties.id.enum.push(3)
+  assert(!compatible(blank, described(job(more))))
+  for (const change of [
+    { engine: 'next' },
+    { model: 'other' },
+    { revision: ['engine1', 'model2'] },
+    { env: { extra: '1' } },
+    { args: [...blank.args, '--poll', '1'] },
+  ]) {
+    assert(!compatible(blank, { ...blank, ...change }))
+  }
+  const plan = standbySchedule()
+  assert.equal(plan.length, 19)
+  assert.equal(plan.filter((p) => p.block && p.modes[0] === 'current').length, 2)
+  assert.equal(new Set(plan.filter((p) => !p.block).map((p) => p.name)).size, 15)
+})
+
+test('隔离预载子进程每次只接收一个匹配请求，超时、替换文件和取消均不写入', async () => {
+  const { openStandby, revisionOf, runnerEnv } = await benchmarkInputs()
+  const folder = mkdtempDisposableSync(join(tmpdir(), 'mv-idle-'))
+  const written = join(folder.path, 'stdin.txt'),
+    model = join(folder.path, 'model')
+  const engine = join(folder.path, 'engine')
+  const files = { engine, model }
+  const ctrl = new globalThis.AbortController()
+  const slots = []
+  try {
+    writeFileSync(engine, 'test')
+    writeFileSync(model, 'demo')
+    const stamp = await revisionOf(files)
+    const script =
+      "process.stdin.once('data',s=>{require('fs').writeFileSync(process.argv[1],s);process.stdout.write('{\"id\":1}');process.stdin.resume()})"
+    const spec = {
+      engine: process.execPath,
+      model,
+      revision: stamp,
+      args: ['-e', script, written],
+      env: runnerEnv(),
+    }
+    const launch = (specimen = spec, timeout = 10000) => {
+      const child = openStandby(specimen, ctrl.signal, timeout)
+      slots.push(child)
+      return child
+    }
+    assert.throws(() => launch(spec, 0))
+    const invalid = launch()
+    assert.equal(await invalid.take(spec, '第一行\n第二行\n'), undefined)
+    const mismatched = launch()
+    writeFileSync(model, 'a new and different file')
+    const next = { ...spec, revision: await revisionOf(files) }
+    assert.notDeepEqual(next.revision, stamp)
+    assert.equal(await mismatched.take(next, '错配\n'), undefined)
+    assert(!mismatched.waiting)
+    const idle = launch(next, 20)
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 75))
+    assert.equal(await idle.take(next, '超时\n'), undefined)
+    assert(!existsSync(written))
+    const noisy = {
+      ...next,
+      args: ['-e', "process.stdin.resume();process.stdout.write('x'.repeat(1024))"],
+    }
+    const bad = launch(noisy)
+    // Use completion of the real pipe, not a guessed process startup time.
+    const deadline = Date.now() + 8000
+    while (bad.waiting && Date.now() < deadline)
+      await new Promise((resolve) => globalThis.setTimeout(resolve, 20))
+    assert(!bad.waiting)
+    assert.equal(await bad.take(noisy, '不要写入\n'), undefined)
+    const turn = launch(next)
+    const take = turn.take(next, '单轮\n')
+    assert.equal(await turn.take(next, '不得写入\n'), undefined)
+    assert.equal(await take, '{"id":1}')
+    assert.equal(readFileSync(written, 'utf8'), '单轮\n')
+    const cancelled = launch(next)
+    ctrl.abort()
+    assert.equal(await cancelled.take(next, '已取消\n'), undefined)
+    assert.equal(readFileSync(written, 'utf8'), '单轮\n')
+    assert.throws(() => launch(next))
+  } finally {
+    ctrl.abort()
+    try {
+      await Promise.all(slots.map((s) => s.close()))
+    } finally {
+      folder.remove()
+    }
+  }
+})
+
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
-  for (const name of ['load', 'poll', 'prompt', 'warm', 'threads', 'small', 'batch', '1', '0'])
+  for (const name of [
+    'standby',
+    'load',
+    'poll',
+    'prompt',
+    'warm',
+    'threads',
+    'small',
+    'batch',
+    '1',
+    '0',
+  ])
     assert.equal(intelStudyMode(name), name)
   for (const name of ['Small', 'small ', 1, [], null, 'study', ''])
     assert.throws(() => intelStudyMode(name))

@@ -552,7 +552,7 @@ function verifyClaims(answer, input) {
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
   assert(
-    ['1', 'batch', 'small', 'threads', 'warm', 'prompt', 'poll', 'load'].includes(value),
+    ['1', 'batch', 'small', 'threads', 'warm', 'prompt', 'poll', 'load', 'standby'].includes(value),
     '未识别的 Intel 参数实验',
   )
   return value
@@ -746,7 +746,172 @@ async function comparePrepared({
     log('DOTTIE_INTEL_WARM_PAIRS', JSON.stringify({ name, ...pairedTimings(pairs) }))
 }
 
+// Make no predictions from a user's question. Only try the common two-option
+// schema and the minimum 512-token context. A mismatch must start afresh.
+export function standbyTemplate() {
+  return {
+    messages: [],
+    temperature: 0,
+    top_p: 1,
+    max_tokens: 24,
+    response_format: {
+      json_schema: {
+        schema: {
+          type: 'object',
+          required: ['id'],
+          additionalProperties: false,
+          properties: { id: { type: 'integer', enum: [1, 2] } },
+        },
+      },
+    },
+  }
+}
+
+export function standbySchedule() {
+  const pair = (original) => (original ? ['current', 'standby'] : ['standby', 'current'])
+  return [
+    ...order.map((first, i) => ({
+      name: 'daily',
+      block: i + 1,
+      waitMs: 2500,
+      modes: pair(first === 'baseline'),
+    })),
+    ...Object.keys(candleCases).map((name, i) => ({
+      name,
+      block: 0,
+      waitMs: 1200,
+      modes: pair(i % 2 === 0),
+    })),
+  ]
+}
+
+async function compareStandby(source) {
+  const {
+    LocalRuntime,
+    runnerEnv,
+    completionText,
+    installation,
+    chartReading,
+    chartPrompt,
+    evidenceSelection,
+    modelStartup,
+    openStandby,
+    revisionOf,
+    compatible,
+  } = source
+  const cases = standbySchedule()
+  const baseInput = standbyTemplate()
+  const unprompted = modelStartup.completion('fixture.gguf', baseInput)
+  assert.equal(unprompted.stdin, '\n')
+  const baseArgs = unprompted.args
+  assert.equal(baseArgs[baseArgs.indexOf('--ctx-size') + 1], '512')
+  const answers = new Map()
+  const times = { baseline: [], candidate: [] }
+  let hits = 0,
+    misses = 0
+  for (const { name, block, waitMs, modes } of cases) {
+    const example = candleCases[name]
+    const reading = chartReading(example)
+    const request = chartPrompt(example, reading, false)
+    const trial = modelStartup.completion('fixture.gguf', request)
+    assertIntelClassifier(trial, request)
+    const match =
+      reading.options.length === 2 && trial.args[trial.args.indexOf('--ctx-size') + 1] === '512'
+    for (const mode of modes) {
+      let reads = 0
+      const runtime = new LocalRuntime({
+        ...modelStartup,
+        digest: async (...args) => {
+          reads++
+          return modelStartup.digest(...args)
+        },
+      })
+      let slot
+      const signal = globalThis.AbortSignal.timeout(90000)
+      try {
+        const start = performance.now()
+        const files = await installation()
+        assert(files)
+        const revision = await revisionOf(files)
+        await runtime.prepare(signal)
+        assert.deepEqual(await revisionOf(files), revision)
+        assert.equal(reads, 1)
+        const verified = performance.now()
+        function describe(job, current) {
+          return {
+            ...files,
+            revision: current,
+            args: job.args,
+            env: { ...runnerEnv(), ...job.env },
+          }
+        }
+        const expected = describe(modelStartup.completion(files.model, baseInput), revision)
+        if (mode === 'standby') slot = openStandby(expected, signal)
+        await wait(Math.max(0, waitMs - (performance.now() - verified)), undefined, { signal })
+        const submitted = performance.now()
+        let raw
+        let reused = false
+        if (slot) {
+          const now = await installation()
+          assert.deepEqual(now, files)
+          const job = modelStartup.completion(files.model, request)
+          const actual = describe(job, await revisionOf(files))
+          assert.equal(compatible(expected, actual), match)
+          assert(slot.waiting, '输入前进程已退出')
+          const result = await slot.take(actual, job.stdin)
+          reused = result !== undefined
+          assert.equal(reused, match, '不能改写用户的问题或选项来复用进程')
+          if (reused) raw = completionText(result)
+          else await slot.close()
+          if (!block) {
+            if (reused) hits++
+            else misses++
+          }
+        }
+        if (!reused) raw = await runtime.complete(request, signal)
+        const ended = performance.now()
+        assert.equal(reads, 1)
+        const selection = evidenceSelection(raw, reading)
+        assert.equal(selection?.focus, example === ranking ? 3 : 1)
+        if (example === ranking) assert.equal(selection.related, 3)
+        const answer = reading.render(selection)
+        assert(answer?.points.length)
+        verifyClaims(answer, example)
+        if (example.expected) assert.equal(answer.points[0].refs[0], example.expected)
+        if (!answers.has(name)) answers.set(name, { selection, answer })
+        assert.deepEqual({ selection, answer }, answers.get(name), name + ' 选题或引用改变')
+        const afterSubmitMs = Math.round(ended - submitted)
+        if (block) times[mode === 'current' ? 'baseline' : 'candidate'].push(afterSubmitMs)
+        log(
+          'DOTTIE_INTEL_STANDBY',
+          JSON.stringify({
+            block,
+            name,
+            mode,
+            reused,
+            waitMs,
+            reads,
+            prepareMs: Math.round(verified - start),
+            beforeSubmitMs: Math.round(submitted - verified),
+            afterSubmitMs,
+            openToAnswerMs: Math.round(ended - start),
+            outputBeforeSubmit: slot?.firstOutput < submitted,
+            selection,
+          }),
+        )
+      } finally {
+        await slot?.close()
+        runtime.close()
+      }
+    }
+  }
+  assert.equal(answers.size, Object.keys(candleCases).length)
+  assert(hits > 0 && misses > 0)
+  log('DOTTIE_INTEL_STANDBY_COMPARE', JSON.stringify({ hits, misses, ...pairedTimings(times) }))
+}
+
 async function compareNative() {
+  const source = await benchmarkInputs()
   const {
     chartReading,
     chartPrompt,
@@ -755,7 +920,7 @@ async function compareNative() {
     completionJob,
     modelStartup,
     candleFocus,
-  } = await benchmarkInputs()
+  } = source
   const { selectedModel } = await import('./dottie.mjs')
   assert.equal(selectedModel.label, model)
   const mac = process.platform === 'darwin'
@@ -830,7 +995,10 @@ async function compareNative() {
   const pollStudy = studyMode === 'poll'
   const loadStudy = studyMode === 'load'
   const focusStudy = batchStudy || threadStudy || promptStudy || pollStudy || loadStudy
-  if (studyMode === 'warm') {
+  if (studyMode === 'standby') {
+    assert(intel, '预载实验需要 Intel Mac')
+    await compareStandby(source)
+  } else if (studyMode === 'warm') {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePrepared({
       LocalRuntime,
@@ -1248,7 +1416,7 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: requested === 'warm' ? 900000 : 600000,
+    timeout: requested === 'warm' || requested === 'standby' ? 900000 : 600000,
   })
   process.stdout.write(result)
   assert(
