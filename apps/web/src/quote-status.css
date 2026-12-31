@@ -140,3 +140,80 @@
     padding: 9px;
   }
 }
+
+.hk-counters {
+  border: 1px solid #345574;
+  background: #101f34;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+.hk-counters summary {
+  cursor: pointer;
+  color: #afd8ff;
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.hk-counters summary span + span {
+  margin-left: 10px;
+  color: #bdd3e9;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.hk-counters > div {
+  margin: 0 10px;
+  color: #a2bada;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.hk-counters ul {
+  list-style: none;
+  padding: 0;
+  margin: 7px 10px 0;
+}
+.hk-counters li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-block: 8px;
+  border-top: 1px solid #304360;
+  color: #e5effc;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.hk-counters .brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.hk-counters li > div > * {
+  display: block;
+}
+.hk-counters li > div:last-child {
+  text-align: right;
+}
+.hk-counters time,
+.hk-counters li span {
+  font-size: 12px;
+  color: #acc3e0;
+}
+.hk-counters li > span {
+  color: #dfc696;
+  text-align: right;
+}
+.quote-panel .hk-counters p {
+  margin: 0 10px 10px;
+  font-size: 12px;
+  color: #a9c1de;
+}
+@media (max-width: 370px) {
+  .hk-counters summary span + span {
+    display: block;
+    margin-left: 14px;
+  }
+  .hk-counters li {
+    font-size: 12px;
+    gap: 6px;
+  }
+}

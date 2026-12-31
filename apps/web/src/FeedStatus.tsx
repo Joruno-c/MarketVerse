@@ -8,6 +8,9 @@ import { type MarketState, type useFeeds } from './feeds'
 import { cities } from './state'
 import { CalendarNotice } from './growth/CalendarNotice'
 import { hkVendorFor } from './hkQuotes'
+import { formatPrice } from './chartPrice'
+import { counterReadings, openDHours } from './hkCounterReadings'
+import { BrandMark } from './Controls'
 import './quote-status.css'
 
 const MarketClocks = lazy(() => import('./MarketClocks'))
@@ -18,16 +21,26 @@ const clock = new Intl.DateTimeFormat('sv-SE', {
   timeStyle: 'medium',
 })
 
+const hkClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Hong_Kong',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
 function mode(q: Quote) {
   return q.mode === 'live' ? '实时' : hkVendorFor(q) === 'tushare' ? '日终' : '延迟'
 }
 
-function status(state?: MarketState, paused = false) {
+function status(state?: MarketState, paused = false, now = Date.now()) {
   if (state?.issue === 'expired') return '快照已过期'
   if (paused) return state?.rows.length ? '更新已暂停' : '未订阅'
   if (state?.rows.length) return mode(state.rows[0])
   if (state?.pending) return '正在连接'
-  if (state?.hkVendor === 'live' && state.connection === 'Connected') return '等待成交'
+  if (state?.hkVendor === 'live' && state.connection === 'Connected') {
+    if (state.hkProvider === 'futu' && hkTradeSegment(now) === undefined)
+      return openDHours(now) + ' · 未订阅'
+    return '等待成交'
+  }
   if (state?.issue === 'unconfigured') return '授权待检查'
   if (state?.connection === 'Reconnecting') return '等待重连'
   return state?.error ? '行情不可用' : '正在连接'
@@ -92,18 +105,22 @@ function QuoteTimes({ rows }: { rows: Quote[] }) {
   const first = Math.min(...stamps)
   const last = Math.max(...stamps)
   // Tushare encodes a trading date at UTC midnight, not a trade at 08:00.
-  const daily = hkVendorFor(rows[0]) === 'tushare'
+  const vendor = hkVendorFor(rows[0])
+  const daily = vendor === 'tushare'
+  const localClock = vendor === 'live' ? hkClock : clock
   function stamp(time: number) {
     const iso = new Date(time).toISOString()
     const value = daily ? iso.slice(0, 10) : iso
-    return { value, text: daily ? value : clock.format(time) }
+    return { value, text: daily ? value : localClock.format(time) }
   }
   const start = stamp(first)
   const end = stamp(last)
   const sameDay = start.text.slice(0, 10) === end.text.slice(0, 10)
   return (
     <div className="quote-times" data-testid="quote-times">
-      <span>{daily ? '收盘交易日' : '报价时间 · 北京时间'}</span>
+      <span>
+        {daily ? '收盘交易日' : vendor === 'live' ? '成交时间 · 香港时间' : '报价时间 · 北京时间'}
+      </span>
       <strong>
         <time dateTime={start.value}>{start.text}</time>
         {start.text !== end.text && (
@@ -173,6 +190,49 @@ function Coverage({ state }: { state: MarketState }) {
   )
 }
 
+function OpenDList({ state, now }: { state: MarketState; now: number }) {
+  const rows = counterReadings(state, now)
+  if (!rows.length) return null
+  const seen = rows.filter((row) => row.quote).length
+  return (
+    <details className="hk-counters" data-testid="hk-counters">
+      <summary>
+        <span>逐只核对港元柜台</span>
+        <span>
+          {openDHours(now)} · {seen}/{rows.length} 有价
+        </span>
+      </summary>
+      <div>富途 OpenD · 香港时间 · 港元</div>
+      <ul aria-label="港元柜台成交情况">
+        {rows.map(({ listing, quote, note }) => (
+          <li key={listing.id}>
+            <BrandMark q={listing} />
+            <div>
+              <strong>{listing.name}</strong>
+              <span>{listing.symbol}</span>
+            </div>
+            {quote ? (
+              <div>
+                <strong>{formatPrice(quote.price)}</strong>
+                <time dateTime={quote.timestamp}>
+                  {hkClock.format(Date.parse(quote.timestamp)).slice(11)}
+                </time>
+              </div>
+            ) : (
+              <span>{note}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p>
+        {hkTradeSegment(now) === undefined
+          ? '只在港股连续交易时段订阅，不沿用上一时段的成交。'
+          : '只列本时段最近核实的成交。撤下表示该报价已不可用，不能据此判断停牌或撤单。'}
+      </p>
+    </details>
+  )
+}
+
 function QuoteDetails({
   state,
   market,
@@ -190,7 +250,7 @@ function QuoteDetails({
       <div className="quote-heading">
         <h3>{cities[market][0]} · 精选行情</h3>
         <b className={state?.error ? 'quote-warning' : ''} data-testid="quote-mode">
-          {status(state, privateView)}
+          {status(state, privateView, now)}
         </b>
       </div>
       {row && state ? (
@@ -251,6 +311,9 @@ function QuoteDetails({
             {recovery(state, now)}
           </p>
         )
+      )}
+      {market === 'HK' && !phoneBuild && !privateView && state?.hkProvider === 'futu' && (
+        <OpenDList state={state} now={now} />
       )}
       {!privateView && state?.issue === 'unconfigured' && <SetupActions />}
       {!privateView &&

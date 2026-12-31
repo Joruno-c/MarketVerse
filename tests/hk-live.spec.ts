@@ -11,9 +11,9 @@ const tick = (price: number, delay = 0) => ({
   price,
   timestamp: new Date(now - delay).toISOString(),
 })
-async function openCity(page: Page, reply: (route: Route) => Promise<void>) {
+async function openCity(page: Page, reply: (route: Route) => Promise<void>, at = now) {
   const requests: string[] = []
-  await page.clock.install({ time: new Date(now) })
+  await page.clock.install({ time: new Date(at) })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/*', (route) => {
     const { hostname, pathname } = new URL(route.request().url())
@@ -102,8 +102,18 @@ test('OpenD 区分等待、有效成交和撤回，不拼接分钟量或跨源�
   await expect(id('feed-status')).toContainText('等待成交')
   await id('feed-status').click()
   await expect(id('quote-recovery')).toContainText('富途 OpenD')
+  const counters = id('hk-counters')
+  await expect(counters).toContainText('连续交易 · 0/5 有价')
+  await counters.locator('summary').click()
+  await expect(counters.getByRole('listitem')).toHaveCount(5)
+  await expect(counters.locator('time')).toHaveCount(0)
+  await expect(counters.getByText('等待成交', { exact: true })).toHaveCount(5)
   rows = [tick(515)]
   await expect(id('feed-status')).toContainText('富途 OpenD 实时 · 1/5')
+  await expect(id('quote-times')).toContainText('成交时间 · 香港时间')
+  await expect(counters.getByRole('listitem').first()).toContainText('515.00')
+  await expect(counters.getByRole('listitem').first().locator('time')).toHaveText('10:22:00')
+  await expect(counters.getByText('等待成交', { exact: true })).toHaveCount(4)
   await expect(page.getByText(/仅显示最新成交，无法核实完整分钟量/)).toBeVisible()
   await page.keyboard.press('Escape')
   const price = page.locator('.detail .price')
@@ -112,6 +122,32 @@ test('OpenD 区分等待、有效成交和撤回，不拼接分钟量或跨源�
   await expect(id('feed-status')).toContainText('等待成交')
   await expect(price).toHaveCount(0)
   await expect(page.getByText('HK$515.00', { exact: false })).toHaveCount(0)
+  await id('feed-status').click()
+  await counters.locator('summary').click()
+  await expect(counters.getByRole('listitem').first()).toContainText('报价已撤下')
+  await expect(counters.locator('time')).toHaveCount(0)
+  await expect(counters).not.toContainText('515.00')
+  expect(requests.some((path) => path.includes('/history'))).toBe(false)
+})
+
+test('OpenD 在元旦不把未订阅标为等待成交，窄屏可以逐只核对港元柜台', async ({ page }) => {
+  const holiday = Date.parse('2027-01-01T02:18:00Z')
+  const { id, requests } = await openCity(
+    page,
+    (route) => route.fulfill({ json: { ...metadata, hkProvider: 'futu', rows: [] } }),
+    holiday,
+  )
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(id('feed-status')).toContainText('休市 · 未订阅')
+  await id('feed-status').click()
+  await expect(id('quote-mode')).toHaveText('休市 · 未订阅')
+  const panel = id('hk-counters')
+  await panel.locator('summary').click()
+  await expect(panel.getByRole('listitem')).toHaveCount(5)
+  await expect(panel.getByText('未订阅', { exact: true })).toHaveCount(5)
+  await expect(panel.locator('time')).toHaveCount(0)
+  await expect(panel).not.toContainText('等待成交')
+  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
   expect(requests.some((path) => path.includes('/history'))).toBe(false)
 })
 
