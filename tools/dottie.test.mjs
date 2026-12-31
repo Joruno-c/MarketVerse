@@ -43,6 +43,7 @@ import {
   intelThreadJob,
   intelWarmSchedule,
   intelTwoJob,
+  intelDecodeJob,
   intelInstructionJob,
   intelStudyMode,
   standbyTemplate,
@@ -136,6 +137,16 @@ test('Intel 双组交叉只合并明确日周 K 的已知分类说明，保留�
       block.map((test) => ({
         ...test,
         modes: test.modes.map((name) => (name === 'current' ? name : 'two')),
+      })),
+    ),
+  )
+  const solo = intelWarmSchedule('solo')
+  assert.deepEqual(
+    solo,
+    warm.map((block) =>
+      block.map((test) => ({
+        ...test,
+        modes: test.modes.map((name) => (name === 'current' ? name : 'solo')),
       })),
     ),
   )
@@ -479,6 +490,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
     'prompt',
     'warm',
     'two',
+    'solo',
     'threads',
     'small',
     'batch',
@@ -734,6 +746,15 @@ test('Intel 解码和计算库两项单独对照，保留提示词线程、引�
       assert.notEqual(trial.env, job.env)
       assert.deepEqual(job, original)
     }
+    const solo = intelDecodeJob(job, 'solo')
+    const one = globalThis.structuredClone(original)
+    one.args[3] = '1'
+    assert.deepEqual(solo, one)
+    assert.deepEqual(intelDecodeJob(job, 'current'), original)
+    assert.deepEqual(job, original)
+    assert.throws(() => intelDecodeJob(job, 'two'))
+    assert.throws(() => intelDecodeJob({ ...job, env: {} }, 'solo'))
+    assert.throws(() => intelDecodeJob({ ...job, args: [...job.args, '--threads', '3'] }, 'solo'))
     const paired = intelTwoJob(job, 'two')
     const expected = globalThis.structuredClone(original)
     expected.args[1] = expected.args[3] = '2'

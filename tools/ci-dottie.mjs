@@ -593,6 +593,7 @@ export function intelStudyMode(value) {
       'threads',
       'warm',
       'two',
+      'solo',
       'prompt',
       'poll',
       'load',
@@ -745,8 +746,18 @@ export function intelTwoJob(job, mode) {
   return trial
 }
 
+// A one-token decode can spend time waiting for other cores on a shared
+// Intel runner. Measure it separately from prompt ingestion. Keep the
+// library limit and batch sizes unchanged and never ship a trial via env.
+export function intelDecodeJob(job, mode) {
+  assert(mode === 'current' || mode === 'solo')
+  const trial = intelBatchJob(job, 'current')
+  if (mode === 'solo') trial.args[trial.args.indexOf('--threads') + 1] = '1'
+  return trial
+}
+
 export function intelWarmSchedule(treatment = 'decodePair') {
-  assert(treatment === 'decodePair' || treatment === 'instruction' || treatment === 'two')
+  assert(['decodePair', 'instruction', 'two', 'solo'].includes(treatment))
   return order.map((leader, block) =>
     Object.keys(candleCases).map((name, index) => {
       const originalFirst = (leader === 'baseline') === (index % 2 === 0)
@@ -765,10 +776,11 @@ export function intelWarmSchedule(treatment = 'decodePair') {
 async function comparePairedQuestions(source, study) {
   const merge = study === 'instruction',
     two = study === 'two',
-    cold = merge || two
+    solo = study === 'solo',
+    cold = merge || two || solo
   const { LocalRuntime, modelStartup, chartReading, chartPrompt, evidenceSelection } = source
-  const treatment = two ? 'two' : merge ? 'instruction' : 'decodePair'
-  const prefix = two ? 'DOTTIE_INTEL_TWO' : merge ? 'DOTTIE_INTEL_INSTRUCTION' : 'DOTTIE_INTEL_WARM'
+  const treatment = cold ? study : 'decodePair'
+  const prefix = 'DOTTIE_INTEL_' + study.toUpperCase()
   const mismatched = new Set()
   const answers = new Map()
   const byName = new Map()
@@ -786,6 +798,7 @@ async function comparePairedQuestions(source, study) {
           completion(file, input) {
             const job = modelStartup.completion(file, input)
             if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
+            if (solo) return intelDecodeJob(job, mode)
             if (two) return intelTwoJob(job, mode)
             return intelThreadJob(job, mode)
           },
@@ -1118,7 +1131,7 @@ async function compareNative() {
   if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     await compareStandby(source)
-  } else if (studyMode === 'warm' || studyMode === 'instruction' || studyMode === 'two') {
+  } else if (['warm', 'instruction', 'two', 'solo'].includes(studyMode)) {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePairedQuestions(source, studyMode)
   } else if (studyMode !== '0') {
@@ -1533,7 +1546,7 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: ['warm', 'standby', 'two'].includes(requested) ? 900000 : 600000,
+    timeout: ['warm', 'standby', 'two', 'solo'].includes(requested) ? 900000 : 600000,
   })
   process.stdout.write(result)
   assert(
