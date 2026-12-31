@@ -41,6 +41,7 @@ import {
   intelThreadBlocks,
   intelThreadJob,
   intelWarmSchedule,
+  intelInstructionJob,
   intelStudyMode,
   standbyTemplate,
   standbySchedule,
@@ -68,6 +69,76 @@ test('基准脚本和原生引擎共享题型标记，七类问题与八个口�
   assert.notEqual(samples.candleFocus, samples.fixedFocus)
 })
 
+test('Intel 双组交叉只合并明确日周 K 的已知分类说明，保留全部选项、问句、线程、语法和原始上下文预算', async () => {
+  const source = await benchmarkInputs()
+  const { nativeCompletionJob, classificationInstruction, fixedFocus, candleFocus } = source
+  const line = '1. 当前价格\n2. 昨日收盘价\n问句：最近的走势和前一个交易日相比如何？ /no_think'
+  const input = {
+    [fixedFocus]: true,
+    [candleFocus]: true,
+    messages: [
+      { role: 'system', content: classificationInstruction },
+      { role: 'user', content: line },
+    ],
+    temperature: 0,
+    top_p: 1,
+    response_format: {
+      json_schema: {
+        schema: {
+          type: 'object',
+          required: ['id'],
+          additionalProperties: false,
+          properties: { id: { type: 'integer', enum: [1, 2] } },
+        },
+      },
+    },
+  }
+  const base = nativeCompletionJob(
+    'fixture.gguf',
+    input,
+    'darwin',
+    'x64',
+    8 * 1024 ** 3,
+    'Qwen3 0.6B · Q8_0',
+    4,
+  )
+  const before = globalThis.structuredClone(base)
+  const trial = intelInstructionJob(base, input, source)
+  assert.deepEqual(base, before)
+  assert.equal(trial.stdin, line.replaceAll('\n', '  ') + '\n')
+  assert.equal(trial.args.filter((arg, i) => arg !== base.args[i]).length, 1)
+  assert(!trial.args.join(' ').includes('最近的走势'))
+  assert.deepEqual(trial.env, base.env)
+  for (const invalid of [
+    { ...input, [fixedFocus]: false },
+    { ...input, [candleFocus]: false },
+    { ...input, messages: [input.messages[0], ...input.messages] },
+    { ...input, messages: [{ ...input.messages[0], content: '重试说明' }, input.messages[1]] },
+    { ...input, messages: [input.messages[0], { ...input.messages[1], role: 'assistant' }] },
+  ])
+    assert.equal(intelInstructionJob(base, invalid, source), base)
+  assert.throws(() => intelInstructionJob({ ...base, stdin: base.stdin.slice(9) }, input, source))
+  assert.throws(() =>
+    intelInstructionJob(
+      { ...base, args: [...base.args, '--system-prompt', 'test'] },
+      input,
+      source,
+    ),
+  )
+  assert.throws(() => intelWarmSchedule('untested'))
+  const warm = intelWarmSchedule()
+  const merge = intelWarmSchedule('instruction')
+  assert.equal(merge.length, 4)
+  assert.deepEqual(
+    merge,
+    warm.map((block) =>
+      block.map((row) => ({
+        ...row,
+        modes: row.modes.map((m) => (m === 'decodePair' ? 'instruction' : m)),
+      })),
+    ),
+  )
+})
 const cli = fileURLToPath(new globalThis.URL('./dottie.mjs', import.meta.url))
 
 test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位类别', () => {
@@ -390,6 +461,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
   assert.equal(intelStudyMode(undefined), '0')
   for (const name of [
     'standby',
+    'instruction',
     'load',
     'poll',
     'prompt',

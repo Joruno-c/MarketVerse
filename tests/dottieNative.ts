@@ -12,5 +12,6 @@ export {
   nativeCompletionJob,
   modelStartup,
   candleFocus,
+  classificationInstruction,
   fixedFocus,
 } from '../apps/gateway/src/dottieRuntime'

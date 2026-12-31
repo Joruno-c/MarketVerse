@@ -1,6 +1,7 @@
 // Explicitly opt in to a ~0.66 GB download on a disposable Unix desktop.
 // Exercise the installed product with the same HTTP actions used by Dottie's UI.
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { execFileSync } from 'node:child_process'
 import { log } from 'node:console'
 import { createHash } from 'node:crypto'
@@ -562,7 +563,18 @@ function verifyClaims(answer, input) {
 export function intelStudyMode(value) {
   if (value === undefined || value === '0') return '0'
   assert(
-    ['1', 'batch', 'small', 'threads', 'warm', 'prompt', 'poll', 'load', 'standby'].includes(value),
+    [
+      '1',
+      'batch',
+      'small',
+      'threads',
+      'warm',
+      'prompt',
+      'poll',
+      'load',
+      'standby',
+      'instruction',
+    ].includes(value),
     '未识别的 Intel 参数实验',
   )
   return value
@@ -613,6 +625,32 @@ function eligibleCandle(example) {
     example === daily || example === weekly || Object.values(additionalCandles).includes(example)
   )
 }
+// Private, opt-in study. Merge only the repeated instruction for a uniquely
+// focused daily/weekly chart. Preserve the original context budget (including
+// padding), cache format, all choice labels, grammar, thread and weight layout.
+// Never interpolate message contents into CLI options.
+export function intelInstructionJob(job, input, source) {
+  if (
+    input[source.candleFocus] !== true ||
+    input[source.fixedFocus] !== true ||
+    input.messages.length !== 2 ||
+    input.messages[0].role !== 'system' ||
+    input.messages[0].content !== source.classificationInstruction ||
+    input.messages[1].role !== 'user'
+  )
+    return job
+  assertIntelClassifier(job, input)
+  const args = job.args.slice()
+  const i = args.indexOf('--system-prompt')
+  assert(i >= 0 && i === args.lastIndexOf('--system-prompt'))
+  assert.equal(args[i + 1], '根据问题分类，返回 JSON。')
+  args[i + 1] = '按问句选最匹配的类别编号 id，返回 JSON。'
+  const stdin = input.messages[1].content.replace(/[\r\n\u2028\u2029]+/g, '  ') + '\n'
+  const trial = { ...job, args, stdin }
+  assertIntelClassifier(trial, { ...input, messages: input.messages.slice(1) })
+  return trial
+}
+
 // Validate the exact route before downloading a model or timing any trial.
 // No native binary or network is required for this part.
 export async function benchmarkInputs() {
@@ -642,14 +680,36 @@ export async function benchmarkInputs() {
       const ubatch = trial.args[trial.args.indexOf('--ubatch-size') + 1]
       assert.equal(ubatch, eligible && mode !== 'current' ? mode.slice(4) : '64', name)
     }
-    assert.equal(chartPrompt(example, reading, true)[candleFocus], false, name)
+    const retry = chartPrompt(example, reading, true)
+    assert.equal(retry[candleFocus], false, name)
+    const again = nativeCompletionJob(
+      'fixture.gguf',
+      retry,
+      'darwin',
+      'x64',
+      8 * 1024 ** 3,
+      model,
+      4,
+    )
+    assert.equal(intelInstructionJob(again, retry, source), again, name)
+    const trial = intelInstructionJob(job, input, source)
+    if (eligible) {
+      const combined = source.completionJob('fixture.gguf', input, true, false, true)
+      assert.notEqual(trial.stdin, job.stdin, name)
+      assert.equal(trial.stdin, combined.stdin, name)
+      const args = job.args.slice()
+      args[args.indexOf('--system-prompt') + 1] =
+        combined.args[combined.args.indexOf('--system-prompt') + 1]
+      assert.deepEqual(trial, { ...job, args, stdin: combined.stdin }, name)
+    } else assert.equal(trial, job, name)
   }
   return source
 }
 // Time the first real question after the panel has finished checking the
 // weights and the 14 following questions separately. Neither result is the
 // cold API time. Each completion still starts an independent CLI process.
-export function intelWarmSchedule() {
+export function intelWarmSchedule(treatment = 'decodePair') {
+  assert(treatment === 'decodePair' || treatment === 'instruction')
   return order.map((leader, block) =>
     Object.keys(candleCases).map((name, index) => {
       const originalFirst = (leader === 'baseline') === (index % 2 === 0)
@@ -657,22 +717,23 @@ export function intelWarmSchedule() {
         name,
         round: block + 1,
         first: index === 0,
-        modes: originalFirst ? ['current', 'decodePair'] : ['decodePair', 'current'],
+        modes: originalFirst ? ['current', treatment] : [treatment, 'current'],
       }
     }),
   )
 }
 
-async function comparePrepared({
-  LocalRuntime,
-  modelStartup,
-  chartReading,
-  chartPrompt,
-  evidenceSelection,
-}) {
+// Two balanced designs share the same questions. The thread study submits
+// after verification. The instruction study charges the first question of
+// each round for a full weight read in a new runtime.
+async function comparePairedQuestions(source, merge) {
+  const { LocalRuntime, modelStartup, chartReading, chartPrompt, evidenceSelection } = source
+  const treatment = merge ? 'instruction' : 'decodePair'
+  const prefix = merge ? 'DOTTIE_INTEL_INSTRUCTION' : 'DOTTIE_INTEL_WARM'
+  const mismatched = new Set()
   const answers = new Map()
   const byName = new Map()
-  for (const block of intelWarmSchedule()) {
+  for (const block of intelWarmSchedule(treatment)) {
     const runtimes = new Map()
     try {
       for (const mode of block[0].modes) {
@@ -683,10 +744,15 @@ async function comparePrepared({
             reads++
             return modelStartup.digest(...args)
           },
-          completion: (file, input) => intelThreadJob(modelStartup.completion(file, input), mode),
+          completion(file, input) {
+            const job = modelStartup.completion(file, input)
+            if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
+            return intelThreadJob(job, mode)
+          },
         }
         const runtime = new LocalRuntime(policy)
         runtimes.set(mode, { runtime, policy, reads: () => reads })
+        if (merge) continue
         const start = performance.now()
         await runtime.prepare(globalThis.AbortSignal.timeout(420000))
         const prepareMs = Math.round(performance.now() - start)
@@ -704,15 +770,21 @@ async function comparePrepared({
         for (const mode of modes) {
           const { runtime, policy, reads } = runtimes.get(mode)
           const trial = policy.completion('fixture.gguf', input)
-          assertIntelClassifier(trial, input)
+          const adjusted = merge && mode === treatment && eligibleCandle(example)
+          assertIntelClassifier(
+            trial,
+            adjusted ? { ...input, messages: input.messages.slice(1) } : input,
+          )
           const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
           const signal = globalThis.AbortSignal.timeout(420000)
           const start = performance.now()
           const raw = await runtime.complete(input, signal, timing)
           const elapsedMs = Math.round(performance.now() - start)
           assert.equal(reads(), 1)
-          assert.equal(timing.verifyMs, 0)
-          const attempts = checkedAttempts(timing.cliAttempts, 0, elapsedMs)
+          const verifyMs = Math.round(timing.verifyMs)
+          if (merge && first) assert(verifyMs > 0)
+          else assert.equal(timing.verifyMs, 0)
+          const attempts = checkedAttempts(timing.cliAttempts, verifyMs, elapsedMs)
           assert.equal(attempts.length, 1)
           const selection = evidenceSelection(raw, info)
           assert.equal(selection?.focus, example === ranking ? 3 : 1, name)
@@ -720,19 +792,16 @@ async function comparePrepared({
           const answer = info.render(selection)
           verifyClaims(answer, example)
           if (!answers.has(name)) answers.set(name, { selection, answer })
-          assert.deepEqual(
-            { selection, answer },
-            answers.get(name),
-            mode + ' 选题、原文或指引改变 ' + name,
-          )
+          if (!isDeepStrictEqual({ selection, answer }, answers.get(name))) mismatched.add(name)
           times[mode] = elapsedMs
           log(
-            'DOTTIE_INTEL_WARM',
+            prefix,
             JSON.stringify({
               round,
               name,
               first,
               mode,
+              ...(merge && { adjusted, verifyMs }),
               elapsedMs,
               selection,
               decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
@@ -745,15 +814,16 @@ async function comparePrepared({
         if (!byName.has(name)) byName.set(name, { baseline: [], candidate: [] })
         const pair = byName.get(name)
         pair.baseline.push(times.current)
-        pair.candidate.push(times.decodePair)
+        pair.candidate.push(times[treatment])
       }
     } finally {
       for (const { runtime } of runtimes.values()) runtime.close()
     }
   }
   assert.equal(byName.size, Object.keys(candleCases).length)
+  assert.deepEqual([...mismatched], [], '选题、原文或指引改变 ' + [...mismatched].join(','))
   for (const [name, pairs] of byName)
-    log('DOTTIE_INTEL_WARM_PAIRS', JSON.stringify({ name, ...pairedTimings(pairs) }))
+    log(prefix + '_PAIRS', JSON.stringify({ name, ...pairedTimings(pairs) }))
 }
 
 // Make no predictions from a user's question. Only try the common two-option
@@ -1008,15 +1078,9 @@ async function compareNative() {
   if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     await compareStandby(source)
-  } else if (studyMode === 'warm') {
+  } else if (studyMode === 'warm' || studyMode === 'instruction') {
     assert(intel, '连续问答实验需要 Intel Mac')
-    await comparePrepared({
-      LocalRuntime,
-      modelStartup,
-      chartReading,
-      chartPrompt,
-      evidenceSelection,
-    })
+    await comparePairedQuestions(source, studyMode === 'instruction')
   } else if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
     const blocks = loadStudy
