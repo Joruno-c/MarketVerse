@@ -38,6 +38,21 @@ it('未分配和丢失的画布不尝试读取，临时错误等待重绘', () =
   expect(failed.check()).toBe('waiting')
   expect(failed.read).toHaveBeenCalledTimes(1)
 })
+it('区分像素未就绪的原因，诊断不带截图、异常内容或尺寸', () => {
+  const note = vi.fn()
+  const probe = (x: ReturnType<typeof canvas>) =>
+    firstSurface(x.ctx as unknown as CanvasRenderingContext2D, note)
+  const bad = canvas(),
+    lost = canvas()
+  bad.read.mockImplementation(() => {
+    throw new Error('do not log')
+  })
+  lost.ctx.isContextLost = () => true
+  for (const trial of [canvas(1), lost, canvas(30, 4, 0), canvas(), bad])
+    expect(probe(trial)).toBe('waiting')
+  expect(note.mock.calls).toEqual([['size'], ['lost'], ['blank'], ['uniform'], ['read']])
+})
+
 it('系统禁读像素时保留可显示的画面，单次返回受限状态', () => {
   const test = canvas()
   test.read.mockImplementation(() => {

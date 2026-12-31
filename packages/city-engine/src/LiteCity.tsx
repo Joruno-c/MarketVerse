@@ -1,26 +1,35 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CityProps } from './City'
 import { Labels, labelOrder } from './labels'
-import { mount } from './litePainter'
+import { mount, type SurfaceRestart } from './litePainter'
 
 export default function LiteCity(props: CityProps) {
   const root = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null)
+  const [replacement, replaceCanvas] = useState<SurfaceRestart>()
   const painter = useRef<ReturnType<typeof mount>>(undefined)
   const priority = useMemo(
     () => labelOrder(props.towers, props.selected, props.watchIds),
     [props.towers, props.selected, props.watchIds],
   )
   useLayoutEffect(() => {
-    if (!painter.current) painter.current = mount(root.current!, canvas.current!, props, priority)
+    if (!painter.current)
+      painter.current = mount(
+        root.current!,
+        canvas.current!,
+        props,
+        priority,
+        replacement,
+        props.ensureFirstPaint ? replaceCanvas : undefined,
+      )
     else painter.current.update(props, priority)
-  })
+  }, [priority, props, replacement])
   useLayoutEffect(
     () => () => {
       painter.current?.dispose()
       painter.current = undefined
     },
-    [],
+    [replacement],
   )
   const overlay = props.photo ? undefined : props.overlay
   return (
@@ -38,6 +47,7 @@ export default function LiteCity(props: CityProps) {
       data-turnover={overlay?.turnover}
     >
       <canvas
+        key={replacement ? 'renewed' : 'initial'}
         ref={canvas}
         style={{ display: 'block', width: '100%', height: '100%', touchAction: 'none' }}
       />

@@ -56,11 +56,21 @@ function dropZone(ctx: CanvasRenderingContext2D, f: Aerial, nav: Navigation) {
 const num = (n: number) => n.toFixed(4)
 const copy = (p: CityProps, targets: Tower[]) => ({ ...p, towers: targets })
 
+export interface SurfaceRestart {
+  attempts: number
+  scene: string
+  view: CityProps['viewKey']
+  action: CityProps['cameraAction']
+  eye: Navigation['eye']
+}
+
 export function mount(
   root: HTMLDivElement,
   canvas: HTMLCanvasElement,
   first: CityProps,
   order: Tower[],
+  replacement?: SurfaceRestart,
+  replaceCanvas?: (saved: SurfaceRestart) => void,
 ) {
   // Phone WebViews use the lightweight path. Keep the final layer with its
   // software-backed sources instead of relying on a GPU texture at first draw.
@@ -99,11 +109,35 @@ export function mount(
     const { width, height } = dest.canvas
     const faded = all ? (refining ??= surface()) : (neighbourhood ??= surface())
     if (first) prepare(faded, width, height)
-    facades.draw(
-      faded.ctx,
-      f,
-      rows.filter((row) => row.t.id !== f.p.selected),
-    )
+    const others = rows.filter((row) => row.t.id !== f.p.selected)
+    // On an opaque phone canvas in motion, save the street first. Drawing
+    // the neighbours on the main surface avoids flushing every new facade
+    // into an intermediate source on each turn. For premultiplied colour N
+    // and alpha a, ½ street + ½ (N over street) = ½ N + (1 − ½ a) street.
+    // Apply opacity once to the group and draw the selected tower last.
+    // Never invert transparent caches, partial batches or photo renders.
+    if (
+      first &&
+      finish &&
+      !all &&
+      dest === ctx &&
+      f.p.ensureFirstPaint &&
+      f.quick &&
+      f.orbiting &&
+      !f.p.plain &&
+      !f.p.photo &&
+      !f.p.capture
+    ) {
+      faded.ctx.drawImage(dest.canvas, 0, 0)
+      dest.save()
+      try {
+        facades.draw(dest, f, others)
+      } finally {
+        dest.restore()
+      }
+    } else {
+      facades.draw(faded.ctx, f, others)
+    }
     if (!finish) return
     dest.save()
     dest.globalAlpha = 0.5
@@ -138,7 +172,12 @@ export function mount(
   // animate on a timer, draw while hidden, or leave two frame loops running.
   let launchTask: number | undefined
   let backingTask: number | undefined
-  let backingMisses = 0
+  let backingMisses = replacement?.attempts ?? 0
+  if (backingMisses) {
+    root.dataset.surface = 'pending'
+    root.dataset.canvasRenewed = 'true'
+    root.setAttribute('aria-busy', 'true')
+  }
   const delays = [80, 260, 800] as const
   const resumeBacking = () => {
     if (backingTask !== undefined) window.clearTimeout(backingTask)
@@ -255,6 +294,12 @@ export function mount(
   canvas.setAttribute('aria-label', cameraHint + '加减键缩放，Home 键复位。')
   command(nav.eye, p)
   if (p.rememberView && !p.cameraAction) Object.assign(nav.eye, cameras.get(p.viewKey ?? p.scene))
+  if (
+    replacement?.scene === p.scene &&
+    replacement.view === p.viewKey &&
+    replacement.action === p.cameraAction
+  )
+    Object.assign(nav.eye, replacement.eye)
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
     // Photo mode removes the panel. Its replacement is a different DOM node.
@@ -625,7 +670,9 @@ export function mount(
           backingTask = undefined
           if (disposed || document.hidden || lost.size) return
           const readAt = performance.now()
-          const surface = firstSurface(ctx)
+          const surface = firstSurface(ctx, (reason) => {
+            info.surfaceIssue = reason
+          })
           info.surfaceQueueMs = String(Math.round(readAt - queuedAt))
           info.surfaceReadMs = String(Math.round(performance.now() - readAt))
           info.surface = surface
@@ -649,6 +696,20 @@ export function mount(
             backingTask = window.setTimeout(() => {
               backingTask = undefined
               if (disposed || document.hidden || lost.size) return
+              // A WebView can discard a canvas permanently without notifying
+              // its contextlost listener. After a size reset has failed, give
+              // React one opportunity to renew the backing objects. Continue
+              // with the same retry budget. Never reload the page or ledger.
+              if (!replacement && replaceCanvas && backingMisses === 2) {
+                replaceCanvas({
+                  attempts: backingMisses,
+                  scene: p.scene,
+                  view: p.viewKey,
+                  action: p.cameraAction,
+                  eye: { ...nav.eye },
+                })
+                return
+              }
               for (const layer of layers) layer.width = 1
               redraw()
             }, wait)
@@ -754,6 +815,7 @@ export function mount(
       for (const layer of [neighbourhood, refining])
         if (layer) layer.canvas.width = layer.canvas.height = 1
       base.canvas.width = skyline.canvas.width = 1
+      if (!canvas.isConnected && first.ensureFirstPaint) canvas.width = 1
     },
   }
 }
