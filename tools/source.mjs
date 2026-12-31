@@ -148,6 +148,7 @@ const fixed = new Set([
     'ci-smoke',
     'ci-performance',
     'ci-dottie',
+    'ci-dottie-startup',
     'city-review',
     'compare-city-perf',
     'compare-city-perf.test',

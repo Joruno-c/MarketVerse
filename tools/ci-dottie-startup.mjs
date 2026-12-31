@@ -1,0 +1,158 @@
+// Real, already-installed Intel app only. Every observation launches another
+// gateway with an empty process cache. The OS file cache can remain warm.
+import assert from 'node:assert/strict'
+import { log } from 'node:console'
+import { performance } from 'node:perf_hooks'
+import { URL } from 'node:url'
+import { setTimeout as wait } from 'node:timers/promises'
+import { chromium } from '@playwright/test'
+
+const origin = 'http://127.0.0.1:5173'
+const key = 'marketverse.dottie.verify-on-start.1'
+const question = '请依据模拟日 K 解释收盘价和短期均线的位置。'
+
+export function launchPairs() {
+  return [0, 3000, 0, 3000].flatMap((browseMs, i) =>
+    (i < 2 ? [false, true] : [true, false]).map((enabled) => ({ enabled, browseMs, pair: i + 1 })),
+  )
+}
+
+export async function measureFirstAnswer(page, trial, started, chartReading) {
+  const calls = []
+  const blocked = []
+  let checkAt, asked, checkResponse
+  await page.route('**/*', (r) => {
+    const request = r.request()
+    const url = new URL(request.url())
+    if (
+      url.origin !== origin ||
+      (url.pathname.startsWith('/api/') &&
+        !/^\/api\/dottie\/(status|ask|check)$/.test(url.pathname))
+    ) {
+      blocked.push('unexpected')
+      return r.abort()
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const name = url.pathname.slice('/api/dottie/'.length)
+      calls.push(name)
+      if (name === 'check') {
+        checkAt ??= performance.now()
+        assert.equal(request.postData(), '{}')
+      }
+      if (name === 'ask') asked = request.postDataJSON()
+    }
+    return r.continue()
+  })
+  page.on('response', (response) => {
+    if (response.url() === origin + '/api/dottie/check') checkResponse = response
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const readyAt = async () => {
+    await page.goto(origin + '/?renderer=cpu', { waitUntil: 'domcontentloaded' })
+    await page.locator('.city[data-ready="true"]').waitFor()
+    return performance.now()
+  }
+  const painted = await readyAt()
+  // Fixed reading time, independent of hardware, model speed and AJAX status.
+  // No production code has any artificial wait.
+  if (trial.browseMs) await wait(trial.browseMs)
+  await button('专业 K 线').click()
+  await page.getByLabel('图表证券').selectOption('NASDAQ:stock:NVDA:USD')
+  await page.getByTestId('pro-plot').waitFor()
+  await page.getByTitle('询问 Dottie').click()
+  const panel = performance.now()
+  await button('AI 解读').click()
+  await page.getByLabel('向 Dottie 提交行情问题').fill(question)
+  const choice = page.getByRole('checkbox', { name: '下次打开行情后提前校验模型' })
+  await choice.waitFor()
+  assert.equal(await choice.isChecked(), trial.enabled)
+  const submitted = performance.now()
+  const [response] = await Promise.all([
+    page.waitForResponse(origin + '/api/dottie/ask', { timeout: 440000 }),
+    button('开始解读').click(),
+  ])
+  assert.equal(response.status(), 200)
+  const answer = page.getByTestId('dottie-answer')
+  await answer.waitFor()
+  const presented = performance.now()
+  const body = await response.json()
+  assert.equal(asked.question, question)
+  assert(!asked.portfolio)
+  assert(asked.market.some((l) => l.includes('NVDA')))
+  assert.equal(body.mode, 'chart')
+  assert(body.inferenceMs > 0 && body.timing.generateMs > 0)
+  const reading = chartReading(asked)
+  assert(reading && !reading.direct)
+  assert.deepEqual(body.answer, reading.render(body.selection))
+  const claim = body.answer.points.find((p) => p.text.includes('收盘价高于 MA5'))
+  assert(claim && claim.refs.every((n) => asked.market[n - 1] === claim.text))
+  assert((await answer.innerText()).includes(claim.text))
+  assert.deepEqual(blocked, [])
+  assert.equal(calls.filter((c) => c === 'ask').length, 1)
+  assert(checkResponse && checkResponse.ok())
+  const checked = await checkResponse.json()
+  assert(checked.checked && Number.isSafeInteger(checked.elapsedMs))
+  const beforePanel = checkAt < panel
+  if (!trial.enabled) assert(!beforePanel)
+  const result = {
+    ...trial,
+    beforePanel,
+    cityMs: Math.round(painted - started),
+    checkStartedMs: Math.round(checkAt - started),
+    submittedMs: Math.round(submitted - started),
+    remainingVerifyMs: body.timing.verifyMs,
+    generateMs: body.timing.generateMs,
+    submitToAnswerMs: Math.round(presented - submitted),
+    launchToAnswerMs: Math.round(presented - started),
+    checks: calls.filter((c) => c === 'check').length,
+    references: claim.refs,
+  }
+  return { result, asked, answer: body.answer }
+}
+
+export async function measureRestarts(reopen, chartReading) {
+  const browser = await chromium.launch({ headless: true })
+  const records = []
+  let reference
+  try {
+    for (const trial of launchPairs()) {
+      const page = await browser.newPage({
+        reducedMotion: 'reduce',
+        locale: 'zh-CN',
+        viewport: { width: 1366, height: 820 },
+        storageState: {
+          cookies: [],
+          origins: [{ origin, localStorage: trial.enabled ? [{ name: key, value: 'on' }] : [] }],
+        },
+      })
+      try {
+        await reopen(async (address, _healthMs, started) => {
+          assert.equal(address, origin + '/')
+          const { result, asked, answer } = await measureFirstAnswer(
+            page,
+            trial,
+            started,
+            chartReading,
+          )
+          reference ??= { asked, answer }
+          assert.deepEqual({ asked, answer }, reference, '同一演示行情的提问、答案或引用改变')
+          records.push(result)
+          log('DOTTIE_INTEL_DESKTOP', JSON.stringify(result))
+        })
+      } finally {
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+  assert.equal(records.length, 8)
+  assert(
+    records.some((r) => r.enabled && r.beforePanel),
+    '安装包未尝试提前核验',
+  )
+  assert(
+    records.some((r) => r.enabled && r.remainingVerifyMs === 0),
+    '没有测到已核验权重的首次推理',
+  )
+}

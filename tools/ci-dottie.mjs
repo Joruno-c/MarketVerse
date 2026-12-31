@@ -1507,7 +1507,21 @@ if (import.meta.main) {
     log('DOTTIE_COMPARE_DONE', intelStudyMode(process.env.MARKETVERSE_INTEL_STUDY))
   } else {
     assert.deepEqual(process.argv.slice(2), ['--install-and-ask'])
-    await benchmarkInputs()
-    await smoke(checkModel)
+    const source = await benchmarkInputs()
+    const restarts = process.env.MARKETVERSE_INTEL_DESKTOP === '1'
+    if (restarts) {
+      assert.equal(process.platform, 'darwin')
+      assert.equal(process.arch, 'x64')
+    }
+    await smoke(
+      checkModel,
+      undefined,
+      restarts
+        ? async (reopen) => {
+            const { measureRestarts } = await import('./ci-dottie-startup.mjs')
+            await measureRestarts(reopen, source.chartReading)
+          }
+        : undefined,
+    )
   }
 }

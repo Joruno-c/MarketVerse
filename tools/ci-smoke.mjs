@@ -60,7 +60,7 @@ function request(path) {
   })
 }
 
-async function launch(command, args, options, light = false, verify) {
+async function launch(command, args, options, light = false, verify, hasModel = false) {
   // Refuse to probe or reuse any pre-existing server. Only our own child
   // receives a termination signal, including when a later assertion fails.
   const guard = createServer().listen({ host, port, exclusive: true })
@@ -92,12 +92,12 @@ async function launch(command, args, options, light = false, verify) {
     assert.deepEqual(JSON.parse(await request('/api/health')), { app: 'MarketVerse', version })
     const startupMs = Math.round(performance.now() - started)
     const dottie = JSON.parse(await request('/api/dottie/status'))
-    assert.equal(dottie.installed, false)
+    assert.equal(dottie.installed, hasModel)
     assert.equal(dottie.busy, false)
     assert.equal(dottie.model, modelFor(process.platform, totalmem(), options.env.HOME).label)
     assert.match(await request('/'), /<title>MarketVerse/)
     log('启动与健康检查通过', version, address)
-    if (verify) await verify(address, startupMs)
+    if (verify) await verify(address, startupMs, started)
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit')
@@ -175,7 +175,7 @@ async function windows(folder, options, { measure }) {
   return bytes
 }
 
-async function unix(folder, options, { checkModel, measure }) {
+async function unix(folder, options, { checkModel, measure, restarts }) {
   const mac = process.platform === 'darwin'
   const target = (mac ? 'macos-' : 'linux-') + process.arch
   const archive = prefix + target + (mac ? '.zip' : '.tar.gz')
@@ -232,6 +232,14 @@ async function unix(folder, options, { checkModel, measure }) {
     await launch(join(installed, start), [], { ...options, env }, false, (address) =>
       checkModel({ address, target, archive, home: env.HOME }),
     )
+    // Opt-in measurements launch the installed app again with its actual
+    // model, never the original process or its in-memory digest cache.
+    if (restarts) {
+      assert.equal(target, 'macos-x64')
+      await restarts((verify) =>
+        launch(join(installed, start), [], { ...options, env }, false, verify, true),
+      )
+    }
     // Re-reading the entire GGUF after inference can take several minutes
     // under memory pressure. The offline missing-file test keeps its short deadline.
     execFileSync(join(installed, entry('Dottie')), ['--check'], {
@@ -246,7 +254,7 @@ async function unix(folder, options, { checkModel, measure }) {
   log('临时用户安装和卸载通过', target)
 }
 
-export async function smoke(checkModel, measure) {
+export async function smoke(checkModel, measure, restarts) {
   const scratch = mkdtempDisposableSync(join(realpathSync(tmpdir()), 'MarketVerse CI '))
   try {
     const home = join(scratch.path, '临时 用户')
@@ -264,7 +272,7 @@ export async function smoke(checkModel, measure) {
       env.WINDIR = process.env.WINDIR
     }
     const run = process.platform === 'win32' ? windows : unix
-    return await run(scratch.path, { cwd: scratch.path, env }, { checkModel, measure })
+    return await run(scratch.path, { cwd: scratch.path, env }, { checkModel, measure, restarts })
   } finally {
     scratch.remove()
   }

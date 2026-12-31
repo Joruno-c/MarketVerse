@@ -34,7 +34,7 @@ on:
             intel-poll,
             intel-load,
             intel-standby,
-            intel-instruction,
+            intel-idle,
             mac-arm,
           ]
         default: desktop
@@ -112,10 +112,14 @@ jobs:
       - name: 验证 Unix 归档、独立启动和本机健康接口
         if: runner.os != 'Windows' && !(github.event_name == 'workflow_dispatch' && inputs.macos_intel)
         run: node tools/ci-smoke.mjs
+      - name: 为 Intel Mac 重启验收准备浏览器
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && inputs.device == 'intel-idle'
+        run: pnpm exec playwright install --only-shell chromium
       - name: 验证 Unix 安装包与 Dottie 本机模型推理
         if: runner.os != 'Windows' && github.event_name == 'workflow_dispatch' && inputs.macos_intel
         env:
-          MARKETVERSE_INTEL_STUDY: ${{ inputs.device == 'intel-instruction' && 'instruction' || inputs.device == 'intel-standby' && 'standby' || inputs.device == 'intel-load' && 'load' || inputs.device == 'intel-poll' && 'poll' || inputs.device == 'intel-prompt' && 'prompt' || inputs.device == 'intel-warm' && 'warm' || inputs.device == 'intel-threads' && 'threads' || inputs.device == 'intel-small' && 'small' || inputs.device == 'intel-batch' && 'batch' || inputs.device == 'intel-study' && '1' || '0' }}
+          MARKETVERSE_INTEL_DESKTOP: ${{ inputs.device == 'intel-idle' && '1' || '0' }}
+          MARKETVERSE_INTEL_STUDY: ${{ inputs.device == 'intel-standby' && 'standby' || inputs.device == 'intel-load' && 'load' || inputs.device == 'intel-poll' && 'poll' || inputs.device == 'intel-prompt' && 'prompt' || inputs.device == 'intel-warm' && 'warm' || inputs.device == 'intel-threads' && 'threads' || inputs.device == 'intel-small' && 'small' || inputs.device == 'intel-batch' && 'batch' || inputs.device == 'intel-study' && '1' || '0' }}
         run: node tools/ci-dottie.mjs --install-and-ask
 
       - name: 安装 Playwright 无头 Chromium
