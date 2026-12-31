@@ -100,11 +100,14 @@
     const data = id('city')?.dataset
     const state = data?.surface
     const retries = data?.repaintAttempts
+    const issue = data?.surfaceIssue
     const elapsed = (value) => (/^\d{1,6}$/.test(value) ? Number(value) : -1)
     return {
       state: ['drawn', 'restricted', 'waiting', 'pending', 'unavailable'].includes(state)
         ? state
         : 'unknown',
+      renewed: data?.canvasRenewed === 'true',
+      lastIssue: ['size', 'lost', 'blank', 'uniform', 'read'].includes(issue) ? issue : 'none',
       queueMs: elapsed(data?.surfaceQueueMs),
       readMs: elapsed(data?.surfaceReadMs),
       retries: ['1', '2', '3'].includes(retries) ? Number(retries) : 0,

@@ -383,6 +383,108 @@ async function ordinaryImage() {
   await page.close()
   log('旧版 WebView 缺少位图接口时可使用本机图片启动')
 }
+async function focusedTurn() {
+  const { page, city, calls, streams } = await open(390, 844, true)
+  const canvas = city.locator('canvas').first()
+  const badge = city.locator('[data-testid^="label-"]:visible').first()
+  await badge.click()
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  const initial = await city.getAttribute('data-camera')
+  // Observe real source-over pixels. Compare to both inputs, including
+  // places where many neighbouring buildings overlap. No drawing stubs.
+  await canvas.evaluate((main) => {
+    const pen = window.CanvasRenderingContext2D.prototype
+    const original = pen.drawImage
+    // Chrome composites 8-bit premultiplied colours in integer steps.
+    // Use a separate, declared half-opacity ramp with all 65,536 channel
+    // pairs, so the test has an exact reference even for odd channel sums.
+    function ramp(alpha) {
+      const sheet = document.createElement('canvas')
+      sheet.width = sheet.height = 256
+      const ctx = sheet.getContext('2d', { alpha, willReadFrequently: true })
+      const image = ctx.createImageData(256, 256)
+      for (let n = 0; n < 65536; n++) {
+        const shade = alpha ? n >> 8 : n & 255
+        image.data.fill(shade, 4 * n, 4 * n + 3)
+        image.data[4 * n + 3] = 255
+      }
+      ctx.putImageData(image, 0, 0)
+      return ctx
+    }
+    const expected = ramp(false)
+    expected.globalAlpha = 0.5
+    expected.drawImage(ramp(true).canvas, 0, 0)
+    const reference = expected.getImageData(0, 0, 256, 256).data
+    for (let n = 0; n < 65536; n++) {
+      const midpoint = ((n >> 8) + (n & 255)) >> 1
+      if (Math.abs(reference[4 * n] - midpoint) > 1) throw Error('半透明参照色阶不正确')
+    }
+    const checks = (window.blendProbes = [])
+    let layer
+    pen.drawImage = function (...args) {
+      const [source] = args
+      if (source === main && this.canvas !== main && args.length === 3) layer = this.canvas
+      if (
+        checks.length >= 3 ||
+        source !== layer ||
+        this.canvas !== main ||
+        this.globalAlpha !== 0.5 ||
+        args.length !== 3
+      )
+        return original.apply(this, args)
+      const { width, height } = main
+      const read = (c) => c.getImageData(0, 0, width, height).data
+      const street = read(layer.getContext('2d')),
+        district = read(this)
+      original.apply(this, args)
+      const mix = read(this)
+      let error = 0,
+        changed = 0,
+        transparent = 0
+      for (let i = 0; i < mix.length; i++) {
+        if (i % 4 === 3) {
+          if (street[i] !== 255 || district[i] !== 255 || mix[i] !== 255) transparent++
+          continue
+        }
+        if (Math.abs(street[i] - district[i]) > 20) changed++
+        const index = (street[i] << 8) + district[i]
+        error = Math.max(error, Math.abs(mix[i] - reference[4 * index]))
+      }
+      checks.push({ error, changed, transparent })
+      layer = undefined
+    }
+  })
+  const box = await canvas.boundingBox()
+  const x = box.x + box.width / 2,
+    y = box.y + box.height * 0.43
+  await page.mouse.move(x, y)
+  await page.keyboard.down('Shift')
+  await page.mouse.down()
+  try {
+    await page.mouse.move(x + 66, y + 8, { steps: 12 })
+    await page.mouse.move(x - 32, y - 2, { steps: 10 })
+    await expect.poll(() => page.evaluate(() => window.blendProbes.length)).toBe(3)
+  } finally {
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+  }
+  await expect(city).not.toHaveAttribute('data-camera', initial)
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  const probes = await page.evaluate(() => window.blendProbes)
+  for (const probe of probes) {
+    assert(probe.changed > 100, '画面中需有可辨认的楼体')
+    assert.equal(probe.transparent, 0)
+    assert.equal(probe.error, 0, '整组邻楼须与独立的 50% 合成色阶逐像素相符')
+  }
+  await page.getByTestId('reset-camera').click()
+  await expect(city).toHaveAttribute('data-other-opacity', '1')
+  await expect(city).toHaveAttribute('data-settled', 'true')
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('聚焦旋转逐像素核对街道与邻楼等量合成，复位后恢复全城', probes)
+}
+
 async function blankFirstFrame() {
   const { page, city, calls, streams } = await open(390, 844, false, true)
   await page.evaluate(() => localStorage.setItem('paint-check', '保留'))
@@ -390,6 +492,7 @@ async function blankFirstFrame() {
     const original = window.CanvasRenderingContext2D.prototype.getImageData
     const persistent = window.localStorage.getItem('paint-stalled') === '1'
     window.probes = 0
+    window.checkedCanvases = new Set()
     window.earlyReady = false
     window.CanvasRenderingContext2D.prototype.getImageData = function (...args) {
       if (this.canvas.closest('[data-testid="city"]') && args[2] === 128 && args[3] === 1) {
@@ -400,8 +503,11 @@ async function blankFirstFrame() {
         )
           window.earlyReady = true
         window.probes++
+        window.checkedCanvases.add(this.canvas)
         if (window.probes === 1) throw new Error('temporary read failed')
-        if (persistent || window.probes === 2) return this.createImageData(128, 1)
+        // Simulate a permanently blank backing store. Resizing the same
+        // element cannot recover it. A second case rejects every canvas.
+        if (persistent || window.checkedCanvases.size === 1) return this.createImageData(128, 1)
       }
       return original.apply(this, args)
     }
@@ -418,6 +524,16 @@ async function blankFirstFrame() {
       window.performance.getEntriesByName('city-first-draw').length,
     ])
   assert.deepEqual(await result(), [3, false, 1])
+  await expect(city).toHaveAttribute('data-canvas-renewed', 'true')
+  await expect(city).toHaveAttribute('data-surface-issue', 'blank')
+  const targets = () => page.evaluate(() => [...window.checkedCanvases].map((c) => c.isConnected))
+  assert.deepEqual(await targets(), [false, true])
+  // The discarded context cannot suspend the new render loop.
+  await page.evaluate(() => {
+    const [old] = window.checkedCanvases
+    old.dispatchEvent(new window.Event('contextlost', { cancelable: true }))
+  })
+  await expect(city).toHaveAttribute('data-ready', 'true')
   await page.evaluate(() => window.resumeFrames())
   await page.getByTestId('market-HK').tap()
   await expect(city).toHaveAttribute('data-painted-market', 'HK')
@@ -429,6 +545,7 @@ async function blankFirstFrame() {
   await expect(city).toHaveAttribute('data-repaint-attempts', '3')
   await page.waitForTimeout(850)
   assert.deepEqual(await result(), [4, false, 0])
+  assert.deepEqual(await targets(), [false, true])
   // The next manual launch gets a new budget, without altering saved data.
   await page.evaluate(() => localStorage.removeItem('paint-stalled'))
   await page.reload()
@@ -438,7 +555,7 @@ async function blankFirstFrame() {
   assert.deepEqual(calls, [])
   assert.equal(streams.opened, 0)
   await page.close()
-  log('手机初次像素读取中断和空白后重绘，持续空白不报成功，三次后停止，重开保留数据')
+  log('手机首帧读取失败后可替换失效画布，持续空白只重建一次，三次重试后停止，重开保留数据')
 }
 async function changingFirstFrame() {
   const { page, city, calls, streams } = await open(390, 844, false, true)
@@ -575,6 +692,8 @@ async function switchTracing() {
   assert.equal(trace.pixelCheck.strips, 8)
   assert.equal(trace.surface.state, 'drawn')
   assert.equal(trace.surface.retries, 0)
+  assert.equal(trace.surface.renewed, false)
+  assert.equal(trace.surface.lastIssue, 'none')
   assert(trace.surface.readMs >= 0 && trace.surface.queueMs >= 0)
   assert.deepEqual(trace.frame, [
     trace.pixelCheck.width,
@@ -1539,6 +1658,7 @@ try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
   await blankFirstFrame()
+  await focusedTurn()
   await changingFirstFrame()
   await ordinaryImage()
   await recoverCanvas()
