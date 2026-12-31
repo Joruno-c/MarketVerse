@@ -63,3 +63,87 @@ test('合成收件只计已提交目标，合并两次，不将动画计入延�
   await page.getByTestId('live').click()
   await expect(output).toHaveCount(0)
 })
+
+test('前台只加快本机活跃推送，切区不中断，等待中的查询和限流不被抢跑', async ({ page }) => {
+  const now = Date.parse('2026-12-11T15:00:00Z')
+  await page.clock.install({ time: new Date(now - 60000) })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let calls = 0
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/**', async (route) => {
+    if (!route.request().url().endsWith('/markets/US'))
+      return route.fulfill({ status: 503, json: { code: 'unconfigured' } })
+    const seq = ++calls
+    if (seq === 2) await held
+    if (seq === 3)
+      return route.fulfill({
+        status: 429,
+        json: { code: 'throttled', stream: true, retryAfterMs: 12000 },
+      })
+    const item = {
+      id: 'NASDAQ:stock:AAPL:USD',
+      mode: 'live',
+      source: 'Finnhub',
+      price: 100 + seq,
+      timestamp: new Date(now - 1250 + seq * 50).toISOString(),
+    }
+    return route.fulfill({
+      json: {
+        rows: [item],
+        expected: 6,
+        diagnostics: {
+          session: '9c18792e-3fd7-41b1-a1f9-12cb00ef002f',
+          startedAtMs: now - 3000,
+          updates: [{ ...item, generation: 1, seq, receivedAtMs: now - 100 }],
+        },
+      },
+    })
+  })
+  await page.goto('/?renderer=cpu')
+  const id = (s: string) => page.getByTestId(s)
+  const click = (s: string) => id(s).dispatchEvent('click')
+  await expect(id('asset-symbol')).toHaveText('NVDA')
+  await page.clock.pauseAt(new Date(now))
+  await click('live')
+  await expect(id('asset-symbol')).toHaveText('AAPL')
+  await expect(page.locator('.detail')).toContainText('101.00')
+  try {
+    await page.clock.fastForward(500)
+    await click('market-HK')
+    await expect(id('market-HK')).toHaveAttribute('aria-pressed', 'true')
+    await page.clock.fastForward(200)
+    expect(calls).toBe(1)
+    await click('market-US')
+    await expect(id('market-US')).toHaveAttribute('aria-pressed', 'true')
+    await page.clock.fastForward(10)
+    await expect.poll(() => calls).toBe(2)
+    await page.clock.fastForward(3000)
+    expect(calls).toBe(2)
+  } finally {
+    release()
+  }
+  await expect(page.locator('.detail')).toContainText('102.00')
+  await page.clock.fastForward(1100)
+  expect(calls).toBe(2)
+  await page.clock.fastForward(120)
+  await expect.poll(() => calls).toBe(3)
+  await click('feed-status')
+  await expect(id('quote-recovery')).toContainText('后自动重连')
+  await page.keyboard.press('Escape')
+  await click('market-HK')
+  await expect(id('market-HK')).toHaveAttribute('aria-pressed', 'true')
+  await page.clock.fastForward(10900)
+  await click('market-US')
+  await expect(id('market-US')).toHaveAttribute('aria-pressed', 'true')
+  await page.clock.fastForward(1000)
+  expect(calls).toBe(3)
+  await page.clock.fastForward(160)
+  await expect.poll(() => calls).toBe(4)
+  await expect(page.locator('.detail')).toContainText('104.00')
+  await click('live')
+  await page.clock.fastForward(30000)
+  expect(calls).toBe(4)
+})

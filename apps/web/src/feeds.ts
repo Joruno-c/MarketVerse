@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedName, Market, FxSnapshot } from '@marketverse/shared'
 import { observeAdjustedDaily, withAdjustedDaily } from './ChartData'
 import { receiveMarket } from './marketRefresh'
+import { activeUntil, nextLocalRead } from './feedCadence'
 import { gatewayRead, phoneBuild } from './phone/runtime'
 import {
   FeedError,
@@ -35,6 +36,14 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
   const [state, setState] = useState<MarketState>()
   const [attempt, retry] = useState(0)
   const schedule = useRef({ at: 0, auto: false })
+  const isCurrent = useRef(selected)
+  const replan = useRef<(() => void) | undefined>(undefined)
+  // Selecting another district never resets the existing stream or timer's
+  // starting point. Watch alerts on previously opened markets stay active.
+  useEffect(() => {
+    isCurrent.current = selected
+    replan.current?.()
+  }, [selected])
   // Keep a single polling loop after the first explicit visit. A change of
   // source or subscription must not restart that loop or bypass a Retry-After.
   const streaming =
@@ -56,24 +65,37 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
     let live = market === 'CRYPTO' || schedule.current.auto
     let busy = false
     let completed = 0
+    let activeThrough = 0
     // Keep a slower background cadence for watch alerts. On return, resume
     // from the last completion without bypassing the vendor's Retry-After.
     function plan() {
       clearTimeout(timer)
       if (!live || busy || ctrl.signal.aborted) return
-      const due = Math.max(schedule.current.at, completed + (document.hidden ? 10_000 : 1200))
-      timer = window.setTimeout(run, Math.max(0, due - Date.now()))
+      const now = Date.now()
+      const due = nextLocalRead(
+        completed,
+        schedule.current.at,
+        activeThrough,
+        now,
+        isCurrent.current,
+        document.hidden,
+      )
+      timer = window.setTimeout(run, Math.max(0, due - now))
     }
     async function run() {
       if (busy || ctrl.signal.aborted) return
       if (schedule.current.at > Date.now()) return plan()
       busy = true
+      activeThrough = 0
+      const started = performance.now()
       try {
         const data = await query(market, ctrl.signal)
         if (ctrl.signal.aborted) return
         const now = Date.now()
         const next = readMarket(market, data, now)
         live = !!next.stream
+        if (live && !phoneBuild)
+          activeThrough = activeUntil(next.diagnostics, now, performance.now() - started)
         schedule.current = { at: 0, auto: live }
         setState((prev) => receiveMarket(prev, next, now))
       } catch (error) {
@@ -125,8 +147,10 @@ function useMarket(market: Market, enabled: boolean, selected: boolean, paused: 
       setState((prev) => ({ ...prev, rows: prev?.rows ?? [], pending: true }))
       void run()
     } else plan()
+    replan.current = plan
     document.addEventListener('visibilitychange', plan)
     return () => {
+      replan.current = undefined
       ctrl.abort()
       document.removeEventListener('visibilitychange', plan)
       clearTimeout(timer)
