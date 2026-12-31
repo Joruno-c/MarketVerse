@@ -1,7 +1,6 @@
 import { fx, quotes } from '@marketverse/market-engine'
 import { concentration, type Portfolio } from '@marketverse/portfolio-engine'
 import type { FxSnapshot, Quote } from '@marketverse/shared'
-import { readExistingPortfolio, serialize } from '@marketverse/storage'
 import type { GrowthView } from '../growth/store'
 import { matchingView } from '../insights/matching'
 import { mergePublicPrices, nextPriceExpiry } from '../world/assets'
@@ -80,6 +79,10 @@ export async function loadPortfolioFocus(
   try {
     const id = selectedId()
     if (!id) return
+    // Keep the database out of ordinary quote checks, including on phones.
+    // The user may switch cities while the local chunk is being opened.
+    const { readExistingPortfolio } = await import('@marketverse/storage')
+    if (selectedId() !== id) return
     const city = await readExistingPortfolio(id, quotes, fx)
     if (!city || selectedId() !== id) return
     const prices = real ? mergePublicPrices(city, data, new Map()) : data
@@ -99,6 +102,8 @@ export async function portfolioCurrent(focus: PortfolioFocus): Promise<boolean> 
   if (!current) return false
   const { city, result } = current
   try {
+    if (selectedId() !== city.id) return false
+    const { readExistingPortfolio, serialize } = await import('@marketverse/storage')
     if (selectedId() !== city.id) return false
     const stored = await readExistingPortfolio(city.id, quotes, fx)
     if (!stored || selectedId() !== city.id || serialize(stored) !== serialize(city)) return false
