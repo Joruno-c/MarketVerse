@@ -1,4 +1,5 @@
-import type { Quote } from '@marketverse/shared'
+import type { Quote, RealPoint } from '@marketverse/shared'
+import { closingTrace } from './closingTrace'
 import { snapshotCaption } from './snapshotCaption'
 import type { adjacentClose } from './comparison'
 import { money, pct, sign, unit } from '../state'
@@ -10,7 +11,9 @@ export function Summary({
   frozen,
   missing,
   pair,
+  daily,
 }: {
+  daily: readonly RealPoint[]
   q: Quote
   change?: number
   frozen?: boolean
@@ -18,6 +21,9 @@ export function Summary({
   pair?: ReturnType<typeof adjacentClose>
 }) {
   const { date, stamp, at, source } = snapshotCaption(q, frozen)
+  const line =
+    !frozen && !missing && (q.mode === 'demo' || pair) ? closingTrace(q, daily) : undefined
+  const session = (time: number) => new Date(time * 1000).toISOString().slice(0, 10)
   const movement = frozen ? undefined : (change ?? pair?.relative)
   return (
     <div className="phone-snapshot" data-testid="phone-snapshot">
@@ -26,6 +32,54 @@ export function Summary({
           {unit(q)}
           {money(q.price)} <small>{q.currency}</small>
         </b>
+        {line && (
+          <div className="snapshot-trace">
+            <div
+              className="snapshot-trace-drawing"
+              role="img"
+              data-testid="close-trace"
+              aria-label={
+                q.symbol +
+                (q.mode === 'demo' ? ' 模拟日线' : ' 日线收盘，复权口径未列') +
+                '，最近 ' +
+                line.count +
+                ' 个数据点，从 ' +
+                session(line.first.time) +
+                ' 的 ' +
+                money(line.first.value) +
+                ' 到 ' +
+                session(line.last.time) +
+                ' 的 ' +
+                money(line.last.value) +
+                ' ' +
+                q.currency
+              }
+            >
+              <small>日线</small>
+              <svg viewBox="0 0 82 20" preserveAspectRatio="none" aria-hidden>
+                <line
+                  x1="2"
+                  x2="78"
+                  y1={line.baseline}
+                  y2={line.baseline}
+                  stroke="currentColor"
+                  strokeDasharray="2 3"
+                  opacity=".4"
+                />
+                <polyline
+                  points={line.points}
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <circle cx="78" cy={line.endpoint} r="2.3" fill="currentColor" />
+              </svg>
+            </div>
+          </div>
+        )}
         {movement !== undefined ? (
           <span
             className={sign(movement)}

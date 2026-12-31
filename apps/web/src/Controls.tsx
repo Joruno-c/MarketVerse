@@ -435,7 +435,14 @@ export function AssetPanel({
         </div>
       </div>
       {compactCard && !expanded && (
-        <Summary q={q} frozen={frozen} change={change} missing={unavailable} pair={closePair} />
+        <Summary
+          q={q}
+          frozen={frozen}
+          change={change}
+          missing={unavailable}
+          pair={closePair}
+          daily={daily}
+        />
       )}
       <div className="asset-sheet-nav">
         <div className="asset-tabs" role="tablist" aria-label="详情页面">
