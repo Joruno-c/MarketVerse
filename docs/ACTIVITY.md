@@ -63,7 +63,7 @@ Finnhub 按代码、时间、价格、数量和成交条件去重。推送缺少
 仅在正常连续交易中比较。刚开盘、午休后重开时要等待完整一分钟。半日市保留价格时段，暂停分钟比较，也不进入其他日期的历史均量。未覆盖且没有明确来源状态的日期显示「状态未知」。新增年度时需按交易所公告更新 `packages/market-engine/src/session.ts` 的休市和提前收市表，并补充边界测试。
 
 - 美股使用纽约当地 09:30 至 16:00，按实际夏令时换算。提前收市日到 13:00。覆盖 [NYSE 2026 至 2028 年交易日历](https://www.nyse.com/trade/hours-calendars)的常规股票时段。
-- 港股按[港交所证券交易时段](https://www.hkex.com.hk/Global/Exchange/FAQ/Securities-Market?sc_lang=zh-HK)，采用 09:30 至 12:00、13:00 至 16:00。收市竞价最后两分钟的随机收市区间标注「状态未知」。采用[港交所 2026 年日历](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2025/ce_SEHK_CT_075_2025.pdf)和[香港政府 2027 年公众假期](https://www.info.gov.hk/gia/general/202605/15/P2026051400300.htm)，按除夕、平安夜和元旦前一日的半日市规则处理。
+- 港股按[港交所证券交易时段](https://www.hkex.com.hk/Global/Exchange/FAQ/Securities-Market?sc_lang=zh-HK)，采用 09:30 至 12:00、13:00 至 16:00。收市竞价最后两分钟的随机收市区间标注「状态未知」。采用[港交所 2026 年日历](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2025/ce_SEHK_CT_075_2025.pdf)和[港交所 2027 年证券市场假期表 CT/077/26](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf)。2027 年 2 月 5 日、12 月 24 日和 12 月 31 日为半日市。12:00 结束连续交易，12:08 到 12:10 的随机收市期间，交易状态显示未知。日线要等到 12:10 后再按收市口径核对。[半日交收安排](https://www.hkex.com.hk/News/Market-Communications/2026/261127news?sc_lang=zh-HK)不会增加午市。
 - A 股依[上交所股票交易时段](https://english.sse.com.cn/start/trading/schedule/)和[2026 年休市安排](https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml)，采用 09:30 至 11:30、13:00 至 14:57。目录统一排除最后三分钟，未单独细分基金等品种的例外时段。
 - 加密资产采用 UTC 自然日，同一交易对按 UTC 分钟比较。交易所临时维护、单只股票临时停牌和临时休市没有独立实时公告源。适配器可以传入 `marketStatus`，没有明确状态时按日历判断。无成交不会自动判定停牌。
 

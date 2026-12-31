@@ -7,9 +7,11 @@ import {
   mainlandCalendar,
   mainlandCalendarStatus,
   marketSession,
+  marketClock,
   MINUTE,
 } from './session'
 import { quotes, tick } from './demo'
+import { expectedStockSession } from './stockSession'
 
 const at = Date.parse('2026-12-11T15:00:10Z')
 const start = Date.parse('2026-12-11T14:59:00Z')
@@ -97,6 +99,59 @@ describe('交易所本地时钟', () => {
     ['HK', '2099-10-05T01:30:00Z', 'Unknown'],
   ] as const)('%s %s 处于 %s', (m, time, status) => {
     expect(marketSession(m, Date.parse(time))).toBe(status)
+  })
+  it('港交所 CT/077/26 的全年休市与半日市在时钟、连续成交和日线取价中对齐', () => {
+    // Source of the independent weekday fixtures is linked in docs/ACTIVITY.md.
+    const holidays = new Set([
+      '01-01',
+      '02-08',
+      '02-09',
+      '03-26',
+      '03-29',
+      '04-05',
+      '05-13',
+      '06-09',
+      '07-01',
+      '09-16',
+      '10-01',
+      '10-08',
+      '12-27',
+    ])
+    const short = new Set(['02-05', '12-24', '12-31'])
+    const counts = { short: 0, full: 0, closed: 0 }
+    let previous = Date.UTC(2026, 11, 31)
+    for (let i = 0; i < 365; i++) {
+      const start = Date.UTC(2027, 0, 1 + i)
+      const date = new Date(start)
+      const id = date.toISOString().slice(5, 10)
+      const closed = [0, 6].includes(date.getUTCDay()) || holidays.has(id)
+      const kind = closed ? 'closed' : short.has(id) ? 'short' : 'full'
+      counts[kind]++
+      const morning = start + 90 * MINUTE
+      expect(marketClock('HK', morning)?.kind, id).toBe(kind)
+      expect(marketSession('HK', morning), id).toBe(closed ? 'Closed' : 'Open')
+      expect(expectedStockSession('HK', morning - 1)?.day, id).toBe(previous)
+      if (closed) {
+        expect(tradingHours('HK', start), id).toBe('Closed')
+        expect(expectedStockSession('HK', start + 540 * MINUTE)?.day, id).toBe(previous)
+        continue
+      }
+      const close = start + (short.has(id) ? 240 : 480) * MINUTE
+      expect(tradingHours('HK', start), id).toEqual({ start, open: morning, close })
+      expect(marketSession('HK', close - 1), id).toBe('Open')
+      expect(marketSession('HK', close), id).toBe('Auction')
+      expect(marketSession('HK', close + 8 * MINUTE), id).toBe('Unknown')
+      expect(expectedStockSession('HK', close + 10 * MINUTE - 1)?.partial, id).toBe(true)
+      expect(expectedStockSession('HK', close + 10 * MINUTE), id).toMatchObject({
+        day: start,
+        partial: false,
+      })
+      expect(marketSession('HK', start + 300 * MINUTE), id).toBe(short.has(id) ? 'Closed' : 'Open')
+      previous = start
+    }
+    expect(counts).toEqual({ closed: 117, full: 245, short: 3 })
+    expect(marketClock('HK', Date.parse('2027-02-05T04:11:00Z'))?.next?.date).toBe('2027-02-10')
+    expect(marketClock('HK', Date.parse('2027-12-31T04:11:00Z'))?.next).toBeUndefined()
   })
   it('跨纽约夏令时按当地相同分钟匹配，不固定减 24 小时', () => {
     expect(comparableStarts('US', Date.parse('2026-03-09T14:15:00Z'))[0]).toBe(
