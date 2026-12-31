@@ -23,6 +23,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   checkedAttempts,
+  desktopTiming,
   intelThreadPolicy,
   assertIntelClassifier,
   pairedTimings,
@@ -41,6 +42,7 @@ import {
   intelThreadBlocks,
   intelThreadJob,
   intelWarmSchedule,
+  intelTwoJob,
   intelInstructionJob,
   intelStudyMode,
   standbyTemplate,
@@ -127,6 +129,16 @@ test('Intel 双组交叉只合并明确日周 K 的已知分类说明，保留�
   )
   assert.throws(() => intelWarmSchedule('untested'))
   const warm = intelWarmSchedule()
+  const pairsOfTwo = intelWarmSchedule('two')
+  assert.deepEqual(
+    pairsOfTwo,
+    warm.map((block) =>
+      block.map((test) => ({
+        ...test,
+        modes: test.modes.map((name) => (name === 'current' ? name : 'two')),
+      })),
+    ),
+  )
   const merge = intelWarmSchedule('instruction')
   assert.equal(merge.length, 4)
   assert.deepEqual(
@@ -466,6 +478,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
     'poll',
     'prompt',
     'warm',
+    'two',
     'threads',
     'small',
     'batch',
@@ -721,6 +734,15 @@ test('Intel 解码和计算库两项单独对照，保留提示词线程、引�
       assert.notEqual(trial.env, job.env)
       assert.deepEqual(job, original)
     }
+    const paired = intelTwoJob(job, 'two')
+    const expected = globalThis.structuredClone(original)
+    expected.args[1] = expected.args[3] = '2'
+    expected.env.VECLIB_MAXIMUM_THREADS = '2'
+    assert.deepEqual(paired, expected)
+    assert.deepEqual(intelTwoJob(job, 'current'), original)
+    assert.deepEqual(job, original)
+    assert.throws(() => intelTwoJob({ ...job, env: {} }, 'two'))
+    assert.throws(() => intelTwoJob(job, 'three'))
     assert.throws(() => intelThreadJob(job, 'libraryTwo'))
     assert.throws(() => intelThreadJob({ ...job, env: {} }, 'libraryOne'))
     assert.throws(() =>
@@ -787,6 +809,37 @@ test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒�
     assert.throws(() => checkedAttempts(rows, 50, 999))
   }
   assert.throws(() => checkedAttempts([a], 50, 70))
+})
+
+test('Intel 桌面首问将进程分段和重试对回同一次响应，拒绝缺失、额外文本和矛盾的用时', () => {
+  const one = { verifyMs: 35, spawnMs: 5, firstOutputMs: 24, finishMs: 61 }
+  const next = { ...one, verifyMs: 0 }
+  const body = { inferenceMs: 127, timing: { verifyMs: 35, loadMs: 0, generateMs: 92 } }
+  const header = JSON.stringify([one])
+  assert.deepEqual(desktopTiming(header, body), [one])
+  const again = { inferenceMs: 217, timing: { ...body.timing, generateMs: 182 } }
+  const both = JSON.stringify([one, next])
+  assert.deepEqual(desktopTiming(both, again), [one, next])
+  assert.throws(() => desktopTiming(both, body))
+  assert.throws(() => desktopTiming(header, { ...body, inferenceMs: 128 }))
+  assert.throws(() =>
+    desktopTiming(header, { ...body, timing: { ...body.timing, loadMs: 1, generateMs: 91 } }),
+  )
+  for (const value of [
+    undefined,
+    null,
+    '',
+    '[]',
+    's'.repeat(513),
+    'untrusted',
+    JSON.stringify([{ ...one, raw: 'untrusted' }]),
+    JSON.stringify([one, one]),
+  ]) {
+    assert.throws(
+      () => desktopTiming(value, again),
+      (err) => !err.message.includes('untrusted'),
+    )
+  }
 })
 
 test('交错四组采用相邻的基线和候选，保留极慢样本并区分持平与改善', () => {

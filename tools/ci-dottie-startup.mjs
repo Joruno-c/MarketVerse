@@ -9,6 +9,7 @@ import { chromium } from '@playwright/test'
 
 const origin = 'http://127.0.0.1:5173'
 const key = 'marketverse.dottie.verify-on-start.1'
+const timingHeader = 'x-marketverse-dottie-timing'
 const question = '请依据模拟日 K 解释收盘价和短期均线的位置。'
 
 export function launchPairs() {
@@ -17,7 +18,7 @@ export function launchPairs() {
   )
 }
 
-export async function measureFirstAnswer(page, trial, started, chartReading) {
+export async function measureFirstAnswer(page, trial, started, chartReading, timings) {
   const calls = []
   const blocked = []
   let checkAt, asked, checkResponse
@@ -39,7 +40,10 @@ export async function measureFirstAnswer(page, trial, started, chartReading) {
         checkAt ??= performance.now()
         assert.equal(request.postData(), '{}')
       }
-      if (name === 'ask') asked = request.postDataJSON()
+      if (name === 'ask') {
+        asked = request.postDataJSON()
+        return r.continue({ headers: { ...request.headers(), [timingHeader]: '1' } })
+      }
     }
     return r.continue()
   })
@@ -76,6 +80,7 @@ export async function measureFirstAnswer(page, trial, started, chartReading) {
   await answer.waitFor()
   const presented = performance.now()
   const body = await response.json()
+  const attempts = timings(await response.headerValue(timingHeader), body)
   assert.equal(asked.question, question)
   assert(!asked.portfolio)
   assert(asked.market.some((l) => l.includes('NVDA')))
@@ -107,6 +112,7 @@ export async function measureFirstAnswer(page, trial, started, chartReading) {
     submittedMs: Math.round(submitted - started),
     remainingVerifyMs: body.timing.verifyMs,
     generateMs: body.timing.generateMs,
+    attempts,
     submitToAnswerMs: Math.round(presented - submitted),
     launchToAnswerMs: Math.round(presented - started),
     checks: calls.filter((c) => c === 'check').length,
@@ -115,7 +121,7 @@ export async function measureFirstAnswer(page, trial, started, chartReading) {
   return { result, asked, answer: body.answer }
 }
 
-export async function measureRestarts(reopen, chartReading) {
+export async function measureRestarts(reopen, chartReading, timings) {
   const browser = await chromium.launch({ headless: true })
   const records = []
   let reference
@@ -138,6 +144,7 @@ export async function measureRestarts(reopen, chartReading) {
             trial,
             started,
             chartReading,
+            timings,
           )
           reference ??= { asked, answer }
           assert.deepEqual({ asked, answer }, reference, '同一演示行情的提问、答案或引用改变')

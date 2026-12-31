@@ -146,6 +146,29 @@ export function checkedAttempts(rows, verifyMs, totalMs) {
   return rows
 }
 
+// Desktop round-trips may include a retry. Validate each attempt before it
+// can reach the numeric report. Never reflect an untrusted response header.
+export function desktopTiming(raw, body) {
+  assert(typeof raw === 'string' && raw.length > 0 && raw.length <= 512, '缺少本机计时记录')
+  let data
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    throw Error('本机计时记录格式不正确')
+  }
+  const { verifyMs, loadMs, generateMs } = body.timing
+  assert(
+    [verifyMs, loadMs, generateMs, body.inferenceMs].every(
+      (ms) => Number.isSafeInteger(ms) && ms >= 0,
+    ),
+  )
+  assert(
+    loadMs === 0 && generateMs > 0 && body.inferenceMs === verifyMs + loadMs + generateMs,
+    '本机推理分段用时不符',
+  )
+  return checkedAttempts(data, verifyMs, body.inferenceMs)
+}
+
 export function intelThreadPolicy(previous, current) {
   assert(previous.stdin === current.stdin, 'Intel 对照组和候选组的提示不同')
   const prefix = current.args.slice(0, previous.args.length)
@@ -569,6 +592,7 @@ export function intelStudyMode(value) {
       'small',
       'threads',
       'warm',
+      'two',
       'prompt',
       'poll',
       'load',
@@ -708,8 +732,21 @@ export async function benchmarkInputs() {
 // Time the first real question after the panel has finished checking the
 // weights and the 14 following questions separately. Neither result is the
 // cold API time. Each completion still starts an independent CLI process.
+// Isolated two-thread trial. Keep the prompt, weight layout and schema
+// unchanged. Pair every question with the shipping policy on the same host.
+export function intelTwoJob(job, mode) {
+  assert(mode === 'current' || mode === 'two')
+  const trial = intelBatchJob(job, 'current')
+  if (mode === 'two') {
+    for (const key of ['--threads', '--threads-batch'])
+      trial.args[trial.args.indexOf(key) + 1] = '2'
+    trial.env.VECLIB_MAXIMUM_THREADS = '2'
+  }
+  return trial
+}
+
 export function intelWarmSchedule(treatment = 'decodePair') {
-  assert(treatment === 'decodePair' || treatment === 'instruction')
+  assert(treatment === 'decodePair' || treatment === 'instruction' || treatment === 'two')
   return order.map((leader, block) =>
     Object.keys(candleCases).map((name, index) => {
       const originalFirst = (leader === 'baseline') === (index % 2 === 0)
@@ -723,13 +760,15 @@ export function intelWarmSchedule(treatment = 'decodePair') {
   )
 }
 
-// Two balanced designs share the same questions. The thread study submits
-// after verification. The instruction study charges the first question of
-// each round for a full weight read in a new runtime.
-async function comparePairedQuestions(source, merge) {
+// Only the warm study verifies before submission. The others charge the
+// first question in each round for one full read in a new runtime.
+async function comparePairedQuestions(source, study) {
+  const merge = study === 'instruction',
+    two = study === 'two',
+    cold = merge || two
   const { LocalRuntime, modelStartup, chartReading, chartPrompt, evidenceSelection } = source
-  const treatment = merge ? 'instruction' : 'decodePair'
-  const prefix = merge ? 'DOTTIE_INTEL_INSTRUCTION' : 'DOTTIE_INTEL_WARM'
+  const treatment = two ? 'two' : merge ? 'instruction' : 'decodePair'
+  const prefix = two ? 'DOTTIE_INTEL_TWO' : merge ? 'DOTTIE_INTEL_INSTRUCTION' : 'DOTTIE_INTEL_WARM'
   const mismatched = new Set()
   const answers = new Map()
   const byName = new Map()
@@ -747,12 +786,13 @@ async function comparePairedQuestions(source, merge) {
           completion(file, input) {
             const job = modelStartup.completion(file, input)
             if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
+            if (two) return intelTwoJob(job, mode)
             return intelThreadJob(job, mode)
           },
         }
         const runtime = new LocalRuntime(policy)
         runtimes.set(mode, { runtime, policy, reads: () => reads })
-        if (merge) continue
+        if (cold) continue
         const start = performance.now()
         await runtime.prepare(globalThis.AbortSignal.timeout(420000))
         const prepareMs = Math.round(performance.now() - start)
@@ -782,7 +822,7 @@ async function comparePairedQuestions(source, merge) {
           const elapsedMs = Math.round(performance.now() - start)
           assert.equal(reads(), 1)
           const verifyMs = Math.round(timing.verifyMs)
-          if (merge && first) assert(verifyMs > 0)
+          if (cold && first) assert(verifyMs > 0)
           else assert.equal(timing.verifyMs, 0)
           const attempts = checkedAttempts(timing.cliAttempts, verifyMs, elapsedMs)
           assert.equal(attempts.length, 1)
@@ -801,7 +841,7 @@ async function comparePairedQuestions(source, merge) {
               name,
               first,
               mode,
-              ...(merge && { adjusted, verifyMs }),
+              ...(cold && { adjusted, verifyMs }),
               elapsedMs,
               selection,
               decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
@@ -1078,9 +1118,9 @@ async function compareNative() {
   if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     await compareStandby(source)
-  } else if (studyMode === 'warm' || studyMode === 'instruction') {
+  } else if (studyMode === 'warm' || studyMode === 'instruction' || studyMode === 'two') {
     assert(intel, '连续问答实验需要 Intel Mac')
-    await comparePairedQuestions(source, studyMode === 'instruction')
+    await comparePairedQuestions(source, studyMode)
   } else if (studyMode !== '0') {
     assert(intel, '参数实验需要 Intel Mac')
     const blocks = loadStudy
@@ -1493,7 +1533,7 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: requested === 'warm' || requested === 'standby' ? 900000 : 600000,
+    timeout: ['warm', 'standby', 'two'].includes(requested) ? 900000 : 600000,
   })
   process.stdout.write(result)
   assert(
@@ -1522,7 +1562,7 @@ if (import.meta.main) {
       restarts
         ? async (reopen) => {
             const { measureRestarts } = await import('./ci-dottie-startup.mjs')
-            await measureRestarts(reopen, source.chartReading)
+            await measureRestarts(reopen, source.chartReading, desktopTiming)
           }
         : undefined,
     )
