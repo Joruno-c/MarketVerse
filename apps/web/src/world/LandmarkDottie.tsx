@@ -26,9 +26,10 @@ export type Stop = {
   choice: boolean
   neighborhood?: { page: number; size: number; cross: boolean }
 }
-type Move = 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
+type Move =
+  'gallery' | 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
 type Edition = LandmarkPoint['edition']
-type Command = 'inspect' | 'focus' | 'lookup' | 'neighbors'
+type Command = 'gallery' | 'inspect' | 'focus' | 'lookup' | 'neighbors'
 type Answer = {
   edition?: Edition
   heading: string
@@ -50,8 +51,11 @@ const prompts = [
   ['scale', '楼高和排名'],
   ['price', '查实际股价'],
   ['camera', '移动镜头'],
+  ['gallery', '按楼找公司'],
+  ['filter', '搜索与筛选'],
 ] as const
 const commands = {
+  gallery: '打开建筑图册',
   inspect: '打开建筑图鉴',
   focus: '聚焦这栋楼',
   lookup: '去真实行情表',
@@ -66,6 +70,12 @@ function explain(move: Move, q?: Stop): Answer {
     return {
       heading: '这是历史街区',
       text: '榜单只说明快照当时的相对规模，不能预测涨跌。我可以帮你查找建筑和行情入口，不提供买卖建议。',
+    }
+  if (move === 'gallery' && q)
+    return {
+      heading: '按楼找公司',
+      text: '图册沿用当前市场和筛选。每页最多六栋，可翻页或跳到某一段排名。点图回到对应街区并打开图鉴，再按需查行情。缩略图楼高统一，市值大小要回街区看。',
+      command: 'gallery',
     }
   if (move === 'camera')
     return {
@@ -158,7 +168,11 @@ function ask(raw: string, q?: Stop): Answer {
   const topic = matchTopic(raw)
   if (topic === 'safety') return explain('advice', q)
   const text = raw.normalize('NFKC').replace(/\s/g, '')
-  if (/不要|别带|不想|除(?:去|了)|并非|不是|排除|不看/.test(text))
+  if (
+    /不要|别(?:带|打|开|看|帮|找|去|查|跳|切|给|选|显示|让|再)|不用|不需要|不想|除(?:去|了)|并非|不是|排除|不看|不去|不开|不切换/.test(
+      text,
+    )
+  )
     return {
       heading: '请只说要看的那一栋',
       text: '我会保留当前视角。请再给我一个公司名称或股票代码。',
@@ -183,6 +197,13 @@ function ask(raw: string, q?: Stop): Answer {
       command: 'neighbors',
     }
   }
+  // Keep named issuers and cross-market questions in the normal lookup.
+  if (
+    /^(?:请问|请|我想|怎样|如何|怎么|帮我|带我|能否|可以|打开|去|查看|看一下|看看?|使用){0,6}(?:(?:建筑|街区|公司|大楼)?图册|按(?:楼|建筑|外观)找公司|看图找公司|按图找楼)(?:怎么用|在哪里|在哪|怎么打开|吗|呢)?[?。!]*$/.test(
+      text,
+    )
+  )
+    return explain('gallery', q)
   // Only an explicit directory question can offer a filter. Keep a named
   // company, its single-model status and its own guide separate.
   const edition = editionFilter(text)
@@ -214,11 +235,14 @@ function ask(raw: string, q?: Stop): Answer {
   if (topic === 'closeup') {
     // A camera question about an unknown company must not silently attach
     // to the selected building. Strip only ordinary viewing vocabulary.
-    const subject=text.replace(/请问|请|我想|能否|可以|怎么|怎样|如何|帮我|带我|把|放大|打开|查看|看清|看看?|这座|这栋楼?|当前|选中|建筑|模型|大楼|的|楼体标识|楼体|切换到|切到|在?手机上|图鉴里|一下|楼顶|屋顶|基座|特写|细节|不清|在哪|吗|呢|[?。!]/g,'')
+    const subject = text.replace(
+      /请问|请|我想|能否|可以|怎么|怎样|如何|帮我|带我|把|放大|打开|查看|看清|看看?|这座|这栋楼?|当前|选中|建筑|模型|大楼|的|楼体标识|楼体|切换到|切到|在?手机上|图鉴里|一下|楼顶|屋顶|基座|特写|细节|不清|在哪|吗|呢|[?。!]/g,
+      '',
+    )
     if (!hit && subject) return explain('unknown', q)
     if (!q) return explain('filter')
     return {
-      heading: q.symbol+' · 建筑特写',
+      heading: q.symbol + ' · 建筑特写',
       text: '在图鉴里点模型右上角的放大按钮，选「楼顶」看轮廓，选「基座」看底部细节。横向拖动可旋转。试试切换日夜，或打开楼体标识。关闭特写后会回到原先的角度。',
       command: 'inspect',
     }
@@ -274,7 +298,7 @@ export default function LandmarkDottie({
           <button
             key={move}
             aria-pressed={selected === move}
-            disabled={!q && move !== 'camera'}
+            disabled={!q && move !== 'camera' && move !== 'filter'}
             onClick={() => {
               edit('')
               choose(move)

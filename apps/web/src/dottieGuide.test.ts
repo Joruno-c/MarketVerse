@@ -134,6 +134,16 @@ test('AI 标签只把明确的使用问题转给离线索引，不拦截行情�
   expect(operationTopic('市值前５００在哪里？')).toBe('landmarks')
   expect(operationTopic('手机上怎么切换大楼的造型？')).toBe('landmarks')
   expect(operationTopic('实景取材在哪儿？')).toBe('landmarks')
+  for (const prompt of [
+    '如何按楼找公司？',
+    '建筑图册在哪里？',
+    '手机上怎样按外观找公司',
+    '怎么打开建筑图册？',
+    '如何按图找楼？',
+  ])
+    expect(operationTopic(prompt)).toBe('landmarks')
+  for (const prompt of ['我不想打开建筑图册', '分析一下建筑图册里的走势', '别告诉我如何按楼找公司'])
+    expect(operationTopic(prompt)).toBeUndefined()
   expect(operationTopic('不是问你如何切换业务意象，帮我分析最后一根K线')).toBeUndefined()
   expect(operationTopic('如何设置到价提醒')).toBe('watch')
   expect(operationTopic('请问哪儿可以切换轻量模式？')).toBe('settings')
