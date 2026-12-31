@@ -382,6 +382,63 @@ async function ordinaryImage() {
   await page.close()
   log('旧版 WebView 缺少位图接口时可使用本机图片启动')
 }
+async function blankFirstFrame() {
+  const { page, city, calls, streams } = await open(390, 844, false, true)
+  await page.evaluate(() => localStorage.setItem('paint-check', '保留'))
+  await page.addInitScript(() => {
+    const original = window.CanvasRenderingContext2D.prototype.getImageData
+    const persistent = window.localStorage.getItem('paint-stalled') === '1'
+    window.probes = 0
+    window.earlyReady = false
+    window.CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+      if (this.canvas.closest('[data-testid="city"]') && args[2] === 128 && args[3] === 1) {
+        const root = this.canvas.closest('[data-testid="city"]')
+        if (
+          root.dataset.ready === 'true' ||
+          window.performance.getEntriesByName('city-first-draw').length
+        )
+          window.earlyReady = true
+        window.probes++
+        if (window.probes === 1) throw new Error('temporary read failed')
+        if (persistent || window.probes === 2) return this.createImageData(128, 1)
+      }
+      return original.apply(this, args)
+    }
+  })
+  await page.reload()
+  await expect(city).toHaveAttribute('data-ready', 'true')
+  await expect(city).toHaveAttribute('data-surface', 'drawn')
+  await expect(city).toHaveAttribute('data-repaint-attempts', '2')
+  await expect(city).not.toHaveAttribute('aria-busy', 'true')
+  const result = () =>
+    page.evaluate(() => [
+      window.probes,
+      window.earlyReady,
+      window.performance.getEntriesByName('city-first-draw').length,
+    ])
+  assert.deepEqual(await result(), [3, false, 1])
+  await page.evaluate(() => window.resumeFrames())
+  await page.getByTestId('market-HK').tap()
+  await expect(city).toHaveAttribute('data-painted-market', 'HK')
+  assert.deepEqual(await result(), [3, false, 1])
+  await page.evaluate(() => localStorage.setItem('paint-stalled', '1'))
+  await page.reload()
+  await expect(city).toHaveAttribute('data-surface', 'unavailable')
+  await expect(city).toHaveAttribute('data-ready', 'false')
+  await expect(city).toHaveAttribute('data-repaint-attempts', '3')
+  await page.waitForTimeout(850)
+  assert.deepEqual(await result(), [4, false, 0])
+  // The next manual launch gets a new budget, without altering saved data.
+  await page.evaluate(() => localStorage.removeItem('paint-stalled'))
+  await page.reload()
+  await expect(city).toHaveAttribute('data-surface', 'drawn')
+  assert.deepEqual(await result(), [3, false, 1])
+  assert.equal(await page.evaluate(() => localStorage.getItem('paint-check')), '保留')
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('手机初次像素读取中断和空白后重绘，持续空白不报成功，三次后停止，重开保留数据')
+}
 async function lateFrame() {
   const { page, city } = await open(402, 874, true, true)
   const first = await page.evaluate(() => {
@@ -459,6 +516,7 @@ async function switchTracing() {
   assert.equal(trace.ok, true, trace.phase)
   assert(trace.pixelCheck.readMs >= 0 && trace.pixelCheck.shades >= 20)
   assert.equal(trace.pixelCheck.strips, 8)
+  assert.deepEqual(trace.surface, { state: 'drawn', retries: 0 })
   assert.deepEqual(trace.frame, [
     trace.pixelCheck.width,
     trace.pixelCheck.height,
@@ -1338,6 +1396,7 @@ async function crypto() {
 try {
   await Promise.all([startupRecovery(), startupRecovery(true), startupRecovery(true, true)])
   await lateFrame()
+  await blankFirstFrame()
   await ordinaryImage()
   await recoverCanvas()
   await switchWithoutFrames()

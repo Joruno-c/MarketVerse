@@ -8,6 +8,7 @@ import { cameraHint } from './cameraKeys'
 import { Facades } from './liteFacades'
 import { studySilhouettes } from './studyDepth'
 import { MotionBudget } from './liteMotion'
+import { firstSurface } from './firstSurface'
 import { canRest, RestClock } from './liteRest'
 import { projection, visible, type Aerial, type Visible } from './liteProjection'
 import { atmosphere, overlays, crane } from './liteEffects'
@@ -136,6 +137,14 @@ export function mount(
   // Race the first frame for the new view with one ordinary task. Never
   // animate on a timer, draw while hidden, or leave two frame loops running.
   let launchTask: number | undefined
+  let backingTask: number | undefined
+  let backingMisses = 0
+  const delays = [80, 260, 800] as const
+  const resumeBacking = () => {
+    if (backingTask !== undefined) window.clearTimeout(backingTask)
+    backingTask = undefined
+    backingMisses = 0
+  }
   const lost = new Set<EventTarget>()
   let repaintView = false
   const cancelLaunch = () => {
@@ -144,7 +153,14 @@ export function mount(
     launchTask = undefined
   }
   const schedule = () => {
-    if (disposed || document.hidden || lost.size) return
+    if (
+      disposed ||
+      document.hidden ||
+      lost.size ||
+      backingTask !== undefined ||
+      backingMisses > delays.length
+    )
+      return
     if (!ticket) ticket = requestAnimationFrame(draw)
     // Keep the launch budget until the first screen is ready. When a
     // surface exists, allow four frames at 60 Hz before the one-shot draw.
@@ -189,6 +205,7 @@ export function mount(
   const layers = [canvas, base.canvas, skyline.canvas]
   function unavailable(e: Event) {
     if (!e.currentTarget || disposed) return
+    resumeBacking()
     lost.add(e.currentTarget)
     root.dataset.ready = 'false'
     root.dataset.settled = 'false'
@@ -225,6 +242,7 @@ export function mount(
   const actions = nav.bind(canvas, () => p, redraw)
   const visibility = () => {
     if (!document.hidden) return redraw()
+    resumeBacking()
     wake()
     frame.resetClock()
     cancelLaunch()
@@ -248,6 +266,7 @@ export function mount(
     // market is not evidence that this market has drawn. Keep its single
     // request alive and allow the deadline to draw the latest target.
     if (next.ensureFirstPaint && (next.scene !== p.scene || next.viewKey !== p.viewKey)) {
+      resumeBacking()
       repaintView = true
       root.dataset.ready = 'false'
       root.dataset.settled = 'false'
@@ -598,6 +617,37 @@ export function mount(
     }
     const row = frame.byId.get(p.selected)
     const info = root.dataset
+    if (p.ensureFirstPaint && !number) {
+      const surface = firstSurface(ctx)
+      info.surface = surface
+      if (surface === 'waiting') {
+        // No ready signal, storage notification or accepted frame for a
+        // black first paint. Rebuild both cached layers before trying again.
+        info.ready = info.settled = 'false'
+        root.setAttribute('aria-busy', 'true')
+        cancelLaunch()
+        cancelAnimationFrame(ticket)
+        ticket = last = 0
+        frame.resetClock()
+        clear()
+        const wait = delays[backingMisses++]
+        if (wait === undefined) {
+          info.surface = 'unavailable'
+          root.removeAttribute('aria-busy')
+          return
+        }
+        info.repaintAttempts = String(backingMisses)
+        backingTask = window.setTimeout(() => {
+          backingTask = undefined
+          if (disposed || document.hidden || lost.size) return
+          for (const layer of layers) layer.width = 1
+          redraw()
+        }, wait)
+        return
+      }
+      if (info.repaintAttempts) root.removeAttribute('aria-busy')
+      resumeBacking()
+    }
     root.toggleAttribute('data-moving', !!interacting && !p.benchmark)
     if (p.ensureFirstPaint && (!number || repaintView)) {
       // Only bounded local diagnostics. No stock, account, or opaque view IDs.
@@ -657,6 +707,7 @@ export function mount(
     dispose() {
       if (process.env.NODE_ENV !== 'production') root.removeEventListener('city-census', census)
       disposed = true
+      resumeBacking()
       for (const layer of layers) {
         layer.removeEventListener('contextlost', unavailable)
         layer.removeEventListener('contextrestored', restored)

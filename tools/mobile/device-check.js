@@ -96,6 +96,15 @@
   const time = (name) => Math.round(performance.getEntriesByName(name)[0]?.startTime ?? -1)
   const milestones = () =>
     ['city-modules', 'city-assets', 'city-app', 'city-mounted', 'city-first-draw'].map(time)
+  const surface = () => {
+    const data = id('city')?.dataset
+    const state = data?.surface
+    const retries = data?.repaintAttempts
+    return {
+      state: ['drawn', 'restricted', 'waiting', 'unavailable'].includes(state) ? state : 'unknown',
+      retries: ['1', '2', '3'].includes(retries) ? Number(retries) : 0,
+    }
+  }
   const startupPhase = () => {
     if (document.getElementById('mv-view-title')) return 'recovery'
     if (time('city-modules') < 0) return 'modules'
@@ -223,6 +232,7 @@
     window.__cityResult = JSON.stringify({
       ok: true,
       pixelCheck,
+      surface: surface(),
       updated,
       ready,
       dom,
@@ -268,6 +278,7 @@
     window.__cityResult = JSON.stringify({
       ok: false,
       pixelCheck,
+      surface: surface(),
       phase: phase === 'city-wait' ? startupPhase() : phase,
       phases: milestones(),
       injected: Math.round(start),
