@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer'
 import { log } from 'node:console'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { argv } from 'node:process'
 import { URL } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { assertFile, webOutput } from './web.mjs'
@@ -793,6 +794,45 @@ async function referenceCounter() {
   log('手机图鉴主动核对 TSM，只读挂牌与组合隔离，同一交易日短时复用')
 }
 
+async function gallery() {
+  const { page, city, calls, streams, back } = await open(480, 320)
+  await page.goto('/#landmarks-HK')
+  const button = page.getByLabel('打开建筑图册')
+  const album = page.getByRole('dialog', { name: '建筑图册', exact: true })
+  await expect(button).toBeInViewport({ ratio: 1 })
+  await button.tap()
+  const cards = album.locator('.lg-card')
+  await expect(album.locator('canvas[data-paint=drawn]')).toHaveCount(6)
+  await expect(cards.first()).toContainText('0700.HK')
+  await expect(cards.first()).toBeInViewport({ ratio: 1 })
+  await album.getByLabel('查看夜景').tap()
+  await expect(album.locator('canvas[data-paint=drawn]')).toHaveCount(6)
+  await back()
+  await expect(album).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await page.getByRole('button', { name: '问 Dottie' }).tap()
+  const ask = page.getByLabel('向 Dottie 询问街区')
+  await ask.fill('如何按楼找公司？')
+  await ask.press('Enter')
+  await page
+    .getByRole('dialog', { name: 'Dottie · 街区向导' })
+    .getByRole('button', { name: '打开建筑图册' })
+    .tap()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await album.getByLabel('跳到图册页').selectOption('83')
+  await expect(album.locator('canvas[data-paint=drawn]')).toHaveCount(2)
+  await expect(cards.last().locator('.lg-rank')).toHaveText('#500')
+  const symbol = await cards.last().locator('small').innerText()
+  await cards.last().tap()
+  await expect(page.getByTestId('landmark-detail')).toContainText(symbol)
+  await expect(city).toHaveAttribute('data-other-opacity', '0.5')
+  await expect(page.getByLabel('选择街区')).toHaveValue('19')
+  assert.deepEqual(calls, [])
+  assert.equal(streams.opened, 0)
+  await page.close()
+  log('手机图册日夜切换、系统返回、Dottie 问路和末位定位通过')
+}
+
 async function rankShortcut() {
   const { page, calls, table } = await open(568, 320)
   await page.goto('/#landmarks-HK')
@@ -1481,6 +1521,7 @@ try {
   await switchTracing()
   await offlineStudy()
   await missingStudy()
+  await gallery()
   await rankShortcut()
   await landmarkQuote()
   await referenceCounter()
@@ -1497,6 +1538,10 @@ try {
   await compare()
   await throttle()
   await crypto()
+  if (argv[2] === '--all-galleries') {
+    const { auditGallery } = await import('./test-gallery.mjs')
+    await auditGallery(open)
+  }
 } finally {
   await browser.close()
   assert.deepEqual(issues, [])

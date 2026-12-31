@@ -87,6 +87,8 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'tools/mobile/motion-server.mjs',
     'tools/mobile/motion.test.mjs',
     'tools/mobile/test-motion.mjs',
+    'tools/mobile/test-gallery.mjs',
+    'tests/landmark-gallery.spec.ts',
     'tests/helpers/frameSample.ts',
     'tools/compare-city-perf.mjs',
     'tools/compare-city-perf.test.mjs',

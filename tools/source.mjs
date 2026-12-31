@@ -179,6 +179,7 @@ const fixed = new Set([
   ...[
     'web.mjs',
     'test-web.mjs',
+    'test-gallery.mjs',
     'simulator.mjs',
     'simulator.test.mjs',
     'motion.js',
