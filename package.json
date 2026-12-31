@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "vite apps/web --host 127.0.0.1",
     "build:phone": "node tools/mobile/web.mjs",
+    "lab:phone": "node tools/mobile/web.mjs && node tools/mobile/motion-server.mjs",
+    "test:phone-motion": "node tools/mobile/web.mjs && node tools/mobile/test-motion.mjs",
     "verify:phone": "node tools/mobile/web.mjs && node tools/mobile/test-web.mjs",
     "package:android": "node tools/mobile/android.mjs",
     "package:ios": "node tools/mobile/ios.mjs",
@@ -29,7 +31,7 @@
     "setup:dottie": "node tools/dottie.mjs",
     "verify:feeds": "tsx apps/gateway/src/verifyFeeds.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test tools/compare-city-perf.test.mjs tools/dottie.test.mjs tools/launcher.test.mjs tools/unix/build.test.mjs tools/source.test.mjs tools/release.test.mjs tools/mobile/simulator.test.mjs",
+    "test": "vitest run && node --test tools/compare-city-perf.test.mjs tools/dottie.test.mjs tools/launcher.test.mjs tools/unix/build.test.mjs tools/source.test.mjs tools/release.test.mjs tools/mobile/simulator.test.mjs tools/mobile/motion.test.mjs",
     "lint": "eslint .",
     "test:e2e": "playwright test",
     "benchmark": "playwright test --config playwright.bench.ts"

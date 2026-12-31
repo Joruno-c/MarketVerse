@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { log } from 'node:console'
 import { randomUUID } from 'node:crypto'
 import {
@@ -11,7 +12,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, posix } from 'node:path'
 import { TextDecoder } from 'node:util'
 import { crc32 } from 'node:zlib'
 import { archive, sha, verifyArchive } from './unix/archives.mjs'
@@ -122,6 +123,8 @@ const fixed = new Set([
   'playwright.config.ts',
   'playwright.public.ts',
   'tests/kraken.public.ts',
+  'tests/dottieNative.ts',
+  'tests/dottieStandby.ts',
   'tests/helpers/frameSample.ts',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
@@ -175,6 +178,13 @@ const fixed = new Set([
   ...[
     'web.mjs',
     'test-web.mjs',
+    'simulator.mjs',
+    'simulator.test.mjs',
+    'motion.js',
+    'motion-stats.js',
+    'motion-server.mjs',
+    'motion.test.mjs',
+    'test-motion.mjs',
     'boot.js',
     'android.mjs',
     'android/AndroidManifest.xml',
@@ -318,6 +328,54 @@ export function checkedPath(directory, file, folder = false) {
   return path
 }
 
+// Package exactly the approved files. Validate declared scripts and literal
+// local imports against the *archive*, never a developer's working tree.
+// Missing paths are errors, not permission to add them to the allowlist.
+export function verifyToolSources(files) {
+  // Read syntax, without evaluating tools or mistaking quoted fixture code
+  // for an import. Only the development-time source audit needs the parser.
+  const ts = createRequire(import.meta.url)('typescript')
+  const root = 'MarketVerse/'
+  const required = (name, from) => {
+    if (!files.has(root + name)) throw Error('源码包缺少 ' + name + '，引用位置 ' + from)
+  }
+  const manifest = JSON.parse(files.get(root + 'package.json').data.toString('utf8'))
+  for (const [key, script] of Object.entries(manifest.scripts)) {
+    for (const [name] of script.matchAll(/\b(?:tools|tests)\/[\w./-]+\.(?:[cm]?js|ts)\b/g))
+      required(name, 'package.json · ' + key)
+  }
+  for (const [file, { data }] of files) {
+    const path = file.slice(root.length)
+    if (!/^tools\/.+\.(?:js|mjs)$/.test(path)) continue
+    const source = ts.createSourceFile(
+      path,
+      data.toString('utf8'),
+      ts.ScriptTarget.Latest,
+      false,
+      ts.ScriptKind.JS,
+    )
+    function visit(node) {
+      let specifier
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+        specifier = node.moduleSpecifier
+      else if (
+        ts.isCallExpression(node) &&
+        (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(node.expression) && node.expression.text === 'tsImport'))
+      )
+        specifier = node.arguments[0]
+      if (specifier && ts.isStringLiteralLike(specifier) && /^\.{1,2}\//.test(specifier.text)) {
+        const dependency = posix.join(posix.dirname(path), specifier.text.split(/[?#]/, 1)[0])
+        // The launcher starts the generated bundle only after pnpm build.
+        if (path !== 'tools/launcher.mjs' || dependency !== 'dist/MarketVerse.mjs')
+          required(dependency, path)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+}
+
 export function sourceFiles(directory = root) {
   const base = realpathSync(directory)
   const files = new Map()
@@ -343,6 +401,7 @@ export function sourceFiles(directory = root) {
     files.set('MarketVerse/' + path, { data, mode: 0o644 })
     seen.add(key)
   }
+  verifyToolSources(files)
   return files
 }
 

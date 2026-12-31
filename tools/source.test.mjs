@@ -11,7 +11,7 @@ import {
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { URL } from 'node:url'
-import { approved, checkedPath, inspectSource } from './source.mjs'
+import { approved, checkedPath, inspectSource, verifyToolSources } from './source.mjs'
 
 test('建筑资料表与交付文档通过发布时的原文检查，链接不豁免', () => {
   for (const file of ['BUILDINGS', 'MOBILE', 'DOTTIE', 'HK_LIVE_PILOT']) {
@@ -20,6 +20,32 @@ test('建筑资料表与交付文档通过发布时的原文检查，链接不�
   }
 })
 
+test('源码包在打包前核对脚本入口、静态和动态引用，缺少文件时不得依赖工作区补齐', () => {
+  const fixture = (name, body = '') => ['MarketVerse/' + name, { data: Buffer.from(body) }]
+  const zip = new Map([
+    fixture(
+      'package.json',
+      JSON.stringify({
+        scripts: { verify: 'node --test tools/mobile/exercise.test.mjs && node tools/check.mjs' },
+      }),
+    ),
+    fixture('tools/mobile/exercise.test.mjs', "import { read } from './device.mjs'"),
+    fixture('tools/mobile/device.mjs'),
+    fixture(
+      'tools/check.mjs',
+      "await tsImport('../tests/fixture.ts',import.meta.url)\nawait import('./safe.mjs?trial')\nconst text = \"import('./example.js')\"",
+    ),
+    fixture('tools/safe.mjs'),
+    fixture('tests/fixture.ts'),
+  ])
+  assert.doesNotThrow(() => verifyToolSources(zip))
+  for (const name of [...zip.keys()].slice(1)) {
+    const broken = new Map(zip)
+    broken.delete(name)
+    assert.throws(() => verifyToolSources(broken), /源码包缺少/)
+    assert(!broken.has(name))
+  }
+})
 test('源码只纳入明确目录下的程序、配置、示例和已引用截图', () => {
   const picture = 'docs/screenshots/example.png'
   const pictures = new Set([picture])
@@ -52,6 +78,15 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'tools/source.mjs',
     'playwright.public.ts',
     'tests/kraken.public.ts',
+    'tests/dottieNative.ts',
+    'tests/dottieStandby.ts',
+    'tools/mobile/simulator.mjs',
+    'tools/mobile/simulator.test.mjs',
+    'tools/mobile/motion.js',
+    'tools/mobile/motion-stats.js',
+    'tools/mobile/motion-server.mjs',
+    'tools/mobile/motion.test.mjs',
+    'tools/mobile/test-motion.mjs',
     'tests/helpers/frameSample.ts',
     'tools/compare-city-perf.mjs',
     'tools/compare-city-perf.test.mjs',
