@@ -22,10 +22,11 @@ import type { AnalysisContext } from './DottieAI'
 import { cities, usePrefs } from './state'
 import type { Tower } from '@marketverse/city-engine'
 import { buildingEditions } from './world/buildingEditions'
-import type { Quote } from '@marketverse/shared'
+import type { Market, Quote } from '@marketverse/shared'
 import {
   explain,
   matchTopic,
+  requestedClock,
   topics,
   type Topic,
   type Context,
@@ -43,6 +44,7 @@ import './dottie.css'
 import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
 const DottieAI = lazy(() => import('./DottieAI'))
+const MarketClocks = lazy(() => import('./MarketClocks'))
 const StudyCard = lazy(() => import('./StudyCard'))
 
 type Props = Context & {
@@ -66,6 +68,7 @@ export default function Dottie(props: Props) {
   const analysis = mode !== 'guide'
   const [tour, walk] = useState(props.tour)
   const [initial, topic] = useState<Topic>()
+  const [clockLead, orderClock] = useState<Market>()
   const [building, showBuilding] = useState<LandmarkGuide>()
   const [requested, request] = useState<QuoteRequest>()
   const [showIndex, setShowIndex] = useState(false)
@@ -101,6 +104,7 @@ export default function Dottie(props: Props) {
               )
               request(resolved ?? requestFor(question, key, props))
               setShowIndex(openGuide(question) === 'index')
+              orderClock(key === 'hours' ? requestedClock(question) : undefined)
               topic(key)
               walk(false)
               choose('guide')
@@ -119,6 +123,7 @@ export default function Dottie(props: Props) {
         <Guide
           {...props}
           initial={initial}
+          firstClock={initial === 'hours' ? clockLead : undefined}
           review={(next, draft) => {
             if (!sameView(draft, props)) return
             topic(undefined)
@@ -468,6 +473,7 @@ function useGuideViewport() {
 function Guide(
   props: Props & {
     initial?: Topic
+    firstClock?: Market
     building?: LandmarkGuide
     initialIndex: boolean
     initialRequest?: QuoteRequest
@@ -479,6 +485,7 @@ function Guide(
   const [draft, setDraft] = useState<GuideDraft>()
   const input = useRef<HTMLInputElement>(null)
   const [visit, setVisit] = useState(props.building)
+  const [firstClock, orderClock] = useState(props.firstClock)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(props.initialIndex)
   const [requested, focus] = useState(props.initialRequest)
@@ -490,10 +497,11 @@ function Guide(
     if (!request) return
     answer.current?.focus({ preventScroll: true })
     answer.current?.scrollIntoView({
-      block: answer.current?.querySelector('.dg-basket') ? 'start' : 'nearest',
+      block: answer.current?.querySelector('.dg-basket, .dg-clock') ? 'start' : 'nearest',
     })
   }, [request])
   const pick = (key?: Topic) => {
+    orderClock(undefined)
     setDraft(undefined)
     setVisit(undefined)
     setTopic(key)
@@ -625,6 +633,13 @@ function Guide(
               ) : reply ? (
                 <>
                   <b>{topic === 'unknown' ? '换个说法试试' : topic && topics[topic]}</b>
+                  {topic === 'hours' && (
+                    <div className="dg-clock">
+                      <Suspense fallback={<p>正在核对本机交易日历…</p>}>
+                        <MarketClocks market={firstClock ?? market} />
+                      </Suspense>
+                    </div>
+                  )}
                   <p>{reply.text}</p>
                   {topic === 'street' && <StreetOption />}
                   {topic === 'groupQuote' && !empire && (
@@ -686,6 +701,7 @@ function Guide(
           }
           browse(false)
           const intent = matchTopic(text)
+          orderClock(intent === 'hours' ? requestedClock(text) : undefined)
           const suggestion = offerDraft(
             text,
             intent,

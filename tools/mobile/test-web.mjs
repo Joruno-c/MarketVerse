@@ -665,6 +665,13 @@ async function rankShortcut() {
   await shortcut.click()
   await expect(table.getByLabel('搜索全部股票')).toHaveValue('0700.HK')
   await expect(table.getByLabel('查询报价 0700.HK')).toBeVisible()
+  await expect(table.getByTestId('stock-hours')).toContainText('香港 05:12')
+  await expect(table.getByTestId('stock-hours')).toContainText('全天休市')
+  const schedule = table.locator('summary').filter({ hasText: '数据范围与更新时间' })
+  await schedule.click()
+  await expect(table.getByTestId('clock-HK')).toContainText('12-21 09:30')
+  await expect(table.getByTestId('clock-US')).toContainText('常规盘后')
+  await schedule.click()
   await table.getByTestId('stock-landmarks').click()
   await expect(query).toHaveValue('0700.HK')
   await expect(shortcut).toBeVisible()
@@ -763,11 +770,26 @@ async function onboard() {
   const databaseLoaded = () =>
     [...loadedCode].some((name) => /^assets\/storage-[\w-]+\.js$/.test(name))
   assert(!databaseLoaded(), '三步上手、看行情和聚焦大楼无需载入账本数据库')
+  await page.evaluate(() => {
+    const open = window.indexedDB.open
+    window.cityDatabaseOpens = 0
+    window.indexedDB.open = function (...args) {
+      window.cityDatabaseOpens++
+      return open.apply(this, args)
+    }
+  })
   await button('Dottie').first().click()
   await button('本机核对').click()
   await page.getByLabel('向 Dottie 提交行情问题').fill('怎么打开显示设置？')
   await button('查看指引').click()
   await expect(page.getByTestId('dottie')).toContainText('轻量模式')
+  assert(!databaseLoaded(), '本机核对指引无需载入账本数据库')
+  const localPrompt = page.getByLabel('向 Dottie 提问', { exact: true })
+  await localPrompt.fill('港股今天开市了吗')
+  await localPrompt.press('Enter')
+  await expect(page.getByTestId('clock-HK')).toContainText('全天休市')
+  assert(!databaseLoaded(), '查询市场时钟无需载入账本数据库')
+  assert.equal(await page.evaluate(() => window.cityDatabaseOpens), 0)
   assert(!(await page.evaluate(() => JSON.stringify(localStorage).includes('怎么打开显示设置'))))
   await back()
   await page.evaluate(() => {
@@ -790,6 +812,7 @@ async function onboard() {
   assert.equal(typeof sample, 'object')
   assert(JSON.stringify(sample).includes('AAPL'))
   assert(databaseLoaded(), '进入个人城市后仍须可用本机账本和快照导出')
+  assert((await page.evaluate(() => window.cityDatabaseOpens)) > 0)
   assert.deepEqual(calls, [])
   assert.equal(streams.opened, 0)
   await page.close()

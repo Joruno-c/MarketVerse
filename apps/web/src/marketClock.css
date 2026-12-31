@@ -1,0 +1,142 @@
+.mc,
+.mc-badge {
+  font-variant-numeric: tabular-nums;
+}
+.mc {
+  color: #dceafa;
+  margin-block: 10px 6px;
+  line-height: 1.5;
+  min-width: 0;
+  container-type: inline-size;
+}
+.mc-title,
+.mc-head,
+.mc-time,
+.mc-badge,
+.mc-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.mc-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 9px;
+}
+.mc-title span {
+  font-weight: 400;
+  font-size: 12px;
+  color: #a6bfd5;
+  margin-inline-start: auto;
+}
+.mc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 228px), 1fr));
+  gap: 7px;
+}
+.mc-cell {
+  border: 1px solid #304965;
+  border-radius: 11px;
+  background: #101f33;
+  padding: 10px 12px;
+}
+.mc-cell:first-child {
+  background: #132a3e;
+  border-color: #36677c;
+}
+.mc-head {
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 650;
+}
+.mc-time {
+  align-items: baseline;
+  margin: 4px 0;
+  gap: 2px 10px;
+}
+.mc-time time {
+  color: #f3f9ff;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.mc-time span {
+  color: #a2bad1;
+  font-size: 12px;
+}
+.mc-detail {
+  font-size: 12px;
+  color: #c0d6ec;
+}
+.mc-note {
+  color: #adc4d9;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.mc-badge {
+  display: inline-flex;
+  font-size: 12px;
+  gap: 3px 9px;
+  margin-left: 9px;
+  color: #bed3e7;
+}
+.mc-status {
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 6px;
+  color: #bdcce0;
+}
+.mc-status[data-tone='open'] {
+  color: #7ce5d4;
+}
+.mc-status[data-tone='pause'] {
+  color: #fad495;
+}
+.mc-status[data-tone='unknown'] {
+  color: #e7c0fb;
+}
+.mc-status::before {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.mc-status[data-tone='open']::before {
+  background: currentColor;
+}
+@container (max-width:240px) {
+  .mc-cell {
+    padding: 8px 9px;
+  }
+  .mc-time time {
+    font-size: 18px;
+  }
+}
+/* Keep the requested market and its next change above the keyboard in
+   the short landscape guide. The answer already has its own heading. */
+@media (max-height: 440px) {
+  .dg-clock .mc {
+    margin-top: 5px;
+  }
+  .dg-clock .mc-title {
+    display: none;
+  }
+  .dg-clock .mc-cell {
+    padding: 6px 9px;
+  }
+  .dg-clock .mc-time {
+    margin: 1px 0;
+  }
+  .dg-clock .mc-time time {
+    font-size: 17px;
+  }
+}
+@media (max-width: 400px) {
+  .stock-table .mc-badge {
+    display: flex;
+    margin: 4px 0 0 13px;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import type { Market, Quote } from '@marketverse/shared'
 import { quotes, hkTradeSegment } from '@marketverse/market-engine'
@@ -9,6 +9,7 @@ import { CalendarNotice } from './growth/CalendarNotice'
 import { hkVendorFor } from './hkQuotes'
 import './quote-status.css'
 
+const MarketClocks = lazy(() => import('./MarketClocks'))
 type Info = ReturnType<typeof useFeeds>
 const clock = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Shanghai',
@@ -368,6 +369,9 @@ export function FeedStatus({ feeds, market }: { feeds: Info; market: Market }) {
                 ? '正在刷新…'
                 : '请稍后刷新'}
       </button>
+      <Suspense fallback={null}>
+        <MarketClocks market={market} />
+      </Suspense>
       {!phoneBuild && (
         <>
           <SetupHelp required={!privateView && state?.issue === 'unconfigured'} />

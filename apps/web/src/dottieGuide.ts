@@ -50,6 +50,10 @@ const intents = [
     'hkStream',
     /opend|富途|(?:港股|港元柜台).{0,10}(?:逐笔|推送|实时|延迟|日终|有成交吗)|(?:逐笔|实时|延迟|推送).{0,8}(?:港股|港元柜台)/,
   ],
+  [
+    'hours',
+    /市场时钟|交易(?:时间|时段|日历)|全天交易|收市竞价|盘前盘后|开闭市|半日(?:市|交易)|提前(?:收市|收盘)|随机收市|(?:午间|中午)?休市|(?:午休|开市|复市|开盘|收市|收盘)(?:时[间段]|几点|了吗|了么|了没|了嘛|没|吗|了[？?]?$)|(?:几点(?:钟)?|什么时候|何时|多久|还要等多长时间|现在|已经|何时会|还有多长时间|多会儿)(?:会|才|可以|能|就|还|在|开始|停止|正常|下午|重新){0,3}(?:开盘|开市|收盘|收市|交易|复市|午休)(?!价|量|明细|数据|记录)|(?:市场|[美港a]股|港交所|沪市|深市|加密|现在|比特币)(?:现在|目前|今天|此刻|还|仍然|是否|有没有|在|是|正在|正常|全天){0,5}(?:交易中|交易(?:吗|么|嘛|[?？]|$)|[开收]市|[开收]盘(?!价))/,
+  ],
   ['focus', /半透明|恢复全城|取消聚焦|遮挡|看清.*楼|聚焦|挡住/],
   ['settings', /卡顿|掉帧|流畅|不流畅|轻量|画质|关.*动效|减少动效|显示设置|反转.*颜色|颜色.*反转/],
   ['assistant', /安装.*(?:模型|dottie)|本地模型|本机模型|ai解读|本机核对|怎么问你|操作索引/],
@@ -111,6 +115,7 @@ export const topics: Record<Topic, string> = {
   compare: '怎么对比多只股票？',
   watch: '如何设置到价提醒？',
   feed: '如何看真实行情？',
+  hours: '现在有哪些市场在交易？',
   hkStream: '港股现在是实时行情吗？',
   portfolio: '怎么开始建城？',
   replay: '如何回放建造过程？',
@@ -119,6 +124,21 @@ export const topics: Record<Topic, string> = {
   privacy: '持仓会被公开吗？',
   safety: '能替我选股吗？',
 }
+// A time question may put one market first. Do not infer a listing from
+// a company name or change the selected stock, city or feed.
+export function requestedClock(text: string): Market | undefined {
+  const s = text.normalize('NFKC').toUpperCase().replace(/\s/g, '')
+  if (/不要|不是|不想|别看|不问|除外/.test(s)) return
+  const names: [Market, RegExp][] = [
+    ['US', /美股|美国|纽约|纳斯达克|纽交所|NASDAQ|NYSE/],
+    ['HK', /港股|香港|港交所/],
+    ['CN', /A股|沪深|沪市|深市|北交所|上交所|深交所|大陆股市/],
+    ['CRYPTO', /加密|比特币|数字资产|币圈|币市|BTC|ETH/],
+  ]
+  const matches = names.filter(([, pattern]) => pattern.test(s))
+  if (matches.length === 1) return matches[0][0]
+}
+
 export function matchTopic(question: string) {
   const clean = question
     .normalize('NFKC')
@@ -137,6 +157,11 @@ export function operationTopic(input: string) {
     )
   )
     return
+  if (
+    matchTopic(question) === 'hours' &&
+    !/涨跌|涨了|跌了|价格|价差|成交量|市值|收益|仓位|持仓|组合|比较|复盘|为何上涨/.test(question)
+  )
+    return 'hours'
   if (
     !/(本机核对(?:怎么|怎样|如何)用|港股(?:现在)?是实时行情吗|在哪|去哪里|哪儿|哪里|哪个按钮|(?:怎么|怎样|如何)(?:在(?:手机|电脑|安卓|android|mac|windows|iphone|linux)上?)?(?:放大看|看清楼顶|看清基座|把实景|把总部|把图鉴|粘贴|黏贴|贴入|复制|一次输入|批量输入|一次查|同时查|一起查|批量查|打开|进入|设置|开启|关掉|关闭|取消|导入|导出|备份|切换|找到|添加|调整|安装|升级|下载|使用|用本机核对|操作|旋转|移动视角|缩放|恢复全城|看市值(?:前)?500)|(?:能|可以).{0,6}(?:粘贴|黏贴|一起贴)吗|找不到|新手|操作指南|操作索引)/.test(
       question,
@@ -365,6 +390,12 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
           : '查看实时成交需要本人已有权限。桌面试点支持本机富途 OpenD 和五只港元股票，默认关闭。普通日线和延迟快照不会补成实时成交。'
       return { text: first + next, link: status, related: ['feed', 'intraday', 'privacy'] }
     }
+    case 'hours':
+      return {
+        text: '想知道价格为什么没变？再看股票旁的报价来源和时间。开市后也可能只有延迟报价。',
+        link: c.real ? status : undefined,
+        related: ['feed', 'hkStream', 'intraday'],
+      }
     case 'feed':
       if (phoneBuild)
         return {
@@ -378,7 +409,10 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
           : (c.error || (c.frozen ? '当前证券缺少新报价。' : '先看个股价格下方的来源和时间。')) +
             ' 打开「行情与外汇」查看连接状态与可用刷新方式。密钥请只填在本机配置里。',
         link: status,
-        related: c.market === 'HK' ? ['hkStream', 'intraday', 'privacy'] : ['intraday', 'privacy'],
+        related:
+          c.market === 'HK'
+            ? ['hkStream', 'hours', 'intraday', 'privacy']
+            : ['hours', 'intraday', 'privacy'],
       }
     case 'portfolio':
       return {

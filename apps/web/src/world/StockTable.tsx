@@ -23,6 +23,7 @@ import { byFacet, priorPrint, stockFacets } from './stockSources'
 import { StockStream } from './StockStream'
 import { searchedLandmark } from './landmarkRank'
 import { GroupPicker } from './GroupPicker'
+import MarketClocks, { ClockBadge } from '../MarketClocks'
 import './stockTable.css'
 
 const pageSize = 50
@@ -751,7 +752,10 @@ export default function StockTable({
         </div>
       </div>
       <details>
-        <summary>数据范围与更新时间</summary>
+        <summary>
+          数据范围与更新时间
+          <ClockBadge market={market} />
+        </summary>
         <p>
           {info?.source || '等待数据源'} · {info?.asOf || '等待更新'}
         </p>
@@ -769,6 +773,7 @@ export default function StockTable({
           「查报价」和「多股查价」共用 AShareAPI 免费日线，盘中约每 5
           分钟刷新。每分钟最多查两次，多股查询按返回的日线条数合计。只供个人查阅，可能延迟。
         </p>
+        <MarketClocks market={market} />
         {info?.personalQuote && (
           <p>
             个人核查仅在点击对应来源后发出，不自动补查自选或组合。
