@@ -27,6 +27,8 @@ export {
 } from './activity'
 export {
   marketSession,
+  marketClock,
+  type MarketClock,
   comparableStarts,
   mainlandCalendar,
   mainlandCalendarStatus,

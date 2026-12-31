@@ -83,6 +83,59 @@ function dayKind(market: Market, date: string) {
   return shortDays[market].has(date) ? 'short' : 'full'
 }
 
+type Window = readonly [
+  start: number,
+  end: number,
+  phase: 'Open' | 'Auction' | 'Break' | 'Interval' | 'Random',
+]
+
+// Half-open ranges in exchange-local minutes. Both the activity engine and
+// the clock use these boundaries. A clock is never proof of a fill or a halt.
+const usRegular: Window[] = [[570, 960, 'Open']]
+const usShort: Window[] = [[570, 780, 'Open']]
+const hkShort: Window[] = [
+  [540, 570, 'Auction'],
+  [570, 720, 'Open'],
+  [720, 728, 'Auction'],
+  [728, 730, 'Random'],
+]
+const hkRegular: Window[] = [
+  [540, 570, 'Auction'],
+  [570, 720, 'Open'],
+  [720, 780, 'Break'],
+  [780, 960, 'Open'],
+  [960, 968, 'Auction'],
+  [968, 970, 'Random'],
+]
+const cnRegular: Window[] = [
+  [555, 565, 'Auction'],
+  [565, 570, 'Interval'],
+  [570, 690, 'Open'],
+  [690, 780, 'Break'],
+  [780, 897, 'Open'],
+  [897, 900, 'Auction'],
+]
+
+type StockMarket = Exclude<Market, 'CRYPTO'>
+function windows(m: StockMarket, short: boolean) {
+  return m === 'US'
+    ? short
+      ? usShort
+      : usRegular
+    : m === 'HK'
+      ? short
+        ? hkShort
+        : hkRegular
+      : cnRegular
+}
+
+function periodAt(blocks: Window[], minute: number) {
+  for (const block of blocks) {
+    if (minute < block[0]) break
+    if (minute < block[1]) return block
+  }
+}
+
 export function marketSession(market: Market, at: number): MarketStatus {
   if (!Number.isFinite(at) || Math.abs(at) > 8e15) return 'Unknown'
   if (market === 'CRYPTO') return 'Open'
@@ -91,19 +144,61 @@ export function marketSession(market: Market, at: number): MarketStatus {
   if (kind === 'unknown') return 'Unknown'
   if (kind === 'closed') return 'Closed'
   const m = Math.floor(local / MINUTE) % 1440
-  if (market === 'US') return m >= 570 && m < (kind === 'short' ? 780 : 960) ? 'Open' : 'Closed'
-  if (market === 'HK') {
-    if (m >= 540 && m < 570) return 'Auction'
-    const end = kind === 'short' ? 720 : 960
-    if (m >= end && m < end + 8) return 'Auction'
-    if (m >= end + 8 && m < end + 10) return 'Unknown' // random close
-    if (m < 570 || m >= end) return 'Closed'
-    if (m >= 720 && m < 780) return 'Break'
-    return 'Open'
+  const phase = periodAt(windows(market, kind === 'short'), m)?.[2]
+  return phase === 'Random' ? 'Unknown' : !phase || phase === 'Interval' ? 'Closed' : phase
+}
+
+export type MarketClock = {
+  date: string
+  minute: number
+  kind: 'full' | 'short' | 'closed' | 'unknown'
+  phase: Window[2] | 'Before' | 'After' | 'Closed' | 'Unknown'
+  // Scheduled transition on the displayed day, not a trade timestamp.
+  until?: number
+  // The next start of continuous trading. After the morning session
+  // this can be the afternoon reopening on the same trading day.
+  next?: { date: string; minute: number; at: number }
+}
+
+// Display-only. Do not infer a regular session in an unannounced year,
+// when the device clock is invalid, or beyond a gap in calendar coverage.
+export function marketClock(market: Market, at: number): MarketClock | undefined {
+  if (!Number.isFinite(at) || Math.abs(at) > 8e15) return
+  const local = at + localOffset(market, at)
+  const date = new Date(local).toISOString().slice(0, 10)
+  const minute = ((Math.floor(local / MINUTE) % 1440) + 1440) % 1440
+  const kind = dayKind(market, date)
+  const now = { date, minute }
+  if (market === 'CRYPTO') return { ...now, kind: 'full', phase: 'Open' }
+  if (kind === 'unknown') return { ...now, kind: 'unknown', phase: 'Unknown' }
+  const periods = windows(market, kind === 'short')
+  const block = kind === 'closed' ? undefined : periodAt(periods, minute)
+  const phase: MarketClock['phase'] =
+    kind === 'closed' ? 'Closed' : (block?.[2] ?? (minute < periods[0][0] ? 'Before' : 'After'))
+  const clock: MarketClock = {
+    ...now,
+    kind,
+    phase,
+    until: block?.[1] ?? (phase === 'Before' ? periods[0][0] : undefined),
   }
-  if ((m >= 555 && m < 565) || (m >= 897 && m < 900)) return 'Auction'
-  if (m >= 690 && m < 780) return 'Break'
-  return m >= 570 && m < 897 ? 'Open' : 'Closed'
+  const midnight = Date.parse(date + 'T00:00:00Z')
+  for (let day = 0; day <= 21; day++) {
+    const start = midnight + day * DAY
+    const nextDate = new Date(start).toISOString().slice(0, 10)
+    const k = dayKind(market, nextDate)
+    if (k === 'unknown') break
+    if (k === 'closed') continue
+    const open = windows(market, k === 'short').find(
+      (p) => p[2] === 'Open' && (day > 0 || p[0] > minute),
+    )
+    if (!open) continue
+    // The next trading day can have a different UTC offset (US DST).
+    const nextAt = start + open[0] * MINUTE - localOffset(market, start + 12 * 60 * MINUTE)
+    if (nextAt > at && marketSession(market, nextAt) === 'Open')
+      clock.next = { date: nextDate, minute: open[0], at: nextAt }
+    break
+  }
+  return clock
 }
 
 /** These markets open and close on the UTC day bearing the local trading date. */
