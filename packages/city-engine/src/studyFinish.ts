@@ -2,6 +2,7 @@ import { curveFlag, surfaces, type Piece } from './architecture'
 import type { Tower } from './layout'
 import type { Point } from './liteProjection'
 import type { Prism } from './studyDepth'
+import { facadeMaterial, facadeRoof, facadeWall } from './studyFacades'
 import { bankRing, greenhouse, grove, siteMaterial, siteWall } from './studySites'
 
 type Pen = CanvasRenderingContext2D
@@ -20,7 +21,7 @@ export function studyMaterial(t: TowerKey, piece: Piece) {
   } = piece
   const skin = piece.attr[0] - (round ? curveFlag : 0)
   if (t.kind !== 'stock') return
-  const site = siteMaterial(t, piece, skin)
+  const site = facadeMaterial(t, piece, skin) ?? siteMaterial(t, piece, skin)
   if (site) return site
   if (t.id === 'NASDAQ:stock:AAPL:USD' && piece.ring && skin === surfaces.enamel) return 'canopy'
   if (round) return
@@ -291,6 +292,7 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     terrace(tools(ctx, cap), day, material)
     return
   }
+  if (facadeRoof(tools(ctx, cap), material, day)) return
   if (material === 'grove') {
     grove(tools(ctx, cap), day)
     return
@@ -299,9 +301,9 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     pool(tools(ctx, cap), day)
     return
   }
-  if (material === 'garden') {
+  if (material === 'garden' || material === 'miBase') {
     court(tools(ctx, cap), day)
-    return
+    if (material === 'garden') return
   }
   if (material === 'tiles') {
     const { rect, line } = tools(ctx, cap)
@@ -322,6 +324,9 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     if (height < 3) continue
     const brush = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
     const { line, rect } = brush
+    // Pick the number of panes from world dimensions. Rotating the same
+    // façade towards or away from the viewer must not change its divisions.
+    facadeWall(brush, material, day, piece.pos[i % 2 === 0 ? 3 : 5], piece.pos[4])
     siteWall(brush, material, day, wide, height)
     if (material === 'triangles') foldedGlass(brush, day)
     if (material === 'tiles') roofTiles(brush, day, wide)

@@ -60,6 +60,14 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
     ['1398.HK', true, ['portico', 'drum', 'oculus']],
     ['9988.HK', true, ['arcade', 'grove']],
     ['BABA', true, ['arcade', 'grove']],
+    ['TSLA', true, ['nevadaArray', 'nevadaHall', 'nevadaDock']],
+    ['META', true, ['mpkArray', 'mpkPark', 'mpkStairs']],
+    ['2388.HK', false, ['bankPrism', 'bankBase']],
+    ['3988.HK', false, ['bankPrism', 'bankBase']],
+    ['002594.SZ', true, ['hexOffice']],
+    ['1211.HK', true, ['hexOffice', 'hexPark']],
+    ['1810.HK', true, ['miCube', 'miBase', 'miFin']],
+    ['300750.SZ', true, ['cellWall', 'cellVent', 'cellRoof']],
   ] as const
   for (const [symbol, siteStudy, materials] of expected) {
     const row = topCompanies.find((c) => c[0] === symbol)!
@@ -77,6 +85,19 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
     const unique = (s: ReturnType<typeof studyMaterial>) => !!s && s !== 'garden' && s !== 'deck'
     expect(actual.filter((m) => m === 'deck' || m === 'campus' || m === 'court')).toHaveLength(1)
     if (symbol === 'AAPL') expect(actual.filter((m) => m === 'pool')).toHaveLength(1)
+    if (symbol === '300750.SZ') {
+      const crest = (p: (typeof pieces)[number]) => p.pos[1] + p.pos[4] / 2
+      const vents = pieces.filter((p) => studyMaterial(t, p) === 'cellVent')
+      for (const vent of vents) {
+        const panels = pieces.filter(
+          (p) =>
+            studyMaterial(t, p) === 'cellRoof' &&
+            Math.abs(p.pos[0] - vent.pos[0]) < vent.pos[3] / 2,
+        )
+        expect(panels).toHaveLength(2)
+        for (const p of panels) expect(crest(p)).toBeGreaterThan(crest(vent))
+      }
+    }
     const repetitions: Record<string, number> = {
       scales: 2,
       sphere: 12,
@@ -92,6 +113,22 @@ it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用�
       grove: 5,
       boardwalk: 1,
       porch: 1,
+      nevadaArray: 3,
+      nevadaHall: 3,
+      mpkArray: 1,
+      mpkPark: 4,
+      mpkStairs: 1,
+      bankPrism: 4,
+      hexOffice: 6,
+      miCube: 1,
+      cellWall: 3,
+      cellVent: 3,
+      cellRoof: 6,
+      nevadaDock: 1,
+      bankBase: 1,
+      hexPark: 6,
+      miFin: 2,
+      miBase: 1,
     }
     for (const material of materials) {
       expect(actual, symbol).toContain(material)
