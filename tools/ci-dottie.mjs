@@ -10,7 +10,7 @@ import { request } from 'node:http'
 import { Buffer } from 'node:buffer'
 import { availableParallelism, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { performance } from 'node:perf_hooks'
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { setTimeout as wait } from 'node:timers/promises'
 import { smoke } from './ci-smoke.mjs'
@@ -227,6 +227,69 @@ export const intelReadBlocks = intelBlocks.map((order) =>
 export function intelStudyReader(digest, mode) {
   assert(readers.includes(mode))
   return (file, signal) => digest(file, signal, ...readerOptions[mode])
+}
+
+// Repeat the same verified one-turn request eight times on one Intel Mac.
+// No data-dependent prompt, model, sampling or thread setting changes here.
+async function inspectWorkerReads(Runtime, policy, prompt, check) {
+  const { digestOnWorker } = await import('./ci-dottie-reader.mjs')
+  const times = { baseline: [], candidate: [] }
+  let first
+  for (const [i, profile] of trials.entries()) {
+    const hash = profile === 'candidate' ? digestOnWorker : policy.digest
+    let reads = 0,
+      loop
+    const runtime = new Runtime({
+      ...policy,
+      digest: async (file, signal) => {
+        reads++
+        const histogram = monitorEventLoopDelay({ resolution: 10 })
+        histogram.enable()
+        try {
+          return await hash(file, signal)
+        } finally {
+          histogram.disable()
+          loop = {
+            samples: histogram.count,
+            p95Us: Math.round(histogram.percentile(95) / 1000),
+            maxUs: Math.round(histogram.max / 1000),
+          }
+        }
+      },
+    })
+    try {
+      const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+      const signal = globalThis.AbortSignal.timeout(420000)
+      const started = performance.now()
+      const raw = await runtime.complete(prompt, signal, timing)
+      const totalMs = Math.round(performance.now() - started),
+        verifyMs = Math.round(timing.verifyMs)
+      assert.equal(reads, 1)
+      assert(verifyMs > 0 && totalMs > verifyMs && loop.samples > 0)
+      assert.equal(checkedAttempts(timing.cliAttempts, verifyMs, totalMs).length, 1)
+      const answer = check(raw)
+      first ??= answer
+      assert.deepEqual(answer, first, '工作线程实验的选题、证据或回答发生变化')
+      const sample = { verifyMs, totalMs, remainingMs: totalMs - verifyMs, ...loop }
+      times[profile].push(sample)
+      log(
+        'DOTTIE_INTEL_READER',
+        JSON.stringify({ pair: Math.floor(i / 2) + 1, profile, reads, ...sample }),
+      )
+    } finally {
+      runtime.close()
+    }
+  }
+  for (const key of ['verifyMs', 'remainingMs', 'totalMs', 'p95Us', 'maxUs']) {
+    const values = (name) => times[name].map((x) => x[key])
+    log(
+      'DOTTIE_INTEL_READER_COMPARE',
+      JSON.stringify({
+        key,
+        ...pairedTimings({ baseline: values('baseline'), candidate: values('candidate') }),
+      }),
+    )
+  }
 }
 
 async function inspectIntelReads(Runtime, policy, prompt, check) {
@@ -1212,13 +1275,17 @@ async function compareNative() {
         )
       }
     }
-    if (!focusStudy)
-      await inspectIntelReads(LocalRuntime, modelStartup, prompt, (raw) => {
+    if (!focusStudy) {
+      const checkRead = (raw) => {
         const selection = evidenceSelection(raw, reading)
         assert.equal(selection?.focus, 1)
         const answer = reading.render(selection)
         assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
-      })
+        return { selection, answer }
+      }
+      await inspectIntelReads(LocalRuntime, modelStartup, prompt, checkRead)
+      await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead)
+    }
     // Repeat the critical topic checks in the actual CLI. The ranking
     // example deliberately places the correct option third. A syntactically
     // valid ID cannot substitute for the correct semantic choice.

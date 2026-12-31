@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { digestOnWorker } from './ci-dottie-reader.mjs'
 import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -206,6 +207,37 @@ test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位�
       response_format: { json_schema: { schema: invalid } },
     }),
   )
+})
+
+test('Intel 实验工作线程读取所有字节，拒绝符号链接、缺失文件及取消请求', async (t) => {
+  const folder = mkdtempDisposableSync(join(tmpdir(), 'mv-io-'))
+  t.after(() => folder.remove())
+  const file = join(folder.path, '本机测试.gguf')
+  const data = Buffer.alloc(4 * 1024 * 1024 + 73, 102)
+  data[data.length - 1] = 23
+  writeFileSync(file, data)
+  const read = () => digestOnWorker(file, globalThis.AbortSignal.timeout(30000))
+  assert.equal(await read(), createHash('sha256').update(data).digest('hex'))
+  data[data.length - 1] = 24
+  writeFileSync(file, data)
+  assert.equal(await read(), createHash('sha256').update(data).digest('hex'))
+  if (process.platform !== 'win32') {
+    const link = join(folder.path, 'alias.gguf')
+    symlinkSync(file, link)
+    await assert.rejects(
+      digestOnWorker(link, globalThis.AbortSignal.timeout(30000)),
+      /^Error: 模型校验未完成$/,
+    )
+  }
+  for (const early of [false, true]) {
+    const c = new globalThis.AbortController()
+    if (early) c.abort()
+    const d = digestOnWorker(file, c.signal)
+    c.abort()
+    await assert.rejects(d, { name: 'AbortError' })
+  }
+  unlinkSync(file)
+  await assert.rejects(read(), /^Error: 模型校验未完成$/)
 })
 
 test('Intel 校验试验轮换四种读取位置，逐项沿用文件、取消信号和完整校验', async () => {
