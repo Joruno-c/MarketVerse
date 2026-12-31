@@ -39,6 +39,7 @@ export type StartupTiming = { verifyMs: number; loadMs: number; cliAttempts?: Cl
 export interface LocalModel {
   installed(): Promise<boolean>
   prepare?: (signal: AbortSignal) => Promise<void>
+  inspect?: () => Promise<{ installed: boolean; prepared: boolean }>
   complete(input: LocalPrompt, signal: AbortSignal, timing?: StartupTiming): Promise<string>
   close(): void
 }
@@ -385,8 +386,18 @@ export class LocalRuntime implements LocalModel {
     this.weights = new VerifiedWeights(startup.digest, modelHash)
   }
 
-  // Only opening the analysis panel on a supported Intel Mac opts into an
-  // early file check. No prompt, model process or download is involved.
+  // The Intel Mac panel and the opt-in first-frame check share a process.
+  // Neither one sends a prompt, starts the model or begins a download.
+  readonly inspect = lightIntelMac()
+    ? async () => {
+        const files = await installation()
+        return {
+          installed: !!files,
+          prepared: !!files && (await this.weights.current(files.model)),
+        }
+      }
+    : undefined
+
   readonly prepare = lightIntelMac()
     ? async (signal: AbortSignal) => {
         signal.throwIfAborted()

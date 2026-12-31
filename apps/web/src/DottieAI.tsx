@@ -413,7 +413,10 @@ export default function DottieAI(props: Props) {
   const [focus, include] = useState<PortfolioFocus>()
   const [model, setModel] = useState<ModelStatus>()
   // File verification belongs to the panel, independent of the selected ticker.
-  const checkNote = useLocalWeightCheck(!props.localOnly && !!model?.earlyCheck)
+  const needCheck = !props.localOnly && !!model?.earlyCheck
+  const checking = useLocalWeightCheck(needCheck && !model?.prepared)
+  const checkNote =
+    needCheck && model?.prepared ? '本机模型文件已核验，提问时会复查文件是否有变化。' : checking
   const { data } = props.analysis
   const allowed = new Set([...props.rows.map((row) => row.id), ...(focus?.ids ?? []), props.q?.id])
   const rows = data.filter((row) => allowed.has(row.id))

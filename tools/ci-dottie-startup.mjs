@@ -89,6 +89,11 @@ export async function measureFirstAnswer(page, trial, started, chartReading) {
   assert((await answer.innerText()).includes(claim.text))
   assert.deepEqual(blocked, [])
   assert.equal(calls.filter((c) => c === 'ask').length, 1)
+  assert.equal(
+    calls.filter((c) => c === 'check').length,
+    1,
+    '独立重启后应只提交一次本机模型校验请求',
+  )
   assert(checkResponse && checkResponse.ok())
   const checked = await checkResponse.json()
   assert(checked.checked && Number.isSafeInteger(checked.elapsedMs))

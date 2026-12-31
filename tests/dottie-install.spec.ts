@@ -352,6 +352,7 @@ test('Intel Mac 记住提前校验的开关，先画城市，再发空请求，�
 }) => {
   const calls: string[] = []
   let activity = false,
+    prepared = false,
     release!: () => void
   const gate = new Promise<void>((resolve) => {
     release = resolve
@@ -373,6 +374,7 @@ test('Intel Mac 记住提前校验的开关，先画城市，再发空请求，�
           model: fastModel,
           busy: false,
           ...(!activity && { earlyCheck: true }),
+          ...(prepared && { prepared: true }),
         },
       })
     expect(path).toBe('check')
@@ -394,10 +396,23 @@ test('Intel Mac 记住提前校验的开关，先画城市，再发空请求，�
   await page.reload()
   await expect.poll(() => calls.join(',')).toBe('status,check,status,check')
   await expect(page.getByTestId('dottie')).toHaveCount(0)
+  prepared = true
   await open(page)
   await expect(choice).toBeChecked()
+  await expect(page.getByText(/已核验，提问时会复查/)).toBeVisible()
+  expect(calls.splice(0)).toEqual(['status', 'check', 'status', 'check', 'status'])
+  // Browser reload, same gateway. A new tab cannot use browser storage as evidence.
+  await page.reload()
+  await expect.poll(() => calls.join(',')).toBe('status')
+  await open(page)
+  await expect(page.getByText(/已核验，提问时会复查/)).toBeVisible()
+  expect(calls.splice(0)).toEqual(['status', 'status'])
+  // Replacing the file invalidates preparation even with the exact same preference.
+  prepared = false
+  await button(page, '操作向导').click()
+  await button(page, 'AI 解读').click()
   await expect(page.getByText(/已核验 · 1459/)).toBeVisible()
-  expect(calls.splice(0)).toEqual(['status', 'check', 'status', 'check', 'status', 'check'])
+  expect(calls.splice(0)).toEqual(['status', 'check'])
   // Simulate a second launch with slow local I/O. Status omits earlyCheck
   // while the verification is in progress. Opening AI must not restart it.
   await page.route('**/api/dottie/check', async (r) => {

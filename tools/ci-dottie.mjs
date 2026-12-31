@@ -1467,7 +1467,10 @@ async function checkModel({ address, target, archive, home }) {
   const clarification = await api('ask', exclusionOnly, [422])
   assert.deepEqual(clarification, { code: 'clarify' })
   log('DOTTIE_CLARIFY_PASS', target, 'HTTP 422', clarification.code)
-  assert.deepEqual(await api('status'), installedStatus)
+  assert.deepEqual(await api('status'), {
+    ...installedStatus,
+    ...(target === 'macos-x64' && { prepared: true }),
+  })
   if (target === 'macos-x64') {
     // Hit the product endpoint only after all cold and follow-up API measurements.
     const result = await api('check', {})

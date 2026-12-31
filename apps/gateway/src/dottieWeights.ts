@@ -32,6 +32,19 @@ export class VerifiedWeights {
     this.ready = key
   }
 
+  // Read-only status for a desktop panel. Never initiate a digest or
+  // accept a path from the browser. Dispatch still calls verify independently.
+  async current(path: string) {
+    const ready = this.ready
+    if (!ready) return false
+    try {
+      const key = await identity(path)
+      return ready === key && this.ready === key
+    } catch {
+      return false
+    }
+  }
+
   async verify(path: string, signal: AbortSignal, timing?: { verifyMs: number }) {
     signal.throwIfAborted()
     const key = await identity(path)

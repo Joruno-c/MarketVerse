@@ -70,13 +70,19 @@ async function listen(handle: RequestListener, close: () => void) {
   }
 }
 
-async function setup(supported = true, cached = 0, prepare?: LocalModel['prepare']) {
+async function setup(
+  supported = true,
+  cached = 0,
+  prepare?: LocalModel['prepare'],
+  inspect?: LocalModel['inspect'],
+) {
   vi.stubEnv('MARKETVERSE_TEST', '0')
   vi.spyOn(installer, 'installerInfo').mockReturnValue({ supported, total: 100 })
   vi.spyOn(installer, 'pendingBytes').mockReturnValue(cached)
   const download = vi.fn<typeof installer.installDottie>().mockResolvedValue(undefined)
   const runtime = {
     prepare,
+    inspect,
     installed: vi.fn<LocalModel['installed']>().mockResolvedValue(true),
     complete: vi.fn<LocalModel['complete']>().mockResolvedValue('{"id":1}'),
     close: vi.fn<LocalModel['close']>(),
@@ -97,6 +103,35 @@ async function verify(response: Response, status: number, expected: unknown) {
   expect(response.status).toBe(status)
   expect(await response.json()).toEqual(expected)
 }
+
+it('提前检查的状态仅表示本机当前文件，替换或卸载后不会沿用', async () => {
+  const inspect = vi
+    .fn<NonNullable<LocalModel['inspect']>>()
+    .mockResolvedValueOnce({ installed: true, prepared: true })
+    .mockResolvedValueOnce({ installed: true, prepared: false })
+    .mockResolvedValueOnce({ installed: false, prepared: true })
+  const prepare = vi.fn(async () => {})
+  const api = await setup(true, 0, prepare, inspect)
+  const first = await (await api.status()).json()
+  expect(first).toMatchObject({ installed: true, earlyCheck: true, prepared: true })
+  expect(Object.keys(first).sort()).toEqual([
+    'busy',
+    'earlyCheck',
+    'installed',
+    'model',
+    'prepared',
+  ])
+  const second = await (await api.status()).json()
+  expect(second).toMatchObject({ installed: true, earlyCheck: true })
+  expect(second).not.toHaveProperty('prepared')
+  const final = await (await api.status()).json()
+  expect(final.installed).toBe(false)
+  expect(final).not.toHaveProperty('prepared')
+  expect(final).not.toHaveProperty('earlyCheck')
+  expect(api.installed).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+  expect(api.complete).not.toHaveBeenCalled()
+})
 
 it('提前检查只接受本机空对象，禁止读取客户端指定文件，用户提交问题无须排队', async () => {
   const finish = deferred<void>()

@@ -15,6 +15,7 @@ function knownModel(value: unknown): value is ModelName {
 export type ModelStatus = {
   name: ModelName
   earlyCheck?: boolean
+  prepared?: boolean
   state: 'pending' | 'installed' | 'completed'
 }
 
@@ -71,13 +72,14 @@ async function request(task: Task, signal: AbortSignal) {
 
 async function status(
   signal: AbortSignal,
-): Promise<{ model: ModelName; installed: boolean; earlyCheck: boolean }> {
+): Promise<{ model: ModelName; installed: boolean; earlyCheck: boolean; prepared: boolean }> {
   const opening = startupCheckRunning()
-  const { model, installed, earlyCheck } = await request('status', signal)
+  const { model, installed, earlyCheck, prepared } = await request('status', signal)
   if (!knownModel(model) || typeof installed !== 'boolean') throw Error()
   return {
     model,
     installed,
+    prepared: model === fastModel && installed && earlyCheck === true && prepared === true,
     earlyCheck:
       model === fastModel && installed && (earlyCheck === true || opening || startupCheckRunning()),
   }
@@ -129,10 +131,15 @@ export function DottieInstall({
       let issue = '无法连接本机服务，请确认 MarketVerse 正在运行。'
       try {
         if (task === 'status') {
-          const { model, installed, earlyCheck } = await status(signal)
+          const { model, installed, earlyCheck, prepared } = await status(signal)
           if (signal.aborted) return
           target.current = { model }
-          onStatus({ name: model, earlyCheck, state: installed ? 'installed' : 'pending' })
+          onStatus({
+            name: model,
+            earlyCheck,
+            prepared,
+            state: installed ? 'installed' : 'pending',
+          })
           if (installed) return
         }
         issue =
@@ -150,10 +157,15 @@ export function DottieInstall({
         setInfo(next)
         if (next.stage === 'done') {
           issue = '文件已下载，但尚未确认模型可用。请重新检查。'
-          const { model, installed, earlyCheck } = await status(signal)
+          const { model, installed, earlyCheck, prepared } = await status(signal)
           if (signal.aborted) return
           if (model !== expected.model) throw Error()
-          onStatus({ name: model, earlyCheck, state: installed ? 'completed' : 'pending' })
+          onStatus({
+            name: model,
+            earlyCheck,
+            prepared,
+            state: installed ? 'completed' : 'pending',
+          })
           if (installed) return
           // The files may have been moved after the service finished installing.
           setInfo({ ...next, stage: 'error', downloaded: 0, message: issue })

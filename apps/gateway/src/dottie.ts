@@ -149,14 +149,18 @@ export function createDottie(
       )
         return reject(403, 'forbidden')
       if (req.url === '/api/dottie/status' && req.method === 'GET') {
-        const installed = await runtime.installed()
+        const state = await runtime.inspect?.()
+        const installed = state?.installed ?? (await runtime.installed())
         return send(200, {
           installed,
           ...(installed &&
             runtime.prepare &&
             !running &&
             !checking &&
-            !installer.active() && { earlyCheck: true }),
+            !installer.active() && {
+              earlyCheck: true,
+              ...(state?.prepared && { prepared: true }),
+            }),
           model: selectedModel.label,
           busy: !!running,
         })

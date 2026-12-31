@@ -81,7 +81,8 @@ async function background(signal: AbortSignal) {
     status?.model !== fastModel ||
     status.installed !== true ||
     status.busy !== false ||
-    status.earlyCheck !== true
+    status.earlyCheck !== true ||
+    status.prepared === true
   )
     return
   attempted = true

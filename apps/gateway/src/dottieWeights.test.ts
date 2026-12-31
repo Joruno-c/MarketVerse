@@ -26,6 +26,7 @@ it('提前校验与立即提问共用一次完整读取，一方取消时不终�
     const second = new AbortController()
     const firstResult = cache.verify(file.path, first.signal)
     const io = await started.promise
+    expect(await cache.current(file.path)).toBe(false)
     const listener = vi.spyOn(second.signal, 'addEventListener')
     const secondResult = cache.verify(file.path, second.signal)
     await vi.waitFor(() =>
@@ -36,13 +37,18 @@ it('提前校验与立即提问共用一次完整读取，一方取消时不终�
     expect(io.aborted).toBe(false)
     release.resolve('ok')
     await secondResult
+    expect(await cache.current(file.path)).toBe(true)
+    expect(await cache.current(file.path + '.missing')).toBe(false)
     expect(read).toHaveBeenCalledTimes(1)
     const timing = { verifyMs: 0 }
     await cache.verify(file.path, second.signal, timing)
     expect(read).toHaveBeenCalledTimes(1)
     expect(timing.verifyMs).toBe(0)
     writeFileSync(file.path, '新内容')
+    expect(await cache.current(file.path)).toBe(false)
+    expect(read).toHaveBeenCalledTimes(1)
     await cache.verify(file.path, second.signal)
+    expect(await cache.current(file.path)).toBe(true)
     expect(read).toHaveBeenCalledTimes(2)
   } finally {
     file.remove()
