@@ -52,6 +52,25 @@ test('跳过过低版本、不可用设备、iPad、非 iOS 和缺少设备类�
   assert.equal(simulatorFor({ ...bad, ...setup('17-5') }, '18.5').os, runtime('17-5'))
 })
 
+test('仅在相同系统中优先使用可用的小屏幕，不重用设备也不退回旧系统', () => {
+  const small = {
+    name: 'iPhone SE (3rd generation)',
+    deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation',
+  }
+  const mini = {
+    name: 'iPhone 13 mini',
+    deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-13-mini',
+  }
+  const older = { [runtime('18-4')]: [small] }
+  const pick = (devices, compact = true) =>
+    simulatorFor({ ...older, [runtime('18-5')]: devices }, '18.5', compact)
+  assert.equal(pick([phone, mini, small], false).profile, phone)
+  assert.equal(pick([phone, mini, small]).profile, small)
+  assert.equal(pick([phone, { ...small, isAvailable: false }, mini]).profile, mini)
+  assert.equal(pick([phone, { ...small, deviceTypeIdentifier: 'unknown' }]).profile, phone)
+  assert.deepEqual(pick([phone]), { os: runtime('18-5'), profile: phone, matched: true })
+})
+
 test('截图分析器只有进程超时才重读同一图片一次，错误与空画面均不放过', () => {
   const png = Buffer.from('identical frame')
   const values = {

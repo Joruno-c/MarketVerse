@@ -46,6 +46,9 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+        checkpoint("view")
+        #endif
         let tint = UIColor(red: 0.032, green: 0.062, blue: 0.118, alpha: 1)
         view.backgroundColor = tint
         let config = WKWebViewConfiguration()
@@ -88,6 +91,9 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     }
 
     private func start() {
+        #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+        checkpoint("navigation")
+        #endif
         web.load(URLRequest(url: Resources.home))
     }
 
@@ -189,16 +195,28 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { clearExport() }
 
     #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+    private func checkpoint(_ step: String) {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("--city-check") else { return }
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let filename = args.contains("--updated") ? "after.step" : "first.step"
+        try? step.write(to: cache.appendingPathComponent(filename), atomically: true, encoding: .utf8)
+    }
+
     // Compiled only in the disposable simulator harness. No script from a
     // URL, command-line argument or document can ever be evaluated.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("--city-check") else { return }
+        checkpoint("loaded")
         let file = Bundle.main.bundleURL.appendingPathComponent("City/device-check.js")
         guard let check = try? String(contentsOf: file, encoding: .utf8) else { return }
         webView.evaluateJavaScript(check + "\n;void 0;") { [weak self] _, error in
             if error != nil { self?.record("{\"ok\":false,\"phase\":\"evaluate\"}") }
-            else { self?.waitForCheck(260) }
+            else {
+                self?.checkpoint("evaluating")
+                self?.waitForCheck(260)
+            }
         }
     }
 

@@ -122,7 +122,7 @@ try {
   const checkFrame = prepareFrameCheck()
   const list = JSON.parse(sim('list', 'devices', 'available', '--json')).devices
   const sdk = command('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version'])
-  const { os, profile, matched } = simulatorFor(list, sdk)
+  const { os, profile, matched } = simulatorFor(list, sdk, arch === 'x64')
   log(
     '模拟器',
     os,
@@ -144,8 +144,21 @@ try {
     sim('install', id, tests)
     const data = sim('get_app_container', id, identity, 'data')
     const status = join(data, 'Library/Caches', updated ? 'after.json' : 'first.json')
+    const step = join(data, 'Library/Caches', updated ? 'after.step' : 'first.step')
+    const launch = Date.now()
     sim('launch', id, identity, '--city-check', ...(updated ? ['--updated'] : []))
-    for (let i = 0; i < 245 && !existsSync(status); i++) await delay(500)
+    let last = ''
+    for (let i = 0; i < 245 && !existsSync(status); i++) {
+      // Only simulator-only milestones. Never read system logs or page data.
+      if (existsSync(step)) {
+        const phase = readFileSync(step, 'utf8')
+        if (phase !== last && ['view', 'navigation', 'loaded', 'evaluating'].includes(phase)) {
+          log('IOS_CHECK_STEP', JSON.stringify({ updated, phase, elapsedMs: Date.now() - launch }))
+          last = phase
+        }
+      }
+      await delay(500)
+    }
     if (!existsSync(status)) throw Error('模拟器未在限定时间内交回页面结果')
     const info = JSON.parse(readFileSync(status, 'utf8'))
     log('iPhone WebKit', JSON.stringify(info))

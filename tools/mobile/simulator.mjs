@@ -1,6 +1,6 @@
 // Use the SDK selected by xcrun, never the order of the hosted image's runtimes.
 // A device is a *profile* for a fresh simulator. No existing device is targeted.
-export function simulatorFor(devices, sdk) {
+export function simulatorFor(devices, sdk, compact = false) {
   const parts = /^(\d{1,3})\.(\d{1,3})(?:\.\d+)?$/.exec(sdk)
   if (!parts) throw Error('无法读取 iPhone 模拟器 SDK 版本')
   const version = (major, minor) => Number(major) * 1000 + Number(minor)
@@ -13,13 +13,27 @@ export function simulatorFor(devices, sdk) {
     if (!match || !Array.isArray(profiles)) continue
     const release = version(match[1], match[2])
     if (release < version(17, 5)) continue
-    const profile = profiles.find(
+    const phones = profiles.filter(
       (p) =>
         p?.isAvailable !== false &&
         /^iPhone\b/.test(p?.name) &&
         typeof p.deviceTypeIdentifier === 'string' &&
         p.deviceTypeIdentifier.startsWith('com.apple.CoreSimulator.SimDeviceType.iPhone-'),
     )
+    // Intel simulators share software rendering with the WebView. Prefer a
+    // smaller screen there when it is available on the same system. Keep the
+    // primary arm64 run on the default (usually Pro) device.
+    const small =
+      compact &&
+      ['SE-3rd-generation', '13-mini', '12-mini', '16e']
+        .map((model) =>
+          phones.find(
+            (p) =>
+              p.deviceTypeIdentifier === 'com.apple.CoreSimulator.SimDeviceType.iPhone-' + model,
+          ),
+        )
+        .find(Boolean)
+    const profile = small || phones[0]
     if (!profile) continue
     candidates.push({ os, profile, release })
   }
