@@ -458,6 +458,7 @@ async function switchTracing() {
   const trace = await page.evaluate(() => JSON.parse(window.__cityResult))
   assert.equal(trace.ok, true, trace.phase)
   assert(trace.pixelCheck.readMs >= 0 && trace.pixelCheck.shades >= 20)
+  assert.equal(trace.pixelCheck.strips, 8)
   assert.deepEqual(trace.frame, [
     trace.pixelCheck.width,
     trace.pixelCheck.height,
@@ -489,17 +490,32 @@ async function switchTracing() {
   for (const [fault, phase] of [
     ['context', 'draw-context'],
     ['read', 'draw-read'],
+    ['blocked', 'draw-read'],
+    ['partial', 'draw-read'],
+    ['short', 'draw-read'],
+    ['black', 'draw-samples'],
     ['blank', 'draw-samples'],
   ]) {
     await page.evaluate((mode) => {
       delete window.__cityResult
       const canvas = document.querySelector('[data-testid="city"] canvas')
       const ctx = canvas.getContext('2d')
+      const capture = ctx.getImageData.bind(ctx)
+      let read = 0
       if (mode === 'context') canvas.getContext = () => null
       else
         ctx.getImageData = (x, y, w, h) => {
           if (mode === 'read') throw new Error('故障内容不能写入日志')
-          return ctx.createImageData(w, h)
+          if (mode === 'blocked')
+            throw new window.DOMException('故障内容不能写入日志', 'SecurityError')
+          if (mode === 'partial') {
+            if (++read === 8) throw new RangeError('故障内容不能写入日志')
+            return capture(x, y, w, h)
+          }
+          if (mode === 'short') return ctx.createImageData(w, h - 1)
+          const image = ctx.createImageData(w, h)
+          if (mode === 'black') for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255
+          return image
         }
     }, fault)
     await page.evaluate(launchCheck)
@@ -508,7 +524,13 @@ async function switchTracing() {
     const failure = JSON.parse(output)
     assert.equal(failure.ok, false)
     assert.equal(failure.phase, phase)
-    assert.equal(failure.pixelCheck.shades, 0)
+    assert.equal(failure.pixelCheck.shades, fault === 'black' ? 1 : 0)
+    if (fault === 'blocked') assert.equal(failure.pixelCheck.failure, 'SecurityError')
+    if (fault === 'read') assert.equal(failure.pixelCheck.failure, 'other')
+    if (fault === 'partial') {
+      assert.equal(failure.pixelCheck.strips, 7)
+      assert.equal(failure.pixelCheck.failure, 'RangeError')
+    }
     assert(!output.includes('故障内容'))
     await page.evaluate(() => {
       const canvas = document.querySelector('[data-testid="city"] canvas')
@@ -518,7 +540,7 @@ async function switchTracing() {
   }
   await page.close()
   log(
-    '手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录。另验证无法取画布、读取失败和空白画面三种失败',
+    '手机切区按目标市场首帧计时，按钮处理、绘制与测试等待分别记录。另验证画布缺失、读取中断、像素不全、空白和黑屏等七种失败',
   )
 }
 

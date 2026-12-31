@@ -34,23 +34,53 @@
     must(ctx && !ctx.isContextLost?.())
     const width = Math.min(canvas.width, 1024)
     const height = Math.min(canvas.height, 1024)
-    phase = 'draw-read'
-    const pixels = ctx.getImageData(
-      Math.floor((canvas.width - width) / 2),
-      Math.floor((canvas.height - height) / 2),
-      width,
-      height,
-    ).data
-    phase = 'draw-samples'
+    // Keep the exact 64 by 64 sample coordinates. Never allocate a full
+    // screenshot in the WebView or accept partial coverage after an error.
+    const left = Math.floor((canvas.width - width) / 2)
+    const top = Math.floor((canvas.height - height) / 2)
     const shades = new Set()
-    for (let y = 0; y < 64; y++) {
-      const row = Math.floor(((y + 0.5) * height) / 64) * width
-      for (let x = 0; x < 64; x++) {
-        const i = (row + Math.floor(((x + 0.5) * width) / 64)) * 4
-        if (pixels[i + 3] > 100)
-          shades.add(((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3))
+    const rowAt = (y) => Math.floor(((y + 0.5) * height) / 64)
+    pixelCheck.strips = 0
+    for (let first = 0; first < 64; first += 8) {
+      const from = rowAt(first)
+      const rows = rowAt(first + 7) - from + 1
+      phase = 'draw-read'
+      let pixels
+      try {
+        pixels = ctx.getImageData(left, top + from, width, rows).data
+      } catch (error) {
+        // Never emit WebKit's exception text, stack, OS paths or origins.
+        pixelCheck.failure = [
+          'SecurityError',
+          'InvalidStateError',
+          'IndexSizeError',
+          'RangeError',
+        ].includes(error?.name)
+          ? error.name
+          : 'other'
+        throw Error(phase)
       }
+      must(pixels?.length === width * rows * 4)
+      phase = 'draw-samples'
+      for (let y = first; y < first + 8; y++) {
+        const row = (rowAt(y) - from) * width
+        for (let x = 0; x < 64; x++) {
+          const i = (row + Math.floor(((x + 0.5) * width) / 64)) * 4
+          if (pixels[i + 3] > 100)
+            shades.add(
+              ((pixels[i] >> 3) << 10) | ((pixels[i + 1] >> 3) << 5) | (pixels[i + 2] >> 3),
+            )
+        }
+      }
+      pixelCheck.strips++
     }
+    must(
+      pixelCheck.strips === 8 &&
+        !ctx.isContextLost?.() &&
+        canvas === id('city').querySelector('canvas') &&
+        canvas.width === pixelCheck.width &&
+        canvas.height === pixelCheck.height,
+    )
     pixelCheck.shades = shades.size
     pixelCheck.readMs = Math.round(performance.now() - t)
     must(shades.size >= 20)
