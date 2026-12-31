@@ -4,6 +4,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { prepareStudyModels } from './studyModels'
 import { studyEye } from './modelStudy'
 import { plaquePlane } from './studyPlaza'
+import { studyMaterial, surfacePoint } from './studyFinish'
 import { projection } from './liteProjection'
 import type { CityProps } from './City'
 import { building, courtyardRatio, curveFlag, surfaces, type Piece } from './architecture'
@@ -40,6 +41,64 @@ function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
     change: 0,
   }
 }
+
+it('特写装饰固定到建筑表面，另一种造型与同名挂牌不借用细节', () => {
+  const expected = [
+    ['NVDA', true, ['triangles', 'deck']],
+    ['600519.SH', true, ['timber', 'tiles', 'lacquer', 'panel', 'court']],
+    ['AAPL', false, ['canopy', 'garden', 'pool', 'campus']],
+    ['0700.HK', false, ['copper']],
+  ] as const
+  for (const [symbol, siteStudy, materials] of expected) {
+    const row = topCompanies.find((c) => c[0] === symbol)!
+    const t = {
+      ...listing(row),
+      siteStudy,
+      height: 4.6,
+      width: 2.7,
+      luxury: 0,
+      grade: 0,
+      changeMissing: true,
+    }
+    const pieces = building(t, false, false, false)
+    const actual = pieces.map((p) => studyMaterial(t, p)).filter(Boolean)
+    const unique = (s: ReturnType<typeof studyMaterial>) => !!s && s !== 'garden' && s !== 'deck'
+    expect(actual.filter((m) => m === 'deck' || m === 'campus' || m === 'court')).toHaveLength(1)
+    if (symbol === 'AAPL') expect(actual.filter((m) => m === 'pool')).toHaveLength(1)
+    for (const material of materials) expect(actual, symbol).toContain(material)
+    expect(
+      pieces.map((p) => studyMaterial({ ...t, id: t.id + '.unknown' }, p)).filter(unique),
+    ).toEqual([])
+    if (siteStudy)
+      expect(
+        pieces.map((p) => studyMaterial({ ...t, siteStudy: false }, p)).filter(unique),
+      ).toEqual([])
+    expect(pieces.map((p) => studyMaterial({ ...t, kind: 'crypto' }, p)).filter(Boolean)).toEqual(
+      [],
+    )
+  }
+})
+it('折板纹理由四个角投影，在竖直和斜面上都保持连接', () => {
+  const face = [
+    { x: 37, y: 13 },
+    { x: 46, y: 19 },
+    { x: 53, y: 31 },
+    { x: 7, y: 26 },
+  ] as const
+  for (const [u, v, i] of [
+    [0, 0, 0],
+    [1, 0, 1],
+    [1, 1, 2],
+    [0, 1, 3],
+  ]) {
+    expect(surfacePoint(face, u, v)).toEqual(face[i])
+  }
+  expect(surfacePoint(face, 0.5, 0.5)).toEqual({ x: 35.75, y: 22.25 })
+  const adjacent = [face[1], { x: 100, y: 26 }, { x: 100, y: 54 }, face[2]] as const
+  for (let i = 0; i <= 12; i++) {
+    expect(surfacePoint(face, 1, i / 12)).toEqual(surfacePoint(adjacent, 0, i / 12))
+  }
+})
 
 it('三地市值前五百名均有独立公司方案，扩展名次逐项核对交易所、代码和资产类别', () => {
   const ids = new Set<string>()

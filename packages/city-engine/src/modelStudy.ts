@@ -1,4 +1,5 @@
 import { paving, furnish } from './studyPlaza'
+import { finishStudy } from './studyFinish'
 import { studySilhouettes } from './studyDepth'
 import { Facades } from './liteFacades'
 import { home, projection, visible } from './liteProjection'
@@ -131,7 +132,13 @@ export function paintStudy(
       paving(ctx, f)
       furnish(ctx, f, tower, false, marks)
     }
-    painter.draw(ctx, f, visible(f), studySilhouettes(canvas))
+    painter.draw(
+      ctx,
+      f,
+      visible(f),
+      studySilhouettes(canvas),
+      frame ? (piece, shape) => finishStudy(ctx, tower, piece, shape, day) : undefined,
+    )
     if (plaza) furnish(ctx, f, tower, true, marks)
   } finally {
     painter.dispose()

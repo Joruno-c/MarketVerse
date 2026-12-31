@@ -139,3 +139,55 @@ test('手机向 Dottie 询问楼顶，特写可横竖切换，退出后邻楼仍
   await expect(view).toHaveCount(0)
   await expect(city).toHaveAttribute('data-other-opacity', '0.5')
 })
+
+for (const [market, symbol, title, angle] of [
+  ['US', 'AAPL', '环园研发楼', '楼顶'],
+  ['CN', '600519.SH', '赤水叠檐馆', '基座'],
+  ['HK', '0700.HK', '滨海连廊双塔', '全貌'],
+] as const) {
+  test(symbol + ' 的实景材质在横竖屏、昼夜和旋转后仍能复原', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?renderer=cpu#landmarks-' + market)
+    const city = page.getByTestId('city')
+    await expect(city).toHaveAttribute('data-ready', 'true')
+    const search = page.getByLabel('搜索公司或排名')
+    await search.fill(symbol)
+    await page
+      .getByTestId('landmark-list')
+      .getByRole('button')
+      .filter({ hasText: symbol })
+      .first()
+      .click()
+    const toggle = page.locator('.lm-toggle[aria-expanded="false"]')
+    if (await toggle.isVisible()) await toggle.click()
+    const site = page.getByRole('button', { name: '实景取材', exact: true })
+    const open = page.getByRole('button', { name: '打开建筑特写', exact: true })
+    await expect(open).toBeVisible()
+    if (await site.last().isVisible()) await site.last().click()
+    await open.click()
+    const modal = page.getByRole('dialog', { name: symbol + ' · 建筑特写' })
+    const picture = modal.getByRole('img')
+    await expect(picture).toHaveAccessibleName(new RegExp(title))
+    await modal.getByRole('button', { name: angle, exact: true }).click()
+    const day = await raster(picture)
+    expect(day.shades).toBeGreaterThan(160)
+    await modal.getByTitle('切换到夜间模型').click()
+    await expect.poll(async () => (await raster(picture)).n).not.toEqual(day.n)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await picture.press('ArrowRight')
+    await expect(picture).toHaveAccessibleName(/夜间.*45 度/)
+    await expect(picture).toBeInViewport({ ratio: 0.98 })
+    await picture.press('ArrowLeft')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await modal.getByTitle('切换到日间模型').click()
+    await expect.poll(() => raster(picture)).toEqual(day)
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    await expect(search).toHaveValue(symbol)
+    // The exact filter isolates one listing. No other building is faded.
+    await expect(city).toHaveAttribute('data-count', '1')
+    await expect(city).toHaveAttribute('data-other-opacity', '1')
+    await expect(open).toBeFocused()
+  })
+}

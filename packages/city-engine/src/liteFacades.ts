@@ -21,7 +21,7 @@ import { companyStructure } from './companyStructure'
 import { glazing } from './companyShapes'
 import { fundFamily } from './fundShape'
 import { pitch, seedOf, type Tower } from './layout'
-import type { Silhouettes } from './studyDepth'
+import type { Prism, Silhouettes } from './studyDepth'
 import type { Aerial, Point, Visible } from './liteProjection'
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -899,7 +899,13 @@ export class Facades {
       (56 + hh) * v,
     )
   }
-  draw(ctx: Pen, f: Aerial, rows: Visible[], silhouettes?: Silhouettes) {
+  draw(
+    ctx: Pen,
+    f: Aerial,
+    rows: Visible[],
+    silhouettes?: Silhouettes,
+    finish?: (piece: Piece, shape: Prism) => void,
+  ) {
     const { p, scale } = f,
       rich = !f.quick && scale > 12
     // For a small neighbourhood a changing orientation can invalidate one
@@ -985,6 +991,7 @@ export class Facades {
       if (silhouettes && detail) {
         // A fin may cross a second tower and be behind the first. Whole-part
         // sorting alone cannot resolve that case, especially in an overhead view.
+        const faces: Prism[] | undefined = finish ? [] : undefined
         const paths = silhouettes(f.w, f.h, ordered.length, (index) => {
           const part = ordered[index]
           const {
@@ -995,7 +1002,7 @@ export class Facades {
           const layer = makeLayer(f, part, detail, Math.cos(yaw), Math.sin(yaw))
           const bottom = layer(y - h * 0.5, u, v),
             top = layer(y + h * 0.5, x, z)
-          return part.ring
+          const shape = part.ring
             ? {
                 top,
                 bottom,
@@ -1003,6 +1010,8 @@ export class Facades {
                 foot: layer(y - h * 0.5, u * courtyardRatio, v * courtyardRatio),
               }
             : { top, bottom }
+          if (faces) faces[index] = shape
+          return shape
         })
         for (const [i, piece] of ordered.entries()) {
           const path = paths[i]
@@ -1011,6 +1020,7 @@ export class Facades {
           try {
             ctx.clip(path)
             this.piece(ctx, f, t, piece, seed, detail, true)
+            if (faces?.[i]) finish?.(piece, faces[i])
           } finally {
             ctx.restore()
           }
