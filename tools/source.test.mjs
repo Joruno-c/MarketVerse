@@ -11,10 +11,16 @@ import {
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { URL } from 'node:url'
-import { approved, checkedPath, inspectSource, verifyToolSources } from './source.mjs'
+import {
+  approved,
+  checkedPath,
+  inspectSource,
+  verifyManualLinks,
+  verifyToolSources,
+} from './source.mjs'
 
 test('建筑资料表与交付文档通过发布时的原文检查，链接不豁免', () => {
-  for (const file of ['BUILDINGS', 'MOBILE', 'DOTTIE', 'HK_LIVE_PILOT']) {
+  for (const file of ['BUILDINGS', 'MOBILE', 'DOTTIE', 'HK_LIVE_PILOT', 'US_COUNTERS']) {
     const path = 'docs/' + file + '.md'
     inspectSource(path, readFileSync(new URL('../' + path, import.meta.url)))
   }
@@ -46,6 +52,57 @@ test('源码包在打包前核对脚本入口、静态和动态引用，缺少�
     assert(!broken.has(name))
   }
 })
+test('源码包从压缩清单核对文档链接、目录、图片和相对路径，缺页不能自动放行', () => {
+  const item = (name, text = '') => ['MarketVerse/' + name, { data: Buffer.from(text) }]
+  const fixture = [
+    item(
+      'README.md',
+      '[说明](docs/) [挂牌](docs/US_COUNTERS.md#details)\n[分组]: <docs/US_COUNTERS.md>',
+    ),
+    item(
+      'docs/MOBILE.md',
+      [
+        '[回首页](../README.md) [挂牌](./US_COUNTERS.md?view=1#details)',
+        '[`代码`](../docs/) [上一层](../) [当前](./) [链接]: <../README.md>',
+        '[目录](#目录) ![工具图](screenshots/hand%2Dbook.png "图示")',
+        '[网站](https://example.org/no-file) [外部](//example.org/path)',
+        '```md',
+        '[范例](example.md)',
+        '```',
+        '`[仅示例](example.md)`',
+      ].join('\n'),
+    ),
+    item('docs/US_COUNTERS.md', '[`代码`]: <../README.md>'),
+    item('docs/screenshots/hand-book.png'),
+  ]
+  const good = new Map(fixture)
+  assert.doesNotThrow(() => verifyManualLinks(good))
+  for (const [name] of fixture) {
+    const copy = new Map(good)
+    copy.delete(name)
+    if (name.endsWith('MOBILE.md')) continue
+    assert.throws(() => verifyManualLinks(copy), /源码包文档链接无效/)
+    assert(!copy.has(name))
+  }
+  for (const ref of [
+    'us_counters.md',
+    'US_COUNTERS.md/',
+    '../outside.md',
+    '../%2e%2e/README.md',
+    '%zz',
+    '/README.md',
+    'C%3A%5Cdocs',
+  ]) {
+    const broken = new Map([
+      ...fixture,
+      item('docs/TEST.md', '一\n[链接]: ' + ref + '?demo=sample'),
+    ])
+    assert.throws(() => verifyManualLinks(broken), {
+      message: '源码包文档链接无效，请检查 docs/TEST.md 第 2 行',
+    })
+  }
+})
+
 test('源码只纳入明确目录下的程序、配置、示例和已引用截图', () => {
   const picture = 'docs/screenshots/example.png'
   const pictures = new Set([picture])
@@ -95,6 +152,7 @@ test('源码只纳入明确目录下的程序、配置、示例和已引用截�
     'docs/HK_LIVE_PILOT.md',
     'docs/LANDMARK_STUDY.md',
     'docs/SNAPSHOT_STUDY.md',
+    'docs/US_COUNTERS.md',
     'tools/source.test.mjs',
     'docs/COMMUNITY.md',
     'docs/RELEASE.md',

@@ -85,6 +85,7 @@ const manuals = [
   'STREETS',
   'TOP500',
   'UNIX',
+  'US_COUNTERS',
   'VERIFICATION',
   'WEATHER',
   'WINDOWS',
@@ -379,6 +380,59 @@ export function verifyToolSources(files) {
   }
 }
 
+// Check links against the archive entries, with exact case even on Windows.
+// Do not open the destination, fetch URLs, or add any files via a link.
+export function verifyManualLinks(files) {
+  const prefix = 'MarketVerse/'
+  const names = new Set()
+  for (const name of files.keys()) {
+    if (!name.startsWith(prefix)) continue
+    const path = name.slice(prefix.length)
+    names.add(path)
+    for (let at = path.indexOf('/'); at > 0; at = path.indexOf('/', at + 1)) {
+      names.add(path.slice(0, at))
+      names.add(path.slice(0, at + 1))
+    }
+  }
+  for (const [file, { data }] of files) {
+    if (!file.startsWith(prefix) || !file.endsWith('.md')) continue
+    const page = file.slice(prefix.length)
+    let fence
+    for (const [index, row] of data.toString('utf8').split(/\r?\n/).entries()) {
+      const code = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(row)
+      if (fence) {
+        if (code && code[1][0] === fence[0] && code[1].length >= fence.length && !code[2].trim())
+          fence = undefined
+        continue
+      }
+      if (code) {
+        fence = code[1]
+        continue
+      }
+      // Inline links/images and reference definitions used by these manuals.
+      const line = row.replace(/`[^`]*`/g, 'x')
+      for (const match of line.matchAll(
+        /(?:\]\(\s*|^ {0,3}\[[^\]]+\]:\s*)(?:<([^>]+)>|([^\s)]+))/g,
+      )) {
+        const ref = (match[1] ?? match[2]).split(/[?#]/, 1)[0]
+        if (!ref || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(ref)) continue
+        // A failure names the reviewed source line only. Avoid printing an
+        // unchecked link or query parameter in build logs.
+        const location = '源码包文档链接无效，请检查 ' + page + ' 第 ' + (index + 1) + ' 行'
+        let path
+        try {
+          path = decodeURIComponent(ref)
+        } catch {
+          throw Error(location)
+        }
+        if (path.includes('\\') || path.startsWith('/')) throw Error(location)
+        const target = posix.join(posix.dirname(page), path)
+        if (target !== '.' && target !== './' && !names.has(target)) throw Error(location)
+      }
+    }
+  }
+}
+
 export function sourceFiles(directory = root) {
   const base = realpathSync(directory)
   const files = new Map()
@@ -405,6 +459,7 @@ export function sourceFiles(directory = root) {
     seen.add(key)
   }
   verifyToolSources(files)
+  verifyManualLinks(files)
   return files
 }
 
