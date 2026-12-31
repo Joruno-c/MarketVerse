@@ -11,6 +11,16 @@ export function landmarkView(height: number, centered = false) {
     aim: height * (centered ? 0.5 : 0.36),
   }
 }
+// On a short desk the selected tower shares a street with neighbours.
+// Leave the roof, entrance and a small strip of pavement in view without
+// taking control again when a quote changes the building's height.
+export function streetFocus(height: number) {
+  return {
+    tilt: 0.68,
+    aim: height * 0.5,
+    zoom: Math.min(2.65, 17.4 / (Math.max(0, height) + 1.8)),
+  }
+}
 export type PortraitFrame = { x: number; y: number; width: number; height: number }
 export function portraitProjection(frame: PortraitFrame | undefined, w: number, h: number) {
   if (!frame) return

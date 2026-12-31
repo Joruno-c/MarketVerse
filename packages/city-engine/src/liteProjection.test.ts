@@ -131,6 +131,48 @@ describe('轻量城市的镜头与拾取', () => {
     )
     expect(eye.y).toBeCloseTo(tower.height * 0.42)
   })
+  it('短屏街区对焦避开报价和控制栏，价格和视口变动均不会重新夺取镜头', () => {
+    const deskFrame = { x: 0.256, y: 0.49, width: 0.508, height: 0.45 }
+    const w = 568,
+      h = 186
+    for (const height of [1.3, 4, 9, 13, 22, 36]) {
+      const scene: CityProps = {
+        ...p,
+        panel: true,
+        towers: [
+          { ...tower, height, x: 4, z: 1 },
+          { ...tower, id: 'B' },
+        ],
+        cameraAction: { action: 'focus' },
+        deskFrame,
+      }
+      const eye = home()
+      command(eye, scene, p)
+      const center = portraitProjection(deskFrame, w, h)!
+      for (const dpr of [0.75, 1, 1.5, 3]) {
+        const view = projection(w * dpr, h * dpr, scene, eye, false, w)
+        const point = (y: number) => view.project(4 * pitch, y, pitch)
+        expect(point(height / 2).x / dpr).toBeCloseTo(center.cx)
+        expect(point(height / 2).y / dpr).toBeCloseTo(center.cy)
+        expect(point(0).y / dpr).toBeLessThan(center.cy + (h * deskFrame.height) / 2)
+        expect(point(height + 0.8).y / dpr).toBeGreaterThan(center.cy - (h * deskFrame.height) / 2)
+        expect(view.unproject(point(0).x, point(0).y).x).toBeCloseTo(4)
+      }
+      eye.yaw += 0.33
+      eye.zoom *= 1.25
+      const manual = { ...eye }
+      command(
+        eye,
+        {
+          ...scene,
+          towers: scene.towers.map((t) => ({ ...t, height: t.height * 1.05 })),
+          deskFrame: { ...deskFrame, width: 0.48 },
+        },
+        scene,
+      )
+      expect(eye).toEqual(manual)
+    }
+  })
   it('移动与旋转、侧栏和高像素比下仍能反查原地块', () => {
     for (const [width, height, css] of [
       [1280, 720, 1280],

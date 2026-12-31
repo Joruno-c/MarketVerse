@@ -41,7 +41,7 @@ export function projection(
   const usable = panel && narrow ? h * 0.67 : h
   const compactCap = p.capView && (h * cssWidth) / w < 500
   const marketSpan = p.study || (p.capView ? (compactCap ? 34 : 26) : 25)
-  const slot = portraitProjection(p.soloPortrait, w, h)
+  const slot = portraitProjection(p.soloPortrait ?? p.deskFrame, w, h)
   const scale =
     eye.zoom *
     (slot?.baseline ??

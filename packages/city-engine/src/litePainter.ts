@@ -275,6 +275,7 @@ export function mount(
       next.roam !== p.roam ||
       next.focusSelected !== p.focusSelected ||
       next.soloPortrait !== p.soloPortrait ||
+      next.deskFrame !== p.deskFrame ||
       p.reverse !== next.reverse
     )
       clear()
@@ -557,6 +558,7 @@ export function mount(
             (t.width * 0.71 * f.scale * width) / w,
             width,
             height,
+            p.soloPortrait ?? p.deskFrame,
           )
         }
       }

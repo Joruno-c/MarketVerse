@@ -1,4 +1,5 @@
 import { positionFlag } from './flag'
+import type { PortraitFrame } from './landmarkView'
 import * as T from 'three'
 import { flightPoint, progressAt, type MetricOverlay, type DividendFlight } from './financeLayers'
 import { pitch, type Tower } from './layout'
@@ -256,6 +257,7 @@ export function createFinancialFX() {
     camera: T.Camera,
     w: number,
     h: number,
+    area?: PortraitFrame,
   ) {
     const active = row && overlay?.id === row.id ? overlay : undefined
     const u = base.uniforms
@@ -284,6 +286,7 @@ export function createFinancialFX() {
           radius * (camera as T.OrthographicCamera).zoom,
           w,
           h,
+          area,
         )
       }
     }

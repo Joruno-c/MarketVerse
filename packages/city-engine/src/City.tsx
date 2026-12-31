@@ -11,6 +11,7 @@ import {
   landmarkView,
   landmarkZoomLimit,
   portraitProjection,
+  streetFocus,
   type PortraitFrame,
 } from './landmarkView'
 import {
@@ -106,6 +107,8 @@ export interface CityProps {
   capView?: boolean
   /** Frame an explicitly focused solitary tower without changing its dimensions. */
   soloPortrait?: PortraitFrame
+  /** Available street area between the quotation card and camera controls. */
+  deskFrame?: PortraitFrame
   dividend?: DividendFlight
   overlay?: MetricOverlay
   onMove?: (id: string, to: Grid) => void
@@ -376,8 +379,8 @@ function Scene(props: ViewProps) {
   const marketSpan = props.study || (props.capView ? (size.height < 500 ? 34 : 26) : 24.5)
   const capOffset = props.capView ? size.height * 0.065 : 0
   const slot = useMemo(
-    () => portraitProjection(props.soloPortrait, size.width, size.height),
-    [props.soloPortrait, size.width, size.height],
+    () => portraitProjection(props.soloPortrait ?? props.deskFrame, size.width, size.height),
+    [props.soloPortrait, props.deskFrame, size.width, size.height],
   )
   const baseline =
     slot?.baseline ??
@@ -449,10 +452,13 @@ function Scene(props: ViewProps) {
     if (act === 'focus' && target) to.set(target.x * pitch, target.height * 0.41, target.z * pitch)
     if (
       target &&
-      towers.length === 1 &&
-      ((act === 'inspect' && props.capView) || (act === 'focus' && props.soloPortrait))
+      ((towers.length === 1 &&
+        ((act === 'inspect' && props.capView) || (act === 'focus' && props.soloPortrait))) ||
+        (act === 'focus' && props.deskFrame))
     ) {
-      const portrait = landmarkView(target.height, !!props.soloPortrait)
+      const portrait = props.deskFrame
+        ? streetFocus(target.height)
+        : landmarkView(target.height, !!props.soloPortrait)
       const angle = Math.atan2(eye.x, eye.z)
       const run = eye.length() * Math.cos(portrait.tilt)
       eye.set(run * Math.sin(angle), run * Math.tan(portrait.tilt), run * Math.cos(angle))
@@ -495,6 +501,7 @@ function Scene(props: ViewProps) {
     props.study,
     props.capView,
     props.soloPortrait,
+    props.deskFrame,
     towers.length,
   ])
   useLayoutEffect(() => {
@@ -533,7 +540,9 @@ function Scene(props: ViewProps) {
     if (props.study) to.y = (props.study - 3) * 0.45
     if (cameraAction?.action === 'focus' && target) {
       if (slot) {
-        const portrait = landmarkView(target.height, true)
+        const portrait = props.deskFrame
+          ? streetFocus(target.height)
+          : landmarkView(target.height, true)
         const angle = Math.atan2(eyeHome.x, eyeHome.z)
         const run = eyeHome.length() * Math.cos(portrait.tilt)
         opening = new T.Vector3(
@@ -570,6 +579,7 @@ function Scene(props: ViewProps) {
     props.rememberView,
     props.viewKey,
     props.study,
+    props.deskFrame,
     slot,
   ])
 
@@ -825,6 +835,7 @@ function Scene(props: ViewProps) {
       view,
       size.width,
       size.height,
+      props.soloPortrait ?? props.deskFrame,
     )
     const t = effects.payment(!photo && running ? props.dividend : undefined, frame.byId, view)
     if (t !== undefined) invalidate()
