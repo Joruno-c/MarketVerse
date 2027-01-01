@@ -70,9 +70,18 @@ test('Kraken 前台观察 · 公开源，仅汇总', async ({ page }) => {
     expect(count).toBeGreaterThanOrEqual(100)
     const match = stats?.match(/目标 P95 (\d+) 毫秒/)
     expect(match ? Number(match[1]) : Infinity).toBeLessThanOrEqual(2000)
+    // Stop polling before the last HTTP handler is drained. Keep the
+    // gateway alive through route.fetch, fulfill and response.dispose.
+    const live = page.getByTestId('live')
+    await live.click()
+    await expect(live).toHaveAttribute('aria-pressed', 'false')
   } finally {
-    api.close()
-    server.closeAllConnections()
-    server.close()
+    try {
+      await page.unrouteAll({ behavior: 'wait' })
+    } finally {
+      api.close()
+      server.closeAllConnections()
+      server.close()
+    }
   }
 })
