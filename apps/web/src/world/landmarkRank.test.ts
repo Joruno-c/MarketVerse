@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { beforeAll, expect, it } from 'vitest'
 import { companyDesign, prepareStudyModels } from '@marketverse/city-engine'
 import { building } from '../../../../packages/city-engine/src/architecture'
 import { studyMaterial } from '../../../../packages/city-engine/src/studyFinish'
@@ -67,8 +67,12 @@ it('回到街区用筛选后的实际顺序，保留每个市场的公司或挂�
   expect(rankNeighborhood(all.slice(1), id, 25)).toBeUndefined()
 })
 
-it('按挂牌或公司进入三地前二十时，每栋实景楼都有专属表面细节和独立轮廓', async () => {
-  await prepareStudyModels()
+// Load the same site geometry as stockShapes.test in the suite setup.
+// Importing that separate chunk can otherwise consume the test timeout
+// while other suites are compiling in parallel.
+beforeAll(prepareStudyModels)
+
+it('按挂牌或公司进入三地前二十时，每栋实景楼都有专属表面细节和独立轮廓', () => {
   const models = new Map<string, string>()
   const seen = new Set<string>()
   for (const market of ['US', 'CN', 'HK'] as const) {
