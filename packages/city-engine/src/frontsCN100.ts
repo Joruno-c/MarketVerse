@@ -1,0 +1,54 @@
+import type { AddressBook } from './studyAddress'
+
+export const frontsCN100: AddressBook = {
+  'SSE:stock:688012.SH:CNY': ['enamel', 'circuit', 'cobalt', 'cove', 5], // 临港射频环
+  'SSE:stock:601816.SH:CNY': ['solid', 'cable', 'slate', 'rail', 4], // 双拱云桥
+  'SZSE:stock:002714.SZ:CNY': ['glass', 'veranda', 'olive', 'louvre', 4], // 六层山院
+  'SSE:stock:600919.SH:CNY': ['glass', 'sail', 'glacier', 'steel', 5], // 中华路折扇楼
+  'SZSE:stock:003816.SZ:CNY': ['solid', 'relief', 'spruce', 'fins', 4], // 大亚湾双穹
+  'SZSE:stock:002142.SZ:CNY': ['glass', 'frame', 'lagoon', 'tracery', 4], // 甬江错塔
+  'SZSE:stock:000001.SZ:CNY': ['glass', 'atrium', 'olive', 'ledge', 5], // 深南双厅楼
+  'SZSE:stock:300760.SZ:CNY': ['glass', 'brick', 'bronze', 'glow', 4], // 红楼水榭
+  'SZSE:stock:000651.SZ:CNY': ['solid', 'rotor', 'glacier', 'vent', 4], // 机臂工坊
+  'SSE:stock:600690.SH:CNY': ['atrium', 'cell', 'cobalt', 'lattice', 4], // 胶州蓄光厂
+  'SSE:stock:600309.SH:CNY': ['solid', 'tank', 'glacier', 'cove', 3], // 烟台釜罐群
+  'SSE:stock:600025.SH:CNY': ['enamel', 'flume', 'slate', 'rail', 4], // 小湾弧坝
+  'SSE:stock:600887.SH:CNY': ['glass', 'pod', 'glacier', 'keel', 4], // 乳滴天台
+  'SSE:stock:603288.SH:CNY': ['enamel', 'coil', 'honey', 'tiles', 3], // 高明晒池院
+  'SSE:stock:601869.SH:CNY': ['glass', 'fiber', 'lagoon', 'slot', 4], // 光谷拉丝塔
+  'SSE:stock:601995.SH:CNY': ['glass', 'bronze', 'honey', 'ledge', 6], // 国贸金层
+  'SSE:stock:600406.SH:CNY': ['glass', 'grid', 'olive', 'trellis', 4], // 江宁南北院
+  'SSE:stock:601985.SH:CNY': ['solid', 'supply', 'cobalt', 'vent', 3], // 方家山并联楼
+  'SSE:stock:601668.SH:CNY': ['glass', 'shaft', 'glacier', 'tracery', 5], // 礼尊云顶
+  'SSE:stock:601766.SH:CNY': ['enamel', 'depot', 'spruce', 'louvre', 4], // 四方列车厂
+  'SSE:stock:603268.SH:CNY': ['enamel', 'gantry', 'honey', 'steel', 3], // 恒力长兴船坞
+  'SSE:stock:601818.SH:CNY': ['glass', 'ledger', 'bronze', 'keel', 4], // 太平桥光廊
+  'SSE:stock:601898.SH:CNY': ['enamel', 'mine', 'olive', 'terraces', 4], // 平朔复绿台
+  'SSE:stock:688072.SH:CNY': ['glass', 'clean', 'spruce', 'louvre', 4], // 浑南晶膜院
+  'SSE:stock:600188.SH:CNY': ['glass', 'gantry', 'bronze', 'slot', 3], // 东滩提绞楼
+  'SSE:stock:600809.SH:CNY': ['enamel', 'pagoda', 'bronze', 'tiles', 4], // 杏林水榭
+  'SSE:stock:688801.SH:CNY': ['glass', 'circuit', 'slate', 'ember', 5], // 盛夏火种楼
+  'SSE:stock:688008.SH:CNY': ['glass', 'switch', 'violet', 'slot', 4], // 漕宝路接口廊
+  'SSE:stock:600930.SH:CNY': ['solid', 'blades', 'cobalt', 'lattice', 3], // 天山风光台
+  'SSE:stock:688802.SH:CNY': ['glass', 'fiber', 'glacier', 'glow', 5], // 海科映光塔
+  'SZSE:stock:002352.SZ:CNY': ['enamel', 'hangar', 'cobalt', 'gantry', 4], // 花湖双跑道
+  'SZSE:stock:300394.SZ:CNY': ['glass', 'fiber', 'lagoon', 'rail', 6], // 光纤双厂
+  'SSE:stock:601066.SH:CNY': ['glass', 'relief', 'slate', 'fins', 4], // 光华折页楼
+  'SSE:stock:600031.SH:CNY': ['glass', 'gantry', 'honey', 'ember', 4], // 十八号装配厅
+  'SZSE:stock:000338.SZ:CNY': ['glass', 'rotor', 'slate', 'vent', 3], // 福寿东街散热阁
+  'SZSE:stock:002379.SZ:CNY': ['glass', 'coil', 'spruce', 'grille', 5], // 会仙铝带厂
+  'SSE:stock:601336.SH:CNY': ['glass', 'pagoda', 'glacier', 'ledge', 4], // 建国门叠檐
+  'SSE:stock:601009.SH:CNY': ['glass', 'arcade', 'bronze', 'tracery', 4], // 河西长廊
+  'SZSE:stock:000725.SZ:CNY': ['glass', 'stage', 'cobalt', 'circuit', 5], // 合肥三色屏
+  'SSE:stock:603986.SH:CNY': ['atrium', 'circuit', 'spruce', 'steel', 4], // 集成电路叠塔
+  'SZSE:stock:300124.SZ:CNY': ['solid', 'rotor', 'glacier', 'gantry', 5], // 天鹅荡伺服楼
+  'SSE:stock:600183.SH:CNY': ['enamel', 'circuit', 'bronze', 'tracery', 4], // 松山湖叠板楼
+  'SZSE:stock:002463.SZ:CNY': ['garden', 'circuit', 'olive', 'circuit', 4], // 青淞布线厅
+  'SSE:stock:600989.SH:CNY': ['glass', 'supply', 'slate', 'vent', 4], // 宁东制氢阵列
+  'SSE:stock:688795.SH:CNY': ['glass', 'switch', 'slate', 'slot', 6], // 望京并行塔
+  'SSE:stock:601100.SH:CNY': ['solid', 'coil', 'honey', 'rail', 4], // 新莱昂液压厅
+  'SSE:stock:601688.SH:CNY': ['glass', 'sail', 'cobalt', 'keel', 5], // 江东双帆楼
+  'SSE:stock:600016.SH:CNY': ['solid', 'atrium', 'spruce', 'rib', 4], // 复兴门环庭
+  'SZSE:stock:002050.SZ:CNY': ['solid', 'blades', 'glacier', 'grille', 5], // 新昌换热楼
+  'SZSE:stock:002384.SZ:CNY': ['glass', 'cable', 'lagoon', 'lattice', 4], // 盐城柔板桥
+}
