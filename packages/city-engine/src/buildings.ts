@@ -3,6 +3,7 @@ import { growthProgress } from './streetProfile'
 import * as T from 'three'
 import { facadeMaterial } from './facade'
 import { panelCode, panelStride } from './panels'
+import { lotLayer, volumeCode } from './lotLayer'
 import { InstancePicker } from './instancePicker'
 import { pitch, type Grid, type Tower } from './layout'
 import { scenery } from './background'
@@ -287,9 +288,16 @@ export function createTowers(
   focus: Grid,
   far: boolean,
   focusSelected = false,
+  selectedFinish = false,
 ) {
   const group = new T.Group()
-  const mat = facadeMaterial(day, high)
+  const pages = selectedFinish && high && selected ? new WeakMap<Piece, number>() : undefined
+  const mat = facadeMaterial(day, high, !!pages)
+  if (pages)
+    group.userData.paint = (sheet: T.Texture | null) => {
+      mat.uniforms.addressPage.value = sheet
+      mat.uniforms.hasAddress.value = !!sheet
+    }
   // A shared depth prepass keeps nested panes, trim and overlapping lots
   // at a single 50% contribution. One pass per batch, never per pane.
   const faded =
@@ -334,6 +342,10 @@ export function createTowers(
   function attach(parts: Piece[]) {
     if (!parts.length) return
     const mesh = batch(parts, mat)
+    if (pages && (!faded || parts[0].id === selected)) {
+      const page = Uint8Array.from(parts, (p) => pages.get(p) ?? 0)
+      mesh.geometry.setAttribute('volume', new T.InstancedBufferAttribute(page, 1))
+    }
     if (faded && depth && parts[0].id !== selected) {
       const geo = mesh.geometry
       geo.clearGroups()
@@ -373,7 +385,11 @@ export function createTowers(
         round: Piece[] = [],
         rings: Piece[] = []
       for (const t of rows) {
+        let number = 0
         for (const piece of building(t, selected === t.id, reverse, !detailed(t))) {
+          // Track the unsplit order before batching boxes, rings and cylinders.
+          if (pages && t.id === selected && number < lotLayer.pieces)
+            pages.set(piece, volumeCode(piece, number++))
           ;(piece.ring ? rings : piece.round ? round : rect).push(piece)
         }
       }

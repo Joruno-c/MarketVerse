@@ -4,6 +4,7 @@ import { interiorAtlas } from './interiorAtlas'
 import { curveFlag, surfaces } from './architecture'
 import { glazing } from './companyShapes'
 import { panelStride, panelStyles } from './panels'
+import { lotLayer, faceMask } from './lotLayer'
 
 // One source for the CPU surface IDs and their GLSL equivalents.
 const finishes = Object.entries(surfaces)
@@ -12,10 +13,10 @@ const finishes = Object.entries(surfaces)
 
 // The portfolio timeline adjusts only the instance matrix. Profiles and wall
 // details follow these dimensions, including during the growth transition.
-export function facadeMaterial(day: boolean, high = true) {
+export function facadeMaterial(day: boolean, high = true, detailMap = false) {
   const material = new T.ShaderMaterial({
     fog: true,
-    defines: high ? { INTERIOR: 1 } : {},
+    defines: { ...(high ? { INTERIOR: 1 } : {}), ...(detailMap ? { ADDRESS: 1 } : {}) },
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
       front: { value: facadeAtlas(day) },
@@ -23,12 +24,18 @@ export function facadeMaterial(day: boolean, high = true) {
       lightMode: { value: day ? 1 : 0 },
       weather: { value: 0 },
       opacity: { value: 1 },
+      addressPage: { value: null as T.Texture | null },
+      hasAddress: { value: false },
     },
     vertexShader: `
     #include <fog_pars_vertex>
     attribute vec4 detail;
     attribute vec4 section;
     attribute vec2 polish;
+    #ifdef ADDRESS
+      attribute float volume;
+      flat varying float wallIndex;
+    #endif
     flat varying vec2 finishLevel;
     flat varying vec4 info;
     varying vec3 n, size, tint, eye;
@@ -36,6 +43,9 @@ export function facadeMaterial(day: boolean, high = true) {
     varying float elevation, alongX, cap;
     void main(){
       info=detail;
+      #ifdef ADDRESS
+        wallIndex=volume;
+      #endif
       finishLevel=polish;
       tint=instanceColor;
       size=vec3(length(instanceMatrix[0].xyz),instanceMatrix[1].y,length(instanceMatrix[2].xyz));
@@ -68,6 +78,11 @@ export function facadeMaterial(day: boolean, high = true) {
     ${finishes}
     #include <fog_pars_fragment>
     uniform sampler2D front;
+    #ifdef ADDRESS
+      uniform sampler2D addressPage;
+      uniform bool hasAddress;
+      flat varying float wallIndex;
+    #endif
     #ifdef INTERIOR
       uniform sampler2D office;
     #endif
@@ -494,6 +509,37 @@ export function facadeMaterial(day: boolean, high = true) {
         }
         else col=slate*.68+info.z*tint*rim*.25+rim*vec3(.08);
       } else col=wall(finish,curved,normal,slate,face);
+      #ifdef ADDRESS
+        if(hasAddress && wallIndex>0. && cap>-.5) {
+          // Match sheetCell in lotLayer. Distance filtering is continuous
+          // and does not introduce another mesh or adjust the depth pass.
+          float plane = cap>.5 ? 2. : curved || alongX>.5 ? 0. : 1.;
+          float facet = (mod(wallIndex,${faceMask.stride}.)-1.)*3.+plane;
+          const vec2 grid=vec2(${lotLayer.columns}.,${lotLayer.rows}.);
+          vec2 cell=vec2(mod(facet,grid.x),floor(facet/grid.x));
+          const float pad=${lotLayer.pad}./${lotLayer.cell}.;
+          vec2 at=(cell+pad+vec2(v.x,1.-v.y)*(1.-2.*pad))/grid;
+          vec4 detailTexel=texture2D(addressPage,vec2(at.x,1.-at.y));
+          vec2 span=fwidth(v);
+          float amount=1.-smoothstep(.038,.18,max(span.x,span.y));
+          // Keep some daylight shading and the live colour underneath.
+          if (wallIndex>=${faceMask.up}. && cap<.5) {
+            // A foreshortened blade can be narrower than a texel. Its
+            // safety band remains perpendicular to the span at every pitch.
+            float tip = wallIndex>=${faceMask.down}. ? v.y : 1.-v.y;
+            float aa = clamp(span.y*.55,.005,.07);
+            float band = smoothstep(.12-aa,.12+aa,tip)-smoothstep(.22-aa,.22+aa,tip);
+            vec3 ivory = mix(vec3(.64,.75,.83),vec3(.95,.98,.97),lightMode);
+            col=mix(ivory,vec3(.95,.39,.23),band)*(.56+.5*face);
+          } else {
+            bool live=wallIndex>=${faceMask.glass}.;
+            float strength=(live?.46:(cap>.5?.91:.88))*amount;
+            // Premultiplied glass and trim retain their intended colour
+            // after filtering rather than multiplying alpha twice.
+            col=col*(1.-strength*detailTexel.a)+detailTexel.rgb*(.44+.64*face)*strength;
+          }
+        }
+      #endif
       if(weather>0. && cap>.8)col=mix(col,slate+.15,.54);
       if(weather<0.)col*=vec3(.84,.90,.97);
       gl_FragColor=vec4(col,opacity);

@@ -306,6 +306,38 @@ function Scene(props: ViewProps) {
   const [focus, setFocus] = useState({ x: 0, z: 0, far: false })
   const [drop, setDrop] = useState<(Grid & { valid: boolean }) | null>(null)
   const model = modelKey(towers)
+  const picked = high && selected ? towers.find((t) => t.id === selected) : undefined
+  const facadeKey =
+    picked?.kind === 'stock' && (props.capView || picked.siteStudy) ? modelKey([picked]) : ''
+  // Follow the selected *rest* model, not quotes, rotation or the frustum.
+  // Reuse the sheet when the chunk set changes. A late import can never
+  // install one company's surface on its successor.
+  const sheet = useRef<
+    { key: string; day: boolean; reverse: boolean; texture: T.CanvasTexture } | undefined
+  >(undefined)
+  useEffect(() => {
+    if (!facadeKey) return
+    let active = true
+    void import('./streetSheet')
+      .then(({ streetSheet }) => {
+        if (!active) return
+        const texture = streetSheet(facadeKey, day, reverse)
+        if (texture) {
+          sheet.current = { key: facadeKey, day, reverse, texture }
+          invalidate()
+        }
+      })
+      .catch(() => {
+        // A blocked optional chunk still leaves the original materials usable.
+        if (active) invalidate()
+      })
+    return () => {
+      active = false
+      sheet.current?.texture.dispose()
+      sheet.current = undefined
+    }
+  }, [facadeKey, day, reverse, invalidate])
+  const decorate = !!facadeKey
   const geometry = useMemo(
     () =>
       createTowers(
@@ -317,8 +349,9 @@ function Scene(props: ViewProps) {
         focus,
         focus.far,
         props.focusSelected,
+        decorate,
       ),
-    [model, selected, day, reverse, high, focus, props.focusSelected],
+    [model, selected, day, reverse, high, focus, props.focusSelected, decorate],
   )
   useRelease(geometry)
   useEffect(() => {
@@ -824,6 +857,16 @@ function Scene(props: ViewProps) {
       invalidate()
     }
     geometry.userData.load(view, frame)
+    const ink = sheet.current
+    const activeSheet =
+      ink && ink.key === facadeKey && ink.day === day && ink.reverse === reverse
+        ? ink.texture
+        : null
+    geometry.userData.paint?.(activeSheet)
+    if (process.env.NODE_ENV !== 'production') {
+      if (activeSheet && root.dataset.exterior !== selected) root.dataset.exterior = selected
+      else if (!activeSheet && root.dataset.exterior) delete root.dataset.exterior
+    }
     const overlay = photo || building ? undefined : props.overlay
     const ad = frame.byId.get(selected)
     effects.update(
