@@ -468,6 +468,15 @@
   border-radius: 0;
   padding-inline: 8px;
 }
+.dt-index button[aria-current='true'] {
+  background: #143448;
+  border-inline-start: 3px solid #84dfd4;
+  color: #bff6ed;
+}
+.dt-index button:focus-visible {
+  outline: 2px solid #9dcaff;
+  outline-offset: -2px;
+}
 .dt-index button:hover,
 .dt-index-bar button:hover,
 .dt-tour-nav button:hover,

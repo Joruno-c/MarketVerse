@@ -307,19 +307,29 @@ function Tour(props: Props & { end: () => void }) {
   )
 }
 
+type IndexChoice = { key: Topic; term: string }
+
 function OperationIndex({
+  previous,
   pick,
   compose,
   hasDraft,
 }: {
+  previous?: IndexChoice
   pick: (key: Topic, query: string) => void
   compose: (term: string) => void
   hasDraft: boolean
 }) {
-  const [term, filter] = useState('')
+  const [term, filter] = useState(previous?.term ?? '')
   const search = useRef<HTMLInputElement>(null)
+  const selected = useRef<HTMLButtonElement>(null)
+  // The guide owns the last chosen topic for this tab only. Use the topic
+  // itself as the anchor so changing screen orientation can't shift the row.
   useLayoutEffect(() => {
-    search.current?.focus()
+    if (selected.current) {
+      selected.current.focus({ preventScroll: true })
+      selected.current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    } else search.current?.focus()
   }, [])
   const results = guideMatches(term)
   const keys = results.flatMap((group) => group.keys)
@@ -361,7 +371,19 @@ function OperationIndex({
           <section key={label}>
             <h3>{label}</h3>
             {keys.map((k) => (
-              <button key={k} onClick={() => pick(k, term)}>
+              <button
+                key={k}
+                aria-current={previous?.key === k && previous.term === term ? 'true' : undefined}
+                ref={previous?.key === k && previous.term === term ? selected : undefined}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.key !== 'Escape') return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  search.current?.focus()
+                  search.current?.select()
+                }}
+                onClick={() => pick(k, term)}
+              >
                 {topics[k]}
                 <ArrowRight size={14} />
               </button>
@@ -542,6 +564,7 @@ function Guide(
   const [firstClock, orderClock] = useState(props.firstClock)
   const [topic, setTopic] = useState<Topic | 'unknown' | undefined>(props.initial)
   const [index, browse] = useState(props.initialIndex)
+  const [previous, remember] = useState<IndexChoice>()
   const [requested, focus] = useState(props.initialRequest)
   const sheet = useRef<HTMLDivElement>(null)
   useKeyboardViewport(sheet, 'dg')
@@ -570,7 +593,7 @@ function Guide(
     )
     setTopic(key)
     focus(match?.choices.length ? match : undefined)
-    edit('')
+    // Picking a help topic does not submit or replace the text being typed.
     browse(false)
     revealAnswer()
   }
@@ -617,6 +640,7 @@ function Guide(
             aria-expanded={index}
             onClick={() => {
               setDraft(undefined)
+              if (index) remember(undefined)
               browse(!index)
             }}
           >
@@ -626,11 +650,16 @@ function Guide(
         </div>
         {index ? (
           <OperationIndex
-            pick={pick}
+            previous={previous}
+            pick={(key, term) => {
+              remember({ key, term })
+              pick(key, term)
+            }}
             hasDraft={!!text.trim()}
             compose={(question) => {
               // If the user was already writing a question, never replace it.
               if (!text.trim()) edit(question)
+              remember(undefined)
               browse(false)
               input.current?.focus()
             }}
@@ -815,6 +844,7 @@ function Guide(
           e.preventDefault()
           if (!text.trim()) return
           setDraft(undefined)
+          remember(undefined)
           const direct = openGuide(text)
           if (direct) {
             edit('')

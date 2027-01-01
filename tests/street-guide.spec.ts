@@ -146,6 +146,80 @@ test('操作索引选中时才识别公司和市场，未命中可带到提问�
   )
 })
 
+for (const [width, height] of [
+  [320, 568],
+  [568, 320],
+  [1280, 820],
+])
+  test('操作索引保留未发问题和刚选条目，跨页和关窗后清除 · ' + width, async ({ page }) => {
+    const calls = await offline(page)
+    await page.setViewportSize({ width, height })
+    await page.goto('/?renderer=cpu')
+    const d = page.getByTestId('dottie')
+    const open = page.getByRole('button', { name: 'Dottie', exact: true })
+    const b = (name: string) => d.getByRole('button', { name, exact: true })
+    const index = b('操作索引')
+    const field = d.getByLabel('筛选操作索引')
+    const question = d.getByLabel('向 Dottie 提问', { exact: true })
+    const answer = d.locator('.dg-reply')
+    const draft = '我想看港股腾讯的'
+    await open.click()
+    await question.fill(draft)
+    await index.click()
+    await expect(field).toBeFocused()
+    await field.fill('城市与视角')
+    const last = b('画面卡顿怎么调？')
+    await last.click()
+    await expect(question).toHaveValue(draft)
+    await expect(answer).toBeFocused()
+    await expect(answer).toContainText('轻量')
+    if (width < 700) await page.setViewportSize({ width: height, height: width })
+    await index.click()
+    await expect(field).toHaveValue('城市与视角')
+    await expect(last).toHaveAttribute('aria-current', 'true')
+    await expect(last).toBeFocused()
+    await expect(last).toBeInViewport({ ratio: 0.95 })
+    expect(
+      await last.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top + 1 >=
+          el.closest('.dg-sheet')!.querySelector('.dt-find')!.getBoundingClientRect().bottom,
+      ),
+    ).toBeTruthy()
+    await last.press('Escape')
+    await expect(field).toBeFocused()
+    await field.press('Escape')
+    await expect(field).toHaveValue('')
+    await field.fill('AAPL 的 K 线')
+    await d.locator('.dt-index button').first().click()
+    await expect(answer).toContainText('AAPL')
+    await expect(question).toHaveValue(draft)
+    await question.fill(draft + '大楼长什么样')
+    await question.press('Enter')
+    await expect(question).toHaveValue('')
+    await expect(d.getByTestId('dottie-landmark')).toContainText('0700.HK')
+    await index.click()
+    await expect(field).toHaveValue('')
+    await b('返回问答').click()
+    await question.fill(draft)
+    await b('本机核对').click()
+    await expect(d.getByLabel('向 Dottie 提交行情问题')).toHaveValue('')
+    await b('操作向导').click()
+    await expect(question).toHaveValue('')
+    await question.fill(draft)
+    await index.click()
+    await field.fill('个人城市')
+    await page.getByRole('dialog').getByTitle('关闭', { exact: true }).click()
+    await open.click()
+    await expect(question).toHaveValue('')
+    await index.click()
+    await expect(field).toHaveValue('')
+    expect(calls).toEqual([])
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+      /我想看港股腾讯的|城市与视角|个人城市/,
+    )
+  })
+
 test('操作索引搜索能过滤、清空、按回车直接查单条，后续仍可提问', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
   const calls = await offline(page)
