@@ -75,6 +75,20 @@ export async function measureFirstAnswer(page, trial, started, chartReading, tim
     return performance.now()
   }
   const painted = await readyAt()
+  const background = page.locator('.city[data-ready="true"]').first()
+  async function waitForMotion(since) {
+    await page.waitForFunction(
+      (previous) =>
+        Number(
+          globalThis.document.querySelector('.city[data-ready="true"]')?.getAttribute('data-clock'),
+        ) > previous,
+      since,
+      { timeout: 15000 },
+    )
+  }
+  // Keep the original reduced-motion pairs separate. The extra launches
+  // exercise a normal moving street before opening the same quote chart.
+  if (trial.ambient) await waitForMotion(0)
   // Fixed reading time, independent of hardware, model speed and AJAX status.
   // No production code has any artificial wait.
   if (trial.browseMs) await wait(trial.browseMs)
@@ -88,6 +102,7 @@ export async function measureFirstAnswer(page, trial, started, chartReading, tim
   const choice = page.getByRole('checkbox', { name: '下次打开行情后提前校验模型' })
   await choice.waitFor()
   assert.equal(await choice.isChecked(), trial.enabled)
+  const stopped = trial.ambient ? Number(await background.getAttribute('data-clock')) : undefined
   const submitted = performance.now()
   const [response] = await Promise.all([
     page.waitForResponse(origin + '/api/dottie/ask', { timeout: 440000 }),
@@ -136,6 +151,20 @@ export async function measureFirstAnswer(page, trial, started, chartReading, tim
     checks: calls.filter((c) => c === 'check').length,
     references: claim.refs,
   }
+  if (trial.ambient) {
+    assert(stopped > 0)
+    assert.equal(
+      Number(await background.getAttribute('data-clock')),
+      stopped,
+      '提问期间街景仍在播放',
+    )
+    await page
+      .getByRole('dialog', { name: 'Dottie', exact: true })
+      .getByTitle('关闭', { exact: true })
+      .click()
+    await waitForMotion(stopped)
+    result.streetPaused = true
+  }
   return { result, asked, answer: body.answer }
 }
 
@@ -145,9 +174,10 @@ export async function measureRestarts(reopen, chartReading, timings) {
   let reference
   try {
     const resumed = { enabled: true, browseMs: 3000, visibilityProbe: true }
-    for (const trial of [...launchPairs(), resumed]) {
+    const moving = launchPairs().map((trial) => ({ ...trial, ambient: true }))
+    for (const trial of [...launchPairs(), resumed, ...moving]) {
       const page = await browser.newPage({
-        reducedMotion: 'reduce',
+        reducedMotion: trial.ambient ? 'no-preference' : 'reduce',
         locale: 'zh-CN',
         viewport: { width: 1366, height: 820 },
         storageState: {
@@ -167,7 +197,8 @@ export async function measureRestarts(reopen, chartReading, timings) {
           )
           reference ??= { asked, answer }
           assert.deepEqual({ asked, answer }, reference, '同一演示行情的提问、答案或引用改变')
-          if (trial.visibilityProbe) {
+          if (trial.ambient) log('DOTTIE_INTEL_MOVING', JSON.stringify(result))
+          else if (trial.visibilityProbe) {
             assert(result.beforePanel, '恢复可见后没有在打开面板前校验模型')
             log('DOTTIE_INTEL_VISIBILITY_PROBE', JSON.stringify(result))
           } else {
