@@ -20,7 +20,7 @@ import { archive, sha, verifyArchive } from './archives.mjs'
 import { buildOptions, layout } from './build.mjs'
 import { manage } from './install.mjs'
 import { launchers } from './launchers.mjs'
-import { runtime as loadRuntime, targets, verifiedRuntime } from './runtime.mjs'
+import { downloadRuntime, runtime as loadRuntime, targets, verifiedRuntime } from './runtime.mjs'
 
 test('空缓存首次构建可获取运行时，显式复核保持离线', async (t) => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'marketverse-cache-check-')))
@@ -41,6 +41,102 @@ test('空缓存首次构建可获取运行时，显式复核保持离线', async
     assert.equal(fetch.mock.callCount(), before + 1)
     assert.match(fetch.mock.calls[before].arguments[0], /^https:\/\/nodejs\.org\/dist\//)
   }
+})
+
+const darwinArchive = 'node-v24.24.0-darwin-x64.tar.gz'
+
+test('Intel Mac 首次建包遇到连接超时、服务繁忙时从官方原地址重取，共用一次总时限', async (t) => {
+  const delays = []
+  const signals = []
+  let requests = 0
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://nodejs.org/dist/v24.24.0/' + darwinArchive)
+    assert.equal(opts.redirect, 'error')
+    signals.push(opts.signal)
+    requests++
+    if (requests === 1)
+      throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } })
+    if (requests === 2)
+      return new globalThis.Response('later', { status: 503, headers: { 'Retry-After': '2' } })
+    return new globalThis.Response('complete')
+  })
+  const bytes = await downloadRuntime(darwinArchive, async (delay, _, opts) => {
+    delays.push(delay)
+    signals.push(opts.signal)
+  })
+  assert.equal(bytes.toString(), 'complete')
+  assert.equal(requests, 3)
+  assert.deepEqual(delays, [600, 2000])
+  assert.ok(signals[0] instanceof globalThis.AbortSignal)
+  assert.equal(new Set(signals).size, 1)
+})
+
+test('Windows 下载途中断流从头重取，三次仍失败即停止，不拼接残片', async (t) => {
+  const win = 'node-v24.24.0-win-x64.zip'
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, 'https://nodejs.org/dist/v24.24.0/' + win)
+    calls++
+    if (calls === 2) return new globalThis.Response('zip')
+    return {
+      status: 200,
+      headers: new globalThis.Headers(),
+      body: {
+        async *[Symbol.asyncIterator]() {
+          yield Buffer.from('part')
+          throw Object.assign(new Error('断流'), { code: 'ECONNRESET' })
+        },
+      },
+    }
+  })
+  const delays = []
+  const wait = async (ms) => delays.push(ms)
+  assert.equal((await downloadRuntime(win, wait)).toString(), 'zip')
+  await assert.rejects(downloadRuntime(win, wait), /断流/)
+  assert.equal(calls, 5)
+  assert.deepEqual(delays, [600, 600, 1200])
+})
+
+test('证书、跳转、超长等待、异常文件和校验失败均不重试或写入缓存', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'mv-pinned-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  let next
+  const fetch = t.mock.method(globalThis, 'fetch', async () => next())
+  await assert.rejects(downloadRuntime('../' + darwinArchive), /不支持/)
+  assert.equal(fetch.mock.callCount(), 0)
+  const cases = [
+    [
+      () => {
+        throw Object.assign(new Error('certificate'), { code: 'CERT_HAS_EXPIRED' })
+      },
+      /certificate/,
+    ],
+    [() => new globalThis.Response(null, { status: 301 }), /301/],
+    [() => new globalThis.Response('404', { status: 404 }), /404/],
+    [() => new globalThis.Response('partial', { status: 206 }), /206/],
+    [
+      () =>
+        new globalThis.Response('large', { headers: { 'Content-Length': String((64 << 20) + 1) } }),
+      /大小/,
+    ],
+    ...['65', '1.2', 'wrong'].map((delay) => [
+      () => new globalThis.Response(null, { status: 429, headers: { 'Retry-After': delay } }),
+      /429/,
+    ]),
+  ]
+  for (const [make, pattern] of cases) {
+    next = make
+    const before = fetch.mock.callCount()
+    await assert.rejects(
+      downloadRuntime(darwinArchive, () => assert.fail('不应等待')),
+      pattern,
+    )
+    assert.equal(fetch.mock.callCount(), before + 1)
+  }
+  next = () => new globalThis.Response('corrupt')
+  await assert.rejects(loadRuntime(root, 'macos-x64', false), /SHA-256/)
+  assert.equal(fetch.mock.callCount(), cases.length + 1)
+  assert.equal(existsSync(join(root, 'node', darwinArchive)), false)
 })
 
 const bundle = {

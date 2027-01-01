@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   existsSync,
   lstatSync,
@@ -59,6 +60,72 @@ export function ensureDirectory(path) {
     throw new Error('拒绝使用链接目录：' + path)
 }
 
+const archives = new Set([
+  'node-' + version + '-win-x64.zip',
+  ...targets.map((target) => nameOf(target) + '.tar.gz'),
+])
+const temporary = new Set([
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_SOCKET',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'EPIPE',
+])
+const statuses = new Set([408, 429, 500, 502, 503, 504])
+function retryDelay(header, backoff) {
+  if (header === null) return backoff
+  const seconds = /^\d+$/.test(header)
+  const parsed = seconds ? undefined : new Date(header)
+  if (parsed && (parsed.toUTCString() !== header || !Number.isFinite(parsed.getTime()))) return
+  const ms = seconds ? Number(header) * 1000 : parsed.getTime() - Date.now()
+  // Do not shorten a requested wait or leave CI sleeping indefinitely.
+  if (!Number.isFinite(ms) || ms > 15000) return
+  return Math.max(ms, backoff)
+}
+async function readArchive(response) {
+  if (!response.body || Number(response.headers.get('content-length')) > limit) {
+    await response.body?.cancel()
+    throw Error('Node.js 官方归档没有内容或超过大小限制。')
+  }
+  const parts = []
+  let size = 0
+  for await (const chunk of response.body) {
+    size += chunk.length
+    if (size > limit) throw Error('Node.js 下载超过大小限制。')
+    parts.push(chunk)
+  }
+  return Buffer.concat(parts, size)
+}
+
+// Three attempts at the same pinned URL share one deadline. Read failures
+// restart at byte zero. Verification and exclusive cache writes stay outside
+// the loop, so no retry ever accepts or persists a partial archive.
+export async function downloadRuntime(name, wait = sleep) {
+  if (!archives.has(name)) throw Error('不支持的 Node.js 归档。')
+  const signal = globalThis.AbortSignal.timeout(name.endsWith('.zip') ? 120000 : 180000)
+  const url = 'https://nodejs.org/dist/' + version + '/' + name
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    let delay = 600 * (attempt + 1)
+    try {
+      const response = await globalThis.fetch(url, { redirect: 'error', signal })
+      if (response.status === 200) return await readArchive(response)
+      await response.body?.cancel()
+      const ms = retryDelay(response.headers.get('retry-after'), delay)
+      if (attempt >= 2 || !statuses.has(response.status) || ms === undefined)
+        throw Error('无法下载 Node.js 官方归档（HTTP ' + response.status + '）。')
+      delay = ms
+    } catch (error) {
+      if (attempt >= 2 || !temporary.has(error?.cause?.code ?? error?.code)) throw error
+    }
+    signal.throwIfAborted()
+    await wait(delay, undefined, { signal })
+  }
+}
+
 export async function runtime(artifacts, target, offline) {
   if (!targets.includes(target)) throw new Error('不支持的 Node.js 运行时目标。')
   const cache = join(artifacts, 'node')
@@ -73,20 +140,7 @@ export async function runtime(artifacts, target, offline) {
     return verifiedRuntime(readFileSync(path), target)
   }
   if (offline) throw new Error('离线复核缺少已校验的官方归档：' + name)
-  const response = await globalThis.fetch('https://nodejs.org/dist/' + version + '/' + name, {
-    redirect: 'error',
-    signal: globalThis.AbortSignal.timeout(180000),
-  })
-  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit)
-    throw new Error('无法读取 Node.js 官方归档：' + name)
-  const parts = []
-  let size = 0
-  for await (const chunk of response.body) {
-    size += chunk.length
-    if (size > limit) throw new Error('Node.js 下载超过大小限制。')
-    parts.push(chunk)
-  }
-  const bytes = Buffer.concat(parts)
+  const bytes = await downloadRuntime(name)
   const result = verifiedRuntime(bytes, target)
   writeFileSync(path, bytes, { flag: 'wx' })
   return result

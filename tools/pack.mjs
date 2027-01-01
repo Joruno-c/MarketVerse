@@ -7,11 +7,10 @@ import process from 'node:process'
 import { unzipSync, zipSync } from 'fflate'
 import { version } from './launcher.mjs'
 import { checkedPath, inspectSource } from './source.mjs'
-import { ensureDirectory } from './unix/runtime.mjs'
+import { downloadRuntime, ensureDirectory } from './unix/runtime.mjs'
 
 // https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
 const nodeBuild = 'node-v24.24.0-win-x64'
-const nodeURL = `https://nodejs.org/dist/v24.24.0/${nodeBuild}.zip`
 const zipHash = '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'
 const exeHash = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'
 
@@ -155,12 +154,7 @@ async function windowsRuntime() {
   const cache = `artifacts/node/${nodeBuild}.zip`
   ensureDirectory(join(process.cwd(), 'artifacts', 'node'))
   if (existsSync(cache)) return verifiedRuntime(readFileSync(checkedRuntime(process.cwd())))
-  const response = await globalThis.fetch(nodeURL, {
-    redirect: 'error',
-    signal: globalThis.AbortSignal.timeout(120000),
-  })
-  if (!response.ok) throw new Error(`下载 Node.js 失败（HTTP ${response.status}）。`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
+  const bytes = await downloadRuntime(nodeBuild + '.zip')
   const runtime = verifiedRuntime(bytes)
   writeFileSync(cache, bytes, { flag: 'wx' })
   return runtime
