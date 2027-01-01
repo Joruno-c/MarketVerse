@@ -1,6 +1,9 @@
 import { beforeAll, expect, it } from 'vitest'
 import { companyDesign, prepareStudyModels } from '@marketverse/city-engine'
 import { building } from '../../../../packages/city-engine/src/architecture'
+import { capDimensions, seedOf } from '../../../../packages/city-engine/src/layout'
+import { miniatureModel } from '../../../../packages/city-engine/src/liteFacades'
+import { miniatureBounds, MiniatureCache } from '../../../../packages/city-engine/src/liteMiniature'
 import { studyMaterial } from '../../../../packages/city-engine/src/studyFinish'
 import {
   rankDirectory,
@@ -70,6 +73,66 @@ it('回到街区用筛选后的实际顺序，保留每个市场的公司或挂�
 // Loading the separate site geometry chunk is common setup. Keep that
 // first import out of the timed checks on both ranking modes.
 beforeAll(prepareStudyModels)
+
+it('三个市场各 500 栋的全部缩略画布都能进有上限的街区缓存，外墙、屋顶和偏心翼楼不出框', () => {
+  for (const market of ['US', 'HK', 'CN'] as const) {
+    const companies = all.filter(
+      (r) => r.market === market && r.companyRank && r.companyRank <= 500,
+    )
+    const cache = new MiniatureCache<number>()
+    cache.district(true)
+    let oldPixels = 0
+    for (const t of companies) {
+      const tower = {
+        ...t,
+        sector: t.theme,
+        industry: t.theme,
+        ...capDimensions(market, t.cap),
+        x: 0,
+        z: 0,
+        seed: seedOf(t.id),
+        activity: 0,
+        busy: 0,
+        change: 0,
+        changeMissing: true,
+        kind: 'stock' as const,
+        siteStudy: !companyDesign({ ...t, sector: t.theme, industry: t.theme })?.site || undefined,
+      }
+      const size = Math.max(1, Math.min(12, Math.round((2 * tower.height) / tower.width)))
+      const parts = building(miniatureModel(tower, t.id, size), false, false, true)
+      const { radius, side } = miniatureBounds(parts, size)
+      expect(radius, t.symbol).toBeGreaterThan(0)
+      expect(side % 2).toBe(0)
+      let max = 0
+      for (const {
+        pos: [x, y, z, w, h, depth],
+        profile,
+        yaw,
+      } of parts) {
+        const [bx, bz, tx, tz] = profile ?? [1, 1, 1, 1]
+        const c = Math.cos(yaw),
+          s = Math.sin(yaw)
+        for (const [u, v, j] of [
+          [bx, bz, y - h / 2],
+          [tx, tz, y + h / 2],
+        ]) {
+          for (const dx of [(-u * w) / 2, (u * w) / 2])
+            for (const dz of [(-v * depth) / 2, (v * depth) / 2]) {
+              const r = Math.hypot(x + c * dx + s * dz, z + c * dz - s * dx)
+              max = Math.max(max, r + Math.max(-j, 0, j - size))
+              if (r > radius + 1e-9) throw Error(t.symbol + ' 楼角超出保护半径')
+            }
+        }
+      }
+      expect(max * 16 + 1.999, t.symbol).toBeLessThanOrEqual(side / 2)
+      oldPixels += 56 * (56 + 16 * size)
+      cache.set(t.id, size, side * (side + 16 * size))
+    }
+    expect(cache.size).toBe(500)
+    expect(cache.pixels).toBeLessThan(oldPixels * 0.68)
+    expect(cache.pixels * 4).toBeLessThan(12 * 1024 * 1024)
+  }
+})
 it.each([
   [20, 62],
   [50, 152],
