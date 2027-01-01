@@ -16,6 +16,8 @@ import { phoneBuild } from '../phone/runtime'
 import {
   ArrowLeft,
   ChartNoAxesCombined,
+  ChartNoAxesColumnIncreasing,
+  Cuboid,
   ChevronLeft,
   ChevronRight,
   Focus,
@@ -35,8 +37,9 @@ import {
   capDimensions,
   companyDesign,
   markSource,
+  portraitLot,
   seedOf,
-  type CameraAction,
+  type CityProps,
   type Tower,
 } from '@marketverse/city-engine'
 import { BrandMark, Flag } from '../Controls'
@@ -234,9 +237,10 @@ export default function Landmarks({ market }: { market: Venue }) {
   const galleryButton = useRef<HTMLButtonElement>(null)
   const fromGallery = useRef<'card' | 'dismiss' | undefined>(undefined)
   const [focused, isolate] = useState(view?.focused ?? !!arrival)
-  const [command, move] = useState<{ action: CameraAction; filter?: boolean } | undefined>(
-    arrival ? { action: 'focus' } : undefined,
-  )
+  const [modelFor, setModel] = useState<string>()
+  const [command, move] = useState<
+    (NonNullable<CityProps['cameraAction']> & { filter?: boolean }) | undefined
+  >(arrival ? { action: 'focus' } : undefined)
   const [info, show] = useState(view?.info ?? !!arrival)
   const list = useRef<HTMLDivElement>(null)
   const detail = useRef<HTMLDivElement>(null)
@@ -328,7 +332,24 @@ export default function Landmarks({ market }: { market: Venue }) {
       rows.length === 1 && q && query.trim() ? rankNeighborhood(filtered, q.id, size) : undefined,
     [rows, q, query, filtered, size],
   )
-  const rooftop = labels && (visible.length === 1 || focused)
+  const model = !!q && modelFor === q.id
+  const individual = visible.length === 1 || focused || model
+  // The scale belongs to this lens only. The detail panel, ticker lookup,
+  // Dottie and gallery must keep using the original ranking and cap height.
+  const street = useMemo(() => (model && t ? [portraitLot(t)] : towers), [model, t, towers])
+  const restoreScale = useCallback(() => {
+    setModel(undefined)
+    move({
+      action: visible.length === 1 ? 'inspect' : focused ? 'focus' : 'reset',
+      modelView: 'close',
+    })
+  }, [visible.length, focused])
+  function studyModel() {
+    if (!q) return
+    setModel(q.id)
+    move({ action: 'inspect', modelView: 'open' })
+  }
+  const rooftop = labels && individual
   const design = asking && t ? companyDesign(t) : undefined
   function readGuide() {
     show(true)
@@ -357,6 +378,7 @@ export default function Landmarks({ market }: { market: Venue }) {
   }
   const pages = Math.max(1, size ? Math.ceil(rows.length / size) : 1)
   function reset(n = 0) {
+    setModel(undefined)
     setBusinessId(undefined)
     turn(n)
     pick('')
@@ -370,8 +392,9 @@ export default function Landmarks({ market }: { market: Venue }) {
     isolate(true)
   }
   function choose(id: string) {
+    setModel(undefined)
     selectBuilding(id)
-    move({ action: 'focus' })
+    move({ action: visible.length === 1 && model ? 'inspect' : 'focus' })
   }
   const pendingListFocus = useRef(false)
   function otherRanking(term: string) {
@@ -425,19 +448,21 @@ export default function Landmarks({ market }: { market: Venue }) {
     choose(q.id)
   }
   useEffect(() => {
-    if (!focused || asking || gallery) return
+    if ((!focused && !model) || asking || gallery) return
     const cancel = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
         !document.querySelector('dialog[open]') &&
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLSelectElement)
-      )
-        isolate(false)
+      ) {
+        if (model) restoreScale()
+        else isolate(false)
+      }
     }
     window.addEventListener('keydown', cancel)
     return () => window.removeEventListener('keydown', cancel)
-  }, [focused, asking, gallery])
+  }, [focused, asking, gallery, model, restoreScale])
   useEffect(() => {
     const root = list.current,
       active = root?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
@@ -564,6 +589,7 @@ export default function Landmarks({ market }: { market: Venue }) {
                   site: !!design.site,
                   canLookup: canLookup(q),
                   choice: q.hasChoice,
+                  model,
                   neighborhood: neighborhood && {
                     page: neighborhood.page,
                     size: neighborhood.size,
@@ -583,7 +609,13 @@ export default function Landmarks({ market }: { market: Venue }) {
           act={(action) => {
             ask(false)
             if (!q) return
-            if (action === 'gallery') browse(true)
+            if (action === 'model') {
+              show(false)
+              studyModel()
+            } else if (action === 'compare') {
+              show(false)
+              restoreScale()
+            } else if (action === 'gallery') browse(true)
             else if (action === 'neighbors') reveal()
             else if (action === 'lookup') lookup()
             else if (action === 'focus') {
@@ -783,18 +815,19 @@ export default function Landmarks({ market }: { market: Venue }) {
           </div>
         )}
       </div>
-      <div className="lm-scene">
+      <div className="lm-scene" data-scale={model ? 'model' : 'cap'}>
         {q ? (
           <>
             <City
               capView
               viewKey={'rank-' + key + '-' + market}
-              rememberView
+              rememberView={!model}
+              animated={!asking && !gallery}
               ensureFirstPaint={phoneBuild}
-              towers={towers}
+              towers={street}
               selected={q.id}
               onSelect={selectBuilding}
-              focusSelected={focused && visible.length > 1}
+              focusSelected={focused && street.length > 1}
               rooftopMark={rooftop}
               hideMarks={rooftop}
               scene={market}
@@ -813,14 +846,37 @@ export default function Landmarks({ market }: { market: Venue }) {
               <h2>{cities[market][1]}</h2>
               <span>
                 {theme || '全部行业'} ·{' '}
-                {neighborhood
-                  ? '单栋查看 · #' + q.rank
-                  : (size ? '第 ' + (page + 1) + ' 街区' : '跨排名对比') +
-                    ' · ' +
-                    visible.length +
-                    ' 栋'}
+                {model
+                  ? q.symbol + ' · 单栋造型'
+                  : neighborhood
+                    ? '单栋查看 · #' + q.rank
+                    : (size ? '第 ' + (page + 1) + ' 街区' : '跨排名对比') +
+                      ' · ' +
+                      visible.length +
+                      ' 栋'}
               </span>
             </div>
+            {individual && (
+              <div className="lm-form">
+                <button
+                  type="button"
+                  aria-label={model ? '看市值 · 恢复原楼高' : '等高看造型'}
+                  title={model ? '恢复按市值比较楼高' : '将这一栋按统一楼高放大，查看造型'}
+                  aria-describedby="lm-proportion"
+                  onClick={model ? restoreScale : studyModel}
+                >
+                  {model ? (
+                    <ChartNoAxesColumnIncreasing aria-hidden size={16} />
+                  ) : (
+                    <Cuboid aria-hidden size={16} />
+                  )}
+                  {model ? '看市值' : '看造型'}
+                </button>
+                <span id="lm-proportion" role="status">
+                  {model ? '等高模型 · 仅看造型' : '楼高按市值'}
+                </span>
+              </div>
+            )}
             <div className="lm-dock">
               <div>
                 {cameras.map(([action, title, Icon]) => (
@@ -828,6 +884,13 @@ export default function Landmarks({ market }: { market: Venue }) {
                     title={title}
                     key={action}
                     onClick={() => {
+                      if (model && (action === 'focus' || action === 'reset')) {
+                        move({
+                          action: 'inspect',
+                          modelView: action === 'reset' ? 'reset' : undefined,
+                        })
+                        return
+                      }
                       if (action === 'reset') isolate(false)
                       else if (action === 'focus') isolate(true)
                       move({ action })

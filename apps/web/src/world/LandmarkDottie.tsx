@@ -26,12 +26,13 @@ export type Stop = {
   site: boolean
   canLookup: boolean
   choice: boolean
+  model: boolean
   neighborhood?: { page: number; size: number; cross: boolean }
 }
 type Move =
   'gallery' | 'help' | 'origin' | 'scale' | 'price' | 'camera' | 'filter' | 'advice' | 'unknown'
 type Edition = LandmarkPoint['edition']
-type Command = 'gallery' | 'inspect' | 'focus' | 'lookup' | 'neighbors'
+type Command = 'gallery' | 'inspect' | 'focus' | 'lookup' | 'neighbors' | 'model' | 'compare'
 type Answer = {
   edition?: Edition
   heading: string
@@ -62,6 +63,8 @@ const commands = {
   focus: '聚焦这栋楼',
   lookup: '去真实行情表',
   neighbors: '带我回到所在街区',
+  model: '等高看造型',
+  compare: '恢复市值楼高',
 }
 const names = { US: '美股', CN: 'A 股', HK: '港股' }
 
@@ -82,8 +85,12 @@ function explain(move: Move, q?: Stop): Answer {
   if (move === 'camera')
     return {
       heading: '换一个角度',
-      text: '在街区用方向键、WASD 或鼠标拖动来平移，按住 Shift 拖动可旋转。触屏用单指旋转，双指缩放。选楼后邻楼淡至一半，点「重置视角」恢复。',
-      command: q ? 'focus' : undefined,
+      text:
+        '在街区用方向键、WASD 或鼠标拖动来平移，按住 Shift 拖动可旋转。触屏用单指旋转，双指缩放。' +
+        (q?.model
+          ? '当前单独看造型，点「看市值」回到原来的比例。'
+          : '选楼后邻楼淡至一半，点「重置视角」恢复。'),
+      command: q?.model ? 'compare' : q ? 'focus' : undefined,
     }
   if (move === 'filter' || !q)
     return {
@@ -108,8 +115,12 @@ function explain(move: Move, q?: Stop): Answer {
           q.amount +
           '，街区里的相对高度是 ' +
           q.height.toFixed(2) +
-          '。楼高按同市场市值做非线性缩放，图鉴中的小模型统一高度。按公司只取该市场排名最高的股类，按挂牌会分别列出，请勿相加。',
-        command: 'focus',
+          '。楼高按同市场市值做非线性缩放。' +
+          (q.model
+            ? '目前在看等高模型，屏幕上的高度不反映市值。'
+            : '选「等高看造型」可单独看清立面，再点「看市值」切回原比例。') +
+          '按公司只取该市场排名最高的股类，按挂牌会分别列出，请勿相加。',
+        command: q.model ? 'compare' : 'model',
       }
     case 'price':
       return q.canLookup
@@ -198,6 +209,32 @@ function ask(raw: string, q?: Stop): Answer {
         '镜头会对准这栋楼，附近的楼会半透明。',
       command: 'neighbors',
     }
+  }
+  // A plain request applies to this model. Named issuers and negations
+  // must still go through the regular building resolver.
+  if (
+    /^(?:请问|请|我想|怎么|怎样|如何|可以|帮我|带我|把|切换到|切到|打开|看看?|看清|查看|放大|单独|只){0,5}(?:(?:这栋楼?|这座楼?|当前建筑|当前公司|它)的?)?(?:等高(?:模型|展示|看造型)?|统一楼高(?:看造型)?|看造型|造型模式|单栋模型)(?:怎么用|怎么开|吗|呢)?[?。!]*$/.test(
+      text,
+    )
+  ) {
+    if (!q) return explain('filter')
+    return {
+      heading: q.symbol + ' · 等高看造型',
+      text:
+        (q.model ? '已经切到等高模型。' : '打开后只显示这栋建筑。') +
+        '可以放大、旋转，或切换日夜查看细节。等高模型只用来看造型，市值和排名不会改变。点「看市值」回到原比例。',
+      command: q.model ? 'compare' : 'model',
+    }
+  }
+  if (
+    /^(?:请|帮我|怎么|如何|我想)?(?:恢复|切回|回到|返回)(?:按)?(?:市值(?:比例|楼高|模式)?|原比例|真实楼高)(?:吗|呢)?[?。!]*$/.test(
+      text,
+    )
+  ) {
+    if (!q) return explain('filter')
+    return q.model
+      ? explain('scale', q)
+      : { heading: q.symbol + ' · 市值比例', text: '当前楼高已按同市场的市值缩放。' }
   }
   // Keep named issuers and cross-market questions in the normal lookup.
   if (

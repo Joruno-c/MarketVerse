@@ -373,6 +373,82 @@
   font-size: 12px;
   color: #e0ecf8;
 }
+.lm-form {
+  position: absolute;
+  top: 85px;
+  left: 22px;
+  display: grid;
+  width: max-content;
+  gap: 4px;
+  justify-items: start;
+  pointer-events: none;
+}
+.lm-form button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 94px;
+  min-height: 40px;
+  background: linear-gradient(#132c49fa, #0b1c31fa);
+  border: 1px solid #709cc8ac;
+  box-shadow: 0 5px 15px #0210204d;
+  border-radius: 11px;
+  font-size: 13px;
+  color: #e2f1ff;
+  padding: 7px 10px;
+  pointer-events: auto;
+}
+.lm-scene[data-scale='model'] .lm-form button {
+  background: #103633;
+  border-color: #66dcc9;
+  color: #b9fff3;
+}
+.lm-form button:hover {
+  border-color: #cfe5ff;
+}
+.lm-form button:focus-visible {
+  outline: 2px solid #d3efff;
+  outline-offset: 3px;
+}
+.lm-form span {
+  padding: 3px 6px;
+  background: #0b192cdd;
+  border-radius: 6px;
+  color: #e8f3ff;
+  font-size: 11px;
+}
+.lm-scene[data-scale='model'] .lm-form span {
+  background: #072624f5;
+  color: #adffef;
+}
+@media (max-width: 1080px), (max-height: 530px) {
+  .lm-form {
+    top: 62px;
+    left: 14px;
+  }
+}
+@media (max-width: 780px), (max-height: 470px) {
+  .lm-form {
+    top: 45px;
+    left: 9px;
+  }
+  .lm-form button {
+    min-width: 84px;
+    gap: 4px;
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px), (max-height: 360px) {
+  .lm-form {
+    left: 6px;
+    gap: 2px;
+  }
+  .lm-form span {
+    font-size: 10px;
+  }
+}
 .lm-dock {
   display: grid;
   justify-items: center;
