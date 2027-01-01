@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { digestOnWorker } from './ci-dottie-reader.mjs'
+import { marketReport, quoteLoad, replaySource } from './ci-dottie-market.mjs'
+import { setTimeout as delay } from 'node:timers/promises'
 import { Buffer } from 'node:buffer'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -579,6 +581,87 @@ test('隔离预载子进程每次只接收一个匹配请求，超时、替换�
   }
 })
 
+test('行情并发回放按发送时刻归组，跨阶段积压的队尾不能丢失', () => {
+  const t = { begin: 11, verified: 30, end: 50 }
+  const rows = [
+    [3, 6, 9],
+    [11, 12, 13],
+    [25, 35, 39],
+    [30, 39, 40],
+    [49, 49, 52],
+    [50, 54, 59],
+  ].map(([sent, received, read], i) => ({ seq: i + 1, sent, received, read }))
+  const report = marketReport(rows, t)
+  assert.equal(report.simulation, true)
+  assert.deepEqual(report.verify, {
+    durationUs: 19,
+    batches: 2,
+    updates: 10,
+    spacingUs: { p50: 8, p95: 14, max: 14 },
+    queuedUs: { p50: 1, p95: 10, max: 10 },
+    readUs: { p50: 2, p95: 14, max: 14 },
+  })
+  assert.equal(report.engine.batches, 2)
+  assert.equal(report.engine.updates, 10)
+  assert.deepEqual(report.engine.readUs, { p50: 3, p95: 10, max: 10 })
+  for (const invalid of [
+    [],
+    rows.slice(1),
+    rows.slice(0, 3),
+    rows.toReversed(),
+    rows.with(3, { ...rows[3], received: 38 }),
+    rows.with(4, { ...rows[4], read: 47 }),
+    rows.with(2, { ...rows[2], sent: 10 }),
+  ])
+    assert.throws(() => marketReport(invalid, t))
+  for (const invalid of [
+    { begin: 11, verified: 30, end: 30 },
+    { begin: 4, verified: 5, end: 51 },
+    { begin: 11, verified: NaN, end: 55 },
+  ])
+    assert.throws(() => marketReport(rows, invalid))
+})
+test('真实试点处理器与离线逐笔回放同进程，完整校验一次、传递取消并关闭订阅', async () => {
+  const source = await replaySource()
+  const signal = globalThis.AbortSignal.timeout(30000)
+  let calls = 0
+  const digest = async (path, cancel) => {
+    calls++
+    assert.equal(path, 'file')
+    assert.equal(cancel, signal)
+    await delay(300)
+    return 'checked'
+  }
+  const { result, market } = await quoteLoad(source, async (measure) => {
+    assert.equal(await measure(digest, 'file', signal), 'checked')
+    await delay(300)
+    return 42
+  })
+  assert.equal(result, 42)
+  assert.equal(calls, 1)
+  assert.equal(market.counters, 5)
+  for (const stage of [market.verify, market.engine]) {
+    assert(stage.batches > 0)
+    assert.equal(stage.updates, 5 * stage.batches)
+    for (const p of ['p50', 'p95', 'max']) assert(stage.readUs[p] >= stage.queuedUs[p])
+  }
+  assert(!JSON.stringify(market).includes('file'))
+  const failure = Error('中止')
+  await assert.rejects(
+    quoteLoad(source, (measure) =>
+      measure((_, s) => s.throwIfAborted(), 'file', globalThis.AbortSignal.abort(failure)),
+    ),
+    (e) => e === failure,
+  )
+  await assert.rejects(
+    quoteLoad(source, async (measure) => {
+      await measure(async () => 0)
+      await measure(async () => 1)
+    }),
+    /重复读取模型/,
+  )
+})
+
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
   for (const name of [
@@ -591,6 +674,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
     'two',
     'solo',
     'pipe',
+    'market',
     'threads',
     'small',
     'batch',

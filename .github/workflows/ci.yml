@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       device:
-        description: 选择平台。Intel 专项勾选本机模型后可对比启动和读取参数（intel-study）、批处理（intel-batch）、小批量（intel-small）、计算线程（intel-threads）、校验后连续问答（intel-warm）、输入线程与注意力计算（intel-prompt）、线程等待（intel-poll）、权重加载与采样（intel-load）、输入前预载（intel-standby）、完整首问双线程（intel-two）、仅生成单线程（intel-solo）、单次读入问句（intel-pipe）、桌面首问（intel-idle）。
+        description: 选择平台。Intel 专项勾选本机模型后可对比启动和读取参数（intel-study）、批处理（intel-batch）、小批量（intel-small）、计算线程（intel-threads）、校验后连续问答（intel-warm）、输入线程与注意力计算（intel-prompt）、线程等待（intel-poll）、权重加载与采样（intel-load）、输入前预载（intel-standby）、完整首问双线程（intel-two）、仅生成单线程（intel-solo）、单次读入问句（intel-pipe）、并发行情回放（intel-market）、桌面首问（intel-idle）。
         type: choice
         options:
           [
@@ -33,6 +33,7 @@ on:
             intel-two,
             intel-solo,
             intel-pipe,
+            intel-market,
             intel-prompt,
             intel-poll,
             intel-load,
@@ -122,7 +123,7 @@ jobs:
         if: runner.os != 'Windows' && github.event_name == 'workflow_dispatch' && inputs.macos_intel
         env:
           MARKETVERSE_INTEL_DESKTOP: ${{ inputs.device == 'intel-idle' && '1' || '0' }}
-          MARKETVERSE_INTEL_STUDY: ${{ inputs.device == 'intel-standby' && 'standby' || inputs.device == 'intel-load' && 'load' || inputs.device == 'intel-poll' && 'poll' || inputs.device == 'intel-prompt' && 'prompt' || inputs.device == 'intel-warm' && 'warm' || inputs.device == 'intel-two' && 'two' || inputs.device == 'intel-solo' && 'solo' || inputs.device == 'intel-pipe' && 'pipe' || inputs.device == 'intel-threads' && 'threads' || inputs.device == 'intel-small' && 'small' || inputs.device == 'intel-batch' && 'batch' || inputs.device == 'intel-study' && '1' || '0' }}
+          MARKETVERSE_INTEL_STUDY: ${{ inputs.device == 'intel-standby' && 'standby' || inputs.device == 'intel-load' && 'load' || inputs.device == 'intel-poll' && 'poll' || inputs.device == 'intel-prompt' && 'prompt' || inputs.device == 'intel-warm' && 'warm' || inputs.device == 'intel-two' && 'two' || inputs.device == 'intel-solo' && 'solo' || inputs.device == 'intel-pipe' && 'pipe' || inputs.device == 'intel-market' && 'market' || inputs.device == 'intel-threads' && 'threads' || inputs.device == 'intel-small' && 'small' || inputs.device == 'intel-batch' && 'batch' || inputs.device == 'intel-study' && '1' || '0' }}
         run: node tools/ci-dottie.mjs --install-and-ask
 
       - name: 安装 Playwright 无头 Chromium

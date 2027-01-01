@@ -239,7 +239,9 @@ export function intelStudyReader(digest, mode) {
 
 // Repeat the same verified one-turn request eight times on one Intel Mac.
 // No data-dependent prompt, model, sampling or thread setting changes here.
-async function inspectWorkerReads(Runtime, policy, prompt, check) {
+async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false) {
+  const lab = replay ? await import('./ci-dottie-market.mjs') : undefined
+  const source = lab ? await lab.replaySource() : undefined
   const { digestOnWorker } = await import('./ci-dottie-reader.mjs')
   const times = { baseline: [], candidate: [] }
   let first
@@ -247,51 +249,62 @@ async function inspectWorkerReads(Runtime, policy, prompt, check) {
     const hash = profile === 'candidate' ? digestOnWorker : policy.digest
     let reads = 0,
       loop
-    const runtime = new Runtime({
-      ...policy,
-      digest: async (file, signal) => {
-        reads++
-        const histogram = monitorEventLoopDelay({ resolution: 10 })
-        histogram.enable()
-        try {
-          return await hash(file, signal)
-        } finally {
-          histogram.disable()
-          loop = {
-            samples: histogram.count,
-            p95Us: Math.round(histogram.percentile(95) / 1000),
-            maxUs: Math.round(histogram.max / 1000),
+    const run = async (measure) => {
+      const runtime = new Runtime({
+        ...policy,
+        digest: async (file, signal) => {
+          reads++
+          const histogram = monitorEventLoopDelay({ resolution: 10 })
+          histogram.enable()
+          try {
+            return await measure(hash, file, signal)
+          } finally {
+            histogram.disable()
+            loop = {
+              samples: histogram.count,
+              p95Us: Math.round(histogram.percentile(95) / 1000),
+              maxUs: Math.round(histogram.max / 1000),
+            }
           }
-        }
-      },
-    })
-    try {
-      const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
-      const signal = globalThis.AbortSignal.timeout(420000)
-      const started = performance.now()
-      const raw = await runtime.complete(prompt, signal, timing)
-      const totalMs = Math.round(performance.now() - started),
-        verifyMs = Math.round(timing.verifyMs)
-      assert.equal(reads, 1)
-      assert(verifyMs > 0 && totalMs > verifyMs && loop.samples > 0)
-      assert.equal(checkedAttempts(timing.cliAttempts, verifyMs, totalMs).length, 1)
-      const answer = check(raw)
-      first ??= answer
-      assert.deepEqual(answer, first, '工作线程实验的选题、证据或回答发生变化')
-      const sample = { verifyMs, totalMs, remainingMs: totalMs - verifyMs, ...loop }
-      times[profile].push(sample)
-      log(
-        'DOTTIE_INTEL_READER',
-        JSON.stringify({ pair: Math.floor(i / 2) + 1, profile, reads, ...sample }),
-      )
-    } finally {
-      runtime.close()
+        },
+      })
+      try {
+        const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] }
+        const signal = globalThis.AbortSignal.timeout(420000)
+        const started = performance.now()
+        const raw = await runtime.complete(prompt, signal, timing)
+        const totalMs = Math.round(performance.now() - started),
+          verifyMs = Math.round(timing.verifyMs)
+        assert.equal(reads, 1)
+        assert(verifyMs > 0 && totalMs > verifyMs && loop.samples > 0)
+        assert.equal(checkedAttempts(timing.cliAttempts, verifyMs, totalMs).length, 1)
+        const answer = check(raw)
+        first ??= answer
+        assert.deepEqual(answer, first, '工作线程实验的选题、证据或回答发生变化')
+        return { verifyMs, totalMs, remainingMs: totalMs - verifyMs, ...loop }
+      } finally {
+        runtime.close()
+      }
     }
+    const { result: sample, market } = lab
+      ? await lab.quoteLoad(source, run)
+      : { result: await run((hash, file, signal) => hash(file, signal)) }
+    times[profile].push(sample)
+    log(
+      replay ? 'DOTTIE_INTEL_MARKET' : 'DOTTIE_INTEL_READER',
+      JSON.stringify({
+        pair: Math.floor(i / 2) + 1,
+        profile,
+        reads,
+        ...sample,
+        ...(replay && { market }),
+      }),
+    )
   }
   for (const key of ['verifyMs', 'remainingMs', 'totalMs', 'p95Us', 'maxUs']) {
     const values = (name) => times[name].map((x) => x[key])
     log(
-      'DOTTIE_INTEL_READER_COMPARE',
+      replay ? 'DOTTIE_INTEL_MARKET_COMPARE' : 'DOTTIE_INTEL_READER_COMPARE',
       JSON.stringify({
         key,
         ...pairedTimings({ baseline: values('baseline'), candidate: values('candidate') }),
@@ -666,6 +679,7 @@ export function intelStudyMode(value) {
       'two',
       'solo',
       'pipe',
+      'market',
       'prompt',
       'poll',
       'load',
@@ -1256,7 +1270,17 @@ async function compareNative() {
   const pollStudy = studyMode === 'poll'
   const loadStudy = studyMode === 'load'
   const focusStudy = batchStudy || threadStudy || promptStudy || pollStudy || loadStudy
-  if (studyMode === 'standby') {
+  const checkRead = (raw) => {
+    const selection = evidenceSelection(raw, reading)
+    assert.equal(selection?.focus, 1)
+    const answer = reading.render(selection)
+    assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
+    return { selection, answer }
+  }
+  if (studyMode === 'market') {
+    assert(intel, '并发行情实验需要 Intel Mac')
+    await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead, true)
+  } else if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     // The standby study requires the legacy prompt to be supplied after launch.
     await compareStandby({
@@ -1345,13 +1369,6 @@ async function compareNative() {
       }
     }
     if (!focusStudy) {
-      const checkRead = (raw) => {
-        const selection = evidenceSelection(raw, reading)
-        assert.equal(selection?.focus, 1)
-        const answer = reading.render(selection)
-        assert(answer?.points.some((p) => p.refs.includes(5) && p.text.includes('收盘价高于 MA5')))
-        return { selection, answer }
-      }
       await inspectIntelReads(LocalRuntime, modelStartup, prompt, checkRead)
       await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead)
     }

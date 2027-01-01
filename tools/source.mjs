@@ -151,6 +151,7 @@ const fixed = new Set([
     'ci-dottie',
     'ci-dottie-startup',
     'ci-dottie-reader',
+    'ci-dottie-market',
     'city-review',
     'compare-city-perf',
     'compare-city-perf.test',
