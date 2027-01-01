@@ -1234,6 +1234,15 @@ async function onboard() {
   await button('跟 Dottie 三步上手').click()
   const map = page.getByRole('group', { name: '选择上手步骤' }).getByRole('button')
   const guide = page.getByTestId('dottie')
+  const models = guide.locator('canvas.dt-sample[data-sample]')
+  await expect(models).toHaveCount(4)
+  assert.deepEqual(await models.evaluateAll((nodes) => nodes.map((node) => node.dataset.sample)), [
+    'NVDA',
+    '0700.HK',
+    '600519.SH',
+    'BTC',
+  ])
+  await expect(guide.getByRole('button', { name: /聚焦港股示例/ })).toBeInViewport({ ratio: 0.99 })
   await map.last().click()
   await expect(guide.locator('.dt-portrait')).toContainText('并行算芯塔')
   const option = guide.getByRole('checkbox', { name: '街区优先实景取材', exact: true })
