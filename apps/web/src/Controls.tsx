@@ -1,3 +1,4 @@
+import { DottieMark } from './DottieMark'
 import {
   lazy,
   Suspense,
@@ -20,7 +21,6 @@ import {
   Clock3,
   Star,
   LocateFixed,
-  Bot,
   Layers,
 } from 'lucide-react'
 import { drawMark, type Tower } from '@marketverse/city-engine'
@@ -664,7 +664,7 @@ export function AssetPanel({
                   aria-label={'请 Dottie 解读 ' + q.symbol + ' 行情'}
                   onClick={ask}
                 >
-                  <Bot size={16} />问 Dottie
+                  <DottieMark size={16} />问 Dottie
                 </button>
               )}
               {sheet === '图表' ? insights : metrics}

@@ -1,3 +1,4 @@
+import { DottieMark } from './DottieMark'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import { QuoteStudy } from './phone/QuoteStudy'
@@ -34,7 +35,6 @@ import {
   ChartCandlestick,
   ChartNoAxesCombined,
   BellRing,
-  Bot,
   Compass,
   Ellipsis,
 } from 'lucide-react'
@@ -637,7 +637,7 @@ function Markets() {
       aria-label={guide ? '继续 Dottie 上手指引' : '跟 Dottie 三步上手'}
       onClick={() => openDottie(true)}
     >
-      <Bot size={15} aria-hidden />
+      <DottieMark size={18} />
       <span>{guide ? '继续' : '三步上手'}</span>
       {!!guide && <b>{guide + 1}/3</b>}
     </button>
@@ -743,7 +743,7 @@ function Markets() {
       )}
       <div className="grow" />
       <button className="dottie-link" title="Dottie · AI 解读与本机向导" onClick={askDottie}>
-        <Bot size={22} />
+        <DottieMark size={25} />
         Dottie
       </button>
       <button onClick={() => show('建筑图例')}>
@@ -850,7 +850,7 @@ function Markets() {
             aria-label="Dottie"
             onClick={askDottie}
           >
-            <Bot size={19} />
+            <DottieMark size={23} />
           </button>
           <button title="显示设置" className="icon settings" onClick={() => show('显示设置')}>
             <Settings2 size={20} />
@@ -1261,7 +1261,7 @@ function Markets() {
                     ))}
                   </select>
                   <button className="icon dottie-link" title="询问 Dottie" onClick={askDottie}>
-                    <Bot size={19} />
+                    <DottieMark size={23} />
                   </button>
                 </>
               )
@@ -1518,7 +1518,7 @@ function Markets() {
             {pop === '操作指南' && (
               <>
                 <button className="outline-btn dottie-link" onClick={askDottie}>
-                  <Bot size={17} />
+                  <DottieMark size={17} />
                   询问 Dottie
                 </button>
                 <p>

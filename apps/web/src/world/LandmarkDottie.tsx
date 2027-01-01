@@ -1,6 +1,7 @@
+import { DottieMark } from '../DottieMark'
 import { useState } from 'react'
 import { referenceCode } from '@marketverse/market-engine'
-import { ArrowRight, Bot, Landmark, SendHorizontal } from 'lucide-react'
+import { ArrowRight, Landmark, SendHorizontal } from 'lucide-react'
 import { Modal } from '../Controls'
 import { landmarkGuide, type LandmarkGuide } from '../landmarkGuide'
 import { matchTopic } from '../dottieGuide'
@@ -293,7 +294,7 @@ export default function LandmarkDottie({
   return (
     <Modal title="Dottie · 街区向导" close={close} className="lm-assistant">
       <div className="ld-meta">
-        <Bot size={21} aria-hidden />
+        <DottieMark size={21} />
         <span>
           {names[market]}
           {q ? ' · ' + q.symbol : ''}

@@ -1,3 +1,4 @@
+import { DottieMark } from '../DottieMark'
 import {
   aimLandmark,
   type LandmarkPoint,
@@ -14,7 +15,6 @@ import { matchesInstrument, type Instrument } from '@marketverse/shared'
 import { phoneBuild } from '../phone/runtime'
 import {
   ArrowLeft,
-  Bot,
   ChartNoAxesCombined,
   ChevronLeft,
   ChevronRight,
@@ -503,7 +503,7 @@ export default function Landmarks({ market }: { market: Venue }) {
           aria-haspopup="dialog"
           onClick={() => ask(true)}
         >
-          <Bot size={18} />
+          <DottieMark size={18} />
           <span>问 Dottie</span>
         </button>
       </div>
