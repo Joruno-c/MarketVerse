@@ -337,6 +337,7 @@ export function mount(
     replacement.action === p.cameraAction
   )
     Object.assign(nav.eye, replacement.eye)
+  let streetCamera: Navigation['eye'] | undefined
   function update(next: CityProps, ranked: Tower[]) {
     controls = undefined
     // Photo mode removes the panel. Its replacement is a different DOM node.
@@ -363,7 +364,18 @@ export function mount(
       track !== departureTrack(p)
     if (retarget && number > 0)
       frame.retarget(next.scene, next.towers, !!next.personal, next.reduced, track)
+    const model =
+      next.capView && next.cameraAction !== p.cameraAction
+        ? next.cameraAction?.modelView
+        : undefined
+    if (next.scene !== p.scene || next.viewKey !== p.viewKey || next.selected !== p.selected)
+      streetCamera = undefined
+    else if (model === 'open') streetCamera = { ...nav.eye }
     command(nav.eye, next, p)
+    if (model === 'close' && streetCamera) {
+      Object.assign(nav.eye, streetCamera)
+      streetCamera = undefined
+    }
     if (
       retarget ||
       next.high !== p.high ||

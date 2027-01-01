@@ -1,5 +1,5 @@
 import { facadeHit } from './liteFacades'
-import { portraitProjection } from './landmarkView'
+import { portraitProjection, streetOffset } from './landmarkView'
 import type { Piece } from './architecture'
 import { pitch, type Tower } from './layout'
 import type { CityProps } from './City'
@@ -57,7 +57,9 @@ export function projection(
         ? h * (narrow ? 0.415 : 0.464)
         : study && narrow
           ? h * 0.433
-          : usable * (compactCap ? 0.59 : p.capView ? 0.56 : 0.51)
+          : p.capView && !panel
+            ? usable * (0.5 + streetOffset((h * cssWidth) / w))
+            : usable * (compactCap ? 0.59 : p.capView ? 0.56 : 0.51)
   const { x: fx, y: fy, z: fz } = eye
   const project = (x: number, y: number, z: number) => {
     const a = x - fx,

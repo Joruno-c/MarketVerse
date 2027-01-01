@@ -1,3 +1,4 @@
+import { studyDimensions } from './studyScale'
 import { paving, furnish } from './studyPlaza'
 import { finishStudy } from './studyFinish'
 import { drawMark } from './marks'
@@ -52,8 +53,7 @@ export function paintStudy(
     ...source,
     x: 0,
     z: 0,
-    height: 4.6,
-    width: 2.7,
+    ...studyDimensions,
     change: 0,
     changeMissing: true,
     activity: 0,

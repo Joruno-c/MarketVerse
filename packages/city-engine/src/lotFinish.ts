@@ -1,3 +1,4 @@
+import { studyDimensions } from './studyScale'
 import { building, type Piece } from './architecture'
 import type { Tower } from './layout'
 import type { Prism } from './studyDepth'
@@ -26,7 +27,7 @@ export function aligned(a: Piece[], b: Piece[]) {
 export function surfacePlan(t: Tower, reverse: boolean, source: Piece[]) {
   // Design at the same fixed scale as the model viewer. Only transfer the
   // finish if the real wall, its role and the order of the parts all agree.
-  const study = { ...t, width: 2.7, height: 4.6 }
+  const study = { ...t, ...studyDimensions }
   const reference = building(study, true, reverse, false)
   return aligned(source, reference)
     ? { front: study, parts: reference }

@@ -8,6 +8,7 @@ export {
 export { miniature } from './miniature'
 export { paintCityPair } from './cityPair'
 export { paintStudy, type StudyFrame } from './modelStudy'
+export { portraitLot, studyDimensions } from './studyScale'
 export { prepareStudyModels } from './studyModels'
 export { useStudyModels } from './useStudyModels'
 export { companyDesign, type CompanyDesign } from './companyDesign'

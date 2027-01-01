@@ -12,6 +12,7 @@ import {
   landmarkZoomLimit,
   portraitProjection,
   streetFocus,
+  streetOffset,
   type PortraitFrame,
 } from './landmarkView'
 import {
@@ -86,7 +87,7 @@ export interface CityProps {
   rooftopMark?: boolean
   /** Brief, optional line over the selected tower. Never included in photographs. */
   labelNews?: string
-  cameraAction?: { action: CameraAction }
+  cameraAction?: { action: CameraAction; modelView?: 'open' | 'close' | 'reset' }
   panel: boolean
   follow?: Grid & { height: number }
   construction?: { sites: Grid[]; crane?: Grid & { height: number } }
@@ -410,7 +411,10 @@ function Scene(props: ViewProps) {
   const aim = square ? (props.plain ? studioCenter : squareCenter) : look
   const eyeHome = square ? squareView : home
   const marketSpan = props.study || (props.capView ? (size.height < 500 ? 34 : 26) : 24.5)
-  const capOffset = props.capView ? size.height * 0.065 : 0
+  const freeStreet = props.capView && !panel
+  const capOffset = props.capView
+    ? size.height * (freeStreet ? streetOffset(size.height) : 0.065)
+    : 0
   const slot = useMemo(
     () => portraitProjection(props.soloPortrait ?? props.deskFrame, size.width, size.height),
     [props.soloPortrait, props.deskFrame, size.width, size.height],
@@ -418,7 +422,7 @@ function Scene(props: ViewProps) {
   const baseline =
     slot?.baseline ??
     Math.max(
-      10,
+      freeStreet ? 1 : 10,
       Math.min(
         compactStudy
           ? (size.height - 350) / 14
@@ -461,6 +465,11 @@ function Scene(props: ViewProps) {
     undefined,
   )
   const lastCommand = useRef(cameraAction)
+  // A temporary, equal-height model may occupy the same canvas. Keep the
+  // street framing in memory only, with zoom relative to the viewport.
+  const streetCamera = useRef<
+    { key: string; id: string; to: T.Vector3; eye: T.Vector3; zoom: number } | undefined
+  >(undefined)
   useLayoutEffect(() => {
     const c = controls.current
     if (!c) return
@@ -476,6 +485,17 @@ function Scene(props: ViewProps) {
     const eye = cam.position.clone().sub(c.target)
     const to = c.target.clone()
     let zoom = cam.zoom
+    const model = props.capView && !newScene ? cameraAction?.modelView : undefined
+    if (model === 'open' && props.selected) {
+      streetCamera.current = {
+        key: props.viewKey ?? scene,
+        id: props.selected,
+        to: to.clone(),
+        eye: eye.clone(),
+        zoom: zoom / baseline,
+      }
+    }
+    if (model === 'reset') eye.copy(eyeHome)
     if (act === 'reset') {
       eye.copy(eyeHome)
       to.copy(aim)
@@ -511,6 +531,15 @@ function Scene(props: ViewProps) {
     if (act === 'rotate') eye.applyAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 4)
     if (act === 'in' || act === 'out')
       zoom = T.MathUtils.clamp(zoom * (act === 'in' ? 1.28 : 1 / 1.28), baseline * 0.58, maxZoom)
+    if (model === 'close') {
+      const stored = streetCamera.current
+      if (stored && stored.key === (props.viewKey ?? scene) && stored.id === props.selected) {
+        to.copy(stored.to)
+        eye.copy(stored.eye)
+        zoom = stored.zoom * baseline
+      }
+      streetCamera.current = undefined
+    }
     if (newScene || reduced) {
       cam.position.copy(eye).add(to)
       c.target.copy(to)
@@ -535,6 +564,9 @@ function Scene(props: ViewProps) {
     props.capView,
     props.soloPortrait,
     props.deskFrame,
+    props.selected,
+    props.viewKey,
+    scene,
     towers.length,
   ])
   useLayoutEffect(() => {

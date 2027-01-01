@@ -23,7 +23,8 @@ export function command(eye: Eye, next: CityProps, last?: CityProps) {
     (next.showGrowth && (last?.towers.length === 4) !== (next.towers.length === 4))
   if (shift) Object.assign(eye, startView(next))
   const action = next.cameraAction !== last?.cameraAction ? next.cameraAction?.action : undefined
-  if (action === 'reset') Object.assign(eye, startView(next))
+  if (action === 'reset' || (action && next.cameraAction?.modelView === 'reset'))
+    Object.assign(eye, startView(next))
   if (action === 'rotate') eye.yaw += Math.PI / 4
   if (action === 'in' || action === 'out')
     eye.zoom = zoom(eye.zoom * (action === 'in' ? 1.28 : 1 / 1.28))

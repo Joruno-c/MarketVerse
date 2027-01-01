@@ -1,5 +1,12 @@
 export const landmarkZoomLimit = 3.75
 
+// On small phones the street leaves a strip at the bottom for touch
+// controls. Raise the point of interest as that strip takes up more of
+// the canvas. Both renderers use CSS pixels, irrespective of pixel ratio.
+export function streetOffset(cssHeight: number) {
+  return 0.065 * Math.max(0, Math.min(1, (cssHeight - 220) / 130))
+}
+
 // One isolated lot has no neighbours to occlude the facade. Show more of the
 // street elevation and keep the logo and base inside the camera on both engines.
 export function landmarkView(height: number, centered = false) {

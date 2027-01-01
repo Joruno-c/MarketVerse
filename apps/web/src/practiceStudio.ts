@@ -1,5 +1,6 @@
 import {
   paintStudy,
+  studyDimensions,
   prepareStudyModels,
   seedOf,
   streetArchitecture,
@@ -23,8 +24,7 @@ export async function preparePractice(identity: PracticeIdentity, preferSites: b
         seed: seedOf(identity.id),
         x: 0,
         z: 0,
-        width: 2.7,
-        height: 4.6,
+        ...studyDimensions,
         change: 0,
         changeMissing: true,
         activity: 0,
