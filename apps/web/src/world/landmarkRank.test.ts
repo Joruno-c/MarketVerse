@@ -4,6 +4,7 @@ import { building } from '../../../../packages/city-engine/src/architecture'
 import { capDimensions, seedOf } from '../../../../packages/city-engine/src/layout'
 import { miniatureModel } from '../../../../packages/city-engine/src/liteFacades'
 import { miniatureBounds, MiniatureCache } from '../../../../packages/city-engine/src/liteMiniature'
+import { addresses, focusWall, siteScheme } from '../../../../packages/city-engine/src/studyAddress'
 import { studyMaterial } from '../../../../packages/city-engine/src/studyFinish'
 import {
   rankDirectory,
@@ -136,6 +137,11 @@ it('三个市场各 500 栋的全部缩略画布都能进有上限的街区缓�
 it.each([
   [20, 62],
   [50, 152],
+  [100, 302],
+  [200, 603],
+  [300, 904],
+  [400, 1205],
+  [500, 1507],
 ] as const)('三地两种排名的前 %i 名，%i 个挂牌各自保留专属表面和独立轮廓', (limit, count) => {
   const models = new Map<string, string>()
   const seen = new Set<string>()
@@ -184,6 +190,50 @@ it.each([
     }
   }
   expect(seen.size).toEqual(count)
+})
+
+it('逐只核对特写材料与楼体，挂牌、市场或创意造型变动后不会串用细节', () => {
+  const seen = new Set<string>()
+  for (const entry of all) {
+    if (!Object.hasOwn(addresses, entry.id)) continue
+    const q = { ...entry, sector: entry.theme, industry: entry.theme }
+    const siteStudy = !companyDesign(q)?.site
+    const t = {
+      ...q,
+      siteStudy,
+      kind: 'stock' as const,
+      x: 0,
+      z: 0,
+      height: 4.6,
+      width: 2.7,
+      activity: 0,
+      change: 0,
+      changeMissing: true,
+      grade: 0,
+      luxury: 0,
+    }
+    const plan = siteScheme(t)
+    expect(plan, entry.symbol).toBeTruthy()
+    if (!plan) continue
+    expect(rankLanding(entry.id, entry.market), entry.symbol).toBeDefined()
+    if (entry.kind === 'security') expect(landmarkFor(entry), entry.symbol).toBeUndefined()
+    expect(siteScheme({ ...t, kind: 'crypto' })).toBeUndefined()
+    expect(siteScheme({ ...t, siteStudy: !siteStudy })).toBeUndefined()
+    expect(siteScheme({ ...t, id: t.id + '.unlisted' })).toBeUndefined()
+    const parts = building(t, false, false, false)
+    const paint = parts.filter((p) => studyMaterial(t, p) === 'siteDetail')
+    expect(
+      paint.some((p) => focusWall(p, plan)),
+      entry.id,
+    ).toBe(true)
+    expect(
+      paint.every((p) => !p.panel && p.mount === 'body'),
+      entry.id,
+    ).toBe(true)
+    seen.add(t.id)
+  }
+  expect(seen.size).toBe(1354)
+  expect(seen.size).toEqual(Object.keys(addresses).length)
 })
 
 it('三地前 500 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {
