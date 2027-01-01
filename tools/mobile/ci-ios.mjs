@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { projectName, projectZip } from './ios.mjs'
 import { identity, root } from './web.mjs'
-import { checkInstalledCity, prepareFrameCheck } from './ci-frame.mjs'
+import { checkInstalledCity, checkSimulatorFrame } from './ci-frame.mjs'
 import { frameCount, nextFrameDelay, simulatorFor } from './simulator.mjs'
 
 if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
@@ -106,7 +106,7 @@ const xcode = (kind, check = false) => {
 let id
 // No test code, URL parameter or injected check in either production pass.
 // Use the same frame thresholds and six attempts for both installations.
-async function confirmProduction(first, production, checkFrame) {
+async function confirmProduction(first, production) {
   log('iPhone 安装检查', first ? '正式构建直接安装' : '未注入测试脚本的正式构建')
   sim('install', id, production)
   const launched = performance.now()
@@ -132,7 +132,7 @@ async function confirmProduction(first, production, checkFrame) {
       }),
     )
     log(first ? '直接安装后截图' : '独立冷启动后截图', i + 1, screenshotMs, 'ms')
-    visible = checkFrame(readFileSync(photo), i + 1 === frameCount)
+    visible = checkSimulatorFrame(readFileSync(photo), i + 1 === frameCount)
   }
   if (!visible) throw Error('系统截图没有显示完整的城市街区')
   log('IOS_PRODUCTION_BOOT', JSON.stringify({ first, screenshotMs, visible }))
@@ -156,7 +156,6 @@ try {
   const production = xcode('production')
   copyFileSync(join(root, 'tools/mobile/device-check.js'), join(source, 'City/device-check.js'))
   const tests = xcode('instrumented', true)
-  const checkFrame = prepareFrameCheck()
   const list = JSON.parse(sim('list', 'devices', 'available', '--json')).devices
   const sdk = command('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-version'])
   const { os, profile, matched } = simulatorFor(list, sdk, arch === 'x64')
@@ -178,7 +177,7 @@ try {
   log('模拟器系统启动完成，尚未安装应用', Date.now() - booting, 'ms')
   // Only the fresh dedicated simulator created above is in scope. Exercise
   // the exported app before any instrumented copy has written local data.
-  await confirmProduction(true, production, checkFrame)
+  await confirmProduction(true, production)
   sim('uninstall', id, identity)
   for (const updated of [false, true]) {
     log('iPhone 安装检查', updated ? '保留本地数据覆盖安装' : '首次安装')
@@ -206,7 +205,7 @@ try {
     if (!info.ok || info.updated !== updated) throw Error('未通过离线、存储或四市场检查')
     sim('terminate', id, identity)
   }
-  await confirmProduction(false, production, checkFrame)
+  await confirmProduction(false, production)
 } finally {
   if (id && /^[A-F0-9-]{36}$/i.test(id)) {
     try {

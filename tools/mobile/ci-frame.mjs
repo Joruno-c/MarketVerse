@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { PNG } from 'pngjs'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,6 +90,68 @@ export function parseCapturedFrame(frame, folder, run = spawnSync, report = log)
     return data
   }
   throw Error('截图未完成解析')
+}
+
+// Read screenshots produced by simctl in this Node process. The Android
+// JDK reader remains an independent reference for the same 96 × 48 samples.
+export function readSimulatorFrame(frame) {
+  if (
+    !Buffer.isBuffer(frame) ||
+    frame.length < 33 ||
+    frame.length > 32 * 1024 * 1024 ||
+    frame.toString('hex', 0, 8) !== '89504e470d0a1a0a' ||
+    frame.readUInt32BE(8) !== 13 ||
+    frame.toString('ascii', 12, 16) !== 'IHDR'
+  )
+    throw Error('无法识别模拟器的系统截图')
+  // Reject bad dimensions before allocating the decoded surface.
+  const width = frame.readUInt32BE(16)
+  const height = frame.readUInt32BE(20)
+  if (width < 280 || height < 480 || width > 8192 || height > 8192 || width * height > 16_777_216)
+    throw Error('模拟器截图尺寸不在验收范围')
+  let image
+  try {
+    image = PNG.sync.read(frame, { checkCRC: true })
+  } catch (cause) {
+    throw Error('模拟器截图 PNG 数据损坏', { cause })
+  }
+  if (image.width !== width || image.height !== height || image.data.length !== width * height * 4)
+    throw Error('模拟器截图像素数与声明不一致')
+  const palette = new Uint8Array(32768)
+  const scores = [0, 0, 0, 0]
+  let shades = 0,
+    dark = 0,
+    edges = 0
+  for (let y = 0; y < 48; y++) {
+    const row = Math.floor((height * (y + 48)) / 180) * width
+    let previous = 0
+    for (let x = 0; x < 96; x++) {
+      const i = (row + Math.floor((width * (x + 8)) / 112)) * 4
+      const r = image.data[i],
+        g = image.data[i + 1],
+        b = image.data[i + 2]
+      if (image.data[i + 3] !== 255) throw Error('模拟器截图采样区不应透明')
+      const colour = ((r >>> 3) << 10) | ((g >>> 3) << 5) | (b >>> 3)
+      if (!palette[colour]) {
+        shades++
+        palette[colour] = 1
+      }
+      const value = (r + 2 * g + b) >>> 2
+      if (value < 116) dark++
+      if (x && Math.abs(previous - value) > 12) {
+        edges++
+        scores[Math.floor(x / 24)]++
+      }
+      previous = value
+    }
+  }
+  const columns = scores.filter((n) => n >= 16).length
+  const visible = shades >= 180 && edges >= 500 && columns >= 3 && dark >= 2048
+  return { width, height, shades, edges, columns, dark, visible }
+}
+
+export function checkSimulatorFrame(frame, diagnostic = false) {
+  return checkCapturedCity(frame, () => readSimulatorFrame(frame), diagnostic)
 }
 
 // Compile before the emulator's cold start. Launching a fresh compiler for

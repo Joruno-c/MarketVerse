@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Buffer } from 'node:buffer'
+import { PNG } from 'pngjs'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checkCapturedCity, checkInstalledCity, parseCapturedFrame } from './ci-frame.mjs'
+import {
+  checkCapturedCity,
+  checkInstalledCity,
+  parseCapturedFrame,
+  readSimulatorFrame,
+} from './ci-frame.mjs'
 import { frameCount, nextFrameDelay, simulatorFor } from './simulator.mjs'
 
 const runtime = (v) => 'com.apple.CoreSimulator.SimRuntime.iOS-' + v
@@ -12,6 +18,83 @@ const phone = {
   name: 'iPhone 16 Pro',
   deviceTypeIdentifier: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro',
 }
+function screenPng(paint) {
+  const width = 336,
+    height = 540
+  const data = Buffer.alloc(width * height * 4, 255)
+  // With this exact resolution every sample lands on a third pixel. The
+  // surrounding white field exposes any accidental shift of the grid.
+  for (let y = 0; y < 48; y++)
+    for (let x = 0; x < 96; x++) data.set(paint(x, y), 4 * ((y + 48) * 3 * width + (x + 8) * 3))
+  return PNG.sync.write({ width, height, data })
+}
+
+test('模拟器截屏按原网格统计 4608 点，纯色、双色边缘和过小文件都不能通过', () => {
+  const flat = screenPng(() => [8, 16, 24, 255])
+  assert.deepEqual(readSimulatorFrame(flat), {
+    width: 336,
+    height: 540,
+    shades: 1,
+    edges: 0,
+    columns: 0,
+    dark: 4608,
+    visible: false,
+  })
+  const stripes = screenPng((x) => (x % 2 ? [255, 255, 255, 255] : [0, 0, 0, 255]))
+  assert.deepEqual(readSimulatorFrame(stripes), {
+    width: 336,
+    height: 540,
+    shades: 2,
+    edges: 4560,
+    columns: 4,
+    dark: 2304,
+    visible: false,
+  })
+  const target = screenPng((x, y) => {
+    const shade = x % 2 ? 128 : 0
+    return [shade + (Math.floor(x / 2) % 16) * 8, shade + (y % 16) * 8, shade ? 255 : 0, 255]
+  })
+  assert.deepEqual(readSimulatorFrame(target), {
+    width: 336,
+    height: 540,
+    shades: 512,
+    edges: 4560,
+    columns: 4,
+    dark: 2304,
+    visible: true,
+  })
+  assert(target.length < 50000)
+  assert.equal(
+    checkCapturedCity(
+      target,
+      () => readSimulatorFrame(target),
+      true,
+      () => {},
+    ),
+    false,
+  )
+})
+
+test('拒绝损坏、空白透明、分辨率不合规和尺寸异常的系统截图', () => {
+  const bad = screenPng(() => [0, 0, 0, 0])
+  assert.throws(() => readSimulatorFrame(bad), /透明/)
+  assert.throws(() => readSimulatorFrame(bad.subarray(0, 29)), /无法识别/)
+  const crc = Buffer.from(bad)
+  crc[29] ^= 1
+  assert.throws(() => readSimulatorFrame(crc), /PNG 数据损坏/)
+  for (const [width, height] of [
+    [279, 480],
+    [280, 479],
+    [8193, 480],
+    [4096, 4097],
+  ]) {
+    const large = Buffer.from(bad)
+    large.writeUInt32BE(width, 16)
+    large.writeUInt32BE(height, 20)
+    assert.throws(() => readSimulatorFrame(large), /尺寸/)
+  }
+})
+
 const setup = (...versions) => Object.fromEntries(versions.map((v) => [runtime(v), [phone]]))
 test('同机安装多个模拟器时按实际编译 SDK 选系统，只取型号创建新设备', () => {
   for (const v of [
