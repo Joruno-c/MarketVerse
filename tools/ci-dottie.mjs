@@ -671,6 +671,7 @@ export function intelStudyMode(value) {
       'two',
       'solo',
       'pipe',
+      'library',
       'market',
       'prompt',
       'poll',
@@ -882,8 +883,20 @@ export function intelPipeJob(job, mode) {
   return trial
 }
 
+// Compare the current prefetched stdin policy to a lower library limit.
+// The launcher remains unmodified. Do not fold this into the historical
+// 'threads' study, which uses interactive input instead of the shipped job.
+export function intelLibraryJob(job, mode) {
+  assert(mode === 'current' || mode === 'library')
+  const expected = intelPipeJob(job, 'pipe')
+  const trial = intelThreadJob(expected, mode === 'library' ? 'libraryOne' : 'current')
+  assert.deepEqual(trial.args, expected.args)
+  assert.equal(trial.stdin, expected.stdin)
+  return trial
+}
+
 export function intelWarmSchedule(treatment = 'decodePair') {
-  assert(['decodePair', 'instruction', 'two', 'solo', 'pipe'].includes(treatment))
+  assert(['decodePair', 'instruction', 'two', 'solo', 'pipe', 'library'].includes(treatment))
   return order.map((leader, block) =>
     Object.keys(candleCases).map((name, index) => {
       const originalFirst = (leader === 'baseline') === (index % 2 === 0)
@@ -904,7 +917,9 @@ async function comparePairedQuestions(source, study) {
     two = study === 'two',
     solo = study === 'solo',
     pipe = study === 'pipe',
-    cold = merge || two || solo || pipe
+    library = study === 'library',
+    cold = merge || two || solo || pipe || library
+  if (library) assert(totalmem() > 8 * 1024 ** 3, '计算库对照需要常规内存的 Intel Mac')
   const { LocalRuntime, modelStartup, chartReading, chartPrompt, evidenceSelection } = source
   const treatment = cold ? study : 'decodePair'
   const prefix = 'DOTTIE_INTEL_' + study.toUpperCase()
@@ -925,6 +940,14 @@ async function comparePairedQuestions(source, study) {
           completion(file, input) {
             const job = source.nativeCompletionJob(file, input)
             if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
+            if (library) {
+              // The baseline must match the installed executable's invocation.
+              assert.deepEqual(
+                intelLibraryJob(job, 'current'),
+                modelStartup.completion(file, input),
+              )
+              return intelLibraryJob(job, mode)
+            }
             if (pipe) {
               const trial = intelPipeJob(job, mode)
               if (mode === 'pipe' && totalmem() > 8 * 1024 ** 3)
@@ -988,7 +1011,7 @@ async function comparePairedQuestions(source, study) {
               first,
               mode,
               ...(cold && { adjusted, verifyMs }),
-              ...(pipe && { prefilled: trial.args.includes('--file') }),
+              ...((pipe || library) && { prefilled: trial.args.includes('--file') }),
               elapsedMs,
               selection,
               decodeThreads: Number(trial.args[trial.args.indexOf('--threads') + 1]),
@@ -1279,7 +1302,7 @@ async function compareNative() {
       ...source,
       modelStartup: { ...modelStartup, completion: source.nativeCompletionJob },
     })
-  } else if (['warm', 'instruction', 'two', 'solo', 'pipe'].includes(studyMode)) {
+  } else if (['warm', 'instruction', 'two', 'solo', 'pipe', 'library'].includes(studyMode)) {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePairedQuestions(source, studyMode)
   } else if (studyMode !== '0') {
@@ -1691,7 +1714,9 @@ async function checkModel({ address, target, archive, home }) {
     },
     stdio: ['ignore', 'pipe', 'inherit'],
     encoding: 'utf8',
-    timeout: ['warm', 'standby', 'two', 'solo', 'pipe'].includes(requested) ? 900000 : 600000,
+    timeout: ['warm', 'standby', 'two', 'solo', 'pipe', 'library'].includes(requested)
+      ? 900000
+      : 600000,
   })
   process.stdout.write(result)
   assert(

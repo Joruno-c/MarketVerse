@@ -49,6 +49,7 @@ import {
   intelTwoJob,
   intelDecodeJob,
   intelPipeJob,
+  intelLibraryJob,
   intelInstructionJob,
   intelStudyMode,
   standbyTemplate,
@@ -131,6 +132,13 @@ test('Intel 单次读入对照只用现有标准输入，参数和环境不含�
   for (const stdin of ['', '\n', '用户\n下一行\n', '空\u0000字节\n', '缺换行'])
     assert.throws(() => intelPipeJob({ ...original, stdin }, 'pipe'))
   assert.throws(() => intelPipeJob(original, 'two'))
+  const reference = intelLibraryJob(original, 'current')
+  const limited = intelLibraryJob(original, 'library')
+  assert.deepEqual(reference, together)
+  assert.deepEqual(limited, { ...together, env: { ...together.env, VECLIB_MAXIMUM_THREADS: '1' } })
+  assertIntelClassifier(limited, input)
+  assert.throws(() => intelLibraryJob(together, 'current'))
+  assert.throws(() => intelLibraryJob(original, 'unexpected'))
   assert.deepEqual(original, before)
   const pairs = intelWarmSchedule('pipe')
   assert.equal(pairs.length, 4)
@@ -700,6 +708,20 @@ test('真实试点处理器与离线逐笔回放同进程，完整校验一次�
   )
 })
 
+test('当前单次读入方式的 Intel 计算库对照逐题配对，先后顺序相同次数', () => {
+  const rounds = intelWarmSchedule('library')
+  assert.equal(rounds.length, 4)
+  assert.equal(rounds[0].length, 15)
+  for (const [i, question] of rounds[0].entries()) {
+    assert.equal(rounds.filter((block) => block[i].modes[0] === 'library').length, 2)
+    for (const round of rounds) {
+      assert.equal(round[i].name, question.name)
+      assert.equal(round[i].first, i === 0)
+      assert.deepEqual([...round[i].modes].sort(), ['current', 'library'])
+    }
+  }
+})
+
 test('对照子进程只转交已知实验名，未知指令不能悄悄降级为常规检查', () => {
   assert.equal(intelStudyMode(undefined), '0')
   for (const name of [
@@ -712,6 +734,7 @@ test('对照子进程只转交已知实验名，未知指令不能悄悄降级�
     'two',
     'solo',
     'pipe',
+    'library',
     'market',
     'threads',
     'small',
