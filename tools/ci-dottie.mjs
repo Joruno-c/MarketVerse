@@ -169,7 +169,7 @@ export function desktopTiming(raw, body) {
   return checkedAttempts(data, verifyMs, body.inferenceMs)
 }
 
-export function intelThreadPolicy(previous, current) {
+export function intelThreadPolicy(previous, current, usePipe = false) {
   assert(previous.stdin === current.stdin, 'Intel 对照组和候选组的提示不同')
   const prefix = current.args.slice(0, previous.args.length)
   assert(
@@ -196,10 +196,18 @@ export function intelThreadPolicy(previous, current) {
     'off',
     '--samplers',
     'temperature',
+    ...(usePipe ? ['--file', '/dev/fd/0'] : []),
   ])
   assert.deepEqual(previous.env, {})
   assert.deepEqual(current.env, { VECLIB_MAXIMUM_THREADS: budget })
-  return { slots, threads: Number(budget), poll: 0, autoFit: false, sampling: 'temperature' }
+  return {
+    slots,
+    threads: Number(budget),
+    poll: 0,
+    autoFit: false,
+    sampling: 'temperature',
+    prefilled: usePipe,
+  }
 }
 
 // A balanced Williams design puts each policy in each slot once, with
@@ -781,6 +789,19 @@ export async function benchmarkInputs() {
       4,
     )
     assert.equal(intelInstructionJob(again, retry, source), again, name)
+    // Pin both sides to the actual gateway. Neither a partial instruction
+    // nor a new CLI flag can enter the production trial unnoticed.
+    for (const gib of [8, 14]) {
+      const args = ['darwin', 'x64', gib * 1024 ** 3, model, 4]
+      const first = nativeCompletionJob('fixture.gguf', input, ...args)
+      const shipped = source.modelStartup.completion('fixture.gguf', input, ...args)
+      assert.deepEqual(shipped, gib === 8 ? first : intelPipeJob(first, 'pipe'), name)
+      assert.deepEqual(
+        source.modelStartup.completion('fixture.gguf', retry, ...args),
+        nativeCompletionJob('fixture.gguf', retry, ...args),
+        name,
+      )
+    }
     const trial = intelInstructionJob(job, input, source)
     if (eligible) {
       const combined = source.completionJob('fixture.gguf', input, true, false, true)
@@ -822,7 +843,8 @@ export function intelDecodeJob(job, mode) {
 
 // Isolated macOS x64 study. b13000 --file reads the existing input stream
 // before formatting the chat template. Pass a constant descriptor alias, no
-// prompt in argv or on disk. The installed gateway never selects this mode.
+// prompt in argv or on disk. Verify that the tested policy matches the
+// installed job for its supported hardware profile.
 export function intelPipeJob(job, mode) {
   assert(mode === 'current' || mode === 'pipe')
   const trial = intelBatchJob(job, 'current')
@@ -895,9 +917,14 @@ async function comparePairedQuestions(source, study) {
             return modelStartup.digest(...args)
           },
           completion(file, input) {
-            const job = modelStartup.completion(file, input)
+            const job = source.nativeCompletionJob(file, input)
             if (merge) return mode === treatment ? intelInstructionJob(job, input, source) : job
-            if (pipe) return intelPipeJob(job, mode)
+            if (pipe) {
+              const trial = intelPipeJob(job, mode)
+              if (mode === 'pipe' && totalmem() > 8 * 1024 ** 3)
+                assert.deepEqual(trial, modelStartup.completion(file, input))
+              return trial
+            }
             if (solo) return intelDecodeJob(job, mode)
             if (two) return intelTwoJob(job, mode)
             return intelThreadJob(job, mode)
@@ -1180,7 +1207,7 @@ async function compareNative() {
     assertIntelClassifier(describe('candidate'), prompt)
     log(
       'DOTTIE_INTEL_PROFILE',
-      JSON.stringify(intelThreadPolicy(describe('baseline'), describe('candidate'))),
+      JSON.stringify(intelThreadPolicy(describe('baseline'), describe('candidate'), !smallMac)),
     )
   }
   for (const [index, profile] of trials.entries()) {
@@ -1231,7 +1258,11 @@ async function compareNative() {
   const focusStudy = batchStudy || threadStudy || promptStudy || pollStudy || loadStudy
   if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
-    await compareStandby(source)
+    // The standby study requires the legacy prompt to be supplied after launch.
+    await compareStandby({
+      ...source,
+      modelStartup: { ...modelStartup, completion: source.nativeCompletionJob },
+    })
   } else if (['warm', 'instruction', 'two', 'solo', 'pipe'].includes(studyMode)) {
     assert(intel, '连续问答实验需要 Intel Mac')
     await comparePairedQuestions(source, studyMode)
@@ -1253,7 +1284,7 @@ async function compareNative() {
     const trialPolicy = (mode) => ({
       ...modelStartup,
       completion: (file, input) => {
-        const job = modelStartup.completion(file, input)
+        const job = source.nativeCompletionJob(file, input)
         if (loadStudy) return intelLoadJob(samplerControl(job), mode)
         if (pollStudy) return intelPollJob(job, mode)
         if (promptStudy) return intelPromptJob(job, mode)
@@ -1348,7 +1379,7 @@ async function compareNative() {
           if (smallStudy) {
             const eligible = eligibleCandle(example)
             assert.equal(answerInput[candleFocus], eligible)
-            const prior = modelStartup.completion('fixture.gguf', answerInput)
+            const prior = source.nativeCompletionJob('fixture.gguf', answerInput)
             assert.deepEqual(trial, eligible ? intelSmallJob(prior, mode) : prior)
           }
           const started = performance.now()

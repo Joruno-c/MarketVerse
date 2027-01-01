@@ -12,8 +12,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { VerifiedWeights } from './dottieWeights'
 import { selectedModel } from '../../../tools/dottie.mjs'
 const { sha: modelHash, bytes: modelBytes } = selectedModel
-export const engineVersion =
-  process.platform === 'darwin' && process.arch === 'x64' ? 'b13000' : 'b13410'
+function buildFor(platform: string, arch: string) {
+  return platform === 'darwin' && arch === 'x64' ? 'b13000' : 'b13410'
+}
+export const engineVersion = buildFor(process.platform, process.arch)
 export const classificationInstruction = '把问句分到以下类别，返回最匹配的类别编号 id。'
 
 // Internal metadata only. Symbols never enter JSON sent to the local server.
@@ -298,6 +300,44 @@ export function nativeCompletionJob(
   job.env.VECLIB_MAXIMUM_THREADS = threads
   return job
 }
+
+// b13000 on Intel macOS accepts its prefilled prompt through a fixed
+// descriptor alias. Do not change how the question reaches the child:
+// the sole input remains a single UTF-8 line on the existing private pipe.
+// Keep the interactive fallback for retries, unexpected shapes, the
+// small-memory profile and platforms outside the measured configuration.
+export function installedCompletionJob(
+  model: string,
+  input: LocalPrompt,
+  platform = process.platform,
+  arch = process.arch,
+  memory = totalmem(),
+  label = selectedModel.label,
+  cpuSlots?: number,
+  revision: string = buildFor(platform, arch),
+) {
+  const job = nativeCompletionJob(model, input, platform, arch, memory, label, cpuSlots)
+  if (
+    revision === 'b13000' &&
+    lightIntelMac(platform, arch, label) &&
+    Number.isSafeInteger(memory) &&
+    memory > 8 * 1024 ** 3 &&
+    input.temperature === 0 &&
+    input.top_p === 1 &&
+    input.max_tokens === 24 &&
+    typeof input[fixedFocus] === 'boolean' &&
+    input.messages.length === 2 &&
+    input.messages[0].role === 'system' &&
+    input.messages[0].content === classificationInstruction &&
+    input.messages[1].role === 'user' &&
+    input.messages[1].content.endsWith(' /no_think') &&
+    !job.stdin.includes('\0') &&
+    /^[^\r\n\u2028\u2029]+\n$/u.test(job.stdin)
+  )
+    job.args.push('--file', '/dev/fd/0')
+  return job
+}
+
 export function completionText(raw: string) {
   const text = raw
     .trim()
@@ -368,7 +408,7 @@ export async function modelDigest(
 // configuration can be selected by an HTTP client or a settings file.
 export const modelStartup = {
   digest: modelDigest,
-  completion: nativeCompletionJob,
+  completion: installedCompletionJob,
   serverArgs:
     selectedModel.label === 'Qwen3 0.6B · Q8_0' ? ['--fit', 'off', '--threads-http', '2'] : [],
   probeDelay: (attempt: number) =>
@@ -516,7 +556,15 @@ export class LocalRuntime implements LocalModel {
           out += part
           if (out.length > 512) reject(Error('oversize'))
         })
-        proc.once('close', (code) => (code === 0 ? resolve(out) : reject(Error('engine'))))
+        proc.once('close', (code) => {
+          if (code === 0) return resolve(out)
+          // A refused input descriptor can exit before producing anything.
+          // Route only this empty failure to the existing one-retry path,
+          // which uses ordinary stdin. Never accept output from a failed run.
+          if (code === 1 && !out && args.at(-2) === '--file' && args.at(-1) === '/dev/fd/0')
+            return resolve('')
+          reject(Error('engine'))
+        })
         proc.stdin.end(stdin, 'utf8')
       })
       signal.throwIfAborted()

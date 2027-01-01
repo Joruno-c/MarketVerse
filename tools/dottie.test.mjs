@@ -909,6 +909,13 @@ test('Intel 新旧策略相同、重试计时重复或夹带其他字段时拒�
     env: { VECLIB_MAXIMUM_THREADS: limit },
   }
   assert.equal(intelThreadPolicy(baseline, candidate).threads, Number(limit))
+  const piped = { ...candidate, args: [...candidate.args, '--file', '/dev/fd/0'] }
+  assert.equal(intelThreadPolicy(baseline, piped, true).prefilled, true)
+  assert.throws(() => intelThreadPolicy(baseline, piped))
+  assert.throws(() => intelThreadPolicy(baseline, candidate, true))
+  assert.throws(() =>
+    intelThreadPolicy(baseline, { ...piped, args: piped.args.with(-1, './question.txt') }, true),
+  )
   assert.throws(() =>
     intelThreadPolicy(baseline, { ...candidate, args: candidate.args.slice(0, -2) }),
   )

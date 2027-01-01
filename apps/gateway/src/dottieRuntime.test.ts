@@ -31,6 +31,8 @@ import {
   nativeCompletionJob,
   runnerEnv,
   type CliAttempt,
+  fixedFocus,
+  type LocalPrompt,
 } from './dottieRuntime'
 
 const home = vi.hoisted(() => vi.fn<() => string>())
@@ -364,6 +366,125 @@ it('Intel Mac 轻量模型只在零温度下精简采样器，不缩短提示或
   expect(lightIntelMac('darwin', 'arm64', tiny)).toBe(false)
   expect(lightIntelMac('darwin', 'x64', 'Qwen3 4B · Q4_K_M')).toBe(false)
   expect(lightIntelMac('darwin', 'x64', 'Qwen3 8B · Q4_K_M')).toBe(false)
+})
+
+it('Intel 常规内存配置只为已验证的初次分类使用同一输入管道，参数和环境不加入问句', () => {
+  const input = {
+    question: '不要只说最后一根\n比较上一根 --file=本机问题\\末尾',
+    market: ['模拟行情', '日 K · 3 根', '图表末点较上期收盘 +4.71% · 184.62'],
+  }
+  const reading = chartReading(input)!
+  const first = chartPrompt(input, reading, false)
+  const again = chartPrompt(input, reading, true)
+  const target = 'Qwen3 0.6B · Q8_0'
+  const gb = 1024 ** 3
+  const options = ['darwin', 'x64', 14 * gb, target, 4] as const
+  const file = 'fixture.gguf'
+  const prior = nativeCompletionJob(file, first, ...options)
+  const current = modelStartup.completion(file, first, ...options)
+  expect(current).toEqual({ ...prior, args: [...prior.args, '--file', '/dev/fd/0'] })
+  expect(current.stdin).toContain('本机问题')
+  expect(current.stdin.split('\n')).toHaveLength(2)
+  expect(JSON.stringify([current.args, current.env])).not.toMatch(/本机问题|上一根|184\.62/)
+  const [system, user] = first.messages
+  const cases: LocalPrompt[] = [
+    again,
+    { ...first, temperature: 0.1 },
+    { ...first, top_p: 0.9 },
+    { ...first, max_tokens: 12 },
+    { ...first, messages: [user] },
+    { ...first, messages: [system, user, user] },
+    { ...first, messages: [system, { ...user, role: 'assistant' }] },
+    { ...first, messages: [{ ...system, role: 'user' }, user] },
+    { ...first, messages: [{ ...system, content: system.content + ' ' }, user] },
+    { ...first, messages: [system, { ...user, content: '任意输入' }] },
+    { ...first, messages: [system, { ...user, content: '\u0000' + user.content }] },
+    { ...first, [fixedFocus]: undefined },
+  ]
+  for (const prompt of cases)
+    expect(modelStartup.completion(file, prompt, ...options)).toEqual(
+      nativeCompletionJob(file, prompt, ...options),
+    )
+  for (const [platform, arch, memory, label] of [
+    ['win32', 'x64', 14 * gb, target],
+    ['linux', 'x64', 14 * gb, target],
+    ['darwin', 'arm64', 14 * gb, target],
+    ['darwin', 'x64', 8 * gb, target],
+    ['darwin', 'x64', NaN, target],
+    ['darwin', 'x64', 14 * gb, 'Qwen3 4B · Q4_K_M'],
+    ['darwin', 'x64', 14 * gb, 'Qwen3 8B · Q4_K_M'],
+  ] as const) {
+    expect(modelStartup.completion(file, first, platform, arch, memory, label, 4)).toEqual(
+      nativeCompletionJob(file, first, platform, arch, memory, label, 4),
+    )
+  }
+  expect(modelStartup.completion(file, first, ...options, 'b13410')).toEqual(prior)
+})
+
+it('Intel 管道进程空输出退出只给原有重试一次机会，失败输出不能当成可用回答', async () => {
+  const request = {
+    question: '比较收盘价',
+    market: ['模拟行情', '日 K · 3 根', '图表末点较上期收盘 +4.71% · 184.62'],
+  }
+  const reading = chartReading(request)!
+  const digest = vi.fn(async () => selectedModel.sha)
+  const engine = new LocalRuntime({
+    ...modelStartup,
+    digest,
+    completion: (file, prompt) =>
+      modelStartup.completion(
+        file,
+        prompt,
+        'darwin',
+        'x64',
+        14 * 1024 ** 3,
+        'Qwen3 0.6B · Q8_0',
+        4,
+      ),
+  })
+  const timing = { verifyMs: 0, loadMs: 0, cliAttempts: [] as CliAttempt[] }
+  vi.stubGlobal(
+    'process',
+    Object.create(process, { platform: { value: 'darwin' }, arch: { value: 'x64' } }),
+  )
+  try {
+    fixture()
+    async function run(retry: boolean, code: number, output: string) {
+      spawn.mockImplementationOnce(() => {
+        const proc = Object.assign(new EventEmitter(), {
+          stdin: new PassThrough(),
+          stdout: new PassThrough(),
+          exitCode: code,
+        })
+        queueMicrotask(() => {
+          proc.emit('spawn')
+          proc.stdout.end(output)
+          proc.emit('close', code)
+        })
+        return proc as unknown as ChildProcess
+      })
+      return engine.complete(
+        chartPrompt(request, reading, retry),
+        new AbortController().signal,
+        timing,
+      )
+    }
+    await expect(run(false, 1, '')).resolves.toBe('')
+    await expect(run(true, 0, '{"id":1}')).resolves.toBe('{"id":1}')
+    expect(timing.cliAttempts).toHaveLength(2)
+    expect(digest).toHaveBeenCalledOnce()
+    const calls = spawn.mock.calls as unknown as [string, string[]][]
+    expect(calls[0][1].slice(-2)).toEqual(['--file', '/dev/fd/0'])
+    expect(calls[1][1]).not.toContain('--file')
+    await expect(run(true, 1, '')).rejects.toThrow('engine')
+    await expect(run(false, 1, '{"id":1}')).rejects.toThrow('engine')
+    await expect(run(false, 2, '')).rejects.toThrow('engine')
+    expect(spawn).toHaveBeenCalledTimes(5)
+  } finally {
+    engine.close()
+    vi.unstubAllGlobals()
+    spawn.mockClear()
+  }
 })
 
 it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，开放排序和重试保留原文', () => {
