@@ -38,7 +38,9 @@ export function layout(bundle, node, target, version) {
     add(payload + name, data)
   }
   if (!files.has(payload + 'dist/Feeds.mjs')) throw new Error('缺少行情工具 dist/Feeds.mjs。')
-  if (!files.has(payload + 'tools/dottie.mjs')) throw new Error('缺少模型工具 tools/dottie.mjs。')
+  for (const tool of ['tools/dottie.mjs', 'tools/dottie-reader.mjs']) {
+    if (!files.has(payload + tool)) throw new Error('缺少模型工具 ' + tool + '。')
+  }
   add(payload + 'runtime/node', node.node, 0o755)
   add(payload + 'runtime/LICENSE', node.license)
   if (mac) add(payload + 'MarketVerse.icns', macIcon())

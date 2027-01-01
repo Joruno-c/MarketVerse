@@ -28,6 +28,7 @@ export function releaseFiles(directory) {
     '安装 Dottie.cmd',
     'tools/launcher.mjs',
     'tools/dottie.mjs',
+    'tools/dottie-reader.mjs',
     'docs/START.md',
     'docs/CHARTS.md',
     'docs/COMPARE.md',

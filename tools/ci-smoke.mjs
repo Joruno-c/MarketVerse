@@ -16,6 +16,7 @@ import { createServer } from 'node:net'
 import { tmpdir, totalmem } from 'node:os'
 import { dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
+import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { unzipSync } from 'fflate'
 import { modelFor } from './dottie.mjs'
@@ -132,6 +133,18 @@ function offlineStatus(entry, args, configRoot, options) {
 
 // Exercise only the offline preflight in a fresh test home. A model or a
 // fallback download prompt would make the release depend on local state.
+// Resolve from the verified archive, never the checkout. Check the entire
+// bundled gateway as an offline fixture, without touching a model or home.
+async function offlineReader(root) {
+  const script = join(root, 'tools', 'dottie-reader.mjs')
+  const input = join(root, 'dist', 'MarketVerse.mjs')
+  const { digestOnWorker } = await import(pathToFileURL(script).href)
+  const wanted = sha(readFileSync(input))
+  const digest = await digestOnWorker(input, globalThis.AbortSignal.timeout(30000))
+  assert.equal(digest, wanted)
+  log('DOTTIE_PACKED_READER_PASS', process.platform, process.arch)
+}
+
 function offlineDottie(entry, args, options) {
   const check = spawnSync(entry, [...args, '--check'], {
     ...options,
@@ -158,6 +171,7 @@ async function windows(folder, options, { measure }) {
   for (const [name, data] of Object.entries(allowed))
     assert(Buffer.from(portable[name]).equals(data), name)
   const slim = extractVerified(join(folder, '精简'), portable)
+  await offlineReader(slim)
   offlineDottie(process.execPath, [join(slim, 'tools', 'dottie.mjs')], options)
   await launch(process.execPath, [join(slim, 'tools', 'launcher.mjs')], options)
 
@@ -168,6 +182,7 @@ async function windows(folder, options, { measure }) {
   const runtime = join(full, 'runtime', 'node.exe')
   const entry = join(full, 'tools', 'launcher.mjs')
   offlineStatus(runtime, [join(full, 'dist', 'Feeds.mjs')], full, options)
+  await offlineReader(full)
   offlineDottie(runtime, [join(full, 'tools', 'dottie.mjs')], options)
   const profile = measure && profileCity(measure, 'win-x64', bytes)
   await launch(runtime, [entry], options, false, profile)
@@ -220,6 +235,7 @@ async function unix(folder, options, { checkModel, measure, restarts }) {
       )
   for (const menu of menus) assert.ok(readFileSync(menu, 'utf8').includes(installed))
   checkFeeds(installed)
+  await offlineReader(mac ? join(installed, 'MarketVerse.app', 'Contents', 'Resources') : installed)
   offlineDottie(join(installed, entry('Dottie')), [], options)
   const profile = measure && profileCity(measure, target, readFileSync(archive))
   if (profile) await launch(join(installed, start), [], options, false, profile)

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { digestOnWorker } from './ci-dottie-reader.mjs'
+import { digestOnWorker } from './dottie-reader.mjs'
+import { instrumentReaders, measuredCheck } from './ci-dottie-reader.mjs'
 import { marketReport, quoteLoad, replaySource } from './ci-dottie-market.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Buffer } from 'node:buffer'
@@ -278,7 +279,44 @@ test('Intel 真实推理禁止收窄输出、丢失上下文或排除非首位�
   )
 })
 
-test('Intel 实验工作线程读取所有字节，拒绝符号链接、缺失文件及取消请求', async (t) => {
+test('行情并发对照只将基线切回流式读取，候选沿用打包策略和同一中止信号', async () => {
+  const received = [],
+    stats = []
+  const readers = instrumentReaders({
+    digest: async (...args) => {
+      received.push(args)
+      return 'f'.repeat(64)
+    },
+  })
+  const signal = new globalThis.AbortController().signal
+  for (const digest of [readers.baseline, readers.candidate]) {
+    const result = await measuredCheck(
+      (hash, file, s) => hash(file, s),
+      digest,
+      'fixture',
+      signal,
+      (t) => stats.push(t),
+    )
+    assert.equal(result, 'f'.repeat(64))
+  }
+  assert.deepEqual(received, [
+    ['fixture', signal, 'stream'],
+    ['fixture', signal],
+  ])
+  assert.equal(stats.length, 2)
+  for (const row of stats) assert.deepEqual(Object.keys(row).sort(), ['maxUs', 'p95Us', 'samples'])
+  await assert.rejects(
+    measuredCheck(
+      () => null,
+      readers.candidate,
+      'sample',
+      signal,
+      (t) => stats.push(t),
+    ),
+  )
+  assert.equal(stats.length, 3)
+})
+test('Intel 工作线程读取所有字节，拒绝符号链接、缺失文件及取消请求', async (t) => {
   const folder = mkdtempDisposableSync(join(tmpdir(), 'mv-io-'))
   t.after(() => folder.remove())
   const file = join(folder.path, '本机测试.gguf')

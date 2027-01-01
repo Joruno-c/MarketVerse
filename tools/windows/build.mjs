@@ -103,6 +103,7 @@ export function inventory(bytes, version) {
     'dist/THIRD_PARTY_NOTICES.txt',
     'tools/launcher.mjs',
     'tools/dottie.mjs',
+    'tools/dottie-reader.mjs',
     '安装 Dottie.cmd',
     'docs/DOTTIE.md',
     'dist/MarketVerse.mjs',

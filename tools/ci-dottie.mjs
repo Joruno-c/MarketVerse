@@ -10,7 +10,7 @@ import { request } from 'node:http'
 import { Buffer } from 'node:buffer'
 import { availableParallelism, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
+import { performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { setTimeout as wait } from 'node:timers/promises'
 import { smoke } from './ci-smoke.mjs'
@@ -242,11 +242,12 @@ export function intelStudyReader(digest, mode) {
 async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false) {
   const lab = replay ? await import('./ci-dottie-market.mjs') : undefined
   const source = lab ? await lab.replaySource() : undefined
-  const { digestOnWorker } = await import('./ci-dottie-reader.mjs')
+  const { instrumentReaders, measuredCheck } = await import('./ci-dottie-reader.mjs')
+  const readers = instrumentReaders(policy)
   const times = { baseline: [], candidate: [] }
   let first
   for (const [i, profile] of trials.entries()) {
-    const hash = profile === 'candidate' ? digestOnWorker : policy.digest
+    const hash = readers[profile]
     let reads = 0,
       loop
     const run = async (measure) => {
@@ -254,18 +255,9 @@ async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false
         ...policy,
         digest: async (file, signal) => {
           reads++
-          const histogram = monitorEventLoopDelay({ resolution: 10 })
-          histogram.enable()
-          try {
-            return await measure(hash, file, signal)
-          } finally {
-            histogram.disable()
-            loop = {
-              samples: histogram.count,
-              p95Us: Math.round(histogram.percentile(95) / 1000),
-              maxUs: Math.round(histogram.max / 1000),
-            }
-          }
+          return measuredCheck(measure, hash, file, signal, (stats) => {
+            loop = stats
+          })
         },
       })
       try {

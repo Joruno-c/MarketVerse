@@ -51,6 +51,7 @@ const bundle = {
   'MarketVerse/dist/web/index.html': Buffer.from('<b>test</b>'),
   'MarketVerse/tools/launcher.mjs': Buffer.from('launcher'),
   'MarketVerse/tools/dottie.mjs': Buffer.from('dottie'),
+  'MarketVerse/tools/dottie-reader.mjs': Buffer.from('reader'),
 }
 const runtime = { node: Buffer.from('synthetic node'), license: Buffer.from('license') }
 const version = '2.0.0-rc.1'
@@ -69,6 +70,7 @@ for (const target of targets)
     assert.equal(files.get(prefix + 'dist/Community.mjs').data.toString(), 'community')
     assert.equal(files.get(prefix + 'dist/Feeds.mjs').data.toString(), 'feeds')
     assert.equal(files.get(prefix + 'tools/dottie.mjs').data.toString(), 'dottie')
+    assert.equal(files.get(prefix + 'tools/dottie-reader.mjs').data.toString(), 'reader')
     assert.equal(files.get(prefix + 'dist/web/index.html').mode, 0o644)
     for (const name of ['MarketVerse', 'Light', 'Feeds', 'Dottie', 'Install', 'Uninstall']) {
       const script = files.get('MarketVerse/' + name + (mac ? '.command' : '.sh'))
@@ -126,6 +128,9 @@ test('拒绝隐藏配置与越界路径', () => {
       ),
     )
   }
+  const missingReader = { ...bundle }
+  delete missingReader['MarketVerse/tools/dottie-reader.mjs']
+  assert.throws(() => layout(missingReader, runtime, 'linux-x64', version), /dottie-reader\.mjs/)
   assert.throws(() => layout({}, runtime, 'linux-x64', version), /Feeds\.mjs/)
   assert.throws(
     () =>
@@ -234,6 +239,7 @@ for (const mac of [false, true]) {
       assert(existsSync(join(installed, 'Feeds' + extension)))
       assert(existsSync(join(installed, 'Dottie' + extension)))
       assert(existsSync(join(installed, payload, 'tools/dottie.mjs')))
+      assert(existsSync(join(installed, payload, 'tools/dottie-reader.mjs')))
       assert(existsSync(join(installed, payload, 'dist/Feeds.mjs')))
       if (mac) assert(existsSync(join(installed, 'MarketVerse.app/Contents/MacOS/MarketVerse')))
       launch(installed, 'uninstall')
@@ -244,6 +250,7 @@ for (const mac of [false, true]) {
       assert(!existsSync(join(installed, 'Feeds' + extension)))
       assert(!existsSync(join(installed, 'Dottie' + extension)))
       assert(!existsSync(join(installed, payload, 'tools/dottie.mjs')))
+      assert(!existsSync(join(installed, payload, 'tools/dottie-reader.mjs')))
       assert(!existsSync(join(installed, payload, 'dist/Feeds.mjs')))
       assert.equal(readFileSync(installedConfig, 'utf8'), 'installed-only')
       assert.equal(readFileSync(originalConfig, 'utf8'), 'portable-only')

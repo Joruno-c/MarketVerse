@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import { VerifiedWeights } from './dottieWeights'
 import { selectedModel } from '../../../tools/dottie.mjs'
+import { digestOnWorker } from '../../../tools/dottie-reader.mjs'
 const { sha: modelHash, bytes: modelBytes } = selectedModel
 function buildFor(platform: string, arch: string) {
   return platform === 'darwin' && arch === 'x64' ? 'b13000' : 'b13410'
@@ -348,17 +349,28 @@ export function completionText(raw: string) {
   return text
 }
 
+// Hashing in the Intel Mac gateway can delay quotes. Each worker performs
+// one full-file check. Larger models keep the stream policy on Intel Macs.
+// The prefetch policy stays unchanged everywhere else.
+export function installedReader(
+  platform = process.platform,
+  arch = process.arch,
+  label = selectedModel.label,
+) {
+  if (lightIntelMac(platform, arch, label)) return 'worker' as const
+  return platform === 'darwin' && arch === 'x64' ? ('stream' as const) : ('prefetch' as const)
+}
+
 // Never start the engine before checking the entire digest. The third and
 // fourth arguments are only set by isolated benchmarks and unit tests.
 export async function modelDigest(
   path: string,
   signal: AbortSignal,
-  reader: 'stream' | 'prefetch' | 'single' = process.platform === 'darwin' && process.arch === 'x64'
-    ? 'stream'
-    : 'prefetch',
+  reader: 'stream' | 'prefetch' | 'single' | 'worker' = installedReader(),
   blockKiB: 256 | 1024 | 4096 = 1024,
 ) {
   signal.throwIfAborted()
+  if (reader === 'worker') return digestOnWorker(path, signal)
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     signal.throwIfAborted()

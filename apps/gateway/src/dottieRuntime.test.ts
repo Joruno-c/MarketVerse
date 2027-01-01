@@ -25,6 +25,7 @@ import {
   engineVersion,
   candleFocus,
   lightIntelMac,
+  installedReader,
   LocalRuntime,
   modelDigest,
   modelStartup,
@@ -545,7 +546,31 @@ it('轻量 Apple 芯片 Mac 只对已明确重点的问题合并首轮指令，�
   }
 })
 
+it('只有 Intel Mac 的轻量模型使用独立校验线程，四个系统的其余组合保留原读取方式', () => {
+  const light = 'Qwen3 0.6B · Q8_0'
+  expect(installedReader('darwin', 'x64', light)).toBe('worker')
+  for (const label of ['Qwen3 4B · Q4_K_M', 'Qwen3 8B · Q4_K_M'] as const)
+    expect(installedReader('darwin', 'x64', label)).toBe('stream')
+  for (const [platform, arch] of [
+    ['darwin', 'arm64'],
+    ['linux', 'x64'],
+    ['linux', 'arm64'],
+    ['win32', 'x64'],
+  ] as const)
+    expect(installedReader(platform, arch, light)).toBe('prefetch')
+})
+it('后台读取遇到硬链接、目录或移动后失效的路径不返回摘要', async () => {
+  const path = join(root, '权重.bin'),
+    copy = join(root, '副本.bin')
+  const signal = new AbortController().signal
+  writeFileSync(path, 'bytes')
+  linkSync(path, copy)
+  for (const target of [path, copy, root, join(root, 'missing')]) {
+    await expect(modelDigest(target, signal, 'worker')).rejects.toThrow('模型校验未完成')
+  }
+})
 it.each([
+  ['worker', 4096],
   ['stream', 4096],
   ['prefetch', 256],
   ['prefetch', 1024],

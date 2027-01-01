@@ -170,6 +170,7 @@ const node = spawnSync(
 assert.ifError(node.error)
 assert.match(node.stdout.trim(), /^win32-x64 v24\./)
 assert(existsSync(join(folder, '安装 Dottie.cmd')))
+assert(existsSync(join(folder, 'tools', 'dottie-reader.mjs')))
 const modelCheck = spawnSync(
   join(runtime, 'node.exe'),
   [join(folder, 'tools', 'dottie.mjs'), '--check'],
