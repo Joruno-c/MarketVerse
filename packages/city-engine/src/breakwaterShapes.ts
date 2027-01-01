@@ -366,7 +366,11 @@ export function breakwaterShape(plan: BreakwaterStudiesPlan, model: SiteParts) {
       if (!simple) part(0.793, 0.911, 0.338, 0.426, { ...at(-0.092, -0.053), ...glass })
       if (!simple)
         for (const n of signs)
-          part(0.093, 0.862, 0.029, 0.361, { ...at(0.144 * n - 0.093, -0.055), ...ivory })
+          part(0.093, 0.862, 0.029, 0.361, {
+            panel: 'sideBand',
+            ...at(0.144 * n - 0.093, -0.055),
+            ...ivory,
+          })
       if (!simple) part(0.061, 0.127, 0.235, 0.206, { ...at(0.179, 0.172), ...planted })
       return
     }

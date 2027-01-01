@@ -35,8 +35,9 @@ export function globalSiteShape(plan: GlobalSitePlan, model: SiteParts) {
       part(0.18, 0.958, wide, deep, { skin: side ? 2 : 1, cap: s.solid })
       part(0.958, 1, 0.412, 0.357, { ...stone, x: side ? 0.049 : -0.106, z: -0.051, cap: s.vent })
       for (const sign of signs) {
-        if (side) part(0.134, 0.979, 0.069, 0.822, { x: sign * 0.306, ...ivory })
-        else part(0.145, 0.975, 0.052, 0.614, { x: sign * 0.405, ...stone })
+        if (side)
+          part(0.134, 0.979, 0.069, 0.822, { panel: 'sideFrame', x: sign * 0.306, ...ivory })
+        else part(0.145, 0.975, 0.052, 0.614, { panel: 'sideBand', x: sign * 0.405, ...stone })
       }
       if (!simple) {
         for (let i = -2; i <= 2; i++)
@@ -144,7 +145,12 @@ export function globalSiteShape(plan: GlobalSitePlan, model: SiteParts) {
       part(0.129, 0.321, 0.23, 0.639, { ...at(-0.339, 0.044), ...ivory, cap: s.garden })
       part(0.129, 0.246, 0.627, 0.161, { ...at(0.06, 0.295), ...glass, cap: s.solid })
       for (const sign of signs) {
-        part(0.129, 0.996, 0.034, 0.503, { ...ivory, x: 0.034 + sign * 0.275, z: -0.128 })
+        part(0.129, 0.996, 0.034, 0.503, {
+          panel: 'sideFrame',
+          ...ivory,
+          x: 0.034 + sign * 0.275,
+          z: -0.128,
+        })
         if (!simple)
           part(0.17, 0.973, 0.032, 0.029, { ...ivory, x: 0.034 + sign * 0.109, z: 0.113 })
       }
@@ -305,7 +311,11 @@ export function globalSiteShape(plan: GlobalSitePlan, model: SiteParts) {
         part(from, to, w, 0.673, { ...glass, cap: s.solid })
         if (!simple) {
           for (const sign of signs)
-            part(from - 0.018, to, 0.068, 0.736, { ...ivory, x: sign * w * 0.468 })
+            part(from - 0.018, to, 0.068, 0.736, {
+              panel: 'sideFrame',
+              ...ivory,
+              x: sign * w * 0.468,
+            })
           part(to - 0.056, to, w + 0.029, 0.74, ivory)
         }
       }

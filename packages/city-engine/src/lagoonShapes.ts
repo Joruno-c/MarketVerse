@@ -113,7 +113,7 @@ export function lagoonShape(plan: LagoonStudiesPlan, model: SiteParts) {
 
     case '3320.HK': {
       part(0, 1, 0.486, 0.463, { ...at(-0.041, -0.03), ...glass })
-      part(0, 0.811, 0.106, 0.381, { ...at(0.215, -0.113), ...blue })
+      part(0, 0.811, 0.106, 0.381, { panel: 'sideFrame', ...at(0.215, -0.113), ...blue })
       part(0, 0.178, 0.485, 0.263, { ...at(-0.081, 0.167), ...sand })
       if (!simple)
         for (const n of signs)

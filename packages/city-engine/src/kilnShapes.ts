@@ -118,7 +118,7 @@ export function kilnShape(plan: KilnStudiesPlan, model: SiteParts) {
     case '300014.SZ': {
       for (const n of signs) {
         const p = at(n * 0.164, -0.041)
-        part(0, 0.874, 0.251, 0.63, { ...p, ...metal })
+        part(0, 0.874, 0.251, 0.63, { panel: 'frontFin', ...p, ...metal })
         part(0.874, 1, 0.091, 0.61, { ...p, ...stone })
         if (!simple) {
           for (let i = 0; i < 3; i++) {

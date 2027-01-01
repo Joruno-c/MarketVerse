@@ -190,7 +190,7 @@ export function atriumShape(plan: AtriumStudiesPlan, model: SiteParts) {
           })
       if (!simple)
         for (const n of signs)
-          part(0.027, 0.593, 0.059, 0.379, { ...at(0.164 * n, -0.097), ...stone })
+          part(0.027, 0.593, 0.059, 0.379, { panel: 'sideFin', ...at(0.164 * n, -0.097), ...stone })
       return
     }
 
@@ -370,7 +370,7 @@ export function atriumShape(plan: AtriumStudiesPlan, model: SiteParts) {
     }
 
     case 'MFC': {
-      part(0, 0.603, 0.534, 0.462, { ...at(0, -0.086), ...ivory })
+      part(0, 0.603, 0.534, 0.462, { panel: 'sidePier', ...at(0, -0.086), ...ivory })
       part(0.57, 0.853, 0.423, 0.396, { ...at(0, -0.086), ...glass })
       part(0.79, 1, 0.342, 0.292, { ...at(0, -0.086), ...planted, profile: taper(0.564) })
       part(0.393, 0.48, 0.63, 0.167, { ...at(0, 0.191), ...sand })
@@ -386,7 +386,7 @@ export function atriumShape(plan: AtriumStudiesPlan, model: SiteParts) {
     }
 
     case 'LYG': {
-      part(0, 1, 0.518, 0.249, { ...at(0, -0.216), ...sand })
+      part(0, 1, 0.518, 0.249, { panel: 'frontFrame', ...at(0, -0.216), ...sand })
       part(0, 0.044, 0.532, 0.451, { ...at(0, 0.021, 0.42), ...pool })
       for (const k of simple ? [-2, 0, 2] : [-2, -1, 0, 1, 2]) {
         const yaw = k * 0.647

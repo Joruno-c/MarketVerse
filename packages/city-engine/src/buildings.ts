@@ -2,6 +2,7 @@ import { annulus } from './annulus'
 import { growthProgress } from './streetProfile'
 import * as T from 'three'
 import { facadeMaterial } from './facade'
+import { panelCode, panelStride } from './panels'
 import { InstancePicker } from './instancePicker'
 import { pitch, type Grid, type Tower } from './layout'
 import { scenery } from './background'
@@ -135,7 +136,7 @@ function fillBatch(mesh: BuildingBatch, parts: Piece[]) {
   const paint = new T.Color()
   const mat = new T.Matrix4(),
     scale = new T.Vector3()
-  parts.forEach(({ pos: [x, y, z, w, h, d], color, attr: values, yaw, profile }, i) => {
+  parts.forEach(({ pos: [x, y, z, w, h, d], color, attr: values, yaw, profile, panel }, i) => {
     mesh.setMatrixAt(
       i,
       mat
@@ -145,6 +146,7 @@ function fillBatch(mesh: BuildingBatch, parts: Piece[]) {
     )
     mesh.setColorAt(i, paint.setRGB(color.r, color.g, color.b))
     attr.array.set(values, i * 4)
+    if (panel) attr.setX(i, values[0] - panelStride * panelCode(panel))
     if (profile) section.array.set(profile, i * 4)
   })
   mesh.userData.ids = parts.map((p) => p.id)

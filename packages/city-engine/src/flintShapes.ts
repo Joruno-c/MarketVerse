@@ -108,7 +108,7 @@ export function flintShape(plan: FlintStudiesPlan, model: SiteParts) {
       part(0, 0.867, 0.247, 0.478, { ...at(0.158, -0.087), ...glass })
       part(0, 0.725, 0.217, 0.447, { ...at(0.019, 0.017), ...clear })
       part(0, 0.805, 0.152, 0.385, { ...at(-0.258, -0.07), ...blue })
-      part(0, 0.689, 0.154, 0.331, { ...at(0.257, -0.122), ...blue })
+      part(0, 0.689, 0.154, 0.331, { panel: 'sidePier', ...at(0.257, -0.122), ...blue })
       if (!simple)
         for (const n of signs)
           part(0, 0.756 - 0.102 * n, 0.165, 0.191, { ...at(n * 0.257, 0.137), ...lattice })

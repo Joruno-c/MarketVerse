@@ -188,7 +188,7 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
 
     case '2607.HK': {
       part(0, 1, 0.435, 0.433, { ...at(-0.13, -0.074), ...lattice })
-      part(0, 0.816, 0.159, 0.282, { ...at(0.224, 0.039), ...stone })
+      part(0, 0.816, 0.159, 0.282, { panel: 'sideFin', ...at(0.224, 0.039), ...stone })
       part(0.392, 0.56, 0.279, 0.168, { ...at(0.154, 0.134), ...amber })
       if (!simple)
         for (const k of [0, 1, 2, 3, 4])
@@ -256,7 +256,7 @@ export function dockyardShape(plan: DockyardStudiesPlan, model: SiteParts) {
     }
 
     case '0023.HK': {
-      part(0, 0.943, 0.286, 0.484, { ...at(-0.163, -0.026), ...ivory })
+      part(0, 0.943, 0.286, 0.484, { panel: 'sideFrame', ...at(-0.163, -0.026), ...ivory })
       part(0, 1, 0.421, 0.268, { ...at(0.093, -0.125), ...glass })
       part(0.284, 0.417, 0.368, 0.297, { ...at(0.145, 0.102), ...amber, yaw: -0.49 })
       if (!simple)

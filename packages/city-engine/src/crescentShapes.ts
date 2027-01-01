@@ -44,7 +44,7 @@ export function crescentShape(plan: CrescentStudiesPlan, model: SiteParts) {
     case 'ADP': {
       const office = at(-0.172, -0.052)
       part(0, 1, 0.346, 0.649, { ...office, ...glass, cap: s.vent })
-      part(0, 0.725, 0.174, 0.346, { ...at(0.018, -0.183), ...ivory })
+      part(0, 0.725, 0.174, 0.346, { panel: 'sideBand', ...at(0.018, -0.183), ...ivory })
       part(0, 0.081, 0.602, 0.176, { ...at(-0.102, 0.364), ...planted })
       for (const x of [0.224, 0.375]) {
         const roof = at(x, -0.084)
@@ -246,7 +246,7 @@ export function crescentShape(plan: CrescentStudiesPlan, model: SiteParts) {
     case 'ABNB': {
       for (const n of signs) {
         const front = at(0, 0.277 * n)
-        part(0, 0.811, 0.788, 0.181, { ...front, ...sand })
+        part(0, 0.811, 0.788, 0.181, { panel: 'frontFrame', ...front, ...sand })
         const side = at(0.303 * n)
         part(0, 0.811, 0.182, 0.379, { ...side, ...lattice })
         if (!simple)

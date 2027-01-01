@@ -75,7 +75,7 @@ export function campusShape(plan: CampusStudiesPlan, model: SiteParts) {
       for (const sign of signs) {
         const x = sign * 0.388,
           z = sign * 0.103
-        part(0, 0.551, 0.137, 0.416, { ...at(x, z), ...metal, cap: s.vent })
+        part(0, 0.551, 0.137, 0.416, { panel: 'sideBand', ...at(x, z), ...metal, cap: s.vent })
         part(0.295, 0.398, 0.145, 0.131, { ...at(sign * 0.296, z, 2), ...clear, cap: s.solid })
       }
       if (!simple) {
@@ -92,7 +92,7 @@ export function campusShape(plan: CampusStudiesPlan, model: SiteParts) {
       }
       if (!simple) {
         for (const sign of signs) {
-          part(0.135, 0.854, 0.079, 0.494, { ...at(0.435 * sign), ...ivory })
+          part(0.135, 0.854, 0.079, 0.494, { panel: 'sideBand', ...at(0.435 * sign), ...ivory })
           part(0.223, 0.743, 0.079, 0.038, { ...at(-0.233, sign * 0.241, 2), ...rail })
         }
         for (const level of [0.16, 0.203, 0.774, 0.833]) belt(level, 0.958, 0.489, ivory)
@@ -147,7 +147,7 @@ export function campusShape(plan: CampusStudiesPlan, model: SiteParts) {
       for (const sign of signs) {
         const side = at(sign * 0.244, 0)
         const wing = at(sign * 0.094, -sign * 0.318)
-        part(0, 1, 0.212, 0.505, { ...side, ...ivory, cap: s.solid })
+        part(0, 1, 0.212, 0.505, { panel: 'sidePier', ...side, ...ivory, cap: s.solid })
         part(0, 0.667, 0.698, 0.157, { ...wing, ...glass, cap: s.garden })
         belt(0.477, 0.716, 0.176, { ...wing, ...rail })
         if (!simple) {
@@ -234,7 +234,7 @@ export function campusShape(plan: CampusStudiesPlan, model: SiteParts) {
       if (!simple) {
         for (const sign of signs) {
           for (const x of [0.088, 0.176])
-            part(0.233, 0.941, 0.035, 0.511, { ...at(x * sign), ...ivory })
+            part(0.233, 0.941, 0.035, 0.511, { panel: 'sideFrame', ...at(x * sign), ...ivory })
           for (const x of [0.147, 0.273])
             part(0.009, 0.231, 0.045, 0.622, { ...at(sign * x), ...ivory })
         }

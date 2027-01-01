@@ -153,7 +153,12 @@ export function millShape(plan: MillStudiesPlan, model: SiteParts) {
       part(0, 0.624, 0.688, 0.255, { ...back, ...glass, cap: s.garden })
       for (const n of signs) {
         const side = at(0.298 * n, 0.061)
-        part(0, n === 1 ? 0.76 : 1, 0.234, 0.59, { ...side, ...ivory, cap: s.edge })
+        part(0, n === 1 ? 0.76 : 1, 0.234, 0.59, {
+          panel: 'frontFrame',
+          ...side,
+          ...ivory,
+          cap: s.edge,
+        })
         if (!simple) part(0, n === 1 ? 0.699 : 0.943, 0.241, 0.52, { ...side, ...glass })
       }
       for (let i = 0; i < 3; i++) {

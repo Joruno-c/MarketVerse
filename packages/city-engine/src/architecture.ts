@@ -1,4 +1,5 @@
 import { fundFamily, fundShape } from './fundShape'
+import type { Panel } from './panels'
 import { companyStructure } from './companyStructure'
 import { companyShape, glazing } from './companyShapes'
 import { companyGrowth } from './companyGrowth'
@@ -15,6 +16,7 @@ type Wing = readonly [tier: number, x: number, z: number]
 export const curveFlag = 32
 export const courtyardRatio = 0.624
 export type Piece = {
+  panel?: Panel
   profile?: Profile
   wing?: Wing
   exposedTop?: boolean
@@ -114,6 +116,7 @@ const {
 } = surfaces
 type Placement = { x?: number; z?: number; yaw?: number; round?: boolean }
 export type Finish = Placement & {
+  panel?: Panel
   /** An exposed thin surface (pool, yard) needs a filled top in the 2D painter. */
   exposedTop?: true
   ring?: true
@@ -305,6 +308,8 @@ export function building(
       id: t.id,
     })
     if (opts.exposedTop) parts[parts.length - 1].exposedTop = true
+    if (opts.panel && !round && !opts.profile && (skin === solid || skin === surfaces.enamel))
+      parts[parts.length - 1].panel = opts.panel
   }
   // Every occupied volume uses [0,1] above the podium. Keep silhouettes at
   // low detail, excluding the separate caps, machinery, louvers and lights.

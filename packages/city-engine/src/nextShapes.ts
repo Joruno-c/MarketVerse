@@ -111,7 +111,12 @@ export function nextShape(plan: NextStudiesPlan, model: SiteParts) {
       part(0.702, 1, 0.513, 0.814, { ...clear, profile: taper(0.315, 0.974) })
       for (const sign of signs) {
         const t = at(0.348 * sign)
-        part(0, sign === 1 ? 0.489 : 0.31, 0.149, 0.757, { ...t, ...metal, cap: s.solid })
+        part(0, sign === 1 ? 0.489 : 0.31, 0.149, 0.757, {
+          panel: 'sideFin',
+          ...t,
+          ...metal,
+          cap: s.solid,
+        })
         if (!simple) {
           for (const z of [-0.266, 0, 0.266])
             part(0.039, 0.271, 0.166, 0.161, { ...t, z, ...ivory })

@@ -196,7 +196,11 @@ export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
       for (let i = 0; i < 3; i++) {
         const pane = at(0, -0.216 + i * 0.211)
         const h = 1 - i * 0.249
-        part(0.204, h, 0.601, 0.074, { ...pane, ...(i === 0 ? clear : i === 1 ? glass : blue) })
+        part(0.204, h, 0.601, 0.074, {
+          panel: 'frontFin',
+          ...pane,
+          ...(i === 0 ? clear : i === 1 ? glass : blue),
+        })
         if (!simple)
           for (const n of signs)
             part(0.204, h, 0.031, 0.089, { ...at(0.305 * n, pane.z, 2), ...stone })

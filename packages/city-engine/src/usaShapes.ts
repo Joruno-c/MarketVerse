@@ -60,7 +60,12 @@ export function usaShape(plan: UsaStudiesPlan, model: SiteParts) {
       }
       if (!simple) {
         for (const sign of signs)
-          part(0.011, 0.926, 0.054, 0.318, { ...tower, ...ivory, x: 0.083 + sign * 0.253 })
+          part(0.011, 0.926, 0.054, 0.318, {
+            panel: 'sideBand',
+            ...tower,
+            ...ivory,
+            x: 0.083 + sign * 0.253,
+          })
         part(0, 0.032, 0.856, 0.109, { ...at(0, 0.386, 3), ...planted })
         belt(0.886, 0.552, 0.324, { ...tower, ...rail })
       }
@@ -216,6 +221,7 @@ export function usaShape(plan: UsaStudiesPlan, model: SiteParts) {
         const deck = at((i - 1) * 0.274, 0)
         const top = 0.534 + 0.233 * i
         part(0, simple ? top : top - 0.022, 0.262, 0.756, {
+          panel: 'frontBand',
           ...deck,
           ...(i === 1 ? glass : ivory),
           cap: s.solid,

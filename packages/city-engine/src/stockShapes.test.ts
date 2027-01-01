@@ -19,6 +19,97 @@ import { modelKey } from './towerMotion'
 
 beforeAll(prepareStudyModels)
 
+it('三地六十个挂牌的侧窗和百叶只贴在指定方向，随楼高和行情改变仍保留原始材质', () => {
+  const plans = [
+    ['BRK.A', false, 'sideFrame'],
+    ['ABNB', true, 'frontFrame'],
+    ['1113.HK', true, 'sideFrame'],
+    ['002050.SZ', true, 'sideFin'],
+    ['0857.HK', true, 'sidePier'],
+    ['MCD', true, 'sideBand'],
+    ['BRK.B', false, 'sideBand'],
+    ['MRSH', true, 'sidePier'],
+    ['601939.SH', false, 'sideBand'],
+    ['SHEL', false, 'sideFrame'],
+    ['CVNA', true, 'sideBand'],
+    ['3759.HK', true, 'frontFrame'],
+    ['300760.SZ', true, 'sidePier'],
+    ['0939.HK', true, 'sideBand'],
+    ['600060.SH', true, 'frontFin'],
+    ['MUFG', true, 'sideBand'],
+    ['ITUB', true, 'sideFrame'],
+    ['BNY', true, 'frontFrame'],
+    ['SU', true, 'sideBand'],
+    ['CCEP', true, 'sideFin'],
+    ['ROST', true, 'sideBand'],
+    ['VMRK', true, 'sidePier'],
+    ['2636.HK', true, 'frontBand'],
+    ['6690.HK', true, 'sideBand'],
+    ['2698.HK', true, 'sideFin'],
+    ['SKHY', true, 'sideBand'],
+    ['1288.HK', true, 'sideFrame'],
+    ['3320.HK', true, 'sideFrame'],
+    ['2681.HK', true, 'frontFin'],
+    ['JNJ', true, 'sideBand'],
+    ['9889.HK', true, 'sideBand'],
+    ['6178.HK', true, 'sidePier'],
+    ['002371.SZ', true, 'sideFin'],
+    ['300454.SZ', true, 'sidePier'],
+    ['2386.HK', true, 'frontFin'],
+    ['MFC', true, 'sidePier'],
+    ['ADP', true, 'sideBand'],
+    ['688111.SH', true, 'frontFrame'],
+    ['LYG', true, 'frontFrame'],
+    ['1810.HK', true, 'sideBand'],
+    ['0683.HK', true, 'frontBand'],
+    ['300014.SZ', true, 'frontFin'],
+    ['0358.HK', true, 'sideFin'],
+    ['CMI', true, 'sideFrame'],
+    ['2607.HK', true, 'sideFin'],
+    ['EBAY', true, 'sidePier'],
+    ['688801.SH', true, 'sideBand'],
+    ['000938.SZ', true, 'sideFin'],
+    ['TDG', true, 'sideFin'],
+    ['OKE', true, 'sideFrame', 'frontFrame'],
+    ['BDX', true, 'frontBand'],
+    ['0023.HK', true, 'sideFrame'],
+    ['BLK', false, 'sideFrame'],
+    ['SPGI', true, 'frontBand'],
+    ['001399.SZ', true, 'frontFin'],
+    ['2038.HK', true, 'frontFin'],
+    ['MRK', true, 'frontBand'],
+    ['MU', true, 'sideBand'],
+    ['ANET', true, 'sideFin'],
+    ['001309.SZ', true, 'sideFin'],
+  ] as const
+  expect(new Set(plans.map(([symbol]) => symbol)).size).toBe(60)
+  for (const [symbol, siteStudy, ...expected] of plans) {
+    const row = topCompanies.find((c) => c[0] === symbol)!
+    const stock = { ...listing(row), siteStudy }
+    for (const simple of [false, true]) {
+      const walls = (t: Tower) => building(t, false, false, simple).filter((p) => p.panel)
+      const a = walls(stock)
+      if (!simple) expect(new Set(a.map((p) => p.panel)), symbol).toEqual(new Set(expected))
+      for (const p of a) {
+        expect(p.round).toBe(false)
+        expect(p.profile).toBeUndefined()
+        expect(p.mount).toBe('body')
+        expect([surfaces.solid, surfaces.enamel]).toContain(p.attr[0])
+        expect(p.paint).toBeUndefined()
+      }
+      for (const height of [2.25, 16]) {
+        const b = walls({ ...stock, activity: 1.96, change: -2.7, height })
+        expect(
+          b.map((p) => p.panel),
+          symbol,
+        ).toEqual(a.map((p) => p.panel))
+      }
+    }
+    const other = { ...stock, id: 'ETF:fund:' + symbol + ':USD', kind: 'etf' as const }
+    expect(building(other, false, false, false).some((p) => p.panel)).toBe(false)
+  }
+})
+
 function listing([symbol, exchange, , , , , name, , kind]: LandmarkRow): Tower {
   const market =
     exchange === 'HKEX' ? 'HK' : ['SSE', 'SZSE', 'BSE'].includes(exchange) ? 'CN' : 'US'

@@ -25,7 +25,8 @@ export function solsticeShape(plan: SolsticeStudiesPlan, model: SiteParts) {
   switch (plan) {
     case '6178.HK': {
       part(0, 0.961, 0.442, 0.411, { ...at(0.047, -0.053), ...glass })
-      for (const n of signs) part(0, 1, 0.079, 0.326, { ...at(0.237 * n, 0.035), ...stone })
+      for (const n of signs)
+        part(0, 1, 0.079, 0.326, { panel: 'sidePier', ...at(0.237 * n, 0.035), ...stone })
       part(0.935, 1, 0.507, 0.377, { ...at(0.005, -0.086), ...metal })
       part(0.722, 0.851, 0.297, 0.227, { ...at(0.022, 0.193), ...amber })
       if (!simple) part(0.745, 0.826, 0.276, 0.042, { ...at(0.022, 0.307), ...clear })
@@ -145,7 +146,7 @@ export function solsticeShape(plan: SolsticeStudiesPlan, model: SiteParts) {
           round: true,
           profile: taper(0.617),
         })
-      part(0, 0.39, 0.624, 0.204, { ...at(0.025, 0.101), ...metal })
+      part(0, 0.39, 0.624, 0.204, { panel: 'frontFin', ...at(0.025, 0.101), ...metal })
       if (!simple)
         for (let i = -2; i <= 2; i++)
           part(0.114, 0.376, 0.048, 0.077, { ...at(0.116 * i, 0.223), ...amber, round: true })
@@ -182,7 +183,7 @@ export function solsticeShape(plan: SolsticeStudiesPlan, model: SiteParts) {
     }
 
     case '0683.HK': {
-      part(0, 1, 0.619, 0.235, { ...at(-0.034, -0.214), ...stone })
+      part(0, 1, 0.619, 0.235, { panel: 'frontBand', ...at(-0.034, -0.214), ...stone })
       part(0, 0.783, 0.183, 0.327, { ...at(-0.217, 0.021), ...lattice, yaw: -0.294 })
       part(0, 0.929, 0.214, 0.347, { ...at(0.001, 0.059), ...glass })
       part(0, 0.861, 0.201, 0.357, { ...at(0.226, 0.019), ...clear, yaw: 0.264 })

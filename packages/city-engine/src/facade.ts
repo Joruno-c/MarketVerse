@@ -3,6 +3,7 @@ import { editorSlot, facadeAtlas, serverSlot } from './facadeAtlas'
 import { interiorAtlas } from './interiorAtlas'
 import { curveFlag, surfaces } from './architecture'
 import { glazing } from './companyShapes'
+import { panelStride, panelStyles } from './panels'
 
 // One source for the CPU surface IDs and their GLSL equivalents.
 const finishes = Object.entries(surfaces)
@@ -123,6 +124,49 @@ export function facadeMaterial(day: boolean, high = true) {
       return environment*(.146+.164*lightMode+.22*fresnel);
       #endif
     }
+    // Apertures belong to the long return or to the front, per plan.
+    // Keep floor lines fixed while taller quotes reveal additional rows.
+    vec3 panelWall(int style, vec3 slate, float face){
+      float width=mix(size.z,size.x,alongX);
+      bool fin=style==${panelStyles.Fin};
+      bool pier=style==${panelStyles.Pier};
+      bool band=style==${panelStyles.Band};
+      float bays=max(1.,floor(width*(fin?5.4:pier?3.5:3.9)+.5));
+      vec2 p=vec2(v.x*bays,(elevation-.5)*4.7);
+      vec2 g=fract(p);
+      vec2 pixel=fwidth(p);
+      float distant=smoothstep(.30,.96,max(pixel.x,pixel.y));
+      float y=fin?.08:pier?.055:band?.21:.142;
+      float x=fin?.13:pier?.21:band?.016:.133;
+      vec2 gap=vec2(x,y);
+      vec2 reveal=smoothstep(gap,gap+vec2(.048,.057),min(g,1.-g));
+      float edge=min(min(v.x,1.-v.x)*width,min(v.y,1.-v.y)*size.y);
+      float pane=mix(reveal.x*reveal.y,fin?.52:pier?.47:band?.51:.43,distant)
+        *smoothstep(.018,.048,edge);
+      float lateral=rnd(vec2(floor(p.x),info.y));
+      float wing=rnd(vec2(info.y,floor(p.y)));
+      float seed=rnd(floor(p)+vec2(info.y,alongX));
+      vec3 frame=tint*(.42+.29*face+.24*lightMode);
+      float corner=1.-smoothstep(.017,.042,edge);
+      float sill=(1.-smoothstep(.02,.058,abs(g.y-y)))*(pier?.045:.19);
+      frame+=slate*(.074*corner+sill*(1.-distant));
+      vec3 glass=mix(vec3(.048,.117,.208),vec3(.167,.335,.467),lightMode);
+      glass+=slate*(.149*v.y+.067*lateral+.13*seed-.047);
+      if(fin){
+        // Shaded metal louvers on industrial walls never become office windows.
+        float blade=1.-smoothstep(.04,.18,abs(g.x-.29));
+        glass=mix(tint,slate,.34)*(.21+.15*wing+.17*lightMode+
+          (1.-distant)*(.32*blade+.094*g.x));
+      }else{
+        float shadow=1.-smoothstep(.0,.116,min(g.x-x,1.-y-g.y));
+        glass*=1.-.43*shadow*(1.-distant);
+        float on=smoothstep(.84,.94,seed*.76+wing*.24+.055*info.w);
+        vec3 warm=mix(vec3(.63,.84,1.),vec3(1.,.71,.32),step(.36,lateral));
+        glass+=warm*on*(.67-.52*lightMode)*(.93-.55*distant);
+      }
+      return mix(frame,glass,pane)*(.72+.27*face+.056*v.y);
+    }
+
     vec3 special(int finish, bool curved, vec3 normal, vec3 slate, float face){
       if(finish==ENAMEL) return tint*(.38+.67*face+.12*lightMode);
       if(finish==CLOCK){
@@ -411,6 +455,12 @@ export function facadeMaterial(day: boolean, high = true) {
       vec3 normal=normalize(n);
       bool curved=info.x>7.5;
       int finish=int(floor(info.x-(curved?${curveFlag}.0:0.)+.5));
+      int panel=0;
+      if(finish<=-${2 * panelStride}){
+        int code=(-finish)/${panelStride};
+        finish+=code*${panelStride};
+        if(cap<.8 && (code&1)==(alongX>.5?0:1)) panel=code/2;
+      }
       vec3 slate=mix(vec3(.32,.45,.63),vec3(.74,.844,.894),lightMode);
       float face=.61+.4*max(0.,dot(normal,normalize(vec3(-.45,.64,.77))))+.09*lightMode;
       vec3 col;
@@ -425,6 +475,7 @@ export function facadeMaterial(day: boolean, high = true) {
           col+=vec3(1.,.84,.55)*(.082/(1.+30.*r)+1.-smoothstep(.004,.011,r));
         }
       }
+      else if(panel>0) col=panelWall(panel,slate,face);
       else if (finish<0) {
         col=special(finish,curved,normal,slate,face);
         if(info.z<0.)col*=.74+.15*lightMode;

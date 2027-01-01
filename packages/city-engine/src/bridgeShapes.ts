@@ -174,7 +174,7 @@ export function bridgeShape(plan: BridgeStudiesPlan, model: SiteParts) {
     }
     case '300760.SZ': {
       const rear = at(-0.083, -0.183)
-      part(0, 1, 0.643, 0.435, { ...rear, ...red, cap: s.garden })
+      part(0, 1, 0.643, 0.435, { panel: 'sidePier', ...rear, ...red, cap: s.garden })
       part(0, 0.045, 0.521, 0.293, { ...at(-0.137, 0.229), ...pool, round: true })
       const hut = at(0.247, 0.214, 2)
       part(0, 0.19, 0.262, 0.273, { ...hut, ...lattice })

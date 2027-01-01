@@ -309,7 +309,7 @@ export function vectorShape(plan: VectorStudiesPlan, model: SiteParts) {
     }
 
     case '600060.SH': {
-      part(0, 1, 0.451, 0.094, { ...at(-0.074, -0.147), ...metal })
+      part(0, 1, 0.451, 0.094, { panel: 'frontFin', ...at(-0.074, -0.147), ...metal })
       part(0.106, 0.919, 0.382, 0.047, { ...at(-0.082, -0.096), ...glass })
       part(0, 0.746, 0.389, 0.118, { ...at(0.112, 0.005), ...clear })
       part(0, 0.449, 0.328, 0.115, { ...at(-0.131, 0.104), ...blue })

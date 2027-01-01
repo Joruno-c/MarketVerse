@@ -260,7 +260,7 @@ export function canopyShape(plan: CanopyStudiesPlan, model: SiteParts) {
     }
 
     case '2681.HK': {
-      part(0, 1, 0.406, 0.254, { ...at(0, -0.104), ...stone })
+      part(0, 1, 0.406, 0.254, { panel: 'frontFin', ...at(0, -0.104), ...stone })
       part(0, 0.796, 0.341, 0.253, { ...at(-0.042, 0.053), ...lattice })
       for (const n of signs)
         part(0.431 + n * 0.2, 0.598 + n * 0.2, 0.452, 0.294, { ...at(n * 0.089, 0.088), ...ivory })

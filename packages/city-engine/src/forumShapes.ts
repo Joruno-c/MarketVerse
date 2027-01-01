@@ -264,7 +264,11 @@ export function forumShape(plan: ForumStudiesPlan, model: SiteParts) {
       }
       if (!simple)
         for (const n of signs)
-          part(0.129, 1, 0.033, 0.43, { ...at(-0.111 + 0.183 * n, -0.066), ...stone })
+          part(0.129, 1, 0.033, 0.43, {
+            panel: 'sideBand',
+            ...at(-0.111 + 0.183 * n, -0.066),
+            ...stone,
+          })
       return
     }
     case 'INTU': {
@@ -357,7 +361,8 @@ export function forumShape(plan: ForumStudiesPlan, model: SiteParts) {
             part(k > 0 ? 0.72 : 0.814, k > 0 ? 0.792 : 0.875, 0.176, 0.17, { ...q, ...clear })
         }
       if (!simple)
-        for (const n of signs) part(0.034, 1, 0.063, 0.388, { ...at(0.256 * n, -0.088), ...blue })
+        for (const n of signs)
+          part(0.034, 1, 0.063, 0.388, { panel: 'sideFrame', ...at(0.256 * n, -0.088), ...blue })
       return
     }
 

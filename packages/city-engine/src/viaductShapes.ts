@@ -130,7 +130,12 @@ export function viaductShape(plan: ViaductStudiesPlan, model: SiteParts) {
     case 'SPGI': {
       const block = at(0.017, -0.054)
       part(0, 1, 0.498, 0.524, { ...block, ...glass, cap: s.vent })
-      part(0, 0.38, 0.739, 0.361, { ...at(0.014, -0.168), ...metal, cap: s.garden })
+      part(0, 0.38, 0.739, 0.361, {
+        panel: 'frontBand',
+        ...at(0.014, -0.168),
+        ...metal,
+        cap: s.garden,
+      })
       part(0, 1, 0.043, 0.088, { ...at(0.227, 0.236, 2), ...ivory })
       for (let i = 0; i < 9; i++) {
         if (simple && i % 4 !== 0) continue

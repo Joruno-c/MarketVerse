@@ -137,7 +137,7 @@ export function porticoShape(plan: PorticoStudiesPlan, model: SiteParts) {
         part(0, 0.829, 0.175, 0.411, { ...wall, ...glass })
         part(0, 0.94, 0.076, 0.284, { ...at(n * 0.298, 0.214), ...sand })
         if (!simple) {
-          part(0, 0.955, 0.024, 0.299, { ...at(n * 0.33, 0.219), ...amber })
+          part(0, 0.955, 0.024, 0.299, { panel: 'sideFin', ...at(n * 0.33, 0.219), ...amber })
           for (const y of [0.31, 0.573, 0.811]) belt(y, 0.185, 0.419, { ...wall, ...rail })
         }
       }
@@ -261,7 +261,7 @@ export function porticoShape(plan: PorticoStudiesPlan, model: SiteParts) {
     }
     case '3759.HK': {
       const front = at(0, -0.244)
-      part(0, 1, 0.692, 0.246, { ...front, ...sand, cap: s.vent })
+      part(0, 1, 0.692, 0.246, { panel: 'frontFrame', ...front, ...sand, cap: s.vent })
       part(0.172, 0.961, 0.451, 0.081, { ...at(0, -0.132), ...glass })
       for (const n of signs) {
         const lab = at(n * 0.287, 0.123)

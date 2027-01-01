@@ -15,6 +15,8 @@ import { brassFacet, brassSeal, glazedHall } from './liteGlazing'
 import { roofPlate } from './roofPlate'
 import { editorWall } from './editorWall'
 import { serverPlate } from './serverPlate'
+import { panelStyles, wallStyle, type PanelStyle } from './panels'
+import { panelSheet, cellWidth, cellHeight, maxBays, maxFloors } from './panelSheet'
 import { drawMark } from './marks'
 import { buildingDesign } from './industry'
 import { companyStructure } from './companyStructure'
@@ -373,6 +375,16 @@ export class Facades {
     if (!this.sheets.has(key)) this.sheets.set(key, atlas(seed % 8, day, bright, warm, this.still))
     return this.sheets.get(key)!
   }
+  private panelSheet(style: PanelStyle, day: boolean, bright: boolean) {
+    bright = bright && !day && style !== 'Fin'
+    const key = 64 + 4 * panelStyles[style] + 2 * Number(day) + Number(bright)
+    let sheet = this.sheets.get(key)
+    if (!sheet) {
+      sheet = panelSheet(style, day, bright, this.still)
+      this.sheets.set(key, sheet)
+    }
+    return sheet
+  }
   private badge(ctx: Pen, t: Tower, x: number, y: number, width: number) {
     if (width < 8) return
     const key = t.id + '_' + t.symbol + '_' + t.name
@@ -473,6 +485,31 @@ export class Facades {
         )
       else ctx.fillStyle = shade(color, (day ? 176 : 115) * face, day ? 41 : 13)
       ctx.fill()
+      if (piece.panel && height > 3 && delta > 1.5) {
+        const style = wallStyle(piece.panel, i)
+        if (style) {
+          const span = i % 2 ? d : w
+          const density = style === 'Fin' ? 5.4 : style === 'Pier' ? 3.5 : 3.9
+          const cols = Math.min(maxBays, Math.max(1, Math.round(span * density)))
+          const rows = Math.min(maxFloors, Math.max(1, Math.round(h * 4.7)))
+          const margin = Math.min(0.14, 0.026 / span)
+          const ledge = Math.min(0.12, 0.026 / h)
+          ctx.save()
+          ctx.transform(delta, l.y - r.y, 0, height, r.x, r.y)
+          ctx.drawImage(
+            this.panelSheet(style, day, bright),
+            0,
+            (maxFloors - rows) * cellHeight,
+            cols * cellWidth,
+            rows * cellHeight,
+            margin,
+            ledge,
+            1 - 2 * margin,
+            1 - 2 * ledge,
+          )
+          ctx.restore()
+        }
+      }
       if (skin === surfaces.clock && delta > 2 && height > 2) {
         // Project a round face into the same wall plane as the glazing.
         // The static dial is a feature of the building, not a time source.

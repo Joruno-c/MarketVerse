@@ -120,7 +120,12 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
         const y = sign < 0 ? 0.22 : 0.419
         part(y, y + 0.055, 0.508, 0.66, { ...atrium, ...ivory, z: sign * 0.042 })
         if (!simple) {
-          part(0.124, 0.646, 0.034, 0.597, { ...atrium, ...metal, x: 0.194 + sign * 0.225 })
+          part(0.124, 0.646, 0.034, 0.597, {
+            panel: 'sideBand',
+            ...atrium,
+            ...metal,
+            x: 0.194 + sign * 0.225,
+          })
           belt(0.651 + sign * 0.162, 0.369, 0.724, { ...campus, ...ivory })
           part(y + 0.035, y + 0.061, 0.189, 0.158, {
             ...at(0.12 + sign * 0.084, 0.267, 2),
@@ -158,7 +163,7 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
       part(0.169, 0.979, 0.747, 0.546, { ...glass, cap: s.solar })
       for (const sign of signs) {
         const side = at(sign * 0.341, 0.06)
-        part(0.169, 1, 0.118, 0.54, { ...side, ...stone, cap: s.vent })
+        part(0.169, 1, 0.118, 0.54, { panel: 'sideBand', ...side, ...stone, cap: s.vent })
         belt(0.843, 0.131, 0.567, { ...side, ...ivory })
         if (!simple)
           for (const f of [0.118, 0.263])
@@ -234,7 +239,7 @@ export function asiaAlternateShape(plan: AsiaAlternatePlan, model: SiteParts) {
       part(0.213, 1, 0.662, 0.69, { ...glass, cap: s.solid })
       part(0.109, 0.195, 0.238, 0.247, { ...at(0.264, 0.264), ...metal })
       for (const sign of signs) {
-        part(0.18, 0.989, 0.049, 0.702, { x: sign * 0.327, ...metal })
+        part(0.18, 0.989, 0.049, 0.702, { panel: 'sideFrame', x: sign * 0.327, ...metal })
         if (!simple) {
           for (const f of [0.103, 0.212]) part(0.225, 0.983, 0.018, 0.71, { ...ivory, x: sign * f })
           if (sign > 0) for (const y of [0.32, 0.49, 0.63, 0.76, 0.87]) belt(y, 0.709, 0.722, metal)

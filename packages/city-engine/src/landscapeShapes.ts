@@ -50,7 +50,12 @@ export function landscapeShape(plan: LandscapeStudiesPlan, model: SiteParts) {
       for (const side of signs) {
         const x = side * 0.217,
           rack = at(x, side * 0.044)
-        part(0.201, side === 1 ? 1 : 0.843, 0.326, 0.644, { ...rack, ...blue, cap: s.vent })
+        part(0.201, side === 1 ? 1 : 0.843, 0.326, 0.644, {
+          panel: 'sideFin',
+          ...rack,
+          ...blue,
+          cap: s.vent,
+        })
         if (!simple) {
           for (const y of [0.318, 0.469, 0.62, 0.771])
             part(y - 0.05, y + 0.015, 0.277, 0.673, { ...rack, ...glass })
@@ -274,7 +279,7 @@ export function landscapeShape(plan: LandscapeStudiesPlan, model: SiteParts) {
       if (!simple) {
         part(0, 0.109, 0.264, 0.194, { ...at(0, 0.353, 2), skin: s.lobby })
         for (const x of signs) {
-          part(0.182, 0.874, 0.033, 0.58, { ...at(0.28 * x), ...metal })
+          part(0.182, 0.874, 0.033, 0.58, { panel: 'sideBand', ...at(0.28 * x), ...metal })
           part(0.911, 0.961, 0.042, 0.044, { ...at(0.247 * x, 0.187, 3), ...planted })
         }
         for (const y of [0.227, 0.447, 0.621, 0.794]) belt(y, 0.607, 0.568, rail)
@@ -292,7 +297,7 @@ export function landscapeShape(plan: LandscapeStudiesPlan, model: SiteParts) {
         for (let j = 1; j < 8; j++) belt(0.17 + 0.101 * j, 0.735, 0.637, { ...main, ...stone })
         for (const x of [-0.312, -0.143, 0.026, 0.195, 0.364])
           part(0, 0.108, 0.023, 0.031, { ...at(x, 0.414, 2), ...red })
-        part(0.179, 0.938, 0.092, 0.57, { ...at(0.315, -0.052, 2), ...sand })
+        part(0.179, 0.938, 0.092, 0.57, { panel: 'sideBand', ...at(0.315, -0.052, 2), ...sand })
       }
       return
     }

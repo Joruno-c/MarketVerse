@@ -35,7 +35,12 @@ export function asiaSiteShape(plan: AsiaSitePlan, model: SiteParts) {
         if (!simple) {
           for (const f of [0.115, 0.238, 0.389])
             part(0.121, 0.924, 0.018, 0.049, { ...stone, ...at(side * f, 0.314) })
-          part(0.241, 0.899, 0.025, 0.61, { ...corner, ...rail, x: side * 0.409 })
+          part(0.241, 0.899, 0.025, 0.61, {
+            panel: 'sideBand',
+            ...corner,
+            ...rail,
+            x: side * 0.409,
+          })
         }
       }
       part(0.831, 0.981, 0.489, 0.097, { ...at(0, 0.295, 2), skin: s.screen })

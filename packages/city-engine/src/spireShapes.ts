@@ -99,7 +99,7 @@ export function spireShape(plan: SpireStudiesPlan, model: SiteParts) {
       part(0.157, 0.932, 0.675, 0.559, { ...center, ...lattice })
       part(0.932, 1, 0.683, 0.564, { ...center, ...stone, cap: s.vent })
       for (const n of signs) {
-        part(0, 1, 0.071, 0.591, { ...at(n * 0.324, -0.055), ...amber })
+        part(0, 1, 0.071, 0.591, { panel: 'sidePier', ...at(n * 0.324, -0.055), ...amber })
         if (!simple) {
           part(0.182, 0.919, 0.026, 0.57, { ...at(n * 0.139, -0.055), ...stone })
           part(0.02, 0.156, 0.173, 0.109, { ...at(n * 0.281, 0.318), ...lattice })
@@ -389,7 +389,11 @@ export function spireShape(plan: SpireStudiesPlan, model: SiteParts) {
       for (const n of signs) {
         const a = at(0.304 * n, 0)
         part(0, 0.907, 0.219, 0.726, { ...a, ...lattice })
-        part(0, n === 1 ? 0.804 : 1, 0.39, 0.186, { ...at(0, n * 0.276), ...stone })
+        part(0, n === 1 ? 0.804 : 1, 0.39, 0.186, {
+          panel: 'frontFrame',
+          ...at(0, n * 0.276),
+          ...stone,
+        })
         if (!simple) {
           for (const h of [0.214, 0.513, 0.878]) belt(h, 0.237, 0.745, { ...a, ...amber })
           part(0, 0.961, 0.094, 0.151, { ...at(0.309 * n, -0.288), ...metal })

@@ -79,7 +79,7 @@ export function galleryShape(plan: GalleryStudiesPlan, model: SiteParts) {
     }
 
     case 'BDX': {
-      part(0, 0.644, 0.727, 0.213, { ...at(-0.054, -0.239), ...ivory })
+      part(0, 0.644, 0.727, 0.213, { panel: 'frontBand', ...at(-0.054, -0.239), ...ivory })
       part(0, 1, 0.246, 0.206, { ...at(-0.119, -0.096), ...clear, cap: s.clinic })
       for (const k of [-1, 0, 1])
         part(0, 0.557 + k * 0.113, 0.126, 0.564, {
@@ -118,7 +118,7 @@ export function galleryShape(plan: GalleryStudiesPlan, model: SiteParts) {
 
     case 'CVNA': {
       part(0, 1, 0.406, 0.407, { ...at(0.043, -0.096), ...clear })
-      part(0, 0.996, 0.121, 0.456, { ...at(-0.169, -0.082), ...blue })
+      part(0, 0.996, 0.121, 0.456, { panel: 'sideBand', ...at(-0.169, -0.082), ...blue })
       part(0, 0.21, 0.461, 0.261, { ...at(0.056, 0.191), ...ivory })
       part(0.012, 0.185, 0.318, 0.06, { ...at(0.031, 0.337), ...glass })
       if (!simple)
@@ -206,8 +206,10 @@ export function galleryShape(plan: GalleryStudiesPlan, model: SiteParts) {
 
     case 'OKE': {
       part(0, 0.97, 0.481, 0.486, { ...at(0, 0), ...glass })
-      for (const n of signs) part(0, 1, 0.119, 0.305, { ...at(n * 0.209, n * 0.138), ...sand })
-      for (const n of signs) part(0, 0.992, 0.348, 0.105, { ...at(n * 0.125, n * 0.214), ...sand })
+      for (const n of signs)
+        part(0, 1, 0.119, 0.305, { panel: 'sideFrame', ...at(n * 0.209, n * 0.138), ...sand })
+      for (const n of signs)
+        part(0, 0.992, 0.348, 0.105, { panel: 'frontFrame', ...at(n * 0.125, n * 0.214), ...sand })
       if (!simple)
         for (let i = 1; i <= 5; i++)
           part(0.151 * i, 0.151 * i + 0.034, 0.508, 0.508, { ...at(0, 0), ...stone })
@@ -389,7 +391,7 @@ export function galleryShape(plan: GalleryStudiesPlan, model: SiteParts) {
           })
       if (!simple)
         for (const n of signs)
-          part(0.122, 0.85, 0.065, 0.437, { ...at(n * 0.264, -0.09), ...ivory })
+          part(0.122, 0.85, 0.065, 0.437, { panel: 'sideFin', ...at(n * 0.264, -0.09), ...ivory })
       return
     }
 
@@ -397,7 +399,8 @@ export function galleryShape(plan: GalleryStudiesPlan, model: SiteParts) {
       part(0, 0.827, 0.486, 0.428, { ...at(0, -0.057), ...glass })
       part(0.822, 1, 0.348, 0.239, { ...at(-0.063, -0.148), ...metal })
       part(0.821, 0.851, 0.441, 0.144, { ...at(-0.012, 0.079), ...planted })
-      for (const n of signs) part(0, 0.878, 0.057, 0.509, { ...at(n * 0.232, -0.047), ...ivory })
+      for (const n of signs)
+        part(0, 0.878, 0.057, 0.509, { panel: 'sidePier', ...at(n * 0.232, -0.047), ...ivory })
       if (!simple)
         for (let i = 0; i < 4; i++)
           part(0.148 + 0.172 * i, 0.179 + 0.172 * i, 0.534, 0.462, { ...at(0, -0.058), ...ivory })

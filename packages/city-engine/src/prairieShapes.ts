@@ -449,7 +449,7 @@ export function prairieShape(plan: PrairieStudiesPlan, model: SiteParts) {
 
     case '2038.HK': {
       part(0, 1, 0.326, 0.101, { ...at(-0.051, -0.119), ...clear })
-      part(0, 0.826, 0.321, 0.089, { ...at(0.046, 0.058), ...stone })
+      part(0, 0.826, 0.321, 0.089, { panel: 'frontFin', ...at(0.046, 0.058), ...stone })
       part(0, 0.523, 0.17, 0.149, { ...at(-0.034, -0.016), ...blue })
       part(0.713, 0.917, 0.25, 0.169, { ...at(-0.068, -0.071), ...ivory })
       if (!simple)

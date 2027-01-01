@@ -116,7 +116,8 @@ export function meridianShape(plan: MeridianStudiesPlan, model: SiteParts) {
               ...at(0.072 + 0.129 * n, 0.318),
               ...amber,
             })
-      if (!simple) part(0, 0.594, 0.123, 0.284, { ...at(-0.291, -0.053), ...metal })
+      if (!simple)
+        part(0, 0.594, 0.123, 0.284, { panel: 'sideFin', ...at(-0.291, -0.053), ...metal })
       if (!simple) part(0, 0.621, 0.131, 0.183, { ...at(0.23, -0.169), ...blue })
       return
     }

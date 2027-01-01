@@ -231,7 +231,7 @@ export function foundryShape(plan: FoundryStudiesPlan, model: SiteParts) {
     }
     case '6690.HK': {
       const spine = at(0, -0.093)
-      part(0, 0.688, 0.805, 0.539, { ...spine, ...metal })
+      part(0, 0.688, 0.805, 0.539, { panel: 'sideBand', ...spine, ...metal })
       for (const n of signs) {
         const site = at(0.207 * n, -0.093, 2)
         part(0.688, 1, 0.394, 0.556, { ...site, skin: s.solar, profile: taper(0.217, 0.953) })

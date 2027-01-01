@@ -55,7 +55,8 @@ export function riverShape(plan: RiverStudiesPlan, model: SiteParts) {
     case '688801.SH': {
       const rear = at(-0.068, -0.094)
       part(0, 1, 0.62, 0.55, { ...rear, ...lattice, cap: s.chip })
-      if (!simple) part(0.127, 0.806, 0.085, 0.292, { ...at(0.267, -0.183), ...metal })
+      if (!simple)
+        part(0.127, 0.806, 0.085, 0.292, { panel: 'sideBand', ...at(0.267, -0.183), ...metal })
       for (let i = 0; i < 3; i++) {
         const y = 0.25 + 0.279 * i,
           x = i === 1 ? 0.087 : -0.089
@@ -411,7 +412,7 @@ export function riverShape(plan: RiverStudiesPlan, model: SiteParts) {
     case '002050.SZ': {
       for (let i = -2; i <= 2; i++) {
         const fin = at(i * 0.141)
-        part(0, 0.883, 0.096, 0.556, { ...fin, ...metal })
+        part(0, 0.883, 0.096, 0.556, { panel: 'sideFin', ...fin, ...metal })
         if (!simple) {
           part(0.034, 0.862, 0.061, 0.584, { ...fin, ...lattice })
           if (i % 2 === 0)

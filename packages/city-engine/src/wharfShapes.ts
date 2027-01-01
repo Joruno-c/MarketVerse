@@ -395,7 +395,7 @@ export function wharfShape(plan: WharfStudiesPlan, model: SiteParts) {
     }
     case '2636.HK': {
       const shell = at(-0.025, -0.036)
-      part(0, 0.98, 0.434, 0.285, { ...shell, ...blue })
+      part(0, 0.98, 0.434, 0.285, { panel: 'frontBand', ...shell, ...blue })
       part(0.058, 0.972, 0.377, 0.116, { ...at(-0.025, 0.092), ...glass })
       for (const n of signs) {
         const a = at(-0.025 + 0.108 * n, -0.067, 1.42)

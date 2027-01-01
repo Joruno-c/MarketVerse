@@ -205,7 +205,8 @@ export function terraceShape(plan: TerraceStudiesPlan, model: SiteParts) {
       if (!simple) part(0, 0.198, 0.15, 0.128, { ...at(-0.029, 0.25), ...blue })
       if (!simple) part(0, 0.294, 0.182, 0.109, { ...at(0.185, 0.236), ...red })
       if (!simple) part(0.766, 0.986, 0.244, 0.268, { ...at(0.171, 0.04), ...clear })
-      if (!simple) part(0.071, 0.759, 0.203, 0.29, { ...at(0.266, -0.121), ...metal })
+      if (!simple)
+        part(0.071, 0.759, 0.203, 0.29, { panel: 'sidePier', ...at(0.266, -0.121), ...metal })
       return
     }
 

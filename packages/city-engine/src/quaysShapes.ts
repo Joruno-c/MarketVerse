@@ -74,7 +74,7 @@ export function quaysShape(plan: QuaysStudiesPlan, model: SiteParts) {
     }
 
     case '2698.HK': {
-      part(0, 1, 0.202, 0.417, { ...at(-0.142, -0.061), ...ivory })
+      part(0, 1, 0.202, 0.417, { panel: 'sideFin', ...at(-0.142, -0.061), ...ivory })
       part(0, 0.811, 0.152, 0.376, { ...at(0.025, -0.07), ...clear })
       part(0, 0.751, 0.095, 0.357, { ...at(0.128, -0.107), ...ivory })
       for (const n of signs)

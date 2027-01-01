@@ -102,7 +102,8 @@ export function sailShape(plan: SailStudiesPlan, model: SiteParts) {
       if (!simple) part(0.598, 0.641, 0.431, 0.03, { ...at(-0.112, 0.264), ...clear })
       if (!simple) part(0.694, 0.741, 0.473, 0.031, { ...at(0.057, 0.308), ...clear })
       if (!simple)
-        for (const n of signs) part(0, 0.975, 0.043, 0.412, { ...at(n * 0.179, -0.045), ...metal })
+        for (const n of signs)
+          part(0, 0.975, 0.043, 0.412, { panel: 'sideBand', ...at(n * 0.179, -0.045), ...metal })
       if (!simple) part(0, 0.125, 0.582, 0.321, { ...at(0, 0.122), ...sand })
       return
     }
@@ -301,7 +302,7 @@ export function sailShape(plan: SailStudiesPlan, model: SiteParts) {
 
     case 'CMI': {
       part(0, 1, 0.489, 0.361, { ...at(-0.064, -0.101), ...lattice, cap: s.garden })
-      part(0, 0.641, 0.171, 0.467, { ...at(0.226, -0.034), ...stone })
+      part(0, 0.641, 0.171, 0.467, { panel: 'sideFrame', ...at(0.226, -0.034), ...stone })
       part(0.483, 0.565, 0.654, 0.099, { ...at(-0.015, 0.222), ...planted })
       part(0.489, 0.575, 0.104, 0.335, { ...at(0.264, 0.098), ...planted })
       part(0.431, 0.487, 0.125, 0.301, { ...at(-0.241, 0.109), ...ivory })
