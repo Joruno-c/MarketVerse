@@ -23,6 +23,7 @@ final class LocalClient extends WebViewClient {
     private final AssetManager assets;
     private final Set<String> pages;
     private final Set<String> routes;
+    private final Endpoints.Directories directories = new Endpoints.Directories();
 
     LocalClient(CityActivity activity) throws IOException {
         owner = activity;
@@ -73,7 +74,8 @@ final class LocalClient extends WebViewClient {
         if (request.isForMainFrame() && !isHome(request.getUrl().toString())) return Feeds.unavailable(403);
         if (name.isEmpty()) name = "index.html";
         if (name.startsWith("__feed/") && !request.isForMainFrame())
-            return Feeds.read(Endpoints.find(routes, name.substring(7), System.currentTimeMillis() / 1000));
+            return Feeds.read(Endpoints.find(routes, name.substring(7),
+                    System.currentTimeMillis() / 1000, directories), directories);
         if (!pages.contains(name)) return Feeds.unavailable(404);
         try {
             return Feeds.response(200, mime(name), null, assets.open("web/" + name));

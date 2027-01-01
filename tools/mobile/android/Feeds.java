@@ -29,19 +29,22 @@ final class Feeds {
         return response(code, "application/json", null, new ByteArrayInputStream(new byte[0]));
     }
 
-    static WebResourceResponse read(Endpoints endpoint) {
+    static WebResourceResponse read(Endpoints endpoint, Endpoints.Directories directories) {
         if (endpoint == null) return unavailable(403);
         if (!outstanding.tryAcquire()) return unavailable(429);
         HttpsURLConnection connection = null;
         try {
+            boolean catalog = endpoint.market != null;
+            long number = catalog ? directories.begin(endpoint.market) : 0;
             URL url = new URL(endpoint.address);
             connection = (HttpsURLConnection) url.openConnection();
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(6000);
-            connection.setReadTimeout(7000);
-            connection.setRequestProperty("Accept", endpoint.mime);
+            connection.setConnectTimeout(catalog ? 10000 : 6000);
+            connection.setReadTimeout(catalog ? 18000 : 7000);
+            connection.setRequestProperty("Accept", "HK".equals(endpoint.market)
+                ? "application/vnd.github.raw+json" : endpoint.mime);
             connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setRequestProperty("User-Agent", "MarketVerse-Android/2");
             long start = System.nanoTime();
@@ -49,17 +52,23 @@ final class Feeds {
             String retry = connection.getHeaderField("Retry-After");
             if (code != 200)
                 return response(code == 429 ? 429 : 503, "application/json", retry, new ByteArrayInputStream(new byte[0]));
-            if (connection.getContentLengthLong() > endpoint.maxBytes) return unavailable(502);
+            long expected = connection.getContentLengthLong();
+            if (expected > endpoint.maxBytes ||
+                (catalog && connection.getHeaderField("Content-Range") != null)) return unavailable(502);
             try (InputStream source = connection.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] block = new byte[8192];
                 int n;
                 while ((n = source.read(block)) != -1) {
-                    if (System.nanoTime() - start > 13000000000L || n > endpoint.maxBytes - out.size())
+                    if (System.nanoTime() - start > (catalog ? 100000000000L : 13000000000L) || n > endpoint.maxBytes - out.size())
                         return unavailable(502);
                     out.write(block, 0, n);
                 }
-                return response(200, endpoint.mime, retry, new ByteArrayInputStream(out.toByteArray()));
+                if (catalog && expected >= 0 && expected != out.size()) return unavailable(502);
+                byte[] body = out.toByteArray();
+                if (catalog && (retry != null || !directories.install(endpoint.market, number,
+                        body, System.currentTimeMillis() / 1000))) return unavailable(502);
+                return response(200, endpoint.mime, retry, new ByteArrayInputStream(body));
             }
         } catch (IOException | RuntimeException ex) {
             return unavailable(503);

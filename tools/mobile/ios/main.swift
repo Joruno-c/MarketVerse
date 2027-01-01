@@ -9,12 +9,49 @@ func route(_ key: String) -> Endpoint? {
 }
 precondition(keys.count > 1500 && keys.contains("stock/usAAPL") &&
     keys.contains("stock/hk00700") && keys.contains("stock/sh600519") && keys.contains("ohlc/BTC"))
+let gate = Directories()
+func counter(_ code: String, _ now: Int64) -> Endpoint? {
+    Endpoint.resolve(code, keys: keys, now: now, directories: gate)
+}
+let index = "counter/usZ9999999"
+precondition(counter(index, tick) == nil)
+let first = gate.begin("US")
+let last = gate.begin("US")
+let nasdaq = "Nasdaq Traded|Symbol|Security Name|Listing Exchange|Market Category|ETF|Round Lot Size|Test Issue|Financial Status|CQS Symbol|NASDAQ Symbol|NextShares\nY|Z9999999|Sample Common Stock|Q|Q|N|100|N|N||Z9999999|N\nY|DEMO-B|Sample Common Stock|Q|Q|N|100|N|N||DEMO-B|N\nY|DJI|Sample Common Stock|Q|Q|N|100|N|N||DJI|N\nY|TSTQ|Sample Common Stock|Q|Q|N|100|Y|N||TSTQ|N\nY|TETF|Sample Common Stock|Q|Q|Y|100|N|N||TETF|N\nY|USTZ|Sample Common Stock|X|Q|N|100|N|N||USTZ|N\nFile Creation Time: 1223202610:00|"
+let us = Directories.codes("US",Data(nasdaq.utf8))
+precondition(!gate.install("US", first, us, tick))
+precondition(gate.install("US", last, us, tick))
+let mainland = #"{"stockList":[{"code":"920999"}]}"#
+let hk = "symbol,name,summary,currency,sector,industry_group,industry,exchange,mic,market,country,state,city,zipcode,website,market_cap,isin,cusip,figi,composite_figi,shareclass_figi,cik,lei,delisted\r\n0111.HK,Sample,\"part \"\"one\"\"\r\n0234.HK,Sample,empty,HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,False\nfooter\",HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,False\r\n81234.HK,Sample,empty,HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,False\r\n0222.HK,Sample,empty,USD,,,,HKG,XHKG,,,,,,,,,,,,,,,False\r\n0333.HK,Sample,empty,HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,True\r\n0444.HK,Sample,empty,HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,False\r\n0444.HK,Sample,empty,HKD,,,,HKG,XHKG,,,,,,,,,,,,,,,True\r\n0555.HK,Sample,description,HKD,,,,NYQ,XHKG,,,,,,,,,,,,,,,False"
+for (market, contents) in [("CN",mainland),("HK",hk)] {
+    let authorization = gate.begin(market)
+    precondition(gate.install(market,authorization,Directories.codes(market,Data(contents.utf8)),tick))
+}
+for allowed in ["usZ9999999","usDEMO.B","hk00111","bj920999"] {
+    let url = counter("counter/"+allowed,tick+1799)?.url.absoluteString
+    precondition(url == "https://api.ashareapi.com/v1/quote?code="+allowed)
+    precondition(route("counter/"+allowed) == nil)
+}
+for other in ["stock/usZ9999999","counter/usDJI","counter/usDEMO-B","counter/usTSTQ","counter/usTETF","counter/usUSTZ","counter/hk00222","counter/hk00234","counter/hk00333","counter/hk00444","counter/hk00555","counter/usOTHER",
+              "counter/usZ9999999&key=1","counter/usZ9999999/usAAPL","counter/hk81234",
+              "stocks/usZ9999999/usAAPL","counter/sh920999","counter/usZ9999999\n","catalog/XX"] {
+    precondition(counter(other,tick) == nil)
+}
+precondition(counter(index,tick+1800) == nil)
+precondition(counter("counter/hk00111",tick-1) == nil)
+precondition(counter("counter/hk00111",tick) == nil)
+precondition(Directories.codes("US",Data([255])).isEmpty)
 var accepted = 0
 var denied = 0
 for key in keys {
     let value = key.hasPrefix("ohlc/") ? key + "/5/1799998800" : key
     let item = route(value)!
-    precondition(item.url.scheme == "https" && item.limit <= 524288)
+    precondition(item.url.scheme == "https")
+    if key.hasPrefix("catalog/") {
+        precondition(item.limit <= 8388608 && item.market == String(key.dropFirst(8)))
+    } else {
+        precondition(item.limit <= 524288 && item.market == nil)
+    }
     if key.hasPrefix("stock/") {
         let code = String(key.dropFirst(6))
         precondition(item.url.absoluteString == "https://api.ashareapi.com/v1/quote?code=" + code)

@@ -9,6 +9,7 @@ final class Resources: NSObject, WKURLSchemeHandler {
     let folder: URL
     let files: Set<String>
     let routes: Set<String>
+    private let directories = Directories()
     private var active = [ObjectIdentifier: FeedTransfer]()
 
     override init() {
@@ -69,11 +70,11 @@ final class Resources: NSObject, WKURLSchemeHandler {
         if name.isEmpty { name = "index.html" }
         if name.hasPrefix("__feed/") {
             guard let endpoint = Endpoint.resolve(String(name.dropFirst(7)), keys: routes,
-                                                  now: Int64(Date().timeIntervalSince1970))
+                                                  now: Int64(Date().timeIntervalSince1970), directories: directories)
                 else { reply(item, 403); return }
             guard active.count < 4 else { reply(item, 429); return }
             let key = ObjectIdentifier(item as AnyObject)
-            let transfer = FeedTransfer(endpoint) { [weak self] code, bytes, retry in
+            let transfer = FeedTransfer(endpoint, directories: directories) { [weak self] code, bytes, retry in
                 guard let self, self.active.removeValue(forKey: key) != nil else { return }
                 self.reply(item, code, endpoint.mime, bytes, retry: retry)
             }
@@ -98,13 +99,18 @@ final class Resources: NSObject, WKURLSchemeHandler {
 // the scheme task after WebKit stops it. Check the bound before accumulating data.
 private final class FeedTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let endpoint: Endpoint
+    private let directories: Directories
+    private let generation: Int?
+    private var expectedLength: Int64 = -1
     private var session: URLSession?
     private var buffer = Data()
     private var retry: String?
     private var done: ((Int, Data, String?) -> Void)?
 
-    init(_ value: Endpoint, done: @escaping (Int, Data, String?) -> Void) {
+    init(_ value: Endpoint, directories: Directories, done: @escaping (Int, Data, String?) -> Void) {
         endpoint = value
+        self.directories = directories
+        self.generation = value.market.map { directories.begin($0) }
         self.done = done
         super.init()
     }
@@ -116,14 +122,15 @@ private final class FeedTransfer: NSObject, URLSessionDataDelegate, @unchecked S
         config.urlCredentialStorage = nil
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 8
-        config.timeoutIntervalForResource = 13
+        config.timeoutIntervalForRequest = endpoint.market == nil ? 8 : 18
+        config.timeoutIntervalForResource = endpoint.market == nil ? 13 : 100
         config.waitsForConnectivity = false
         let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         self.session = session
         var request = URLRequest(url: endpoint.url)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        request.setValue(endpoint.mime, forHTTPHeaderField: "Accept")
+        let accept = endpoint.market == "HK" ? "application/vnd.github.raw+json" : endpoint.mime
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue("MarketVerse-iOS/2", forHTTPHeaderField: "User-Agent")
         session.dataTask(with: request).resume()
     }
@@ -155,6 +162,14 @@ private final class FeedTransfer: NSObject, URLSessionDataDelegate, @unchecked S
             finish(http?.statusCode == 429 ? 429 : 503)
             return
         }
+        if endpoint.market != nil {
+            guard retry == nil, http?.value(forHTTPHeaderField: "Content-Range") == nil else {
+                completionHandler(.cancel)
+                finish(502)
+                return
+            }
+            expectedLength = response.expectedContentLength
+        }
         completionHandler(.allow)
     }
 
@@ -165,6 +180,18 @@ private final class FeedTransfer: NSObject, URLSessionDataDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if done != nil { finish(error == nil ? 200 : 503) }
+        guard done != nil else { return }
+        guard error == nil else { finish(503); return }
+        guard let market = endpoint.market, let generation else { finish(200); return }
+        guard expectedLength < 0 || expectedLength == Int64(buffer.count) else { finish(502); return }
+        let data = buffer
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let rows = Directories.codes(market, data)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.done != nil else { return }
+                let ready = self.directories.install(market, generation, rows, Int64(Date().timeIntervalSince1970))
+                self.finish(ready ? 200 : 502)
+            }
+        }
     }
 }
