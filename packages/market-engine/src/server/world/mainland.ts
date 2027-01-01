@@ -8,66 +8,16 @@ import { worldJson, record, safeLabel } from './usTransport'
 import type { WorldOptions } from './types'
 import type { MainlandPrevious } from './mainlandPrevious'
 import type { ShanghaiXd } from './mainlandXd'
-export type Venue = 'sh' | 'sz' | 'bj'
-const exchanges = { sh: 'SSE', sz: 'SZSE', bj: 'BSE' }
+import {
+  cnDirectoryRows,
+  cnDirectoryRow,
+  exchanges,
+  mainlandAsset,
+  type Venue,
+} from './mainlandRows'
+export { mainlandAsset, type Venue } from './mainlandRows'
 export const mainlandFeed = 'https://yunhq.sse.com.cn:32042/v1/'
 const directory = 'https://www.cninfo.com.cn/new/data/szse_stock.json'
-const units = { sh: /^(60|68)/, sz: /^(00|30)/, bj: /^92/ }
-
-export function mainlandAsset(
-  venue: Venue,
-  code: string,
-  name: string,
-  fund = false,
-): WorldItem | undefined {
-  if (!/^\d{6}$/.test(code) || !name?.trim() || name.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name))
-    return
-  if (!fund && !units[venue].test(code)) return
-  if (fund && (venue === 'bj' || !(venue === 'sh' ? /^5/ : /^1[568]/).test(code))) return
-  const exchange = exchanges[venue]
-  const suffix = venue.toUpperCase()
-  const symbol = code + '.' + suffix
-  const category = fund
-    ? /^(508|18)/.test(code)
-      ? 'REIT'
-      : /^(?:5[123568]|15[89])/.test(code)
-        ? 'ETF'
-        : /^(501|502|16)/.test(code)
-          ? 'LOF'
-          : '场内基金'
-    : '股票'
-  const board = fund
-    ? '场内基金'
-    : venue === 'bj'
-      ? '北交所'
-      : code.startsWith('68')
-        ? '科创板'
-        : code.startsWith('30')
-          ? '创业板'
-          : venue === 'sh'
-            ? '沪市主板'
-            : '深市主板'
-  const kind = category === '股票' ? 'stock' : category === 'ETF' ? 'etf' : 'security'
-  return {
-    id: [exchange, kind, symbol, 'CNY'].join(':'),
-    name: name.trim(),
-    kind,
-    market: 'CN',
-    currency: 'CNY',
-    symbol,
-    category,
-    exchange,
-    board,
-    sector: fund
-      ? category === 'REIT'
-        ? '房地产'
-        : category === 'ETF'
-          ? '指数基金'
-          : '场内基金'
-      : '待分类',
-    ref: (venue === 'sh' ? '1.' : '0.') + code,
-  }
-}
 
 function time(day: unknown, clock: unknown, now: number) {
   const date = String(day).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')
@@ -641,23 +591,11 @@ export async function mainlandReits(venue: 'sh' | 'sz', o: WorldOptions) {
 /** A fallback code list, not proof that a security still trades. */
 export async function cnInfo(o: WorldOptions, include: Venue[] = ['bj']) {
   const data = await worldJson(o, new URL(directory), { maxBytes: 5 * 1024 * 1024, pace: 1000 })
-  if (!record(data) || !Array.isArray(data.stockList) || data.stockList.length > 30000)
-    throw new ProviderError('offline')
-  const { stockList } = data
+  const stockList = cnDirectoryRows(data)
   const items = new Map<string, WorldItem>(),
     seen = new Set<string>()
   for (const row of stockList) {
-    if (
-      !row ||
-      (row.category !== 'A股' && row.category !== 'CDR') ||
-      typeof row.code !== 'string' ||
-      typeof row.zwjc !== 'string' ||
-      /退$|^退市/.test(row.zwjc.trim())
-    )
-      continue
-    const venue = include.find((k) => units[k].test(row.code))
-    if (!venue) continue
-    const item = mainlandAsset(venue, row.code, row.zwjc)
+    const item = cnDirectoryRow(row, include)
     if (!item) continue
     if (seen.has(row.code)) {
       items.delete(row.code)
