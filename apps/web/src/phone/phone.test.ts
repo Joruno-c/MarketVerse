@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stockQueryCode, referenceSymbols, referenceCode } from '@marketverse/market-engine/public'
 import { quoteFor } from '@marketverse/market-engine'
-import { type StockSnapshot } from '@marketverse/shared'
+import { classified, type StockSnapshot } from '@marketverse/shared'
 import {
   cachedHistory,
   historyPath,
@@ -274,6 +274,9 @@ describe('手机公开行情', () => {
       const board = client.board(market, 0, at)
       expect(board.count).toBeGreaterThanOrEqual(500)
       expect(board.count).toBe(board.items.length)
+      const expected = Array.from(phoneListings.values()).filter((i) => i.market === market)
+      expect(board.items.map((i) => i.id)).toEqual(expected.map((i) => i.id))
+      expect(board.classified).toBe(expected.filter(classified).length)
       expect(board.partial).toBe(true)
       expect(board.priced).toBe(0)
       expect(
@@ -328,6 +331,56 @@ describe('手机公开行情', () => {
     const gone = client.board(market, next.cursor, at + 900000)
     expect(gone.reset).toBe(true)
     expect(gone.priced).toBe(0)
+  })
+
+  it('刷新未变的目录不重扫全市场。跨市场各自计价、到期，各会话的报价和结果行独立', async () => {
+    const client = new PhoneQuotes()
+    const signal = new AbortController().signal
+    await client.stock('US', apple, signal)
+    vi.setSystemTime(at + 30000)
+    await client.stock('HK', tencent, signal)
+    const first = client.board('US', 0, at + 30000)
+    const other = client.board('HK', 0, at + 30000)
+    expect(first.items.filter((q) => q.quote).map((q) => q.id)).toEqual([apple])
+    expect(other.items.filter((q) => q.quote).map((q) => q.id)).toEqual([tencent])
+    const copies = new PhoneQuotes().board('US', 0, at + 30000)
+    expect(copies.priced).toBe(0)
+    expect(copies.items[0]).not.toBe(first.items[0])
+    const scan = vi.spyOn(phoneListings, 'values')
+    try {
+      for (const prev of [first, other]) {
+        const m = prev === first ? 'US' : 'HK'
+        expect(client.board(m, prev.cursor, at + 899999)).toMatchObject({
+          count: prev.count,
+          classified: prev.classified,
+          priced: 1,
+          reset: false,
+          cursor: prev.cursor,
+          items: [],
+        })
+      }
+      expect(client.board('CN', 1, at + 899999)).toMatchObject({
+        priced: 0,
+        reset: false,
+        items: [],
+      })
+      expect(client.board('US', first.cursor, at + 900000)).toMatchObject({
+        reset: true,
+        priced: 0,
+      })
+      expect(client.board('HK', other.cursor, at + 900000)).toMatchObject({
+        reset: false,
+        priced: 1,
+      })
+      expect(client.board('HK', other.cursor, at + 930000)).toMatchObject({
+        reset: true,
+        priced: 0,
+      })
+      expect(scan).not.toHaveBeenCalled()
+    } finally {
+      scan.mockRestore()
+    }
+    expect(http).toHaveBeenCalledTimes(2)
   })
 
   it('未收盘不进入 K 线，收盘后立即从目录撤下旧的盘中参考', async () => {

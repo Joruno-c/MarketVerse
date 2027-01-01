@@ -1361,6 +1361,12 @@ async function unverifiedClose() {
   await venue(0)
   await ask('MSFT')
   await expect(table).toContainText('日线有缺口')
+  const comparison = table.getByTestId('table-trace')
+  await expect(comparison).toContainText('历史收盘比较')
+  await expect(comparison.getByRole('img')).toHaveAccessibleName(
+    /MSFT · 2 个连续收盘点，2026-12-15 至 2026-12-16/,
+  )
+  await expect(comparison.locator('polyline')).toHaveAttribute('points', /^[^ ]+ [^ ]+$/)
   await quoted('MSFT').click()
   const summary = page.getByTestId('phone-snapshot')
   await expect(summary).toContainText('盘中参考')
@@ -1412,7 +1418,10 @@ async function unverifiedClose() {
 }
 
 async function single(width, height, index, symbol, route, currency) {
-  const { page, panel, city, button, venue, ask, quoted, calls, back } = await open(width, height)
+  const { page, table, panel, city, button, venue, ask, quoted, calls, back } = await open(
+    width,
+    height,
+  )
   const filters = button('行业、涨跌与楼高')
   await filters.click()
   await expect(filters).toHaveAttribute('aria-expanded', 'true')
@@ -1420,6 +1429,13 @@ async function single(width, height, index, symbol, route, currency) {
   await page.getByTestId('live').click()
   await venue(index)
   await ask(symbol)
+  const preview = table.getByTestId('table-trace')
+  await expect(preview.getByRole('img')).toHaveAccessibleName(
+    new RegExp('14 个连续收盘点，2026-12-01 至 2026-12-18'),
+  )
+  await expect(preview).toContainText('+0.46%')
+  await expect(preview).toContainText('复权口径未列')
+  assert(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   await quoted(symbol).click()
   await expect(city).toHaveAttribute('data-count', '1')
   const summary = page.getByTestId('phone-snapshot')
@@ -1628,6 +1644,74 @@ async function manualGroup() {
   await page.close()
   log('手机手动多股询价、返回、两楼更新、单次请求验证通过')
 }
+async function phoneSearchRecovery() {
+  const { page, table, calls, venue } = await open(320, 568)
+  await page.getByTestId('live').click()
+  await venue(0)
+  const field = table.getByLabel('搜索全部股票')
+  const state = table.getByRole('group', { name: '报价状态' })
+  const hint = table.locator('.stk-empty')
+  await field.fill('AAPL')
+  await expect(table.getByLabel('查询报价 AAPL')).toBeVisible()
+  await state.getByRole('button', { name: '有报价' }).click()
+  await expect(hint).toContainText('隐藏了 1 只')
+  const reset = hint.getByRole('button', { name: '保留搜索词，清除筛选' })
+  await reset.click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('AAPL')
+  await expect(table.getByLabel('查询报价 AAPL')).toBeVisible()
+  await table.getByLabel('股票行业').selectOption({ index: 1 })
+  if (!(await hint.count())) await table.getByLabel('股票行业').selectOption({ index: 2 })
+  await reset.click()
+  await expect(table.getByLabel('股票行业')).toHaveValue('')
+  await expect(field).toHaveValue('AAPL')
+  await field.fill('X-NOT-IN-THE-PHONE-LIST')
+  await expect(hint).toContainText(/美股精选的 \d+ 只股票/)
+  await expect(hint).not.toContainText(/退市|网关|转板|更名/)
+  await hint.getByRole('button', { name: '修改搜索词' }).click()
+  await expect(field).toBeFocused()
+  assert(
+    await field.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
+  )
+  await field.fill('NEM')
+  await expect(table.getByLabel('查询报价 NEM')).toBeVisible()
+  await state.getByRole('button', { name: '自选' }).click()
+  await expect(hint).toContainText('隐藏了 1 只')
+  await expect(table.getByText('NEM · 只读挂牌')).toHaveCount(0)
+  await reset.click()
+  await venue(1)
+  await field.fill('TSM')
+  await expect(table.getByText('TSM · 只读挂牌')).toHaveCount(0)
+  await field.fill('hk00700')
+  await expect(table.getByLabel('查询报价 0700.HK')).toBeVisible()
+  await venue(0)
+  await field.fill('pbr-a')
+  await expect(table.getByRole('button', { name: '在图鉴查看 PBR.A' })).toBeVisible()
+  await field.fill('TSM')
+  const go = table.getByRole('button', { name: '在图鉴查看 TSM' })
+  await expect(go).toBeVisible()
+  assert(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await go.click()
+  await expect(page.getByTestId('landmark-detail')).toContainText('TSM')
+  const card = page.getByTestId('reference-quote')
+  await expect(card.getByRole('button')).toContainText('TSM · 美元')
+  assert.deepEqual(
+    calls.filter((c) => c.startsWith('stock')),
+    [],
+  )
+  await card.getByRole('button').click()
+  await expect(card).toContainText('108.62')
+  await page.getByTitle('返回市场', { exact: true }).click()
+  await expect(field).toHaveValue('TSM')
+  await expect(go).toBeVisible()
+  assert.deepEqual(
+    calls.filter((c) => c.startsWith('stock')),
+    ['stock/usTSM'],
+  )
+  await page.close()
+  log('手机精选目录缺项、保留搜索词清筛选和按代码进入只读图鉴及返回通过')
+}
+
 async function watchSelection() {
   const { page, button, table, venue, calls, back, quoted } = await open(320, 670)
   await page.getByTestId('live').click()
@@ -1758,6 +1842,7 @@ try {
   await unverifiedClose()
   await guidedGroup()
   await manualGroup()
+  await phoneSearchRecovery()
   await watchSelection()
   await compare()
   await throttle()

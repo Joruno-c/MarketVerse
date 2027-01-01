@@ -27,6 +27,20 @@ import { limitDelay, nativeGet, publicRequest, StockBudget } from './requests'
 
 type Venue = 'US' | 'CN' | 'HK'
 const region = (value: string): value is Venue => value === 'US' || value === 'CN' || value === 'HK'
+// The immutable identity list is shared by every phone session. Build the
+// three small indexes once. Quotes and their expiry remain per session.
+function splitDirectory() {
+  const index = () => ({ listing: [] as Instrument[], classifiedCount: 0 })
+  const entries = { US: index(), HK: index(), CN: index() }
+  for (const item of phoneListings.values()) {
+    if (!region(item.market)) continue
+    const entry = entries[item.market]
+    entry.listing.push(item)
+    if (classified(item)) entry.classifiedCount++
+  }
+  return entries
+}
+const directory = splitDirectory()
 const minute = 60000
 const unsupported = () => new ProviderError('unsupported')
 const offline = () => new ProviderError('offline')
@@ -59,6 +73,8 @@ export class PhoneQuotes {
   }
 
   private prune(m: Venue, now: number) {
+    if (!this.cache.size) return 0
+    let priced = 0
     const session = expectedStockSession(m, now)
     for (const [id, { value, at }] of this.cache) {
       if (phoneListings.get(id)?.market !== m) continue
@@ -71,13 +87,14 @@ export class PhoneQuotes {
       ) {
         this.cache.delete(id)
         this.versions[m]++
-      }
+      } else priced++
     }
+    return priced
   }
 
   board(market: Venue, since: number, now: number): WorldBatch {
-    this.prune(market, now)
-    const listing = [...phoneListings.values()].filter((i) => i.market === market)
+    const priced = this.prune(market, now)
+    const { listing, classifiedCount } = directory[market]
     const cursor = this.versions[market],
       reset = since !== cursor
     const asOf = market === 'US' ? '2026-12-15' : '2026-12-16'
@@ -90,8 +107,8 @@ export class PhoneQuotes {
       loading: false,
       partial: true,
       count: listing.length,
-      classified: listing.filter(classified).length,
-      priced: listing.filter((i) => this.cache.has(i.id)).length,
+      classified: classifiedCount,
+      priced,
       canRefresh: false,
       canHistory: true,
       notes: ['手机目录取自市值街区和内置公司。点查报价后读取公开日线。'],

@@ -2,7 +2,7 @@ import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import type { GuideSearch } from '../guideQuote'
 import type { LandmarkPoint, TablePoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
-import { QuoteRow } from '../phone/QuoteRow'
+import { QuoteRow, TableTrace } from '../phone/QuoteRow'
 import { useLayoutEffect, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
@@ -21,7 +21,7 @@ import { type PanelState, stockSnapshot, personalSnapshot, supplementStocks, lat
 import { stockGap, type StockBook } from './stockBook'
 import { byFacet, priorPrint, stockFacets } from './stockSources'
 import { StockStream } from './StockStream'
-import { searchedLandmark } from './landmarkRank'
+import { referenceLandmark, searchedLandmark } from './landmarkRank'
 import { GroupPicker } from './GroupPicker'
 import MarketClocks, { ClockBadge } from '../MarketClocks'
 import './stockTable.css'
@@ -125,9 +125,16 @@ export default function StockTable({
     if (!loading && totalReady && !active && facet) setFacet('')
   }, [active, facet, loading, totalReady])
   const results = useMemo(() => byFacet(matching, active), [matching, active])
+  const reference = useMemo(
+    () =>
+      phoneBuild && !fromTower && !loading && totalReady
+        ? referenceLandmark(market, query, book.directory.listings)
+        : undefined,
+    [market, query, fromTower, loading, totalReady, book.directory],
+  )
   const destination = useMemo(
-    () => (lookup ? undefined : searchedLandmark(query, results)),
-    [lookup, query, results],
+    () => (lookup || reference ? undefined : searchedLandmark(query, results)),
+    [lookup, reference, query, results],
   )
   const pages = Math.max(1, Math.ceil(results.length / pageSize))
   const page = Math.min(pages - 1, at)
@@ -139,6 +146,38 @@ export default function StockTable({
     go(to)
     if (scroll.current) scroll.current.scrollTop = 0
   }
+  // Only examine the broader directory for an empty, filtered view. Don't
+  // rerun a second full search on every quote tick or change the input text.
+  const input = useRef<HTMLInputElement>(null)
+  const hiddenCount = useMemo(() => {
+    if (
+      loading ||
+      !totalReady ||
+      results.length ||
+      reference ||
+      (scope === '全部' && !sector && !active)
+    )
+      return 0
+    return stockSearch(book.directory, {
+      query,
+      fromTower,
+      order: 'stable',
+      sector: '',
+      scope: '全部',
+      stars: [],
+    })(book).length
+  }, [
+    loading,
+    totalReady,
+    results.length,
+    reference,
+    scope,
+    sector,
+    active,
+    book,
+    query,
+    fromTower,
+  ])
   const scroll = useRef<HTMLDivElement>(null)
   const restored = useRef(!initialPoint)
   useLayoutEffect(() => {
@@ -372,6 +411,7 @@ export default function StockTable({
         <label>
           <Search size={15} />
           <input
+            ref={input}
             type="search"
             autoComplete="off"
             aria-label="搜索全部股票"
@@ -570,6 +610,16 @@ export default function StockTable({
         </p>
       )}
       <div className="stk-scroll" ref={scroll}>
+        {reference && (
+          <div className="stk-help">
+            <strong>{reference.symbol} · 只读挂牌</strong>
+            <span>可在建筑图鉴核对美元日线，不计入持仓或股票报价覆盖率。</span>
+            <button type="button" onClick={() => landmarks(reference.id)}>
+              在图鉴查看 {reference.symbol}
+            </button>
+            {visible.length > 0 && <small>下方是其他匹配的股票</small>}
+          </div>
+        )}
         {phoneBuild ? (
           visible.map((item) => (
             <QuoteRow
@@ -665,6 +715,7 @@ export default function StockTable({
                                     ? '实时'
                                     : '延迟')}
                           </small>
+                          {target && daily && <TableTrace quote={target} compact />}
                         </>
                       ) : (
                         <>
@@ -710,16 +761,53 @@ export default function StockTable({
             </tbody>
           </table>
         )}
-        {!visible.length && (
-          <p className="stk-empty">
-            {loading
-              ? '正在核对挂牌名单和报价…'
-              : fromTower && total && !book.directory.listings.has(fromTower)
-                ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
-                : total
-                  ? '没有符合条件的股票'
-                  : '未读到股票名单，请检查本机网关或重试。'}
-          </p>
+        {!visible.length && !reference && (
+          <div className="stk-empty stk-help">
+            <span role="status">
+              {loading
+                ? '正在核对挂牌名单和报价…'
+                : !total
+                  ? phoneBuild
+                    ? '手机精选目录未载入，请重新读取目录。'
+                    : '未读到股票名单，请检查本机网关或重试。'
+                  : hiddenCount
+                    ? '当前筛选隐藏了 ' + hiddenCount + ' 只匹配的股票。'
+                    : phoneBuild
+                      ? '在' +
+                        venue[market] +
+                        '精选的 ' +
+                        total +
+                        ' 只股票中未找到匹配项。请核对市场或代码，完整目录可在桌面版查看。'
+                      : fromTower && !book.directory.listings.has(fromTower)
+                        ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
+                        : '没有符合条件的股票'}
+            </span>
+            {!loading && hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  filter('全部')
+                  group('')
+                  setFacet('')
+                  jump()
+                  input.current?.focus({ preventScroll: true })
+                }}
+              >
+                {query.trim() ? '保留搜索词，清除筛选' : '清除筛选'}
+              </button>
+            )}
+            {!loading && total > 0 && !hiddenCount && query.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  input.current?.focus()
+                  input.current?.select()
+                }}
+              >
+                修改搜索词
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div className="stk-line stk-bottom">

@@ -1,58 +1,93 @@
+import { useMemo } from 'react'
+import { tableTrace } from './closingTrace'
 import { ChevronRight, RefreshCw, Star } from 'lucide-react'
 import type { Quote, RealPoint, WorldItem } from '@marketverse/shared'
 import { BrandMark } from '../Controls'
-import { cachedHistory, historyPath, stockHistoryStatus } from '../ChartData'
-import { compact } from '../state'
+import { cachedHistory, historyPath, stockHistoryStatus, stockDaySource } from '../ChartData'
+import { compact, pct } from '../state'
 import './quoteRow.css'
 
-function Trend({ points, quote }: { points: RealPoint[]; quote: Quote }) {
-  const historyOnly = quote.source.includes('盘中')
+const day = (time: number) => new Date(time * 1000).toISOString().slice(0, 10)
+function Trend({
+  points,
+  quote,
+  compact = false,
+}: {
+  points: RealPoint[]
+  quote: Quote
+  compact?: boolean
+}) {
   const status = stockHistoryStatus(quote.market, quote, points)
-  const values = points.map((p) => p.value)
-  const top = Math.max(...values),
-    bottom = Math.min(...values)
-  const last = values.at(-1)!,
-    before = values.at(-2)!
-  const diff = ((last - before) / before) * 100
-  const span = points.map((p) => new Date(p.time * 1000).toISOString().slice(5, 10))
-  const y = (v: number) => (top === bottom ? 17 : 3 + ((top - v) / (top - bottom)) * 28)
+  const line = useMemo(() => tableTrace(quote, points), [quote, points])
+  if (!line) return status?.separated ? <span className="stk-trail-gap">收盘记录不连续</span> : null
+  const gap = !!status || line.trimmed
+  const title = line.partial ? '历史收盘比较' : '收盘比较'
+  const move = pct(line.relative)
+  const range = day(line.previous.time).slice(5) + ' 至 ' + day(line.last.time).slice(5)
+  const hint = (gap ? '日线有缺口 · ' : '') + '复权口径未列'
+  const label =
+    quote.symbol +
+    ' · ' +
+    line.count +
+    ' 个连续收盘点，' +
+    day(line.first.time) +
+    ' 至 ' +
+    day(line.last.time) +
+    '。' +
+    title +
+    '，' +
+    range +
+    '，' +
+    line.previous.value +
+    ' → ' +
+    line.last.value +
+    ' ' +
+    quote.currency +
+    '，' +
+    move +
+    '。' +
+    hint
   return (
-    <div className="phone-trend">
-      <svg
-        viewBox="0 0 100 34"
-        role="img"
-        aria-label={span[0] + ' 至 ' + span.at(-1) + '，' + points.length + ' 个收盘点'}
-      >
-        <path d="M2 29 H98" stroke="#395774" strokeDasharray="3 5" />
+    <span className={compact ? 'stk-trail' : 'phone-trend'} title={label} data-testid="table-trace">
+      <svg viewBox="0 0 82 20" role="img" aria-label={label}>
+        <line
+          x1={2}
+          y1={line.baseline}
+          x2={78}
+          y2={line.baseline}
+          stroke="currentColor"
+          strokeDasharray="2 3"
+          opacity=".4"
+        />
         <polyline
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="1.5"
+          strokeLinecap="round"
           strokeLinejoin="round"
-          points={values
-            .map((v, i) => [2 + (i / (values.length - 1)) * 96, y(v)].join(','))
-            .join(' ')}
+          points={line.points}
+          vectorEffect="non-scaling-stroke"
         />
-        <circle cx="98" cy={y(last)} r="2.1" fill="currentColor" />
+        <circle cx={78} cy={line.endpoint} r={1.9} fill="currentColor" />
       </svg>
-      <span>
-        {status?.separated ? (
-          '收盘记录不连续'
-        ) : (
-          <>
-            {historyOnly ? '历史收盘比较' : '收盘比较'}{' '}
-            <b>
-              {diff > 0 ? '+' : ''}
-              {diff.toFixed(2)}%
-            </b>
-          </>
-        )}
+      <span aria-hidden>
+        {title} <b>{move}</b>
         <small>
-          {span.at(-2)} 至 {span.at(-1)} · {status ? '日线有缺口' : '复权口径未列'}
+          {range} · {compact && !gap ? '复权未列' : hint}
         </small>
       </span>
-    </div>
+    </span>
   )
+}
+
+// Both layouts use the exact quote's cached response. The comparison is
+// explanatory only. It never fills an exchange change or enters rankings.
+export function TableTrace({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
+  if (!stockDaySource(quote.source)) return null
+  const points = cachedHistory(historyPath(quote, '1Y'))
+  return points && points.length > 1 ? (
+    <Trend points={points} quote={quote} compact={compact} />
+  ) : null
 }
 
 type Props = {
@@ -79,7 +114,6 @@ export function QuoteRow({
   format,
 }: Props) {
   if (item.kind !== 'stock') return null
-  const points = quote && cachedHistory(historyPath(quote, '1Y'))
   const working = busy === item.id
   return (
     <article className="phone-stock" data-selected={selected && !!quote}>
@@ -130,7 +164,7 @@ export function QuoteRow({
       </div>
       {quote && (
         <>
-          {points && points.length > 1 && <Trend points={points} quote={quote} />}
+          <TableTrace quote={quote} />
           <div className="phone-date">
             <span>
               {quote.timestamp.slice(0, 10)} ·{' '}

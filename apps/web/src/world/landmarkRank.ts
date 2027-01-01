@@ -1,4 +1,5 @@
 import { topCompanies } from '@marketverse/city-engine/rankings'
+import { referenceCode } from '@marketverse/market-engine'
 import type { AssetKind, Market, WorldItem } from '@marketverse/shared'
 
 type Venue = Exclude<Market, 'CRYPTO'>
@@ -51,6 +52,34 @@ export function rankLanding(id: string | undefined, market: Market) {
   const rank = companies ? item.companyRank! : item.rank
   if (rank < 1 || rank > 500) return
   return { id, rank, companies, page: Math.floor((rank - 1) / slots), size: slots }
+}
+
+// A read-only snapshot can be opened by its literal code only. An existing
+// stock in the unfiltered phone directory (e.g. NEM) always has priority,
+// even if the current price or sector filter is hiding it.
+export function referenceLandmark(
+  market: Market,
+  query: string,
+  listings: { has(id: string): boolean },
+) {
+  if (market !== 'US') return
+  const symbol = query
+    .normalize('NFKC')
+    .trim()
+    .toUpperCase()
+    .replace(/^([A-Z]{1,5})-([AB])$/, '$1.$2')
+  if (!/^[A-Z]{1,5}(?:\.[AB])?$/.test(symbol)) return
+  const id = 'NYSE:security:' + symbol + ':USD'
+  if (referenceCode(id) !== 'us' + symbol || listings.has('NYSE:stock:' + symbol + ':USD')) return
+  const entry = lookup(id)
+  if (
+    entry?.kind === 'security' &&
+    entry.symbol === symbol &&
+    entry.exchange === 'NYSE' &&
+    entry.currency === 'USD' &&
+    rankLanding(id, market)
+  )
+    return entry
 }
 
 // Use the actual filtered order. A rank is a label, not a page offset

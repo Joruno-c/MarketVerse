@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closingTrace } from './closingTrace'
+import { closingTrace, tableTrace } from './closingTrace'
 
 const point = (date: string, value: number) => ({
   time: Date.parse(date + 'T00:00:00Z') / 1000,
@@ -70,6 +70,36 @@ describe('报价与日线小图', () => {
         unknown,
       ),
     ).toBeUndefined()
+  })
+  it('行情表从最近一次交易日缺口截断，在 2 到 4 个连续收盘点时仍能比较，不假装有整周数据', () => {
+    const prior = hk.slice(0, 2)
+    const suffix = hk.slice(-3)
+    const segment = tableTrace(close, [...prior, ...suffix])!
+    expect(segment.count).toBe(3)
+    expect(segment.first).toBe(hk[4])
+    expect(segment.trimmed).toBe(true)
+    expect(segment.previous).toBe(hk[5])
+    expect(segment.relative).toBeCloseTo((100 * (105 - 107)) / 107)
+    expect(segment.partial).toBe(false)
+    expect(tableTrace(close, hk.slice(-2))?.count).toBe(2)
+    expect(tableTrace(close, [hk[4], hk[6]])).toBeUndefined()
+    expect(tableTrace({ ...close, price: 106 }, hk)).toBeUndefined()
+    expect(tableTrace(demo, hk)).toBeUndefined()
+  })
+  it('盘中行只画以前的收盘，不把当日参考当收盘，略过周末、休市日，拒绝未知日期', () => {
+    const live = { ...close, source: 'AShareAPI · 盘中日线（仅日期）', price: 180 }
+    const result = tableTrace(live, hk.slice(0, -1))!
+    expect(result.partial).toBe(true)
+    expect(result.last).toBe(hk[5])
+    expect(result.relative).toBeCloseTo(((107 - 111) / 111) * 100)
+    expect(tableTrace({ ...live, price: 50 }, hk.slice(0, -1))).toEqual(result)
+    expect(tableTrace(live, hk)).toBeUndefined()
+    expect(
+      tableTrace({ ...live, timestamp: '2026-12-25T00:00:00Z' }, hk.slice(0, 3)),
+    ).toBeUndefined()
+    expect(tableTrace({ ...live, timestamp: '2098-12-25T00:00:00Z' }, hk)).toBeUndefined()
+    expect(tableTrace({ ...live, worldQuote: undefined }, hk.slice(0, 4))).toBeUndefined()
+    expect(tableTrace({ ...live, source: 'Finnhub' }, hk.slice(0, -1))).toBeUndefined()
   })
   it('只取最后二十点，平价保持水平，不夸大微小变化，不改输入', () => {
     const daily = Array.from({ length: 80 }, (_, i) => ({

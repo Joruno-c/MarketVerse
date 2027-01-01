@@ -40,7 +40,7 @@ function instruments() {
   return entries
 }
 
-export const phoneListings = instruments()
+export const phoneListings: ReadonlyMap<string, Instrument> = instruments()
 export const phonePairs = new Map(
   quotes.filter((q) => q.market === 'CRYPTO').map((q) => [q.symbol, q]),
 )

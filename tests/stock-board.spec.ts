@@ -53,6 +53,14 @@ async function intercept(page: Page) {
     if (url.pathname.endsWith('/stock'))
       return send({
         day: '2026-12-11',
+        history: {
+          daily: true,
+          source: 'AShareAPI · 日线（复权口径未列）',
+          points: [7, 2, 1, 0].map((offset, i) => ({
+            time: Date.parse(stamp) / 1000 - offset * 86400,
+            value: [15, 40, 32, 32.5][i],
+          })),
+        },
         quote: {
           id: url.searchParams.get('ids'),
           price: 32.5,
@@ -104,7 +112,16 @@ test('全市场按挂牌柜台计数，逐只核查缺价后更新统计和筛�
   expect(calls.filter((c) => c.endsWith('/stock'))).toHaveLength(1)
   await panel.getByRole('button', { name: '全部', exact: true }).click()
   await expect(panel.locator('tbody tr')).toHaveCount(50)
-  await expect(panel.locator('tbody tr').filter({ hasText: 'MV02' })).toContainText('AShareAPI')
+  const row = panel.locator('tbody tr').filter({ hasText: 'MV02' })
+  await expect(row).toContainText('AShareAPI')
+  const trace = row.getByTestId('table-trace')
+  await expect(trace.getByRole('img')).toHaveAccessibleName(
+    /MV02 · 3 个连续收盘点，2026-12-09 至 2026-12-11/,
+  )
+  await expect(trace).toContainText('日线有缺口')
+  await expect(trace).toContainText('+1.56%')
+  await expect(row.locator('td').nth(1)).toHaveText('—')
+  expect(calls.filter((c) => c.endsWith('/history'))).toHaveLength(0)
 })
 
 test('跨页选股联动建筑、专业图表和可复核日线，切回模拟时恢复有效选股', async ({ page }) => {

@@ -184,6 +184,33 @@
   display: inline;
   margin-left: 6px;
 }
+.stk-trail,
+.phone-stock .phone-trend {
+  display: flex;
+  align-items: center;
+}
+.stk-trail {
+  margin-top: 4px;
+  gap: 6px;
+  font-size: 11px;
+  color: #b0c9e7;
+}
+.stk-trail svg {
+  width: 59px;
+  height: 22px;
+  color: #79c9ff;
+  flex-shrink: 0;
+}
+.stk-trail b {
+  color: #e2efff;
+  font-variant-numeric: tabular-nums;
+}
+.stk-trail-gap {
+  display: block;
+  margin: 4px 8px;
+  color: #efc489;
+  font-size: 12px;
+}
 .phone-stock .phone-trend {
   margin: 4px 4px 9px 14px;
   justify-content: space-between;
@@ -193,6 +220,7 @@
   font-size: 12px;
 }
 .phone-stock .phone-trend svg {
+  width: min(27vw, 100px);
   min-width: 54px;
   max-width: 100px;
   height: 34px;

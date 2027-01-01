@@ -5,6 +5,7 @@ import {
   landmarkFor,
   rankLanding,
   searchedLandmark,
+  referenceLandmark,
   rankNeighborhood,
 } from './landmarkRank'
 
@@ -110,6 +111,34 @@ it('不凭名称跳到另一交易所、币种、证券类型或另一市场', (
   expect(rankLanding('__proto__', 'HK')).toBeUndefined()
   expect(rankLanding(undefined, 'HK')).toBeUndefined()
 })
+it('只读代码保留挂牌和股类，已有同代码股票时不提供替代入口', () => {
+  const stocks = new Set(['NYSE:stock:NEM:USD'])
+  for (const code of ['AMX', 'BNS', 'CHT', 'EQNR', 'FNV', 'ITUB', 'PBR.A', 'TSM', 'TT']) {
+    const target = referenceLandmark('US', code.toLowerCase(), stocks)
+    expect(target).toMatchObject({
+      id: 'NYSE:security:' + code + ':USD',
+      kind: 'security',
+      symbol: code,
+    })
+    expect(landmarkFor(target!)).toBeUndefined()
+    expect(referenceLandmark('HK', code, stocks)).toBeUndefined()
+    expect(referenceLandmark('CN', code, stocks)).toBeUndefined()
+  }
+  expect(referenceLandmark('US', ' ＰＢＲ－Ａ ', stocks)?.symbol).toBe('PBR.A')
+  for (const code of [
+    'nEm',
+    'T',
+    'PBR',
+    'PBR.B',
+    'NYSE:TSM',
+    'TSM,TT',
+    '台积电',
+    ' AAPL ',
+    '__proto__',
+  ])
+    expect(referenceLandmark('US', code, stocks)).toBeUndefined()
+})
+
 it('搜索可用一个唯一的结果，只有明确的短代码才在多条结果中定位', () => {
   const visa = symbol('V'),
     others = [symbol('NVDA'), symbol('AVGO')]
