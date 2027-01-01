@@ -1,17 +1,37 @@
 import { strFromU8, unzipSync } from 'fflate'
 import type { WorldItem } from '@marketverse/shared'
 import { ProviderError } from '../../provider'
-import { safeLabel, worldBytes, worldText } from './usTransport'
+import { safeLabel, worldBytes, worldText, PublicTransferInterrupted } from './usTransport'
+import { hkFileUrls } from './hkFileUrls'
 import type { WorldOptions } from './types'
-import { csvRows, financeSectors, financeIndustry, financeTheme } from './usFinanceTaxonomy'
+import {
+  financeStatusColumn,
+  csvRows,
+  financeSectors,
+  financeIndustry,
+  financeTheme,
+} from './usFinanceTaxonomy'
 import { HkIssuerIndex } from './hkIdentity'
 import { HkFundDirectory } from './hkFundIdentity'
 import { protectHkProduct } from './hkDaily'
 import { protectHkCounter } from './hkReports'
 
 const cniBase = 'https://www.cnindex.com.cn/zh_information/data_resource/fljg/'
-const finance =
-  'https://raw.githubusercontent.com/JerBouma/FinanceDatabase/main/database/equities/HKG.csv'
+export async function hkDirectoryText(o: WorldOptions, fund: boolean) {
+  const file = hkFileUrls[fund ? 'etf' : 'stock']
+  const settings = { maxBytes: 8 * 1024 * 1024, pace: 1200, completeFile: true }
+  try {
+    return await worldText(o, new URL(file.primary), settings)
+  } catch (e) {
+    o.signal?.throwIfAborted()
+    if (!(e instanceof PublicTransferInterrupted)) throw e
+    return worldText(o, new URL(file.alternate), {
+      ...settings,
+      headers: { Accept: 'application/vnd.github.raw+json' },
+      pauseOnForbidden: true,
+    })
+  }
+}
 const cniGroups = new Map<string, [string, string]>([
   ['C01', ['能源', '能源']],
   ['C02', ['原材料', '原材料']],
@@ -166,7 +186,7 @@ export function readHkCompanies(text: string, fund = false, occupied?: Set<strin
   const header = lines.next().value ?? []
   const cc = fund ? 2 : 3,
     id = fund ? 9 : 16,
-    last = fund ? 10 : 21
+    last = financeStatusColumn(header, fund)
   if (
     header[0] !== 'symbol' ||
     header[1] !== 'name' ||
@@ -175,7 +195,7 @@ export function readHkCompanies(text: string, fund = false, occupied?: Set<strin
     header[7] !== 'exchange' ||
     header[8] !== 'mic' ||
     header[id] !== 'isin' ||
-    header[last] !== 'delisted'
+    last < 0
   )
     throw new ProviderError('offline')
   const items = new Map<string, WorldItem>(),
@@ -240,8 +260,7 @@ export async function hkCompanies(o: WorldOptions, fund = false, reserved?: Set<
   const key = fund ? 'funds' : 'hk'
   let cached = memory.get(o.request)?.[key]
   if (!cached || !fresh(o.now, cached.at)) {
-    const url = new URL(fund ? finance.replace('/equities/', '/etfs/') : finance)
-    const raw = await worldText(o, url, { maxBytes: 8 * 1024 * 1024, pace: 1200 })
+    const raw = await hkDirectoryText(o, fund)
     const occupied = new Set<string>()
     const value = readHkCompanies(raw, fund, occupied)
     if (value.size < (fund ? 50 : 500)) throw new ProviderError('offline')

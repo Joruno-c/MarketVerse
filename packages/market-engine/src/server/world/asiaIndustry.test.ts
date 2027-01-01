@@ -77,6 +77,37 @@ const csvHeader =
 const csvRow =
   '0123.HK,"Example, Ltd.","Text, commas and ""quotes""",HKD,Health Care,Health Care,Pharmaceuticals,HKG,XHKG,Hong Kong,,,,,,,HK0000000000,,,,,False'
 describe('亚洲行业核对', () => {
+  it('港股目录接受已核对的 CIK 和 LEI 新列，仍以最后一列认定退市', () => {
+    const latest = csvHeader.replace(',delisted', ',cik,lei,delisted')
+    const withCodes = (row: string) => row.replace(',False', ',0000123456,TEST,False')
+    const live = withCodes(csvRow)
+    const other = (code: string) => live.replace('0123.HK', code + '.HK')
+    const valid = readHkCompanies(
+      latest +
+        [
+          live,
+          other('0124').replace('0000123456,TEST,False', ',,False'),
+          other('0125').replace('0000123456,TEST,False', 'False,,True'),
+          other('0126').replace('0000123456,TEST,False', 'False'),
+          other('0127').replace('0000123456,TEST,False', 'False,,'),
+          other('0128').replace('XHKG', 'XNYS'),
+        ].join('\n'),
+    )
+    expect([...valid.keys()]).toEqual(['00123', '00124'])
+    expect(valid.get('00123')).toStrictEqual(readHkCompanies(csvHeader + csvRow).get('00123'))
+    for (const invalid of [
+      'lei,cik,delisted',
+      'cik,delisted,delisted',
+      'cik,unknown,delisted',
+      'cik,lei,flag',
+      'delisted,cik,lei',
+      'cik,lei,delisted,other',
+    ]) {
+      expect(() => readHkCompanies(latest.replace('cik,lei,delisted', invalid) + live)).toThrow()
+    }
+    expect(() => readHkCompanies(latest + csvRow)).toThrow()
+    expect(() => readHkCompanies(latest + live, true)).toThrow()
+  })
   it('accepts only the newest supported public CNI workbook, never a foreign link or a future issue', () => {
     const link = (name: string, label: string) =>
       "dataInfoRequestUrl('" +

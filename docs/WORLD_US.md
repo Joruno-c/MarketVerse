@@ -2,6 +2,29 @@
 
 离线演示不需要网络请求。用户打开真实地图或选择额外来源后，网关从本机直接访问相应数据源。地图只在内存保存结果，停止查看后由网关结束同步。项目不附带行情文件、供应商密钥或上市公司清单，也不提供交易、再分发和公开托管。
 
+## v2.3 识别发行人资料的新版表头
+
+2027 年 1 月 1 日逐份核对 [FinanceDatabase](https://github.com/JerBouma/FinanceDatabase/tree/main/database) 的十二个文件。新版股票文件在退市标记前增加 CIK 和 LEI，合计 24 列。旧版股票文件有 22 列，ETF 文件仍为 11 列。只读取已识别结构的退市状态，缺列、错序或状态不明的行不能给股票添加资料。新字段不作为自动合并同名公司或股类的依据。
+
+将同一批原文件分交修改前后的解析器，旧版拒绝六份新版股票文件。修复后读回的记录数如下。六份 ETF 文件的数量前后相同。表中校验标识为下载时的 Git 文件对象编号，程序不把目录文件装进发布包。
+
+| 文件 | 字段数 | 文件数据行 | 标明退市 | 通过本步筛选 | 文件标识 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [equities/HKG](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/HKG.csv) | 24 | 2970 | 180 | 2790 | `b4e48926abbe` |
+| [equities/NMS](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/NMS.csv) | 24 | 5795 | 2484 | 3252 | `555739cfb630` |
+| [equities/NYQ](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/NYQ.csv) | 24 | 4003 | 1452 | 2196 | `da2407372437` |
+| [equities/ASE](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/ASE.csv) | 24 | 607 | 322 | 263 | `59aa88759051` |
+| [equities/NCM](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/NCM.csv) | 24 | 807 | 514 | 293 | `76093295d065` |
+| [equities/NGM](https://github.com/JerBouma/FinanceDatabase/blob/main/database/equities/NGM.csv) | 24 | 273 | 125 | 148 | `89d2bcceca9a` |
+| [etfs/HKG](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/HKG.csv) | 11 | 251 | 0 | 251 | `5865e0227400` |
+| [etfs/PCX](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/PCX.csv) | 11 | 3311 | 516 | 2755 | `5d5319505e85` |
+| [etfs/BTS](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/BTS.csv) | 11 | 1863 | 184 | 1649 | `df1c0bdfe2a6` |
+| [etfs/NGM](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/NGM.csv) | 11 | 1233 | 114 | 1094 | `772c6c732cd5` |
+| [etfs/NMS](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/NMS.csv) | 11 | 239 | 64 | 175 | `072765107d0f` |
+| [etfs/NYQ](https://github.com/JerBouma/FinanceDatabase/blob/main/database/etfs/NYQ.csv) | 11 | 85 | 13 | 69 | `580dfc094ad0` |
+
+美国五份股票文件共读到 6,152 条公司资料。这些资料用于核对行业、发行人和股类，只有与本机实际挂牌匹配时才可使用。它们并不代表新增了同样数量的股票或报价。[港股文件在慢速网络的读取表现](WORLD_ASIA.md)单独记录。
+
 ## v2.2.2 美股挂牌身份与日线
 
 本机在 2026 年 12 月 20 日重读 12 月 18 日的公开行情，先单独验证不需要个人密钥的日线部分。下表不计入其它来源后来补入的价格。使用相同目录和当批数据对比，原有报价全部保留。

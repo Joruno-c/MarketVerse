@@ -2,6 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { record } from '../../publicFields'
 import { ProviderError } from '../../provider'
 import type { WorldOptions } from './types'
+import { worldRequestLimit } from './hkFileUrls'
 
 type Channel = { tail: Promise<void>; next: number; blocked: number }
 const lanes = new Map<string, Channel>()
@@ -16,6 +17,7 @@ type FetchOptions = {
   pauseOnForbidden?: boolean
   redirectTo?: (location: string) => URL
   retryPublicFile?: boolean
+  completeFile?: boolean
 }
 
 const interrupted = new Set([
@@ -28,6 +30,13 @@ const interrupted = new Set([
 function connectionBroke(e: unknown) {
   const cause = e instanceof Error ? e.cause : undefined
   return record(cause) && typeof cause.code === 'string' && interrupted.has(cause.code)
+}
+// A recognized network interruption is different from a refusal,
+// throttling, malformed content or an oversized file.
+export class PublicTransferInterrupted extends ProviderError {
+  constructor() {
+    super('offline')
+  }
 }
 class TemporaryFailure extends ProviderError {
   constructor() {
@@ -51,7 +60,7 @@ export async function worldBytes(
     if (Date.now() < lane.next) await wait(lane.next - Date.now(), undefined, { signal: o.signal })
     o.signal?.throwIfAborted()
     lane.next = Date.now() + config.pace
-    const timeout = AbortSignal.timeout(25_000)
+    const timeout = AbortSignal.timeout(worldRequestLimit(url))
     const signal = o.signal ? AbortSignal.any([o.signal, timeout]) : timeout
     config.onDispatch?.()
     let r = await o.request(url.toString(), {
@@ -103,6 +112,10 @@ export async function worldBytes(
       if (r.status === 404) throw new ProviderError('unsupported')
       throw new ProviderError('offline')
     }
+    if (config.completeFile && (r.status !== 200 || r.headers.has('content-range'))) {
+      await r.body.cancel().catch(() => {})
+      throw new ProviderError('offline')
+    }
     const reader = r.body.getReader()
     let size = 0
     const chunks: Uint8Array[] = []
@@ -115,6 +128,17 @@ export async function worldBytes(
         if (size > config.maxBytes) throw new ProviderError('offline')
         chunks.push(part.value)
       }
+      // fetch returns decoded bytes. Content-Length refers to the wire
+      // encoding, so only compare it on uncompressed transfers.
+      const declared = r.headers.get('content-length')
+      const encoded = r.headers.get('content-encoding')
+      if (
+        config.completeFile &&
+        declared !== null &&
+        (!encoded || encoded === 'identity') &&
+        (!/^\d+$/.test(declared) || Number(declared) !== size)
+      )
+        throw new ProviderError('offline')
       const bytes = new Uint8Array(size)
       let at = 0
       for (const chunk of chunks) {
@@ -151,6 +175,19 @@ export async function worldBytes(
       return worldBytes(o, url, { ...config, retryPublicFile: false })
     }
     if (e instanceof ProviderError) throw e
+    if (config.completeFile && e instanceof Error) {
+      const cause = e.cause
+      // ENOENT can be returned by getaddrinfo on Windows. Do not treat
+      // file errors, certificate errors or user cancellations as retries.
+      if (
+        connectionBroke(e) ||
+        e.name === 'TimeoutError' ||
+        (record(cause) &&
+          cause.syscall === 'getaddrinfo' &&
+          (cause.code === 'ENOENT' || cause.code === 'ENOTFOUND'))
+      )
+        throw new PublicTransferInterrupted()
+    }
     throw new ProviderError('offline')
   }
 }

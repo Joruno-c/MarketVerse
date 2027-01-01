@@ -26,6 +26,7 @@ import type {
   WorldHistory,
 } from '@marketverse/shared'
 import {
+  worldRequestLimit,
   parseQuoteFile,
   QuoteFileError,
   ashareQuote,
@@ -71,7 +72,7 @@ for (const q of quotes) {
   )
 }
 const apiFetch: typeof fetch = (url, init) => {
-  const limit = AbortSignal.timeout(25_000)
+  const limit = AbortSignal.timeout(worldRequestLimit(url))
   return fetch(url, {
     ...init,
     signal: init?.signal ? AbortSignal.any([limit, init.signal]) : limit,

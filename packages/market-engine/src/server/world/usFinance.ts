@@ -4,7 +4,13 @@ import { ProviderError } from '../../provider'
 import { safeLabel, worldText } from './usTransport'
 import { reviewedBusiness } from './usBusinessEvidence'
 import { priceReviews } from './usPriceEvidence'
-import { csvRows, financeIndustry, financeTheme, financeSectors } from './usFinanceTaxonomy'
+import {
+  financeStatusColumn,
+  csvRows,
+  financeIndustry,
+  financeTheme,
+  financeSectors,
+} from './usFinanceTaxonomy'
 
 export type USCompanyProfile = {
   name: string
@@ -101,12 +107,12 @@ export function parseFinanceUS(text: string, s: Source, stockNumbers?: string[])
   const head = rows.next().value ?? []
   const fund = s.kind === 'etf'
   const cc = fund ? 2 : 3,
-    last = fund ? 10 : 21
+    last = financeStatusColumn(head, fund)
   if (
     head[0] !== 'symbol' ||
     head[1] !== 'name' ||
     head[cc] !== 'currency' ||
-    head[last] !== 'delisted' ||
+    last < 0 ||
     head[7] !== 'exchange' ||
     head[8] !== 'mic' ||
     head[4] !== (fund ? 'category_group' : 'sector') ||
@@ -188,7 +194,11 @@ async function getFile(s: Source, o: WorldOptions) {
   const url = new URL(
     'https://raw.githubusercontent.com/JerBouma/FinanceDatabase/main/database/' + key,
   )
-  const text = await worldText(o, url, { pace: 1150, maxBytes: 8 * 1024 * 1024 })
+  const text = await worldText(o, url, {
+    pace: 1150,
+    maxBytes: 8 * 1024 * 1024,
+    completeFile: true,
+  })
   const stockNumbers: string[] = []
   const entry = { at: o.now, rows: parseFinanceUS(text, s, stockNumbers), stockNumbers }
   files.set(key, entry)

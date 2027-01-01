@@ -135,6 +135,32 @@ export function financeTheme(group: string, type: string) {
   return leaf && leaf !== major ? major + ' · ' + leaf : major
 }
 
+// Only the two known equity headers carry a trustworthy delisting flag.
+// The latest dataset appends CIK and LEI before that flag. Never infer the
+// position by looking for a value such as "False" in an arbitrary column.
+const extendedEquity =
+  'symbol,name,summary,currency,sector,industry_group,industry,exchange,mic,market,country,state,city,zipcode,website,market_cap,isin,cusip,figi,composite_figi,shareclass_figi,cik,lei,delisted'.split(
+    ',',
+  )
+export function financeStatusColumn(header: readonly string[], fund: boolean) {
+  const legacy = fund ? 10 : 21
+  if (
+    header.length === legacy + 1 &&
+    header[legacy] === 'delisted' &&
+    header.indexOf('delisted') === legacy &&
+    !header.includes('cik') &&
+    !header.includes('lei')
+  )
+    return legacy
+  if (
+    !fund &&
+    header.length === extendedEquity.length &&
+    extendedEquity.every((name, i) => header[i] === name)
+  )
+    return extendedEquity.length - 1
+  return -1
+}
+
 /** Quoted summaries may contain line breaks and escaped quotes. Preserve
  * column boundaries, never let an unterminated field create spurious assets. */
 export function* csvRows(text: string) {

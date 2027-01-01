@@ -10,6 +10,67 @@ const line =
   'XYZ,Example High Yield ETF,USD,"example ""fund""\ndescription, with comma",Fixed Income,High Yield Bonds,Family,PCX,ARCX,,False'
 const source = { kind: 'etf' as const, venue: 'ARCA', file: 'PCX', mic: 'ARCX' }
 describe('美国挂牌证券第二行业来源', () => {
+  it('美股新旧股票文件保持相同的标识和行业，不把额外列当作退市状态或基金资料', () => {
+    const columns =
+      'symbol,name,summary,currency,sector,industry_group,industry,exchange,mic,market,country,state,city,zipcode,website,market_cap,isin,cusip,figi,composite_figi,shareclass_figi,cik,lei,delisted'
+    const venue = { kind: 'stock' as const, venue: 'NASDAQ', file: 'NMS', mic: 'XNAS' }
+    const data = [
+      'ZTEST',
+      'Example Computer Inc.',
+      'Multi\nline',
+      'USD',
+      'Information Technology',
+      'Technology',
+      'Semiconductors & Chip Equipment',
+      'NMS',
+      'XNAS',
+      'Nasdaq',
+      'United States',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'US0378331005',
+      '',
+      '',
+      '',
+      '',
+      '00012345',
+      'EXAMPLE',
+      'False',
+    ]
+    const variation = (symbol: string, fields: Record<number, string>) =>
+      data.map((cell, i) => (i === 0 ? symbol : (fields[i] ?? cell)))
+    const encode = (cells: string[]) =>
+      cells.map((s) => '"' + s.replaceAll('"', '""') + '"').join(',')
+    const raw = [
+      columns,
+      encode(data),
+      encode(variation('ZDEL', { 21: 'False', 23: 'True' })),
+      encode(variation('ZSHORT', { 21: 'False' }).slice(0, 22)),
+      encode(variation('ZOLD', { 21: 'False', 23: '' })),
+      encode(variation('ZBAD', { 8: 'XNYS' })),
+    ].join('\r\n')
+    const latest = parseFinanceUS(raw, venue)
+    const prior = columns.replace(',cik,lei,', ',') + '\n' + encode([...data.slice(0, 21), 'False'])
+    expect([...latest.keys()]).toEqual(['ZTEST'])
+    expect(latest).toEqual(parseFinanceUS(prior, venue))
+    expect(latest.get('ZTEST')?.capitalIsin).toBe('US0378331005')
+    const unknown = columns + '\n' + encode(variation('ZUNKNOWN', { 6: 'Missing Taxonomy' }))
+    expect(parseFinanceUS(unknown, venue).size).toBe(0)
+    for (const invalid of [
+      'lei,cik,delisted',
+      'cik,lei,unknown',
+      'delisted,lei,delisted',
+      'cik,lei,delisted,extra',
+    ])
+      expect(() => parseFinanceUS(raw.replace('cik,lei,delisted', invalid), venue)).toThrow()
+    expect(() => parseFinanceUS(raw, source)).toThrow()
+    expect(() =>
+      parseFinanceUS(etf.replace('isin,delisted', 'isin,cik,lei,delisted') + line, source),
+    ).toThrow()
+  })
   it('does not attach labels by first words or sponsor, and validates share classes', () => {
     expect(sameListedName('Example Health Inc. - Common Stock', 'Example Holdings Inc.')).toBe(
       false,
