@@ -1,12 +1,18 @@
 import { surfaces, type Piece } from './architecture'
 import { glazing } from './companyShapes'
 import { curtainMaterial, curtainWall } from './studyCurtain'
+import { factoryMaterial, factoryWall, factoryRoof } from './studyFactory'
+import { civicMaterial, civicWall } from './studyCivic'
+import { campusMaterial, campusWall } from './studyCampuses'
 import type { Brush, TowerKey } from './studyFinish'
 
 // These are details on the existing parts of each real-site model. Do not
 // paint the same symbol's alternate street design, planters or flagpoles.
 export function facadeMaterial(t: TowerKey, p: Piece, skin: number) {
-  if (t.kind !== 'stock' || p.round) return
+  if (t.kind !== 'stock') return
+  const civic = civicMaterial(t, p, skin)
+  if (civic) return civic
+  if (p.round) return
   const [, , , w, h, d] = p.pos
   if (t.id === 'HKEX:stock:3988.HK:HKD' || t.id === 'HKEX:stock:2388.HK:HKD') {
     if (skin === glazing.lattice) return 'bankPrism'
@@ -15,6 +21,10 @@ export function facadeMaterial(t: TowerKey, p: Piece, skin: number) {
   }
   const curtain = curtainMaterial(t, p, skin)
   if (curtain) return curtain
+  const factory = factoryMaterial(t, p, skin)
+  if (factory) return factory
+  const campus = campusMaterial(t, p, skin)
+  if (campus) return campus
   if (!t.siteStudy) return
   switch (t.id) {
     case 'NASDAQ:stock:TSLA:USD':
@@ -51,6 +61,7 @@ type Material = ReturnType<typeof import('./studyFinish').studyMaterial>
 // Draw a handful of panel groups, never one mesh per cell. The two factories
 // run long ways down the plot. MPK's wing has the opposite orientation.
 export function facadeRoof(b: Brush, material: Material, day: boolean) {
+  if (factoryRoof(b, material, day)) return true
   const { rect, line, at, fill } = b
   if (material === 'nevadaArray' || material === 'mpkArray' || material === 'cellRoof') {
     const cells = material === 'cellRoof',
@@ -326,6 +337,9 @@ export function facadeWall(b: Brush, m: Material, day: boolean, wide: number, he
     return
   }
   curtainWall(b, m, day, wide, height)
+  factoryWall(b, m, day, wide, height)
+  civicWall(b, m, day, wide, height)
+  campusWall(b, m, day, wide, height)
   if (m === 'cellVent') {
     rect(0, 0, 1, 1, day ? '#3f6974' : '#163348')
     for (let j = 1; j < 5; j++) line(0, j / 5, 1, j / 5, day ? '#9dc8c4' : '#49a9ae', 1)

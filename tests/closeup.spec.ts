@@ -192,6 +192,18 @@ for (const [market, symbol, title, angle] of [
   ['US', 'TSM', '竹科晶圆带', '基座'],
   ['US', 'LLY', '阶梯研发塔', '俯看'],
   ['US', 'SPCX', '星港回收塔', '全貌'],
+  ['US', 'ANT', '霍华德街新旧楼', '全貌'],
+  ['US', 'BRK.A', '奥马哈石框楼', '俯看'],
+  ['US', 'WMT', '林道木构院', '基座'],
+  ['US', 'JPM', '公园大道阶塔', '楼顶'],
+  ['CN', '601988.SH', '西单天光庭', '俯看'],
+  ['CN', '600900.SH', '长江梯级电站', '全貌'],
+  ['CN', '601628.SH', '双层光幕楼', '基座'],
+  ['CN', '601138.SH', '龙华灯塔厂', '楼顶'],
+  ['HK', '3750.HK', '图林根光能舱', '俯看'],
+  ['HK', '3328.HK', '外滩石梳楼', '基座'],
+  ['HK', '1299.HK', '山麓弧窗塔', '全貌'],
+  ['HK', '2899.HK', '紫金侧帆楼', '楼顶'],
 ] as const) {
   test(symbol + ' 的实景材质在横竖屏、昼夜和旋转后仍能复原', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -201,6 +213,10 @@ for (const [market, symbol, title, angle] of [
     await expect(city).toHaveAttribute('data-ready', 'true')
     const search = page.getByLabel('搜索公司或排名')
     await search.fill(symbol)
+    // BRK.B represents this issuer in the company ranking. Take the
+    // explicit route to its other share class before inspecting BRK.A.
+    if (symbol === 'BRK.A')
+      await page.getByRole('button', { name: '按挂牌查看 BRK.A', exact: true }).click()
     await page
       .getByTestId('landmark-list')
       .getByRole('button')

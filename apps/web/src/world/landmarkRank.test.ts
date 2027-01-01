@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
-import { companyDesign } from '@marketverse/city-engine'
+import { companyDesign, prepareStudyModels } from '@marketverse/city-engine'
+import { building } from '../../../../packages/city-engine/src/architecture'
+import { studyMaterial } from '../../../../packages/city-engine/src/studyFinish'
 import {
   rankDirectory,
   landmarkFor,
@@ -63,6 +65,57 @@ it('回到街区用筛选后的实际顺序，保留每个市场的公司或挂�
   expect(rankNeighborhood(all.slice(0, 2), id, 0)?.nearby).toEqual([all[1]])
   expect(rankNeighborhood([all[0]], id, 25)).toBeUndefined()
   expect(rankNeighborhood(all.slice(1), id, 25)).toBeUndefined()
+})
+
+it('按挂牌或公司进入三地前二十时，每栋实景楼都有专属表面细节和独立轮廓', async () => {
+  await prepareStudyModels()
+  const models = new Map<string, string>()
+  const seen = new Set<string>()
+  for (const market of ['US', 'CN', 'HK'] as const) {
+    const group = all.filter((entry) => entry.market === market)
+    for (const top of [
+      group.filter((entry) => entry.rank <= 20),
+      group.filter((entry) => entry.companyRank && entry.companyRank <= 20),
+    ]) {
+      expect(top).toHaveLength(20)
+      for (const entry of top) {
+        if (seen.has(entry.id)) continue
+        seen.add(entry.id)
+        const q = { ...entry, sector: entry.theme, industry: entry.theme }
+        const siteStudy = !companyDesign(q)?.site
+        const tower = {
+          ...q,
+          siteStudy,
+          kind: 'stock' as const,
+          x: 0,
+          z: 0,
+          height: 4.6,
+          width: 2.7,
+          activity: 0,
+          change: 0,
+          changeMissing: true,
+          grade: 0,
+          luxury: 0,
+        }
+        expect(companyDesign(tower)?.site, entry.symbol).toBeTruthy()
+        const parts = building(tower, false, false, false)
+        const details = parts
+          .map((p) => studyMaterial(tower, p))
+          .filter((m) => m && !['garden', 'deck', 'pool'].includes(m))
+        expect(details.length, entry.symbol).toBeGreaterThan(0)
+        // Ignore colour, symbol and name when looking for repeated forms.
+        const shape = JSON.stringify(
+          parts
+            .filter((p) => p.mount === 'body')
+            .map((p) => [p.pos, p.profile, p.yaw, p.ring, p.round]),
+        )
+        expect(shape, entry.symbol).not.toBe('[]')
+        expect(models.get(shape), entry.symbol).toBeUndefined()
+        models.set(shape, entry.symbol)
+      }
+    }
+  }
+  expect(seen.size).toEqual(62)
 })
 
 it('三地前 500 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {

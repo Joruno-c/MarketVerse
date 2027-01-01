@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Brush } from './studyFinish'
+import { hillside } from './studyCivic'
 import { facadeRoof, facadeWall } from './studyFacades'
 
 type Surface = NonNullable<ReturnType<typeof import('./studyFacades').facadeMaterial>>
@@ -31,7 +32,9 @@ function draw(material: Surface, day: boolean, wide: number, height: number) {
     },
   }
   const roof = facadeRoof(pen, material, day)
-  if (!roof) facadeWall(pen, material, day, wide, height)
+  if (material === 'hillsideCurve' || material === 'hillsideCrown')
+    hillside(pen, day, 2, material === 'hillsideCrown')
+  else if (!roof) facadeWall(pen, material, day, wide, height)
   return { geometry, colors, roof }
 }
 
@@ -79,6 +82,65 @@ it('新立面和屋面贴在所属体块内，日夜色彩不同，轮廓不移�
     'lillySteps',
     'lillyLobby',
     'catchTower',
+    'howardTower',
+    'howardBrick',
+    'omahaShops',
+    'omahaWindow',
+    'omahaPiers',
+    'bentonWood',
+    'bentonGable',
+    'boiseSeven',
+    'boiseSpan',
+    'icheonDock',
+    'icheonClean',
+    'missionTerrace',
+    'missionPrism',
+    'parkFan',
+    'parkBrace',
+    'austinOffice',
+    'austinWalk',
+    'brunswickWing',
+    'brunswickWalk',
+    'dongdanLobby',
+    'dongdanCornice',
+    'dongdanScreen',
+    'mobileGlass',
+    'mobileSteps',
+    'xidanStone',
+    'xidanGarden',
+    'xidanTruss',
+    'energyLace',
+    'energyBridge',
+    'bayTower',
+    'baySpan',
+    'pudongPanels',
+    'pudongGlass',
+    'pudongHall',
+    'lifeGlazing',
+    'lifeFins',
+    'bundLobby',
+    'bundPiers',
+    'gorgesCrest',
+    'gorgesSill',
+    'gorgesHall',
+    'gorgesDrop',
+    'longhuaBays',
+    'longhuaRibbon',
+    'longhuaLine',
+    'longhuaLink',
+    'foshanPond',
+    'foshanShade',
+    'postalArcade',
+    'postalTower',
+    'zijinBand',
+    'thuringiaBase',
+    'thuringiaCells',
+    'thuringiaSolar',
+    'hillsideLobby',
+    'hillsideCurve',
+    'hillsideCrown',
+    'zijinTower',
+    'zijinSail',
   ]
   for (const m of all)
     for (const [w, h] of [
@@ -92,7 +154,15 @@ it('新立面和屋面贴在所属体块内，日夜色彩不同，轮廓不移�
         b = draw(m, false, w, h)
       expect(a.geometry.length, m).toBeGreaterThan(3)
       expect(a.roof, m).toBe(
-        ['nevadaArray', 'mpkArray', 'mpkPark', 'cellRoof', 'hexPark'].includes(m),
+        [
+          'nevadaArray',
+          'mpkArray',
+          'mpkPark',
+          'cellRoof',
+          'hexPark',
+          'thuringiaSolar',
+          'foshanPond',
+        ].includes(m),
       )
       expect(a.colors, m).not.toEqual(b.colors)
       for (const image of [a, b]) {

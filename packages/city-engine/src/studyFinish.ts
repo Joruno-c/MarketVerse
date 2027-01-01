@@ -3,6 +3,7 @@ import type { Tower } from './layout'
 import type { Point } from './liteProjection'
 import type { Prism } from './studyDepth'
 import { facadeMaterial, facadeRoof, facadeWall } from './studyFacades'
+import { hillside } from './studyCivic'
 import { bankRing, greenhouse, grove, siteMaterial, siteWall } from './studySites'
 
 type Pen = CanvasRenderingContext2D
@@ -275,14 +276,20 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     }
     return
   }
-  if (material === 'sphere' || material === 'drum') {
+  if (
+    material === 'hillsideCrown' ||
+    material === 'hillsideCurve' ||
+    material === 'sphere' ||
+    material === 'drum'
+  ) {
     for (let i = 0; i < top.length; i++) {
       const j = (i + 1) % top.length
       // Do not paint the back half through the opening of the circular court.
       if (Math.max(top[i].x - top[j].x, bottom[i].x - bottom[j].x) < 0.7) continue
       const brush = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
       if (material === 'sphere') greenhouse(brush, day, i)
-      else bankRing(brush, day, i, false)
+      else if (material === 'drum') bankRing(brush, day, i, false)
+      else hillside(brush, day, i, material === 'hillsideCrown')
     }
     return
   }
