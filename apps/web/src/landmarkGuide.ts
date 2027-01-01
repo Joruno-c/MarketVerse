@@ -1,4 +1,4 @@
-import { companyDesign, seedOf, type Tower } from '@marketverse/city-engine'
+import { companyDesign, seedOf, studyDimensions, type Tower } from '@marketverse/city-engine'
 import { referenceCode } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
 import { rankDirectory, rankDate, rankLanding } from './world/landmarkRank'
@@ -151,6 +151,34 @@ export function namedListings(input: string, active: readonly Quote[]) {
   const { hits, parts, selected, mentioned } = resolve<Key>(text, [...directory, ...extra], active)
   return { hits, parts, selected, named: mentioned.size > 0 }
 }
+// Build once for the immutable ranking. Recheck the live rows on every
+// lookup instead of caching any names, quotes or user input from the feed.
+const tags = new Map<string, number[]>()
+const rankedCodes = new Map<string, number>()
+function matchingRanks(term: string, symbols: ReadonlySet<string>, aliases: readonly string[]) {
+  const rank = rankDirectory()
+  if (!tags.size) {
+    for (const [i, item] of rank.entries()) {
+      const name = fold(item.name)
+      const tokens = new Set([name, name.replace(/-(?:SW|W|S|B|A|C)$/, '')])
+      if (item.market === 'CN') tokens.add(item.symbol.split('.')[0])
+      if (item.market === 'US') tokens.add(item.symbol.replace('.', '-'))
+      rankedCodes.set(item.symbol, i)
+      for (const token of tokens) {
+        const list = tags.get(token)
+        if (list) list.push(i)
+        else tags.set(token, [i])
+      }
+    }
+  }
+  const indexes = new Set(tags.get(term))
+  for (const code of [...symbols, ...aliases]) {
+    const i = rankedCodes.get(code)
+    if (i !== undefined) indexes.add(i)
+  }
+  // Stable directory order matters for share classes and A/H results.
+  return [...indexes].sort((a, b) => a - b).map((i) => rank[i])
+}
 // A group needs one exact identity for *each* token. A substring is
 // useful for navigation, but it cannot authorize dropping an unknown name.
 export function groupMatches(token: string, venue: Venue | undefined, active: readonly Quote[]) {
@@ -163,7 +191,7 @@ export function groupMatches(token: string, venue: Venue | undefined, active: re
   const cn = /^(SH|SZ|BJ)(\d{6})$/.exec(term)
   if (cn) symbols.add(cn[2] + '.' + cn[1])
   const choices = new Map<string, Key>()
-  for (const list of [rankDirectory(), active])
+  for (const list of [matchingRanks(term, symbols, codes), active])
     for (const item of list) {
       if (venue && item.market !== venue) continue
       const { market, id, exchange, currency, kind, symbol, name } = item
@@ -283,6 +311,27 @@ export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undef
           choices: [],
         }
       : undefined
+  return describe(hits, !!term)
+}
+
+// An index selection already identifies the exact share class. Never parse
+// its display name again (several markets may share that name).
+export function indexedLandmark(listing: Key) {
+  const item = rankDirectory().find((candidate) => candidate.id === listing.id)
+  if (
+    !item ||
+    item.market !== listing.market ||
+    item.symbol !== listing.symbol ||
+    item.kind !== listing.kind ||
+    item.exchange !== listing.exchange ||
+    item.currency !== listing.currency ||
+    !rankLanding(item.id, item.market)
+  )
+    return
+  return describe([item], false)
+}
+
+function describe(hits: readonly Row[], term: boolean): LandmarkGuide {
   const choices: Choice[] = []
   for (const item of hits) {
     const landing = rankLanding(item.id, item.market)
@@ -351,8 +400,7 @@ export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undef
           rank: item.rank,
           x: 0,
           z: 0,
-          height: 4.6,
-          width: 2.7,
+          ...studyDimensions,
           changeMissing: true,
           change: 0,
           activity: 0,
