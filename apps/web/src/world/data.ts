@@ -256,14 +256,15 @@ export function useAtlas(m: Market, source: WorldSource, refresh: number, enable
       if (stopped || document.hidden || controller) return
       const store = useAtlasCache.getState(),
         before = store.markets[key]
-      controller = new AbortController()
+      const active = new AbortController()
+      controller = active
       try {
         const data = await local<WorldBatch>(
           base(m, source, 'board') + '&since=' + (restart ? 0 : (before?.status?.cursor ?? 0)),
-          controller.signal,
+          active.signal,
           source === 'kraken' ? 5500 : 45000,
         )
-        if (stopped) return
+        if (stopped || active !== controller) return
         if (data.market !== m) throw new Error('交易市场与请求不匹配')
         if (
           source === 'paprika' &&
@@ -309,7 +310,7 @@ export function useAtlas(m: Market, source: WorldSource, refresh: number, enable
               : 60000,
         )
       } catch (e) {
-        if (stopped) return
+        if (stopped || active !== controller) return
         restart = true
         store.fail(
           key,
@@ -317,14 +318,21 @@ export function useAtlas(m: Market, source: WorldSource, refresh: number, enable
         )
         timer = setTimeout(poll, source === 'kraken' ? 5000 : 60000)
       } finally {
-        controller = undefined
+        if (active === controller) controller = undefined
       }
     }
     const resume = () => {
       if (!document.hidden) void poll()
       else if (source === 'kraken') {
+        // A suspended WebView can finish parsing an earlier response after
+        // resume. Retire its ownership before aborting so the next visible
+        // session can immediately request a full snapshot. Stale success,
+        // failure and finally handlers must never touch the new poll.
         restart = true
-        controller?.abort()
+        clearTimeout(timer)
+        const old = controller
+        controller = undefined
+        old?.abort()
         useAtlasCache.getState().fail(key, '页面隐藏，暂停读取实时行情')
       }
     }

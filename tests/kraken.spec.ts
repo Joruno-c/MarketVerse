@@ -178,6 +178,76 @@ test('切换 Kraken 后只读实时现货，增量更新同一交易对，断线
   expect(state.history).toHaveLength(0)
 })
 
+for (const failed of [false, true]) {
+  test(
+    'Kraken 切回前台立即从零重连，忽略挂起请求迟到的' + (failed ? '错误' : '旧快照'),
+    async ({ page }) => {
+      const state = await mock(page, 'live')
+      await page.goto('/?renderer=cpu#atlas-kraken-CRYPTO')
+      await page.getByTestId('view-directory').click()
+      const ticker = page
+        .getByTestId('atlas-directory')
+        .getByRole('button')
+        .filter({ hasText: 'BTC' })
+      await expect(ticker).toContainText('101.23')
+      // Pause a response after receipt, as can happen inside a background
+      // WebView. Aborting its signal cannot stop code already parsing JSON.
+      await page.evaluate((fail) => {
+        const original = window.fetch
+        window.fetch = async (resource, init) => {
+          if (!String(resource).includes('/api/world/CRYPTO/board?mode=kraken'))
+            return original(resource, init)
+          window.fetch = original
+          const response = await original(resource, init)
+          const data = await response.json()
+          response.json = async () => {
+            const root = document.documentElement
+            init?.signal?.addEventListener(
+              'abort',
+              () => {
+                root.dataset.oldAborted = 'yes'
+              },
+              { once: true },
+            )
+            root.dataset.oldPending = 'yes'
+            await new Promise<void>((resolve) =>
+              document.addEventListener('release-old-board', () => resolve(), { once: true }),
+            )
+            root.dataset.oldPending = 'no'
+            if (fail) throw new Error('旧连接错误')
+            return data
+          }
+          return response
+        }
+      }, failed)
+      state.phase = 'retrying'
+      await page.clock.fastForward(2150)
+      const root = page.locator('html')
+      await expect(root).toHaveAttribute('data-old-pending', 'yes')
+      const prior = state.cursors.length
+      state.phase = 'update'
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+        Reflect.deleteProperty(document, 'hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await expect(root).toHaveAttribute('data-old-aborted', 'yes')
+      await expect(ticker).toContainText('103.45')
+      expect(state.cursors[prior]).toBe(0)
+      await page.evaluate(() => document.dispatchEvent(new Event('release-old-board')))
+      await expect(root).toHaveAttribute('data-old-pending', 'no')
+      const count = state.cursors.length
+      await page.clock.fastForward(2200)
+      await expect.poll(() => state.cursors.length).toBe(count + 1)
+      expect(state.cursors.at(-1)).toBe(12)
+      await expect(ticker).toContainText('103.45')
+      await expect(page.getByTestId('atlas-info')).toContainText('实时推送')
+      await expect(page.getByText('旧连接错误')).toHaveCount(0)
+    },
+  )
+}
+
 test('窄屏直达 Kraken，按需读取基础币日线，退出重进时拒绝错配交易对', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
   let release!: () => void
