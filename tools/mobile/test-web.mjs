@@ -291,6 +291,17 @@ async function startupRecovery(stalled = false, boundary = false) {
   })
   let interrupt = true
   let failed = 0
+  // Record only what would have crossed the dedicated native display bridge.
+  // A fresh main document must never inherit a previous success or retry.
+  await page.addInitScript(() => {
+    window.cityArrivalEvents = []
+    window.webkit = {
+      messageHandlers: {
+        cityDisplay: { postMessage: (value) => window.cityArrivalEvents.push(value) },
+      },
+    }
+  })
+  const arrivals = () => page.evaluate(() => window.cityArrivalEvents)
   // The clock shim drops User Timing marks. Keep this page on real timers
   // so a mounted canvas can be distinguished from a missing JS bundle.
   await page.route('**/*', (route) => {
@@ -322,6 +333,7 @@ async function startupRecovery(stalled = false, boundary = false) {
       shell.appendChild(document.createTextNode('这段页面内容不能进入测试日志'))
       document.getElementById('root').replaceChildren(shell)
     })
+  assert.deepEqual(await arrivals(), [])
   await page.evaluate(launchCheck)
   await page.waitForFunction(() => !!window.__cityResult, null, { timeout: 50000, polling: 200 })
   const check = await page.evaluate(() => window.__cityResult)
@@ -334,6 +346,7 @@ async function startupRecovery(stalled = false, boundary = false) {
   assert.equal(failure.phases.length, 5)
   const retry = page.locator('#launch-help')
   await expect(retry).toContainText('重试不会删除已保存的城市')
+  assert.deepEqual(await arrivals(), ['city-help'])
   if (stalled) {
     await expect(retry).toContainText('城市画面还没准备好')
     if (boundary) {
@@ -345,6 +358,7 @@ async function startupRecovery(stalled = false, boundary = false) {
       })
       await expect(retry).toHaveCount(0)
       await expect(page.locator('#mv-view-title')).toBeVisible()
+      assert.deepEqual(await arrivals(), ['city-help'])
       assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
       await page.close()
       log('手机页面错误由应用接管，收起重复的重试提示')
@@ -357,6 +371,8 @@ async function startupRecovery(stalled = false, boundary = false) {
       1,
     )
     assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
+    await page.evaluate(() => new Promise((resolve) => window.requestAnimationFrame(resolve)))
+    assert.deepEqual(await arrivals(), ['city-help'])
     await page.close()
     log('手机挂载后首帧停滞，恢复时自动收起重试提示，启动诊断只记录阶段与时间')
     return
@@ -366,6 +382,7 @@ async function startupRecovery(stalled = false, boundary = false) {
   await expect(page.getByTestId('city')).toHaveAttribute('data-ready', 'true', { timeout: 25000 })
   assert.equal(await page.evaluate(() => localStorage.getItem('startup-sentinel')), '保留')
   await expect(page.locator('#arrival,#launch-help')).toHaveCount(0)
+  await expect.poll(arrivals).toEqual(['city-drawn'])
   await page.evaluate(() => window.performance.clearMarks('city-first-draw'))
   await page.evaluate(launchCheck)
   await expect
@@ -490,6 +507,12 @@ async function blankFirstFrame() {
   await page.evaluate(() => localStorage.setItem('paint-check', '保留'))
   await page.addInitScript(() => {
     const original = window.CanvasRenderingContext2D.prototype.getImageData
+    window.cityArrivalEvents = []
+    window.webkit = {
+      messageHandlers: {
+        cityDisplay: { postMessage: (value) => window.cityArrivalEvents.push(value) },
+      },
+    }
     const persistent = window.localStorage.getItem('paint-stalled') === '1'
     window.probes = 0
     window.checkedCanvases = new Set()
@@ -528,6 +551,10 @@ async function blankFirstFrame() {
   await expect(city).toHaveAttribute('data-surface-issue', 'blank')
   const targets = () => page.evaluate(() => [...window.checkedCanvases].map((c) => c.isConnected))
   assert.deepEqual(await targets(), [false, true])
+  // No animation callbacks have been delivered. A checked image must
+  // release the native opening screen even in a throttled WebView.
+  const arrivals = () => page.evaluate(() => window.cityArrivalEvents)
+  await expect.poll(arrivals, { timeout: 2800 }).toEqual(['city-drawn'])
   // The discarded context cannot suspend the new render loop.
   await page.evaluate(() => {
     const [old] = window.checkedCanvases
@@ -538,6 +565,7 @@ async function blankFirstFrame() {
   await page.getByTestId('market-HK').tap()
   await expect(city).toHaveAttribute('data-painted-market', 'HK')
   assert.deepEqual(await result(), [3, false, 1])
+  assert.deepEqual(await arrivals(), ['city-drawn'])
   await page.evaluate(() => localStorage.setItem('paint-stalled', '1'))
   await page.reload()
   await expect(city).toHaveAttribute('data-surface', 'unavailable')
@@ -545,12 +573,14 @@ async function blankFirstFrame() {
   await expect(city).toHaveAttribute('data-repaint-attempts', '3')
   await page.waitForTimeout(850)
   assert.deepEqual(await result(), [4, false, 0])
+  assert.deepEqual(await arrivals(), [])
   assert.deepEqual(await targets(), [false, true])
   // The next manual launch gets a new budget, without altering saved data.
   await page.evaluate(() => localStorage.removeItem('paint-stalled'))
   await page.reload()
   await expect(city).toHaveAttribute('data-surface', 'drawn')
   assert.deepEqual(await result(), [3, false, 1])
+  await expect.poll(arrivals, { timeout: 2800 }).toEqual(['city-drawn'])
   assert.equal(await page.evaluate(() => localStorage.getItem('paint-check')), '保留')
   assert.deepEqual(calls, [])
   assert.equal(streams.opened, 0)

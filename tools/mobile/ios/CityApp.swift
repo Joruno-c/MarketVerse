@@ -27,13 +27,52 @@ final class CityScene: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-private final class FileHandler: NSObject, WKScriptMessageHandler {
+// Finishing the URL load does not mean that the canvas has a frame.
+// Each navigation gets its own latch. Messages from the old document
+// cannot release a retry before WebKit commits the new main document.
+private struct CityArrival {
+    private var committed = false
+    private var loaded = false
+    private var visible = false
+    var ready: Bool { loaded && visible }
+    mutating func commit() { committed = true }
+    mutating func finish() { loaded = true }
+    mutating func display(_ state: String) {
+        guard committed, state == "city-drawn" || state == "city-help" else { return }
+        visible = true
+    }
+
+    #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+    static func verify() -> Bool {
+        var first = Self()
+        first.display("city-drawn")
+        first.commit()
+        first.finish()
+        first.display("city-loaded")
+        guard !first.ready else { return false }
+        first.display("city-drawn")
+        guard first.ready else { return false }
+        var next = Self()
+        next.commit()
+        next.display("city-help")
+        guard !next.ready else { return false }
+        next.finish()
+        return next.ready
+    }
+    #endif
+}
+
+private final class CityBridge: NSObject, WKScriptMessageHandler {
     weak var owner: CityView?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, Resources.isHome(message.frameInfo.request.url),
-              message.name == "citySave", let text = message.body as? String else { return }
-        owner?.export(text)
+              let text = message.body as? String else { return }
+        switch message.name {
+        case "citySave": owner?.export(text)
+        case "cityDisplay": owner?.displayed(text)
+        default: return
+        }
     }
 }
 
@@ -186,6 +225,7 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     private var opened = false
     private let opening = CityOpening(frame: .zero)
     private var homeNavigation: WKNavigation?
+    private var arrival = CityArrival()
     private var staging: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("MarketVerseExports", isDirectory: true)
     }
@@ -203,9 +243,10 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         config.setURLSchemeHandler(resources, forURLScheme: Resources.scheme)
         config.websiteDataStore = .default()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        let handler = FileHandler()
+        let handler = CityBridge()
         handler.owner = self
         config.userContentController.add(handler, name: "citySave")
+        config.userContentController.add(handler, name: "cityDisplay")
         let city = WKWebView(frame: .zero, configuration: config)
         web = city
         city.navigationDelegate = self
@@ -279,6 +320,7 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
         checkpoint("navigation")
         #endif
+        arrival = CityArrival()
         opening.begin()
         homeNavigation = web.load(URLRequest(url: Resources.home))
         if homeNavigation == nil {
@@ -296,14 +338,29 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard let current = homeNavigation, current === navigation else { return }
+        arrival.commit()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let current = homeNavigation {
-            guard current === navigation else { return }
-            homeNavigation = nil
-            opening.finish()
-        }
+        guard let current = homeNavigation, current === navigation else { return }
+        arrival.finish()
+        revealIfReady()
+    }
+
+    func displayed(_ state: String) {
+        guard homeNavigation != nil else { return }
+        arrival.display(state)
+        revealIfReady()
+    }
+
+    private func revealIfReady() {
+        guard arrival.ready, homeNavigation != nil else { return }
+        homeNavigation = nil
+        opening.finish()
         #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
-        runOfflineChecks(in: webView)
+        runOfflineChecks(in: web)
         #endif
     }
 
@@ -419,7 +476,7 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     private func runOfflineChecks(in webView: WKWebView) {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("--city-check") else { return }
-        guard opening.isHidden, homeNavigation == nil, CityOpening.verify() else {
+        guard opening.isHidden, homeNavigation == nil, CityOpening.verify(), CityArrival.verify() else {
             record("{\"ok\":false,\"phase\":\"opening\"}")
             return
         }

@@ -29,7 +29,19 @@
   var output
   var painted = false
   var mounted = false
+  var released = false
+  // iOS keeps its accessible opening view until there is something
+  // underneath it. Only the phase name crosses this one-way channel.
+  function reveal(state) {
+    if (released) return
+    var handlers = window.webkit && window.webkit.messageHandlers
+    if (handlers && handlers.cityDisplay) {
+      handlers.cityDisplay.postMessage(state)
+      released = true
+    }
+  }
   function localReady() {
+    if (painted) reveal('city-drawn')
     if (painted && output) output.postMessage('city-drawn')
   }
   window.marketVerseCanSave = function () {
@@ -65,7 +77,10 @@
     // The error boundary can take over even after the canvas has mounted.
     // Avoid showing two recovery controls or covering its message.
     var fallback = document.getElementById('launch-help')
-    if (fallback && document.getElementById('mv-view-title')) fallback.remove()
+    if (document.getElementById('mv-view-title')) {
+      if (fallback) fallback.remove()
+      reveal('city-help')
+    }
     if (!mounted && document.querySelector('[data-testid="city"]')) {
       window.performance.mark('city-mounted')
       mounted = true
@@ -76,6 +91,16 @@
     window.performance.mark('city-first-draw')
     if (fallback) fallback.remove()
     window.requestAnimationFrame(localReady)
+    // WebKit can defer animation callbacks underneath a native cover.
+    // The renderer has already verified its first draw. Only release the
+    // cover if that same city is still ready, never on a timer alone.
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.cityDisplay) {
+      var drawnCity = document.querySelector('[data-testid="city"][data-ready="true"]')
+      setTimeout(function () {
+        if (!released && drawnCity && drawnCity.isConnected &&
+            drawnCity.getAttribute('data-ready') === 'true') reveal('city-drawn')
+      }, 400)
+    }
   }
   check = new window.MutationObserver(firstPaint)
   check.observe(document.documentElement, {
@@ -116,6 +141,7 @@
       message.appendChild(note)
       message.appendChild(retry)
       document.body.appendChild(message)
+      reveal('city-help')
     }, 18000)
   })
   window.marketVerseBack = function () {
