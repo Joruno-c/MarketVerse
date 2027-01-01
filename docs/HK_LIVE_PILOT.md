@@ -90,6 +90,16 @@
 
 这两项仅核对官方文档，未开户、入金、申请交易权限或订购服务。未找到能用当前免费行情账户独立核对五个柜台成交、更正和撤销的证据，实际观察计数不变。
 
+2027 年 1 月 1 日（香港时间）补查三项公开说明。下列核查均未发起开户、转账、订购或数据试用。
+
+| 来源 | 公开说明可以确认的范围 | 尚缺证据或不可用原因 |
+| --- | --- | --- |
+| [盈立证券](https://api-doc.usmart8.com/zh-hk/) | [功能说明](https://api-doc.usmart8.com/zh-hk/function.html)列有逐笔查询和行情推送。 | 须在该券商有已开户且持有资产的账户，另需申请和签署协议。不能作为任意安装用户可用的免费渠道。 |
+| [LSEG 香港交易所股票](https://www.lseg.com/en/data-catalogue/equities/pricing/equities-the-stock-exchange-of-hong-kong-limited-sehk) | 目录包含连续行情、交易记录与交易场所标识。 | 这份目录未给出上述五只股票的免费个人逐笔授权、订阅额度和纠错约定。 |
+| [dxFeed 亚太地区](https://dxfeed.com/coverage/apac/) | 列有香港等地的指数。 | 指数数据不能核实单一港元柜台的每笔成交。 |
+
+[港交所行情问答](https://www.hkex.com.hk/Global/Exchange/FAQ/Market-Data/Getting-Market-Data?sc_lang=en)另列出 OMD 恢复范围。取得最新市场快照不能证明补回中断期间的所有成交。试点仍保留缺口，不以累计量之差补制逐笔或完整分钟。
+
 ### 免费交易日数据与实盘试点分开验收
 
 2026 年 12 月 31 日另查港交所 [《免费试用单位指引》第 3 条](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing_/HKEX_IS-Guiding-Note/Guiding-Note-on-Free-Trial-Unit-%28v202501%29.pdf#page=1)。获批供应商在指定设备或独立账户上提供的按月连续访问，适用试用期最多 30 天。该指引明确排除数据流服务。用户在网页上看到实时价格，不代表有权把逐笔推送交给程序处理。还需逐一核对供应商的免费 API 权限、交易所许可、五个柜台、成交撤销和更正能力。
