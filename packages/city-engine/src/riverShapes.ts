@@ -1,5 +1,6 @@
 import type { RiverStudiesPlan } from './secondSites'
 import type { SiteParts } from './siteParts'
+import { windTurbine } from './windTurbine'
 export function riverShape(plan: RiverStudiesPlan, model: SiteParts) {
   const {
     part,
@@ -77,27 +78,20 @@ export function riverShape(plan: RiverStudiesPlan, model: SiteParts) {
     }
     case '600930.SH': {
       part(0, 0.145, 0.837, 0.778, { ...stone, cap: s.solar })
-      for (const n of signs) {
-        const x = 0.225 * n,
-          z = -n * 0.148,
-          rotor = at(x, z),
-          h = n === 1 ? 0.743 : 1
-        part(0.145, h - 0.067, 0.102, 0.102, {
-          ...rotor,
-          ...ivory,
-          round: true,
-          profile: taper(0.47),
-        })
-        part(h - 0.067, h, 0.091, 0.235, { ...rotor, ...ivory, round: true })
-        if (!simple) {
-          part(h - 0.1, h - 0.037, 0.107, 0.107, { ...at(x, z + 0.125, 2), ...blue, round: true })
-          for (const d of signs)
-            part(h - 0.093, h - 0.07, 0.202, 0.046, {
-              ...at(x + 0.108 * d, z + 0.134, 2),
-              ...ivory,
-            })
-        }
-      }
+      for (const n of signs)
+        windTurbine(
+          model,
+          0.225 * n,
+          -0.148 * n,
+          0.145,
+          n === 1 ? 0.743 : 1,
+          n === 1 ? 0.206 : 0.25,
+          n * 0.129,
+          0.683,
+          ivory,
+          blue,
+          0.101,
+        )
       if (!simple)
         for (const i of [0, 1, 2])
           part(0.137, 0.189, 0.108, 0.681, { ...at((i - 1) * 0.122), skin: s.solar })

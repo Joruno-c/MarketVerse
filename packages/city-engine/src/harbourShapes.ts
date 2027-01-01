@@ -1,5 +1,6 @@
 import type { HarbourStudiesPlan } from './secondSites'
 import type { SiteParts } from './siteParts'
+import { windTurbine } from './windTurbine'
 export function harbourShape(plan: HarbourStudiesPlan, model: SiteParts) {
   const {
     part,
@@ -177,22 +178,21 @@ export function harbourShape(plan: HarbourStudiesPlan, model: SiteParts) {
           x = n * 0.214,
           z = -n * 0.109,
           mast = at(x, z)
-        part(0.046, h - 0.12, 0.087, 0.087, {
-          ...mast,
-          ...ivory,
-          round: true,
-          profile: taper(0.508),
-        })
-        part(h - 0.169, h, 0.116, 0.163, { ...mast, ...rail, profile: flare(0.541) })
+        windTurbine(
+          model,
+          x,
+          z,
+          0.046,
+          h,
+          n === 1 ? 0.225 : 0.263,
+          n * 0.081,
+          0.486,
+          rail,
+          blue,
+          0.087,
+        )
         if (!simple) {
           part(0.046, 0.133, 0.151, 0.151, { ...mast, ...amber, round: true })
-          part(h - 0.154, h - 0.124, 0.368, 0.052, { ...at(x, z + 0.105, 2), ...ivory })
-          part(h - 0.267, h - 0.107, 0.048, 0.053, {
-            ...at(x, z + 0.108, 2),
-            ...ivory,
-            profile: flare(0.313),
-          })
-          part(h - 0.169, h - 0.095, 0.068, 0.093, { ...at(x, z + 0.126, 3), ...blue })
           part(0.105, 0.132, 0.057, 0.27 - z, { ...at(x, (0.27 + z) / 2), ...rail })
         }
       }

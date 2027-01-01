@@ -136,19 +136,25 @@ function fillBatch(mesh: BuildingBatch, parts: Piece[]) {
   const paint = new T.Color()
   const mat = new T.Matrix4(),
     scale = new T.Vector3()
-  parts.forEach(({ pos: [x, y, z, w, h, d], color, attr: values, yaw, profile, panel }, i) => {
-    mesh.setMatrixAt(
-      i,
+  parts.forEach(
+    ({ pos: [x, y, z, w, h, d], color, attr: values, yaw, profile, panel, leanX }, i) => {
       mat
         .makeRotationY(yaw)
         .scale(scale.set(w, h, d))
-        .setPosition(x, y, z),
-    )
-    mesh.setColorAt(i, paint.setRGB(color.r, color.g, color.b))
-    attr.array.set(values, i * 4)
-    if (panel) attr.setX(i, values[0] - panelStride * panelCode(panel))
-    if (profile) section.array.set(profile, i * 4)
-  })
+        .setPosition(x, y, z)
+      // Unit Y spans [-.5,.5]. A shear in this column survives a height
+      // update, is shared by the depth pass, and is inverted by the ray picker.
+      if (leanX) {
+        mat.elements[4] = leanX * Math.cos(yaw)
+        mat.elements[6] = -leanX * Math.sin(yaw)
+      }
+      mesh.setMatrixAt(i, mat)
+      mesh.setColorAt(i, paint.setRGB(color.r, color.g, color.b))
+      attr.array.set(values, i * 4)
+      if (panel) attr.setX(i, values[0] - panelStride * panelCode(panel))
+      if (profile) section.array.set(profile, i * 4)
+    },
+  )
   mesh.userData.ids = parts.map((p) => p.id)
   delete mesh.userData.base
   mesh.instanceMatrix.needsUpdate = true

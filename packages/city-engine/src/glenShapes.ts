@@ -1,5 +1,6 @@
 import type { GlenStudiesPlan } from './glenSites'
 import type { SiteParts } from './siteParts'
+import { windTurbine } from './windTurbine'
 export function glenShape(plan: GlenStudiesPlan, model: SiteParts) {
   const {
     part,
@@ -367,25 +368,9 @@ export function glenShape(plan: GlenStudiesPlan, model: SiteParts) {
     }
 
     case '0956.HK': {
-      part(0, 0.866, 0.099, 0.106, {
-        ...at(-0.166, 0.032),
-        ...ivory,
-        round: true,
-        profile: taper(0.481),
-      })
-      part(0.823, 0.914, 0.071, 0.221, { ...at(-0.166, 0.053), ...metal })
-      part(0, 0.709, 0.08, 0.088, {
-        ...at(0.149, -0.093),
-        ...ivory,
-        round: true,
-        profile: taper(0.57),
-      })
-      part(0.657, 0.74, 0.059, 0.173, { ...at(0.15, -0.075), ...metal })
-      part(0.604, 1, 0.031, 0.035, { ...at(-0.167, 0.15), ...ivory })
       part(0, 0.146, 0.531, 0.34, { ...at(0.012, 0.016), ...planted, profile: taper(0.69, 0.81) })
-      if (!simple) part(0.857, 0.892, 0.309, 0.046, { ...at(-0.171, 0.155), ...ivory, yaw: 0.191 })
-      if (!simple) part(0.489, 0.834, 0.031, 0.034, { ...at(0.148, 0.026), ...ivory })
-      if (!simple) part(0.661, 0.689, 0.246, 0.043, { ...at(0.143, 0.026), ...ivory, yaw: -0.217 })
+      windTurbine(model, -0.166, 0.032, 0, 1, 0.237, 0.165, 0.671, metal, planted, 0.099)
+      windTurbine(model, 0.149, -0.093, 0, 0.834, 0.19, -0.144, 0.19, metal, planted, 0.085)
       if (!simple) part(0, 0.267, 0.202, 0.114, { ...at(0.017, 0.012), ...lattice })
       if (!simple)
         for (const n of signs)

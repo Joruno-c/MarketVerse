@@ -1,5 +1,6 @@
 import type { EstuaryStudiesPlan } from './estuarySites'
 import type { SiteParts } from './siteParts'
+import { windTurbine } from './windTurbine'
 export function estuaryShape(plan: EstuaryStudiesPlan, model: SiteParts) {
   const {
     part,
@@ -354,22 +355,20 @@ export function estuaryShape(plan: EstuaryStudiesPlan, model: SiteParts) {
     case '0916.HK': {
       part(0, 0.076, 0.773, 0.624, { ...at(0, -0.031, 0.39), ...sand })
       part(0.061, 0.091, 0.684, 0.236, { ...at(0, 0.175, 0.43), ...pool, yaw: 0.223 })
-      for (const n of signs) {
-        const h = n > 0 ? 0.776 : 1,
-          p = at(0.192 * n, 0.068 * n)
-        part(0.064, h - 0.072, 0.11, 0.111, { ...p, ...ivory, round: true, profile: taper(0.443) })
-        part(h - 0.088, h, 0.132, 0.104, { ...p, ...glass })
-        if (!simple)
-          for (const k of [0, 1, 2]) {
-            const yaw = (k * 2 * Math.PI) / 3 + n * 0.466
-            part(h - 0.054, h - 0.006, 0.044, 0.212, {
-              ...at(0.192 * n + 0.096 * Math.sin(yaw), 0.068 * n + 0.096 * Math.cos(yaw)),
-              ...ivory,
-              yaw,
-              profile: taper(0.363, 0.972),
-            })
-          }
-      }
+      for (const n of signs)
+        windTurbine(
+          model,
+          0.192 * n,
+          0.068 * n,
+          0.064,
+          n > 0 ? 0.776 : 1,
+          n > 0 ? 0.214 : 0.266,
+          0.213 * n,
+          0.372,
+          glass,
+          amber,
+          0.104,
+        )
       return
     }
     case '9903.HK': {

@@ -8,6 +8,7 @@ export function peakLines(tower: Tower) {
   for (const {
     pos: [x, y, z, w, h, d],
     round,
+    leanX,
     profile,
     yaw,
   } of building(tower, false, false, true)) {
@@ -17,7 +18,7 @@ export function peakLines(tower: Tower) {
     function corner(i: number, top: boolean) {
       const u = round ? Math.cos((i * Math.PI * 2) / count) : [1, 1, -1, -1][i % 4]
       const v = round ? Math.sin((i * Math.PI * 2) / count) : [-1, 1, 1, -1][i % 4]
-      const dx = 0.5 * u * w * (profile?.[top ? 2 : 0] ?? 1)
+      const dx = 0.5 * u * w * (profile?.[top ? 2 : 0] ?? 1) + (leanX ?? 0) * (top ? 0.5 : -0.5)
       const dz = 0.5 * v * d * (profile?.[top ? 3 : 1] ?? 1)
       return [x + cos * dx + sin * dz, y + (top ? 0.5 : -0.5) * h, z + cos * dz - sin * dx]
     }

@@ -16,6 +16,8 @@ type Wing = readonly [tier: number, x: number, z: number]
 export const curveFlag = 32
 export const courtyardRatio = 0.624
 export type Piece = {
+  /** Upper minus lower centre in local X, in world units, for inclined bars. */
+  leanX?: number
   panel?: Panel
   profile?: Profile
   wing?: Wing
@@ -116,6 +118,8 @@ const {
 } = surfaces
 type Placement = { x?: number; z?: number; yaw?: number; round?: boolean }
 export type Finish = Placement & {
+  /** Upper minus lower centre along local X, as a fraction of the plot width. */
+  leanX?: number
   panel?: Panel
   /** An exposed thin surface (pool, yard) needs a filled top in the 2D painter. */
   exposedTop?: true
@@ -307,6 +311,7 @@ export function building(
       yaw,
       id: t.id,
     })
+    if (opts.leanX) parts[parts.length - 1].leanX = width * opts.leanX
     if (opts.exposedTop) parts[parts.length - 1].exposedTop = true
     if (opts.panel && !round && !opts.profile && (skin === solid || skin === surfaces.enamel))
       parts[parts.length - 1].panel = opts.panel

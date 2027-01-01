@@ -1,3 +1,4 @@
+import { outerWall } from './projectedWall'
 import type { Point } from './liteProjection'
 
 // The model viewer and a settled solo city view use this pass. Dense scenes,
@@ -7,6 +8,7 @@ export type Prism = {
   bottom: Point[]
   rim?: Point[]
   foot?: Point[]
+  leanX?: number
 }
 
 type Source = (index: number) => Prism
@@ -68,12 +70,12 @@ export function createStudyDepth(width: number, height: number) {
     }
   }
 
-  function draw(id: number, { top, bottom, rim, foot }: Prism) {
+  function draw(id: number, { top, bottom, rim, foot, leanX }: Prism) {
     for (let i = 0; i < top.length; i++) {
       const j = (i + 1) % top.length,
         a = top[i],
         b = top[j]
-      if (bottom[i].x - bottom[j].x >= 0.16 || a.x - b.x >= 0.16) {
+      if (outerWall(bottom[i], bottom[j], a, b, leanX)) {
         triangle(a, b, bottom[j], id)
         triangle(a, bottom[j], bottom[i], id)
       }

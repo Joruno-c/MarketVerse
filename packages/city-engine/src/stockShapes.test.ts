@@ -609,8 +609,9 @@ it('所有挂牌在特写的八个方向可见，完整视角保留地台，近�
           s = Math.abs(Math.sin(yaw))
         const reach = (u: number, v: number) =>
           (round ? Math.hypot(u * c, v * s) : u * c + v * s) * 0.5
-        extentX = Math.max(extentX, Math.abs(x) + reach(w, d))
-        extentZ = Math.max(extentZ, Math.abs(z) + reach(d, w))
+        const width = w + Math.abs(part.leanX ?? 0)
+        extentX = Math.max(extentX, Math.abs(x) + reach(width, d))
+        extentZ = Math.max(extentZ, Math.abs(z) + reach(d, width))
         top = Math.max(top, y + 0.5 * h)
       }
       for (const { view, lens } of shots) {
@@ -710,7 +711,7 @@ function mayTouch(a: Piece, b: Piece) {
     dz = bz - az
   const radius = (part: Piece, theta: number) => {
     const angle = theta - part.yaw
-    const w = part.pos[3] * Math.abs(Math.cos(angle))
+    const w = (part.pos[3] + Math.abs(part.leanX ?? 0)) * Math.abs(Math.cos(angle))
     const d = part.pos[5] * Math.abs(Math.sin(angle))
     return (part.round ? Math.hypot(w, d) : w + d) * 0.5
   }
@@ -781,6 +782,7 @@ function validGeometry(t: Tower, simple: boolean) {
     yaw,
     round,
     profile,
+    leanX = 0,
     pos: [x, y, z, w, h, d],
   } of parts) {
     if (mount === 'body') top = Math.max(top, y + h / 2)
@@ -792,8 +794,8 @@ function validGeometry(t: Tower, simple: boolean) {
       Math.min(w, h, d) > 0 &&
       y >= h / 2 - 1e-8 &&
       y + h / 2 <= t.height + 0.551 &&
-      Math.abs(x) + span(w, d) < 1.455 &&
-      Math.abs(z) + span(d, w) < 1.455 &&
+      Math.abs(x) + span(w + Math.abs(leanX), d) < 1.455 &&
+      Math.abs(z) + span(d, w + Math.abs(leanX)) < 1.455 &&
       (!profile || profile.every((v) => v > 0 && v <= 1))
     ))
       return false

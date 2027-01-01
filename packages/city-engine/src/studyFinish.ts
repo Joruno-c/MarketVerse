@@ -1,7 +1,12 @@
 import { curveFlag, surfaces, type Piece } from './architecture'
 import type { Tower } from './layout'
 import type { Point } from './liteProjection'
+import { outerWall } from './projectedWall'
 import type { Prism } from './studyDepth'
+import { addressedWall, siteScheme, focusWall } from './studyAddress'
+import { elevationKit } from './studyKit'
+import { flatWall, pitched, pitchFinish, ribbon, serviceRoof } from './studyReturns'
+import { bentWall, rimSeam } from './studyBends'
 import { curvedFacade, facadeMaterial, facadeRoof, facadeWall } from './studyFacades'
 import { hillside } from './studyCivic'
 import { bankRing, greenhouse, grove, siteMaterial, siteWall } from './studySites'
@@ -24,6 +29,7 @@ export function studyMaterial(t: TowerKey, piece: Piece) {
   if (t.kind !== 'stock') return
   const site = facadeMaterial(t, piece, skin) ?? siteMaterial(t, piece, skin)
   if (site) return site
+  if (addressedWall(t, piece, skin)) return 'siteDetail'
   if (t.id === 'NASDAQ:stock:AAPL:USD' && piece.ring && skin === surfaces.enamel) return 'canopy'
   if (round) return
   if (skin === surfaces.podium && !profile && piece.mount === 'base') {
@@ -250,9 +256,64 @@ function court({ rect, line }: Brush, day: boolean) {
   rect(0.4, 0.4, 0.6, 0.6, day ? '#519aaf' : '#386884')
 }
 
+// Roof and wall marks are painted inside the existing depth clip. For a
+// courtyard, the annular ledge has to be filled sector by sector: drawing
+// the full bounding quad would seal the opening as the eye moves overhead.
+function finishAddress(
+  ctx: Pen,
+  t: TowerKey,
+  piece: Piece,
+  { top, bottom, rim }: Prism,
+  day: boolean,
+) {
+  const plan = siteScheme(t)
+  if (!plan) return
+  const main = focusWall(piece, plan)
+  const [, , , w, h, d] = piece.pos
+  const skin = piece.attr[0] - (piece.round ? curveFlag : 0)
+  const kit = elevationKit(plan, day, w, h)
+  if (piece.round || rim) {
+    for (let i = 0; i < top.length; i++) {
+      const j = (i + 1) % top.length
+      if (rim && main) rimSeam(tools(ctx, [top[i], top[j], rim[j], rim[i]]), kit, i)
+      if (Math.max(top[i].x - top[j].x, bottom[i].x - bottom[j].x) < 0.7) continue
+      bentWall(tools(ctx, [top[i], top[j], bottom[j], bottom[i]]), kit, i, top.length, main, !!rim)
+    }
+    return
+  }
+  if (top.length !== 4) return
+  if (main && Math.min(w, d) > 0.45 && !piece.profile)
+    serviceRoof(tools(ctx, [top[0], top[1], top[2], top[3]]), kit)
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4
+    if (Math.max(top[i].x - top[j].x, bottom[i].x - bottom[j].x) < 5) continue
+    if (Math.max(Math.abs(bottom[i].y - top[i].y), Math.abs(bottom[j].y - top[j].y)) < 3) continue
+    const pen = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
+    const side = i % 2 === 0 ? kit : elevationKit(plan, day, d, h)
+    if (pitched(piece)) pitchFinish(pen, side, skin)
+    else if (h < 0.34 && side.w > h * 2.1 && plan[1] !== 'switch') ribbon(pen, side)
+    else flatWall(pen, side, main, skin)
+  }
+}
+
 export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, day: boolean) {
+  if (piece.leanX && piece.profile && shape.top.length === 4) {
+    const { top, bottom } = shape
+    const up = piece.profile[2] < piece.profile[0]
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      if (!outerWall(bottom[i], bottom[j], top[i], top[j], piece.leanX)) continue
+      const { rect, line } = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
+      rect(0, 0, 1, 1, i % 2 ? (day ? '#a3bcc9' : '#678699') : day ? '#f7faf5' : '#b3cedc')
+      line(0.166, 0.02, 0.166, 0.98, day ? '#d0eaee' : '#7c9dae', 1)
+      const band = up ? 0.13 : 0.79
+      rect(0, band, 1, band + 0.08, day ? '#d3573e' : '#ee9663')
+    }
+    return
+  }
   const material = studyMaterial(t, piece)
   if (!material) return
+  if (material === 'siteDetail') return finishAddress(ctx, t, piece, shape, day)
   const { top, bottom, rim } = shape
   if (material === 'canopy' && rim) {
     const upper = piece.pos[1] > t.height * 0.96

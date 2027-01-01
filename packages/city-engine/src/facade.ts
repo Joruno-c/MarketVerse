@@ -38,14 +38,18 @@ export function facadeMaterial(day: boolean, high = true) {
       info=detail;
       finishLevel=polish;
       tint=instanceColor;
-      size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      size=vec3(length(instanceMatrix[0].xyz),instanceMatrix[1].y,length(instanceMatrix[2].xyz));
       vec2 shape=mix(section.xy,section.zw,position.y+.5);
       vec3 corner=position;
       corner.xz*=shape;
       vec3 normalLocal=normal;
       normalLocal.xz/=shape;
       normalLocal.y-=dot(normalLocal.xz,position.xz*(section.zw-section.xy));
-      n=normalize(mat3(instanceMatrix)*(normalLocal/(size*size)));
+      // The blade's upper edge can be displaced in XZ. Solve the vertical
+      // component of the inverse transpose after accounting for taper.
+      vec2 faceXZ=instanceMatrix[0].xz*(normalLocal.x/(size.x*size.x))
+                + instanceMatrix[2].xz*(normalLocal.z/(size.z*size.z));
+      n=normalize(vec3(faceXZ.x,(normalLocal.y-dot(faceXZ,instanceMatrix[1].xz))/size.y,faceXZ.y));
       alongX=abs(normal.z);
       cap=normal.y;
       // Weight wall UVs by panel width to keep windows aligned across a taper.

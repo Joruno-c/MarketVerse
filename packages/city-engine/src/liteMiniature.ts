@@ -64,7 +64,10 @@ export function miniatureBounds(parts: readonly Piece[], size: number) {
     const c = Math.cos(piece.yaw),
       s = Math.sin(piece.yaw)
     const profile = piece.profile
-    const a = Math.abs(c * x - s * z) + 0.5 * w * (profile ? Math.max(profile[0], profile[2]) : 1)
+    const a =
+      Math.abs(c * x - s * z) +
+      0.5 * Math.abs(piece.leanX ?? 0) +
+      0.5 * w * (profile ? Math.max(profile[0], profile[2]) : 1)
     const b = Math.abs(s * x + c * z) + 0.5 * d * (profile ? Math.max(profile[1], profile[3]) : 1)
     squared = Math.max(squared, a * a + b * b)
     extension = Math.max(extension, 0.5 * h - y, y + 0.5 * h - size)

@@ -1,5 +1,6 @@
 import type { TideStudiesPlan } from './tideSites'
 import type { SiteParts } from './siteParts'
+import { windTurbine } from './windTurbine'
 export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
   const {
     part,
@@ -77,21 +78,20 @@ export function tideShape(plan: TideStudiesPlan, model: SiteParts) {
     }
     case '001289.SZ': {
       part(0, 0.016, 0.838, 0.771, { ...pool, exposedTop: true })
-      for (const n of signs) {
-        const h = n < 0 ? 1 : 0.704
-        const post = { ...at(0.212 * n, 0.179 * n), round: true }
-        part(0.016, h - 0.095, 0.097, 0.097, { ...post, ...ivory, profile: taper(0.536) })
-        part(h - 0.121, h, 0.121, 0.132, { ...post, ...metal })
-        if (!simple)
-          for (let i = 0; i < 3; i++) {
-            const yaw = (i * Math.PI * 2) / 3 + n * 0.223
-            part(h - 0.042, h, 0.031, 0.206, {
-              ...at(post.x + 0.106 * Math.sin(yaw), post.z + 0.106 * Math.cos(yaw), 2),
-              ...ivory,
-              yaw,
-            })
-          }
-      }
+      for (const n of signs)
+        windTurbine(
+          model,
+          0.212 * n,
+          0.179 * n,
+          0.016,
+          n < 0 ? 1 : 0.704,
+          n < 0 ? 0.27 : 0.21,
+          -n * 0.206,
+          0.337,
+          metal,
+          red,
+          0.097,
+        )
       part(0.016, 0.17, 0.159, 0.157, { ...at(-0.214, 0.196), ...lattice, cap: s.edge })
       return
     }
