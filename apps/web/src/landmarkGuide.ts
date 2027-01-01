@@ -2,6 +2,7 @@ import { companyDesign, seedOf, type Tower } from '@marketverse/city-engine'
 import { referenceCode } from '@marketverse/market-engine'
 import type { Market, Quote } from '@marketverse/shared'
 import { rankDirectory, rankDate, rankLanding } from './world/landmarkRank'
+import { buildingKey, buildingQuestion } from './buildingQuestion'
 
 type Venue = Exclude<Market, 'CRYPTO'>
 type Choice = { market: Venue; id: string; label: string }
@@ -179,6 +180,60 @@ export function groupMatches(token: string, venue: Venue | undefined, active: re
   return [...choices.values()]
 }
 
+// Build the reverse index only when someone asks for a model by name.
+// A building can represent several listings. No alias from this index may
+// be used to resolve a quote, ledger position or AI analysis request.
+const buildingNames = new Map<string, Row[]>()
+function owners(text: string, term: string) {
+  const compact = text.replace(/\s/g, '')
+  if (/加密|币圈|数字货币/.test(compact)) return []
+  const requested = (Object.keys(venues) as Venue[]).filter((m) => venues[m].test(compact))
+  const exchanges = (
+    [
+      ['SSE', /沪市|上交所/],
+      ['SZSE', /深市|深交所/],
+      ['BSE', /北交所/],
+      ['NYSE', /纽交所/],
+      ['NASDAQ', /纳斯达克/],
+      ['HKEX', /港交所/],
+    ] as const
+  ).filter(([, pattern]) => pattern.test(compact))
+  if (requested.length > 1 || exchanges.length > 1) return
+  if (!buildingNames.size) {
+    for (const row of rankDirectory()) {
+      if (!rankLanding(row.id, row.market)) continue
+      const model = companyDesign({
+        ...row,
+        industry: row.theme,
+        sector: row.theme,
+        siteStudy: true,
+      })
+      if (!model?.site) continue
+      const name = model.site.split('·').at(-1)!
+      for (const key of new Set([model.title, model.site, name].map(buildingKey))) {
+        if (!key) continue
+        const matches = buildingNames.get(key)
+        if (matches) matches.push(row)
+        else buildingNames.set(key, [row])
+      }
+    }
+  }
+  const available = buildingNames.get(term) ?? []
+  const found = new Set(available)
+  // Only accept a distinctive ending such as 六角大楼. A city, generic
+  // two-character suffix, partial stock code or wrong city cannot win.
+  if (!found.size && term.length >= 4 && /[\u4e00-\u9fff]/u.test(term)) {
+    for (const [key, rows] of buildingNames)
+      if (key.endsWith(term)) for (const row of rows) found.add(row)
+  }
+  return [...found].filter(
+    (row) =>
+      (!requested.length || requested.includes(row.market)) &&
+      (!exchanges.length || exchanges[0][0] === row.exchange) &&
+      (!compact.includes('沪深') || row.exchange === 'SSE' || row.exchange === 'SZSE'),
+  )
+}
+
 function candidates(text: string, current?: Current) {
   const { hits, rows, parts, mentioned, selected, compact } = resolve(text, rankDirectory())
   if (
@@ -207,9 +262,27 @@ function candidates(text: string, current?: Current) {
 // investment advice, automatic context switch or persistence of input.
 export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undefined {
   const text = fold(input)
-  if (!text.trim() || /不要|别带|不想|除(?:去|了)|并非|不是|排除|不看|不要看/.test(text)) return
-  const hits = candidates(text, q)
-  if (!hits.length) return
+  if (
+    !text.trim() ||
+    /不要|别(?:带|打|开|看|帮|找|去|查|跳|切|给|选|显示|让|再)|不想|不用|不需要|除(?:去|了)|并非|不是|排除|不看|不去|不开|不切换/.test(
+      text,
+    )
+  )
+    return
+  const term = buildingQuestion(input)
+  const hits = term ? owners(text, term) : candidates(text, q)
+  if (!hits)
+    return {
+      text: '你提到了多个市场或交易所。可以只写楼名查看所有对应的挂牌，或指定一个市场缩小范围。',
+      choices: [],
+    }
+  if (!hits.length)
+    return term
+      ? {
+          text: '没有在指定范围内找到这栋楼。试试图册里的完整楼名或地址，例如「干诺道中 50 号是哪家公司？」',
+          choices: [],
+        }
+      : undefined
   const choices: Choice[] = []
   for (const item of hits) {
     const landing = rankLanding(item.id, item.market)
@@ -231,7 +304,12 @@ export function landmarkGuide(input: string, q?: Current): LandmarkGuide | undef
           text: '匹配到多栋建筑。请带上市场和股票代码，例如“港股 0700.HK 的总部原型”。',
           choices: [],
         }
-      : { text: '我找到了多个挂牌。请选择要看的那一栋，排名来自各自市场的收盘快照。', choices }
+      : {
+          text: term
+            ? '这个名称对应多个挂牌。请选择要看的那一栋，排名来自各自市场的收盘快照。'
+            : '我找到了多个挂牌。请选择要看的那一栋，排名来自各自市场的收盘快照。',
+          choices,
+        }
   }
   const item = hits[0],
     pos = rankLanding(item.id, item.market)!

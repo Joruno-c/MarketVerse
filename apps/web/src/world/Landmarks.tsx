@@ -54,7 +54,7 @@ import { EditionSwitch } from './BuildingComparison'
 import './Landmarks.css'
 import LandmarkDottie from './LandmarkDottie'
 import LandmarkGallery from './LandmarkGallery'
-import { galleryMatches } from './galleryFind'
+import { galleryMatches, gallerySymbol } from './galleryFind'
 
 const venues = ['US', 'CN', 'HK'] as const
 type Venue = (typeof venues)[number]
@@ -282,7 +282,14 @@ export default function Landmarks({ market }: { market: Venue }) {
       ),
     [marketRows, theme, edition],
   )
-  const symbols = useMemo(() => marketRows.map((q) => q.symbol), [marketRows])
+  const ranked = useMemo(
+    () =>
+      catalogue.filter(
+        (r) => r.market === market && (r.rank <= 500 || (r.companyRank && r.companyRank <= 500)),
+      ),
+    [market],
+  )
+  const symbols = useMemo(() => ranked.map((q) => q.symbol), [ranked])
   const rows = useMemo(() => {
     if (!query.trim()) return filtered
     return galleryMatches(filtered, symbols, query).map((index) => filtered[index])
@@ -367,6 +374,47 @@ export default function Landmarks({ market }: { market: Venue }) {
     move({ action: 'focus' })
   }
   const pendingListFocus = useRef(false)
+  function otherRanking(term: string) {
+    const symbol = gallerySymbol(symbols, term)
+    if (!symbol || marketRows.some((item) => item.symbol === symbol)) return
+    const row = ranked.find((item) => item.symbol === symbol)
+    if (!row) return
+    const rank = companies ? row.rank : row.companyRank
+    if (!rank || rank > 500) return
+    const incompatibleTheme = !!theme && row.theme !== theme
+    const incompatiblePlan = edition !== 'all' && (edition === 'both') !== row.hasChoice
+    const clear = [
+      ...(incompatibleTheme ? ['行业'] : []),
+      ...(incompatiblePlan ? ['造型'] : []),
+    ].join('和')
+    const mode = companies ? '挂牌' : '公司'
+    return (
+      <div className="lm-alternative">
+        <span role="status">
+          <b>{symbol}</b> · {row.name}
+          <span>
+            {mode}排名第 {rank} 名
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            if (incompatibleTheme) filter('')
+            if (incompatiblePlan) setEdition('all')
+            group(!companies)
+            search(symbol)
+            pendingListFocus.current = true
+            show(false)
+            browse(false)
+            reset()
+          }}
+        >
+          {clear && '取消' + clear + '筛选，'}按{mode}查看 {symbol}
+          <ChevronRight size={15} aria-hidden />
+        </button>
+      </div>
+    )
+  }
   function reveal() {
     if (!q || !neighborhood) return
     pendingListFocus.current = true
@@ -463,6 +511,7 @@ export default function Landmarks({ market }: { market: Venue }) {
         <LandmarkGallery
           key={market}
           items={galleryItems}
+          otherRanking={otherRanking}
           symbols={symbols}
           market={cities[market][0]}
           companies={companies}
@@ -802,7 +851,7 @@ export default function Landmarks({ market }: { market: Venue }) {
           </>
         ) : (
           <div className="lm-empty">
-            没有匹配的公司
+            {otherRanking(query) ?? '没有匹配的公司'}
             <button
               onClick={() => {
                 search('')

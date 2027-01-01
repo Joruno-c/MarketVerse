@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { companyDesign, seedOf } from '@marketverse/city-engine'
 import { quotes } from '@marketverse/market-engine'
-import { matchTopic } from './dottieGuide'
+import { matchTopic, operationTopic } from './dottieGuide'
 import { landmarkGuide } from './landmarkGuide'
 import { rankDirectory } from './world/landmarkRank'
 const q = quotes.find((x) => x.symbol === 'NVDA')!
@@ -131,4 +131,89 @@ it('按完整公司名选择子公司，名称中含集团简称时也不替换�
   expect(label('美股这栋腾讯音乐的原型')).toBeUndefined()
   expect(label('新APPLEPARK的原型')).toBeUndefined()
   expect(label('A 股腾讯的总部')).toBeUndefined()
+})
+
+it('按图册楼名、门牌和现实原型找公司，保留股类和市场，拒绝含混的指令', () => {
+  const cases = [
+    ['干诺道中 50 号是哪家公司的楼？', ['1288.HK']],
+    ['港股「干诺石廊」是哪家公司？', ['1288.HK']],
+    ['A 股 六角大楼属于哪家公司？', ['002594.SZ']],
+    ['深交所的六角大楼是哪家公司？', ['002594.SZ']],
+    ['港交所的六角大楼是哪家公司？', ['1211.HK']],
+    ['上交所的六角大楼是哪家公司？', []],
+    ['北交所六角大楼属于哪家公司？', []],
+    ['纳斯达克原基威特广场属于哪家公司？', []],
+    ['纽交所原基威特广场是哪家？', ['BRK.A', 'BRK.B']],
+    ['哪家公司用了六角大楼作为原型', ['002594.SZ', '1211.HK']],
+    ['哪家公司的建筑取材于原基威特广场', ['BRK.A', 'BRK.B']],
+    ['长兴船坞属于哪家公司', ['600150.SH', '603268.SH']],
+    ['恒力长兴船坞是哪家公司的楼？', ['603268.SH']],
+    ['江南长兴船坞是哪家公司？', ['600150.SH']],
+    ['Starbase 发射场对应的是谁？', ['SPCX']],
+    ['请问港股中国建设银行大厦是哪家公司？', ['0939.HK']],
+    ['同顺分时窗是哪家公司？', ['300033.SZ']],
+    ['长江集团中心是哪几家公司？', ['0001.HK', '1038.HK', '1113.HK']],
+    ['美股干诺道中 50 号是哪家公司？', []],
+    ['北京 · 干诺道中 50 号是哪家公司？', []],
+    ['未来无名楼是哪家公司？', []],
+  ] as const
+  for (const [term, symbols] of cases) {
+    expect(matchTopic(term), term).toBe('landmarks')
+    const result = landmarkGuide(term, q)!
+    expect(result.choices.map((c) => c.label.split(' · ')[1]).sort(), term).toEqual(
+      [...symbols].sort(),
+    )
+    expect(result.preview?.tower.symbol).toBe(symbols.length === 1 ? symbols[0] : undefined)
+  }
+  for (const term of [
+    '美股港股六角大楼是哪家公司？',
+    '上交所深交所六角大楼是哪家公司？',
+    '港股和A股六角大楼属于哪家公司？',
+  ]) {
+    const result = landmarkGuide(term, q)
+    expect(result?.choices).toEqual([])
+    expect(result?.text).toContain('多个市场或交易所')
+  }
+  for (const term of [
+    '不要找六角大楼是哪家公司',
+    '不是港股而是A股的六角大楼是哪家公司',
+    '别查干诺石廊是哪家公司',
+    '不是长兴船坞对应的公司',
+    '不想看港股六角大楼是哪家',
+  ])
+    expect(landmarkGuide(term, q)).toBeUndefined()
+  for (const term of [
+    '同花顺的分时走势怎么看',
+    '股价最高的是哪家公司',
+    '最近市值最高的是哪家公司',
+    '盈利增长的是哪一家公司',
+    '日线成交量领先的是哪家公司',
+    '换手率和波动率最低的是哪家公司',
+    '自选股涨幅最高的是哪家公司',
+    '持仓中回撤最多的是哪家公司',
+    '想买入的是哪家公司',
+    '查港股 1288.HK 的报价',
+  ])
+    expect(matchTopic(term)).not.toBe('landmarks')
+})
+
+it('逐个核对两个榜上每一座楼的名称和完整原型，结果必须含原挂牌', () => {
+  const seen = new Set<string>()
+  for (const row of rankDirectory()) {
+    if (row.rank > 500 && (!row.companyRank || row.companyRank > 500)) continue
+    const m = companyDesign({ ...row, industry: row.theme, sector: row.theme, siteStudy: true })!
+    for (const name of [m.title, m.site!]) {
+      const input = name + '是哪家公司的楼？'
+      const result = landmarkGuide(input, q)
+      expect(matchTopic(input), input).toBe('landmarks')
+      expect(operationTopic(input), input).toBe('landmarks')
+      expect(
+        result?.choices.map((x) => x.id),
+        input,
+      ).toContain(row.id)
+      if (name === m.title) expect(result?.preview?.tower.id, name).toBe(row.id)
+    }
+    seen.add(m.title)
+  }
+  expect(seen.size).toBe(1507)
 })

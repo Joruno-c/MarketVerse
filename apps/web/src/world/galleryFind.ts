@@ -2,6 +2,23 @@
 // walk the model data again as the user edits their query.
 type Identified = { symbol: string; rank: number; key: string; detail: string }
 
+// Resolve against the union of the two same-market top lists. A share
+// code can belong to the other list, even when the issuer already appears.
+// Partial names, sectors and place names never request a change of ranking.
+export function gallerySymbol(symbols: readonly string[], query: string) {
+  const input = query.normalize('NFKC').trim().toUpperCase()
+  if (!input) return
+  if (symbols.includes(input)) return input
+  const share = /^([A-Z]{1,5})-([AB])$/.exec(input)
+  if (share) return symbols.find((s) => s === share[1] + '.' + share[2])
+  const hk = /^(?:HK[.:]?)?(\d{1,5})(?:\.HK)?$/.exec(input)
+  if (hk) return symbols.find((s) => s.endsWith('.HK') && Number(s.slice(0, -3)) === Number(hk[1]))
+  const cn = /^(SH|SZ|BJ)[.:]?(\d{6})$/.exec(input)
+  if (cn) return symbols.find((s) => s === cn[2] + '.' + cn[1])
+  if (/^\d{6}$/.test(input))
+    return symbols.find((s) => s.startsWith(input + '.') && /\.(SH|SZ|BJ)$/.test(s))
+}
+
 // Return indices into the gallery's input, not company ranks. Rankings can
 // have gaps after filtering and sampled streets deliberately skip positions.
 export function galleryMatches(
@@ -18,20 +35,9 @@ export function galleryMatches(
   }
   // A ticker that is absent from the filtered street must not fall through
   // into another company's description, especially with one-letter US codes.
-  const exact = symbols.find((s) => s.toLowerCase() === input)
+  const exact = gallerySymbol(symbols, input)
   if (exact) return all.filter((i) => items[i].symbol === exact)
-  // Shares the spelling accepted by the market map, but never jump to a
-  // symbol outside this edition, market or filter. No cross-listing lookup.
-  const hk = /^(?:hk[.:]?)?(\d{1,5})(?:\.hk)?$/.exec(input)
-  if (hk) {
-    const present = symbols.filter(
-      (symbol) => symbol.endsWith('.HK') && Number(symbol.slice(0, -3)) === Number(hk[1]),
-    )
-    if (present.length || input.includes('hk'))
-      return all.filter((i) => present.includes(items[i].symbol))
-  }
-  const cn = /^(sh|sz|bj)[.:]?(\d{6})$/.exec(input)
-  if (cn) return all.filter((i) => items[i].symbol === cn[2] + '.' + cn[1].toUpperCase())
+  if (/^(?:hk[.:]?\d{1,5}(?:\.hk)?|\d{1,5}\.hk|(?:sh|sz|bj)[.:]?\d{6})$/.test(input)) return []
   const numeric = /^(\d{4,6})(?:\.(hk|sh|sz|bj))?$/.exec(input)
   if (numeric) {
     if (numeric[2]) return []

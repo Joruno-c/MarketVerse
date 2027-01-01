@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { rankDirectory } from './landmarkRank'
-import { galleryMatches } from './galleryFind'
+import { galleryMatches, gallerySymbol } from './galleryFind'
 
 const sample = [
   {
@@ -98,4 +98,41 @@ it('三地各 500 家的公司榜及挂牌榜按代码和排名逐个返回同�
     }
   }
   expect(checked).toBe(3000)
+})
+
+it('跨榜只提示同一市场有精确代码的另一股类，避免用名称包含关系替代', () => {
+  let count = 0
+  for (const market of ['US', 'HK', 'CN']) {
+    const available = rankDirectory().filter(
+      (q) => q.market === market && (q.rank <= 500 || (!!q.companyRank && q.companyRank <= 500)),
+    )
+    const symbols = available.map((q) => q.symbol)
+    for (const companies of [true, false]) {
+      const members = available
+        .filter((q) => (companies ? !!q.companyRank && q.companyRank <= 500 : q.rank <= 500))
+        .map((q) => ({
+          rank: companies ? q.companyRank! : q.rank,
+          symbol: q.symbol,
+          // Force a plausible substring match, even for a very short ticker.
+          key: q.symbol.toLowerCase() + ' goog fox 0087.hk',
+          detail: 'brk.a',
+        }))
+      expect(members).toHaveLength(500)
+      for (const item of available) {
+        if (members.some((t) => t.symbol === item.symbol)) continue
+        count++
+        const input = item.symbol.toLowerCase()
+        expect(gallerySymbol(symbols, input)).toBe(item.symbol)
+        expect(galleryMatches(members, symbols, input)).toEqual([])
+      }
+    }
+  }
+  expect(count).toBe(14)
+  for (const input of ['ＢＲＫ－Ａ', 'brk.a', 'brk-A'])
+    expect(gallerySymbol(['BRK.B', 'BRK.A'], input)).toBe('BRK.A')
+  expect(gallerySymbol(['BRK.B'], 'brk-A')).toBeUndefined()
+  expect(gallerySymbol(['GOOGL'], 'GOOG')).toBeUndefined()
+  expect(gallerySymbol(['0087.HK'], 'ＨＫ０００８７')).toBe('0087.HK')
+  for (const input of ['#2', '087.SH', '00870.HK', '香港', '华为', '铜'])
+    expect(gallerySymbol(['0087.HK'], input)).toBeUndefined()
 })

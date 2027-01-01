@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Landmark, SendHorizontal } from 'lucide-react'
 import { Modal } from '../Controls'
 import { landmarkGuide, type LandmarkGuide } from '../landmarkGuide'
 import { matchTopic } from '../dottieGuide'
+import { buildingQuestion } from '../buildingQuestion'
 import type { LandmarkPoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
 import { rankDate, rankLanding } from './landmarkRank'
@@ -74,7 +75,7 @@ function explain(move: Move, q?: Stop): Answer {
   if (move === 'gallery' && q)
     return {
       heading: '按楼找公司',
-      text: '图册沿用当前市场和筛选。点放大镜搜公司、代码、建筑原型或 #排名，清空回到原页。每页最多六栋。点图回到对应街区并打开图鉴，再按需查行情。缩略图楼高统一，市值大小要回街区看。',
+      text: '图册沿用当前市场和筛选。点放大镜搜公司、代码、建筑原型或 #排名，清空回到原页。也可以问我「六角大楼是哪家公司？」每页最多六栋。点图回到对应街区并打开图鉴，再按需查行情。缩略图楼高统一，市值大小要回街区看。',
       command: 'gallery',
     }
   if (move === 'camera')
@@ -135,7 +136,7 @@ function explain(move: Move, q?: Stop): Answer {
     case 'unknown':
       return {
         heading: '还没找到匹配项',
-        text: '试试公司名称或完整代码，例如「港股 0700.HK 的总部」。也可以问楼高、查看股价或移动视角。',
+        text: '可以问「干诺道中 50 号是哪家公司的楼」，也能输入公司名或完整代码，或问我怎么看楼高、查股价、移动视角。',
       }
     default:
       return {
@@ -222,6 +223,12 @@ function ask(raw: string, q?: Stop): Answer {
       edition,
     }
   const hit = landmarkGuide(raw)
+  if (hit && buildingQuestion(raw)) {
+    if (q && hit.choices.length === 1 && hit.choices[0].id === q.id) {
+      return { heading: q.name + ' · ' + q.symbol, text: hit.text, command: 'inspect' }
+    }
+    return { heading: '按原型找公司', text: hit.text, visit: hit.choices }
+  }
   if (hit && (!q || hit.choices.length !== 1 || hit.choices[0].id !== q.id)) {
     const price = /股价|实时|价格|行情|报价|多少钱/.test(text)
     return {

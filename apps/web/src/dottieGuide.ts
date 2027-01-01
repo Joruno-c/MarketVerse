@@ -4,6 +4,7 @@ import type { GuideBasis } from './growth/guideHeight'
 import { hkVendorFor, type HkVendor } from './hkQuotes'
 import { phoneBuild } from './phone/runtime'
 import { guideChart, dailyGuide } from './guideChart'
+import { buildingQuestion } from './buildingQuestion'
 import { worldHistoryNotice } from './ChartData'
 
 export type Destination =
@@ -36,7 +37,7 @@ const intents = [
     'safety',
     /选股吗|买哪|买入建议|卖出建议|推荐.*股|能买|该买|该卖|值得买|买不买|涨停预测|会涨|预测|选股建议|荐股|下单|炒股|买点|卖点|抄底|做空|几倍杠杆/,
   ],
-  ['privacy', /隐私|上传|公开|密码|安全|分享|发布|密钥|个人信息/],
+  ['privacy', /隐私|上传|公开|密码|安全(?!玻璃|舱)|分享|发布|密钥|个人信息/],
   [
     'street',
     /街区优先实景|实景优先|(?:关掉|关闭|取消|停用|打开|启用|应用|不想用|不要|不用).{0,6}实景(?:楼|建筑|取材|模式)|(?:切回|还原|恢复|换回|改回|用回).{0,5}(?:业务意象|原来.{0,2}造型)|(?:实景|总部|图鉴).{0,12}(?:用到|带到|换到|应用|放到|带回).{0,5}(?:街区|城市|帝国)|(?:城市|街区|帝国).{0,10}(?:换成|改成|打开|优先|显示).{0,5}实景/,
@@ -157,7 +158,11 @@ export function matchTopic(question: string) {
     .normalize('NFKC')
     .replace(/[\s·_-]/g, '')
     .toLowerCase()
-  return intents.find(([, pattern]) => pattern.test(clean))?.[0]
+  const intent = intents.find(([, pattern]) => pattern.test(clean))?.[0]
+  // Some indexed titles contain 行情 or 分时. Preserve safety and privacy
+  // first, then keep explicit model questions out of market-data actions.
+  if (intent !== 'safety' && intent !== 'privacy' && buildingQuestion(question)) return 'landmarks'
+  return intent
 }
 
 // Offer an in-app explanation for navigation questions typed in the analysis tab.
@@ -171,6 +176,7 @@ export function operationTopic(input: string) {
   )
     return
   const help = matchTopic(question)
+  if (help === 'landmarks' && buildingQuestion(question)) return help
   if (
     (help === 'firstAnswer' || help === 'plotControls') &&
     !/价格|涨跌|持仓|成交量|比较|复盘|收益|市值/.test(question) &&
@@ -259,7 +265,7 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
       }
     case 'landmarks':
       return {
-        text: '打开「市值 500」，按公司查看能跳过同一发行人的重复股类。点「建筑图册」里的放大镜，搜公司、建筑原型或 #排名。选图后回到对应街区。缩略图用统一楼高。在「全部造型」里选「双造型」，点一栋楼，手机上再点「图鉴」。试试在美股输入 NVDA，在「实景取材」和「业务意象」间切换。要把实景楼带回城市，请在「显示设置」打开「街区优先实景取材」。这里是历史榜单。点「查看真实行情」核对同一挂牌，点「返回市值 500」回到刚才的街区。',
+        text: '打开「市值 500」，按公司查看能跳过同一发行人的重复股类。点「建筑图册」里的放大镜，搜公司、建筑原型或 #排名。选图后回到对应街区。也可以直接问我「六角大楼是哪家公司的楼？」缩略图用统一楼高。在「全部造型」里选「双造型」，点一栋楼，手机上再点「图鉴」。试试在美股输入 NVDA，在「实景取材」和「业务意象」间切换。要把实景楼带回城市，请在「显示设置」打开「街区优先实景取材」。这里是历史榜单。点「查看真实行情」核对同一挂牌，点「返回市值 500」回到刚才的街区。',
         link: ['landmarks', '参观市值 500'],
         related: ['focus', 'building', 'table'],
       }

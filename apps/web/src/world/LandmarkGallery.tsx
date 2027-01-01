@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Moon, Search, Sun, X } from 'lucide-react'
 import { companyDesign, paintStudy, useStudyModels, type Tower } from '@marketverse/city-engine'
 import { BrandMark } from '../Controls'
@@ -22,6 +22,7 @@ type Listing = {
 type Props = {
   items: readonly Listing[]
   symbols: readonly string[]
+  otherRanking: (term: string) => ReactNode
   model: (index: number) => Tower
   selected: string
   market: string
@@ -39,6 +40,7 @@ type Props = {
 export default function LandmarkGallery({
   items,
   symbols,
+  otherRanking,
   model,
   selected,
   market,
@@ -253,7 +255,9 @@ export default function LandmarkGallery({
                     else leaveSearch()
                   } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
                     e.preventDefault()
-                    grid.current?.querySelector<HTMLButtonElement>('.lg-card')?.focus()
+                    grid.current
+                      ?.querySelector<HTMLButtonElement>('.lg-card, .lm-alternative button')
+                      ?.focus()
                   }
                 }}
               />
@@ -283,8 +287,12 @@ export default function LandmarkGallery({
         <div className="lg-grid" ref={grid}>
           {!indices.length && (
             <div className="lg-empty">
-              <strong>当前图册里没有匹配的建筑</strong>
-              <span>试试公司名、楼名或 #排名。换市场或行业请先回街区。</span>
+              {otherRanking(term) ?? (
+                <>
+                  <strong>当前图册里没有匹配的建筑</strong>
+                  <span>试试公司名、楼名或 #排名。换市场或行业请先回街区。</span>
+                </>
+              )}
             </div>
           )}
           {cards.map(({ q, design, index, tower }) => (

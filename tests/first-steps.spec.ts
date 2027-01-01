@@ -28,6 +28,62 @@ test('320 像素的操作向导同时露出六个常用问题和输入框，能�
   expect(calls).toEqual([])
 })
 
+test('Dottie 能用楼名和地址反查，跨市场的同一原型由用户选择，保留否定与无结果', async ({
+  page,
+}) => {
+  const calls: string[] = []
+  await page.route('**/api/**', (route) => {
+    calls.push(new URL(route.request().url()).pathname)
+    return route.abort()
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?renderer=cpu')
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  const input = page.getByLabel('向 Dottie 提问', { exact: true })
+  const reply = page.getByTestId('dottie').locator('.dg-reply')
+  const ask = async (text: string) => {
+    await input.fill(text)
+    await input.press('Enter')
+  }
+  await ask('干诺道中 50 号是哪家公司的楼？')
+  await expect(reply).toContainText('1288.HK')
+  await expect(reply).toContainText('干诺石廊')
+  await expect(reply.getByTestId('dottie-landmark')).toHaveCount(1)
+  await ask('美股干诺道中 50 号是哪家公司？')
+  await expect(reply).toContainText('没有在指定范围内找到')
+  await expect(reply.locator('.dg-landmarks button')).toHaveCount(0)
+  await ask('港股美股六角大楼是哪家公司？')
+  await expect(reply).toContainText('多个市场或交易所')
+  await expect(reply.locator('.dg-landmarks button')).toHaveCount(0)
+  await ask('哪家公司用六角大楼作为原型？')
+  await expect(reply.locator('.dg-landmarks button')).toHaveCount(2)
+  await expect(reply).toContainText('002594.SZ')
+  await expect(reply).toContainText('1211.HK')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await reply.getByRole('button', { name: /1211\.HK/ }).click()
+  await expect(page).toHaveURL(/#landmarks-HK$/)
+  await expect(page.locator('.lm-issuer small')).toHaveText('HKEX · 1211.HK')
+  await page.getByRole('button', { name: '问 Dottie' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Dottie · 街区向导' })
+  const find = dialog.getByLabel('向 Dottie 询问街区')
+  await find.fill('不要找长兴船坞是哪家公司')
+  await find.press('Enter')
+  await expect(dialog).toContainText('保留当前视角')
+  await expect(dialog.getByRole('button', { name: /600150|603268/ })).toHaveCount(0)
+  await find.fill('请问长兴船坞是哪家公司？')
+  await find.press('Enter')
+  await expect(dialog.getByRole('button', { name: /600150|603268/ })).toHaveCount(2)
+  await dialog.getByRole('button', { name: /603268/ }).click()
+  await expect(page).toHaveURL(/#landmarks-CN$/)
+  await expect(page.getByTestId('model-origin')).toContainText('恒力重工产业园')
+  expect(
+    await page.evaluate(
+      () => JSON.stringify(localStorage) + location.href + JSON.stringify(history.state),
+    ),
+  ).not.toMatch(/干诺道中|六角大楼|长兴船坞/)
+  expect(calls).toEqual([])
+})
+
 test('Dottie 按原型跨市定位，双重上市先给出选择，不查询个人账户', async ({ page }) => {
   const requests: string[] = []
   await page.route('**/api/**', (r) => {
@@ -73,6 +129,13 @@ test('在 AI 解读中询问楼宇位置时复用本机图鉴，不调用模型�
   await button('Dottie').click()
   await button('AI 解读').click()
   const query = page.getByLabel('向 Dottie 提交行情问题')
+  await query.fill('分时涨幅最大的是哪家公司？')
+  await expect(button('查看指引')).toHaveCount(0)
+  await query.fill('同顺分时窗是哪家公司？')
+  await button('查看指引').click()
+  await expect(page.getByTestId('dottie-landmark')).toContainText('300033.SZ')
+  await expect(page.getByTestId('asset-symbol')).toHaveText('NVDA')
+  await button('AI 解读').click()
   await query.fill('港股腾讯的建筑原型在哪里？')
   await button('查看指引').click()
   const helper = page.getByTestId('dottie')
