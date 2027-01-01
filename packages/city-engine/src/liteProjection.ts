@@ -14,6 +14,7 @@ export interface Aerial extends GroundFrame {
   unproject: (u: number, v: number) => { x: number; z: number }
   quick: boolean
   orbiting?: boolean
+  districtMotion?: boolean
 }
 export type Eye = { yaw: number; tilt: number; zoom: number; x: number; y: number; z: number }
 export const home = (): Eye => ({ yaw: 0.607, tilt: 0.65, zoom: 1, x: 0, y: 2.8, z: 0 })

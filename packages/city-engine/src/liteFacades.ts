@@ -10,6 +10,7 @@ import {
   type Color,
 } from './architecture'
 import { growthProgress } from './streetProfile'
+import { miniatureBounds, MiniatureCache } from './liteMiniature'
 import { orbitSample, reuseMiniature, type MiniView } from './liteMotion'
 import { brassFacet, brassSeal, glazedHall } from './liteGlazing'
 import { roofPlate } from './roofPlate'
@@ -140,20 +141,19 @@ function lattice(
 // Repeated drawImage calls on an HTML canvas can force the browser to
 // prepare a DOM-backed source for each distant building. A small detached
 // surface is sufficient. Some browsers expose the constructor but not 2D.
-function miniaturePen(size: number): Pen {
-  // The projected shaft is at most 16 × size. Leave the same roof and
-  // base margins without clearing a twelve-storey canvas for every tile.
-  const height = 56 + 16 * size
+function miniaturePen(size: number, width: number): Pen {
+  // The shaft is at most 16 × size, with equal margins at roof and base.
+  const height = width + 16 * size
   if (typeof OffscreenCanvas === 'function') {
     try {
-      const ctx = new OffscreenCanvas(56, height).getContext('2d')
+      const ctx = new OffscreenCanvas(width, height).getContext('2d')
       if (ctx) return ctx
     } catch {
       // Fall back to the same canvas used for full-size facades.
     }
   }
   const sheet = document.createElement('canvas')
-  sheet.width = 56
+  sheet.width = width
   sheet.height = height
   return sheet.getContext('2d')!
 }
@@ -357,7 +357,12 @@ export class Facades {
   private sheets = new Map<number, Sheet>()
   private signs = new Map<string, Sheet>()
   private shells = new WeakMap<Tower, { id: string; pieces: Piece[] }>()
-  private miniatures = new Map<string, { pen: Pen; view?: MiniView; parts: Piece[] }>()
+  private miniatures = new MiniatureCache<{
+    pen: Pen
+    view?: MiniView
+    parts: Piece[]
+    radius: number
+  }>()
   private designs = new WeakMap<
     Tower,
     { design: string; key: string; tint: string; size: number; day: boolean }
@@ -860,7 +865,7 @@ export class Facades {
   // industry, price direction and approximate aspect. Each lot still uses
   // its own projected width, roof, ground, depth and hit target. Camera
   // rotation regenerates a tile once, zoom only changes the destination.
-  private miniature(ctx: Pen, f: Aerial, row: Visible) {
+  private miniature(ctx: Pen, f: Aerial, row: Visible, district: boolean) {
     const { t, base, roof, half } = row
     const size = Math.max(1, Math.min(12, Math.round((2 * t.height) / t.width)))
     const tint = colorFor(tintChange(t), f.p.reverse)
@@ -886,34 +891,33 @@ export class Facades {
     const { design, key } = tag
     let tile = this.miniatures.get(key)
     if (!tile) {
-      if (this.miniatures.size >= 96) this.miniatures.delete(this.miniatures.keys().next().value!)
       const normalized = miniatureModel(t, design, size)
-      tile = {
-        pen: miniaturePen(size),
-        parts: building(normalized, false, f.p.reverse, true, design !== t.id),
-      }
-      this.miniatures.set(key, tile)
+      const parts = building(normalized, false, f.p.reverse, true, design !== t.id)
+      const { side: cropped, radius } = miniatureBounds(parts, size)
+      const side = f.p.towers.length > 96 ? cropped : 56
+      tile = { pen: miniaturePen(size, side), parts, radius }
+      this.miniatures.set(key, tile, side * tile.pen.canvas.height)
     }
-    if (!tile.view || !reuseMiniature(tile.view, f, half, (2 * t.height) / (t.width * size))) {
+    const side = tile.pen.canvas.width,
+      pad = side / 2
+    // Convert the model bound into current backing pixels. The original
+    // small-scene limit continues to apply outside moving districts.
+    const radius = district && half <= 32 ? (tile.radius * t.width * f.scale) / 2 : half
+    const aspect = (2 * t.height) / (t.width * size)
+    if (!tile.view || !reuseMiniature(tile.view, f, radius, aspect, district)) {
       const angle = f.orbiting
-        ? orbitSample(
-            this.previous,
-            f,
-            half,
-            (2 * t.height) / (t.width * size),
-            (seedOf(key) % 97) / 96,
-          )
+        ? orbitSample(this.previous, f, radius, aspect, (seedOf(key) % 97) / 96, district)
         : f
       const hh = angle.run * size * 16
       const pen = tile.pen
-      pen.clearRect(0, 0, 56, pen.canvas.height)
+      pen.clearRect(0, 0, side, pen.canvas.height)
       const template: Aerial = {
         ...f,
         ...angle,
         scale: 16,
         project: (x, y, z) => ({
-          x: 28 + (angle.cos * x - angle.sin * z) * 16,
-          y: 28 + hh + ((angle.sin * x + angle.cos * z) * angle.up - y * angle.run) * 16,
+          x: pad + (angle.cos * x - angle.sin * z) * 16,
+          y: pad + hh + ((angle.sin * x + angle.cos * z) * angle.up - y * angle.run) * 16,
           depth: 0,
         }),
       }
@@ -928,12 +932,12 @@ export class Facades {
       tile.pen.canvas,
       0,
       0,
-      56,
-      56 + hh,
-      base.x - 28 * k,
-      roof.y - 28 * v,
-      56 * k,
-      (56 + hh) * v,
+      side,
+      side + hh,
+      base.x - pad * k,
+      roof.y - pad * v,
+      side * k,
+      (side + hh) * v,
     )
   }
   draw(
@@ -945,9 +949,13 @@ export class Facades {
   ) {
     const { p, scale } = f,
       rich = !f.quick && scale > 12
+    this.miniatures.district(p.towers.length > 96)
     // For a small neighbourhood a changing orientation can invalidate one
     // offscreen tile per plot. Drawing the real prisms once is cheaper.
     // Zoom and pan keep their filtered tiles as the orientation is stable.
+    // Prime the pool on the first dense drag without lowering the
+    // resolution or dropping traffic and lighting on faster devices.
+    const district = rows.length > 96 && !!(f.economy || f.districtMotion)
     const direct = f.orbiting && rows.length <= 64
     const smooth = ctx.imageSmoothingEnabled
     let fast = false
@@ -967,16 +975,16 @@ export class Facades {
         t.height > 1.1 &&
         t.width > 0 &&
         !direct &&
-        poolMiniature(t, rows.length, half, f.economy, p.adaptive)
+        poolMiniature(t, rows.length, half, f.economy || district, p.adaptive)
       ) {
         // For a moving, distant district only. Keep the selected tower,
         // badges, close-ups, still frame and export at full filtering.
-        const nearest = smooth && half <= 17 && rows.length > 64
+        const nearest = smooth && (half <= 17 || (district && half <= 27)) && rows.length > 64
         if (nearest !== fast) {
           ctx.imageSmoothingEnabled = !nearest
           fast = nearest
         }
-        this.miniature(ctx, f, row)
+        this.miniature(ctx, f, row, district)
         row.miniatureCount = rows.length
         const z = badgeSize(row, rows.length)
         if (z) this.badge(ctx, t, roof.x, badgeY(row), z)

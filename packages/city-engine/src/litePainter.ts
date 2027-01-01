@@ -463,7 +463,8 @@ export function mount(
     // request until both motion sources have stopped or a capture takes over.
     if (quick || (moving && targets.length > 96 && p.adaptive)) refine = true
     if (!p.adaptive || p.photo || p.capture || p.dividend) refine = false
-    const limit = quick ? budget.width : 1580
+    const district = targets.length > 96 && !!p.adaptive && !p.high && !state.photo
+    const limit = quick ? budget.movingWidth(district) : 1580
     const ratio = Math.min(
       drawingScale(p, targets.length, quick, width * height, devicePixelRatio),
       limit / Math.max(width, height),
@@ -541,6 +542,7 @@ export function mount(
       const f = projection(w, h, state, nav.eye, brief, width)
       f.orbiting = !!p.benchmark || (!!(quick || recovery) && nav.orbiting)
       f.economy = brief && budget.economy && !state.photo && !!p.adaptive
+      f.districtMotion = district && !!(quick || recovery)
       const fk = [signature, w, h, brief, state.panel, f.radius].join('/')
       const sk = [fk, frame.appearanceVersion, retract].join('/')
       nav.view = f
@@ -768,7 +770,7 @@ export function mount(
       if (progress !== undefined) info.progress = progress.toFixed(4)
       else if (info.progress) delete info.progress
       info.frames = String(++number)
-      budget.sample(quick && lastQuick, elapsed, performance.now() - start)
+      budget.sample(quick && lastQuick, elapsed, performance.now() - start, district)
       lastQuick = quick
       if (
         running &&

@@ -38,30 +38,54 @@ export function drawingScale(
 // Use the time between frames as well as JavaScript time. Canvas can defer
 // rasterisation until after requestAnimationFrame returns. Timings that
 // straddle a pause, camera stop or photo must never lower the next frame.
-const limits = [980, 794, 608]
+const limits = [980, 794, 608, 432]
 export class MotionBudget {
   private level = 0
   private slow = 0
   private fast = 0
+  private recent: number[] = []
+  private severe = 0
   get width() {
     return limits[this.level]
   }
   get economy() {
     return this.level > 0
   }
-  sample(continuous: boolean, interval: number, work: number) {
+  // Full districts can have hundreds of distinct company silhouettes.
+  // A normal neighbourhood never uses the last, emergency-only level.
+  movingWidth(district: boolean) {
+    return district ? this.width : Math.max(this.width, 608)
+  }
+  sample(continuous: boolean, interval: number, work: number, district = false) {
+    if (!district && this.level > 2) this.level = 2
+    if (!continuous || !district || this.level !== 2) {
+      this.recent.length = 0
+      this.severe = 0
+    }
     if (!continuous) {
-      this.slow = this.fast = 0
+      this.slow = this.fast = this.severe = 0
       return
     }
-    this.slow = work > 23 || interval >= 30 ? this.slow + 1 : Math.max(0, this.slow - 1)
+    this.slow =
+      work > 23 || interval >= 30 ? Math.min(4, this.slow + 1) : Math.max(0, this.slow - 1)
+    // Four expensive frames out of six catch alternating bursts while
+    // preserving detail after an isolated slow frame or a pointer pause.
+    if (district && this.level === 2) {
+      const missed = Number(interval >= 46 || work >= 40)
+      this.recent.push(missed)
+      this.severe += missed
+      if (this.recent.length > 6) this.severe -= this.recent.shift()!
+    }
     this.fast = work < 7 && interval < 19 ? this.fast + 1 : 0
-    if (this.slow >= 4) {
-      this.level = Math.min(limits.length - 1, this.level + 1)
+    if (this.severe >= 4) {
+      this.level = 3
+      this.slow = this.severe = 0
+    } else if (this.slow >= 4 && this.level < 2) {
+      this.level++
       this.slow = 0
     } else if (this.fast >= 70) {
       this.level = Math.max(0, this.level - 1)
-      this.fast = 0
+      this.slow = this.fast = this.severe = 0
     }
   }
 }
@@ -71,9 +95,15 @@ export type MiniView = { cos: number; sin: number; up: number; run: number }
 // The roof and ground centres follow the current view exactly. Bound the
 // projected displacement of footprint corners relative to those centres.
 // Compare against the last raster, not the last frame, so small steps add up.
-export function reuseMiniature(old: MiniView, next: MiniView, half: number, aspect: number) {
+export function reuseMiniature(
+  old: MiniView,
+  next: MiniView,
+  half: number,
+  aspect: number,
+  district = false,
+) {
   if (old.cos === next.cos && old.sin === next.sin && old.up === next.up) return true
-  if (half > 17 || half <= 0 || old.run <= 0) return false
+  if (half > (district ? 32 : 17) || half <= 0 || old.run <= 0) return false
   const x = old.cos - next.cos,
     z = old.sin - next.sin
   // Scaling a cached image to the new projected height also scales its
@@ -102,8 +132,9 @@ export function orbitSample(
   half: number,
   aspect: number,
   phase: number,
+  district = false,
 ): MiniView {
-  if (!old || half <= 0 || half > 17 || view.run <= 0) return view
+  if (!old || half <= 0 || half > (district ? 32 : 17) || view.run <= 0) return view
   const yaw = Math.atan2(
     view.sin * old.cos - view.cos * old.sin,
     view.cos * old.cos + view.sin * old.sin,
@@ -114,10 +145,12 @@ export function orbitSample(
   )
   const distance = Math.hypot(yaw, (tilt * aspect) / view.run) * half
   if (!distance || distance > 2.5) return view
-  const lead = Math.min(2.75, (0.56 + phase * 0.35) / distance)
+  const lead = district
+    ? Math.min(8, (0.72 + phase * 0.255) / distance)
+    : Math.min(2.75, (0.56 + phase * 0.35) / distance)
   const a = Math.atan2(view.sin, view.cos) + yaw * lead
   const b = Math.atan2(view.up, view.run) + tilt * lead
   if (b < 0.18 || b > 1.38) return view
   const sample = { sin: Math.sin(a), cos: Math.cos(a), run: Math.cos(b), up: Math.sin(b) }
-  return reuseMiniature(sample, view, half, aspect) ? sample : view
+  return reuseMiniature(sample, view, half, aspect, district) ? sample : view
 }
