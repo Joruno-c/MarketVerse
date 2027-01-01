@@ -322,7 +322,7 @@ function Study(
             '，已旋转 ' +
             step * 45 +
             ' 度' +
-            (initial && marks && frame !== 'roof' ? '，入口楼牌可见' : '')
+            (initial && marks ? (frame === 'roof' ? '，左上角标识可见' : '，入口楼牌可见') : '')
           }
           role="img"
         />

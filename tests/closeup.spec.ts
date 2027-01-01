@@ -50,6 +50,58 @@ test('基座的入口牌可以单独关闭，转一周后图样稳定，明确�
   await expect.poll(() => raster(picture)).toEqual(clear)
 })
 
+test('楼顶标识只改变左上角的像素，转动和切换昼夜均不遮住中央设备', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/?renderer=cpu')
+  const study = page.getByTestId('building-study')
+  await study.locator('summary').click()
+  await study.getByRole('button', { name: '实景取材' }).click()
+  await study.getByRole('button', { name: '打开建筑特写' }).click()
+  const view = page.getByRole('dialog', { name: 'NVDA · 建筑特写' })
+  const plate = view.getByTitle('显示楼体标识')
+  const picture = view.getByRole('img')
+  await view.getByRole('button', { name: '楼顶', exact: true }).click()
+  await expect(plate).toHaveAttribute('aria-pressed', 'false')
+  for (const night of [false, true]) {
+    if (night) {
+      await picture.press('ArrowRight')
+      await view.getByTitle('切换到夜间模型').click()
+      await expect(picture).toHaveAccessibleName(/夜间.*楼顶.*45 度/)
+    }
+    await expect(picture).not.toHaveAccessibleName(/标识可见/)
+    const before = await raster(picture)
+    const pixels = await picture.evaluateHandle((c: HTMLCanvasElement) =>
+      c.getContext('2d')!.getImageData(0, 0, c.width, c.height),
+    )
+    await plate.click()
+    await expect(picture).toHaveAccessibleName(/楼顶.*左上角标识可见/)
+    await expect.poll(async () => (await raster(picture)).n).not.toEqual(before.n)
+    const diff = await picture.evaluate((c: HTMLCanvasElement, old) => {
+      const data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+      let corner = 0,
+        away = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (
+          data[i] === old.data[i] &&
+          data[i + 1] === old.data[i + 1] &&
+          data[i + 2] === old.data[i + 2] &&
+          data[i + 3] === old.data[i + 3]
+        )
+          continue
+        if ((i / 4) % c.width < 112 && i / 4 < c.width * 112) corner++
+        else away++
+      }
+      return { corner, away }
+    }, pixels)
+    await pixels.dispose()
+    expect(diff.corner).toBeGreaterThan(1800)
+    expect(diff.away).toBe(0)
+    await plate.click()
+    await expect.poll(() => raster(picture)).toEqual(before)
+  }
+})
+
 test('特写从小图接续角度、楼牌和昼夜，四个镜头分别绘制，关闭后保持原样', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -222,6 +274,14 @@ for (const [market, symbol, title, angle] of [
   ['HK', '9633.HK', '千岛水源厂', '全貌'],
   ['HK', '0998.HK', '菱庭桥厦', '俯看'],
   ['HK', '9999.HK', '山间铰链楼', '全貌'],
+  ['US', 'JCI', '格伦代尔日光庭', '俯看'],
+  ['US', 'HLT', '芝加哥壁画厅', '基座'],
+  ['CN', '600930.SH', '天山风光台', '全貌'],
+  ['CN', '000768.SZ', '阎良机翼厅', '俯看'],
+  ['CN', '002008.SZ', '宝安光刀台', '基座'],
+  ['HK', '0916.HK', '如东潮间塔', '楼顶'],
+  ['HK', '1060.HK', '朝阳露天剧场', '全貌'],
+  ['HK', '2866.HK', '临港货箱栈', '俯看'],
 ] as const) {
   test(symbol + ' 的实景材质在横竖屏、昼夜和旋转后仍能复原', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

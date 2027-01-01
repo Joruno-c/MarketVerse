@@ -1,5 +1,6 @@
 import { paving, furnish } from './studyPlaza'
 import { finishStudy } from './studyFinish'
+import { drawMark } from './marks'
 import { studySilhouettes } from './studyDepth'
 import { Facades } from './liteFacades'
 import { home, projection, visible } from './liteProjection'
@@ -72,7 +73,7 @@ export function paintStudy(
     panel: false,
     reverse: false,
     photo: true,
-    hideMarks: !marks || plaza,
+    hideMarks: !marks || plaza || frame === 'roof',
     onSelect: () => {},
   }
   const f = projection(w, h, p, studyEye(step, aerial, tile ? 'whole' : frame))
@@ -150,6 +151,10 @@ export function paintStudy(
       frame ? (piece, shape) => finishStudy(ctx, tower, piece, shape, day) : undefined,
     )
     if (plaza) furnish(ctx, f, tower, true, marks)
+    // The roof lens crops out the entrance. If the user opts into a mark,
+    // keep both the crown and its equipment clear as the model turns.
+    if (frame === 'roof' && marks)
+      drawMark(ctx, tower.symbol, tower.name ?? '', 24, 24, 84, tower.kind, tower.id, tower.market)
   } finally {
     painter.dispose()
     ctx.restore()
