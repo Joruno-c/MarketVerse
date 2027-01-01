@@ -57,6 +57,8 @@ it('短暂停顿、单帧尖峰和普通街区不触发最低分辨率，拖动�
   expect(b.width).toBe(608)
   for (let i = 0; i < 3; i++) b.sample(true, 67, 42, true)
   expect(b.movingWidth(true)).toBe(432)
+  expect(b.movingWidth(true, true)).toBe(520)
+  expect(b.movingWidth(false, true)).toBe(608)
   expect(b.movingWidth(false)).toBe(608)
   for (let i = 0; i < 70; i++) b.sample(true, 16, 5, true)
   expect(b.width).toBe(608)

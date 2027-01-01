@@ -8,6 +8,7 @@ import { cameraHint } from './cameraKeys'
 import { Facades } from './liteFacades'
 import { studySilhouettes } from './studyDepth'
 import { drawingScale, MotionBudget } from './liteMotion'
+import { DistrictPrimer } from './districtPrimer'
 import { firstSurface } from './firstSurface'
 import { canRest, RestClock } from './liteRest'
 import { projection, visible, type Aerial, type Visible } from './liteProjection'
@@ -161,6 +162,7 @@ export function mount(
     labelsKey = ''
   let captured: PhotoRequest | undefined
   const budget = new MotionBudget()
+  const primer = new DistrictPrimer()
   const rest = new RestClock()
   let controls: ReturnType<typeof measureControls> | undefined
   let measuredAt = 0
@@ -231,6 +233,7 @@ export function mount(
     schedule()
   }
   const clear = () => {
+    primer.clear()
     controls = undefined
     liveLights = undefined
     recovery = undefined
@@ -281,6 +284,7 @@ export function mount(
   const actions = nav.bind(canvas, () => p, redraw)
   const visibility = () => {
     if (!document.hidden) return redraw()
+    primer.stop()
     resumeBacking()
     wake()
     frame.resetClock()
@@ -429,6 +433,7 @@ export function mount(
       return
     }
     last = now
+    const invalidate = force
     force = false
     if (running) {
       seconds += delta
@@ -461,10 +466,14 @@ export function mount(
     const quick = !!interacting && !!p.adaptive && !p.photo
     // A quote tween can outlast the pointer gesture. Keep the refinement
     // request until both motion sources have stopped or a capture takes over.
+    if (quick || moving) primer.stop()
     if (quick || (moving && targets.length > 96 && p.adaptive)) refine = true
     if (!p.adaptive || p.photo || p.capture || p.dividend) refine = false
-    const district = targets.length > 96 && !!p.adaptive && !p.high && !state.photo
-    const limit = quick ? budget.movingWidth(district) : 1580
+    // High quality also benefits from the first dense draw. Cap its final
+    // reduction at 520 only while more than 96 buildings are on screen.
+    const district = targets.length > 96 && !!p.adaptive && !state.photo
+    const allowSmallBuffer = district && (!p.high || nav.rows.length > 96)
+    const limit = quick ? budget.movingWidth(allowSmallBuffer, p.high) : 1580
     const ratio = Math.min(
       drawingScale(p, targets.length, quick, width * height, devicePixelRatio),
       limit / Math.max(width, height),
@@ -523,6 +532,12 @@ export function mount(
           floorKey = fk
           frontKey = sk
           recovery = undefined
+        } else if (district && !running && !invalidate && !nav.drop && !repaintView && number) {
+          // Only this offscreen batch changed. Keep the previous *visible*
+          // draw and its matching hit regions until the final swap. Input,
+          // quotes, layout and context restoration all request a fresh draw.
+          schedule()
+          return
         }
       }
       if (recovery) {
@@ -756,6 +771,33 @@ export function mount(
       const settled = !moving && !interacting && !recovery && retract === 1
       info.settled = String(settled)
       if (settled) p.settlement?.current?.()
+      if (
+        settled &&
+        district &&
+        p.capView &&
+        !p.capture &&
+        !p.dividend &&
+        !p.construction &&
+        nav.view &&
+        nav.view.scale < 33 &&
+        nav.rows.length > 96
+      ) {
+        const rows = nav.rows
+        const view = { ...nav.view, quick: true, districtMotion: true, orbiting: false }
+        const revision = frame.appearanceVersion
+        primer.prime(
+          p.towers,
+          rows.length,
+          () =>
+            !disposed &&
+            !document.hidden &&
+            !lost.size &&
+            !force &&
+            nav.rows === rows &&
+            frame.appearanceVersion === revision,
+          (i) => facades.prepareDistrict(view, rows[i]),
+        )
+      }
       if (old.length) info.departingHeight = targets[frame.rows.length].height.toFixed(5)
       else if (info.departingHeight) delete info.departingHeight
       info.drawnHeight = row?.height.toFixed(5) ?? ''
@@ -770,7 +812,7 @@ export function mount(
       if (progress !== undefined) info.progress = progress.toFixed(4)
       else if (info.progress) delete info.progress
       info.frames = String(++number)
-      budget.sample(quick && lastQuick, elapsed, performance.now() - start, district)
+      budget.sample(quick && lastQuick, elapsed, performance.now() - start, allowSmallBuffer)
       lastQuick = quick
       if (
         running &&
@@ -813,6 +855,7 @@ export function mount(
       stopWatchingPanel?.()
       actions()
       document.removeEventListener('visibilitychange', visibility)
+      primer.clear()
       facades.dispose()
       for (const layer of [neighbourhood, refining])
         if (layer) layer.canvas.width = layer.canvas.height = 1

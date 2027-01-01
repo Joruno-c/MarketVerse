@@ -53,8 +53,8 @@ export class MotionBudget {
   }
   // Full districts can have hundreds of distinct company silhouettes.
   // A normal neighbourhood never uses the last, emergency-only level.
-  movingWidth(district: boolean) {
-    return district ? this.width : Math.max(this.width, 608)
+  movingWidth(district: boolean, high = false) {
+    return Math.max(this.width, !district ? 608 : high ? 520 : 432)
   }
   sample(continuous: boolean, interval: number, work: number, district = false) {
     if (!district && this.level > 2) this.level = 2

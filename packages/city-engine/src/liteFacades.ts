@@ -24,6 +24,7 @@ import { companyStructure } from './companyStructure'
 import { glazing } from './companyShapes'
 import { fundFamily } from './fundShape'
 import { pitch, seedOf, type Tower } from './layout'
+import { outerWall } from './projectedWall'
 import type { Prism, Silhouettes } from './studyDepth'
 import type { Aerial, Point, Visible } from './liteProjection'
 
@@ -249,8 +250,9 @@ function makeLayer(f: Aerial, piece: Piece, detail: boolean, c: number, s: numbe
   } = piece
   const shape = piece.ring ? (detail ? courtyard : full) : round ? (detail ? full : low) : unit
   return function layer(y: number, u: number, v: number) {
+    const offset = piece.leanX ? piece.leanX * (y > piece.pos[1] ? 0.5 : -0.5) : 0
     return shape.map((a) => {
-      const dx = a[0] * w * 0.5 * u,
+      const dx = a[0] * w * 0.5 * u + offset,
         dz = a[1] * d * 0.5 * v
       return f.project(x + c * dx + s * dz, y, z + c * dz - s * dx)
     })
@@ -268,12 +270,17 @@ function inside(poly: Point[], x: number, y: number) {
   return included
 }
 
-function wallHit(bottom: Point[], top: Point[], x: number, y: number, inner = false) {
+function wallHit(
+  bottom: Point[],
+  top: Point[],
+  x: number,
+  y: number,
+  inner = false,
+  leanX?: number,
+) {
   for (let i = 0; i < top.length; i++) {
     const j = (i + 1) % top.length
-    if (
-      inner ? top[i].x > top[j].x : bottom[i].x - bottom[j].x < 0.16 && top[i].x - top[j].x < 0.16
-    )
+    if (inner ? top[i].x > top[j].x : !outerWall(bottom[i], bottom[j], top[i], top[j], leanX))
       continue
     if (inside([bottom[i], bottom[j], top[j], top[i]], x, y)) return true
   }
@@ -305,12 +312,12 @@ export function facadeHit(row: Visible, x: number, y: number) {
       pos: [, cy, , w, h],
       yaw,
     } = piece
-    if (h * f.run * f.scale < 0.45 && w * f.scale < 1.5) continue
+    if (h * f.run * f.scale < 0.45 && w * f.scale < 1.5 && !piece.leanX) continue
     const profile = piece.profile ?? plain
     const layer = makeLayer(f, piece, detail, Math.cos(yaw), Math.sin(yaw))
     const bottom = layer(cy - h * 0.5, profile[0], profile[1])
     const top = layer(cy + h * 0.5, profile[2], profile[3])
-    if (wallHit(bottom, top, x, y)) return true
+    if (wallHit(bottom, top, x, y, false, piece.leanX)) return true
     if (!inside(top, x, y)) continue
     if (!piece.ring) return true
     const rims = layer(cy + h * 0.5, courtyardRatio * profile[2], courtyardRatio * profile[3])
@@ -432,7 +439,7 @@ export class Facades {
     const edge = skin === surfaces.edge || skin === surfaces.editor
     const width = w * f.scale,
       height = h * f.run * f.scale
-    if (height < 0.45 && width < 1.5) return
+    if (height < 0.45 && width < 1.5 && !piece.leanX) return
     const profile = piece.profile ?? plain
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -464,7 +471,7 @@ export class Facades {
         l = top[i],
         r = top[j]
       const delta = a.x - b.x
-      if (delta < 0.16 && l.x - r.x < 0.16) continue
+      if (!outerWall(a, b, l, r, piece.leanX)) continue
       const norm = (l.y - r.y) / (Math.hypot(l.x - r.x, (l.y - r.y) / f.up) * f.up || 1)
       const face = 0.65 - 0.35 * norm
       // A straight prism projects to a parallelogram. Draw the texture with
@@ -865,7 +872,12 @@ export class Facades {
   // industry, price direction and approximate aspect. Each lot still uses
   // its own projected width, roof, ground, depth and hit target. Camera
   // rotation regenerates a tile once, zoom only changes the destination.
-  private miniature(ctx: Pen, f: Aerial, row: Visible, district: boolean) {
+  prepareDistrict(f: Aerial, row: Visible) {
+    const t = row.t
+    if (t.id !== f.p.selected && !t.peak && t.height > 1.1 && t.width > 0)
+      this.miniature(undefined, f, row, true)
+  }
+  private miniature(ctx: Pen | undefined, f: Aerial, row: Visible, district: boolean) {
     const { t, base, roof, half } = row
     const size = Math.max(1, Math.min(12, Math.round((2 * t.height) / t.width)))
     const tint = colorFor(tintChange(t), f.p.reverse)
@@ -925,6 +937,7 @@ export class Facades {
       for (const piece of tile.parts) this.piece(pen, template, t, piece, seed, false)
       tile.view = { cos: angle.cos, sin: angle.sin, up: angle.up, run: angle.run }
     }
+    if (!ctx) return
     const hh = tile.view.run * size * 16
     const k = (f.scale * t.width) / 32
     const v = (base.y - roof.y) / hh
@@ -1054,7 +1067,7 @@ export class Facades {
                 rim: layer(y + h * 0.5, x * courtyardRatio, z * courtyardRatio),
                 foot: layer(y - h * 0.5, u * courtyardRatio, v * courtyardRatio),
               }
-            : { top, bottom }
+            : { top, bottom, leanX: part.leanX }
           if (faces) faces[index] = shape
           return shape
         })
