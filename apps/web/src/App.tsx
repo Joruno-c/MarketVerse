@@ -1,4 +1,5 @@
 import { DottieMark } from './DottieMark'
+import { slashMode } from './helpKeys'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import { QuoteStudy } from './phone/QuoteStudy'
@@ -286,7 +287,11 @@ function Markets() {
   const rememberPortfolio = useCallback((value?: PortfolioFocus) => {
     portfolioView.current = value
   }, [])
-  const [reading, setReading] = useState<{ chart?: ChartFocus; stock?: string }>({})
+  const [reading, setReading] = useState<{
+    chart?: ChartFocus
+    stock?: string
+    directIndex?: boolean
+  }>({})
   const [expanded, maximize] = useState(false)
   const inside = useStudio(immersive)
   const full = expanded || inside
@@ -618,15 +623,30 @@ function Markets() {
   function askDottie() {
     openDottie(false)
   }
-  function openDottie(first: boolean) {
-    startTour(first)
-    const context = pop === '行情分析' ? chart.current : undefined
-    setReading({
-      chart: context,
-      stock: context?.id ?? (empire ? portfolioView.current?.selected : active?.id),
-    })
-    show('Dottie')
-  }
+  const activeId = active?.id
+  const openDottie = useCallback(
+    (first: boolean, directIndex = false) => {
+      startTour(first)
+      const context = pop === '行情分析' ? chart.current : undefined
+      setReading({
+        chart: context,
+        stock: context?.id ?? (empire ? portfolioView.current?.selected : activeId),
+        directIndex,
+      })
+      show('Dottie')
+    },
+    [pop, empire, activeId],
+  )
+  useEffect(() => {
+    if (pop || full || benchmark) return
+    const open = (event: KeyboardEvent) => {
+      if (slashMode(event) !== 'index') return
+      event.preventDefault()
+      openDottie(false, true)
+    }
+    document.addEventListener('keydown', open)
+    return () => document.removeEventListener('keydown', open)
+  }, [pop, full, openDottie])
   const subject = data.find((q) => q.id === reading.stock)
   const studio = pop === '独立观察' || pop === '建筑历史'
   const currentMode = empire ? 'empire' : roam ? 'roam' : 'desk'
@@ -742,7 +762,12 @@ function Markets() {
         </button>
       )}
       <div className="grow" />
-      <button className="dottie-link" title="Dottie · AI 解读与本机向导" onClick={askDottie}>
+      <button
+        className="dottie-link"
+        aria-keyshortcuts="Control+/ Meta+/"
+        title="Dottie · AI 解读与本机向导"
+        onClick={askDottie}
+      >
         <DottieMark size={25} />
         Dottie
       </button>
@@ -847,6 +872,7 @@ function Markets() {
           </div>
           <button
             className="mobile-assistant dottie-link icon"
+            aria-keyshortcuts="Control+/ Meta+/"
             aria-label="Dottie"
             onClick={askDottie}
           >
@@ -912,6 +938,7 @@ function Markets() {
           {empire ? (
             <Suspense fallback={<div className="glass no-matches">加载个人城市…</div>}>
               <Empire
+                behindGuide={pop === 'Dottie'}
                 performanceBar={performanceBar}
                 onPortfolio={rememberPortfolio}
                 real={real}
@@ -927,6 +954,11 @@ function Markets() {
             <>
               <City
                 name={title}
+                // Stop ambient traffic behind the chart, book or assistant.
+                // Leave the quote feed, watch alerts and price changes active.
+                animated={
+                  pop !== 'Dottie' && pop !== '行情分析' && pop !== '行情表' && pop !== '行情排行'
+                }
                 priceMode={!heightByCap}
                 capView={heightByCap && !benchmark}
                 soloPortrait={singleLot ? area : undefined}
@@ -1384,6 +1416,7 @@ function Markets() {
                     !empire && subject && activeTower?.id === subject.id ? activeTower : undefined
                   }
                   tour={tour}
+                  directIndex={reading.directIndex}
                   step={guide}
                   progress={progress}
                   rows={available}

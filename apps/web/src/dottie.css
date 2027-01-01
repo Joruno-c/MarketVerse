@@ -461,6 +461,42 @@
   font-size: 12px;
   margin: 0 0 4px 6px;
 }
+.dt-index .dt-security {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dt-index .dt-security h3 {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  color: #cce7ff;
+  background: #29466b70;
+  overflow-wrap: anywhere;
+}
+.dt-index .dt-security button {
+  min-height: 44px;
+  border: 1px solid #88bafa26;
+  background: #14243b;
+  padding-inline: 4px;
+  justify-content: center;
+  border-radius: 9px;
+  color: #e1eeff;
+}
+.dt-index .dt-security button svg {
+  color: #84bfff;
+  flex: none;
+}
+.dt-index .dt-security button:first-of-type:nth-last-of-type(odd) {
+  grid-column: 1/-1;
+  background: #204675;
+  border-color: #4778aa;
+}
+.dt-index .dt-security button:is(:hover, :focus-visible, [aria-current='true']) {
+  background: #2c527e;
+  border-color: #83c9ff;
+}
 .dt-index button {
   width: 100%;
   justify-content: space-between;
@@ -1399,4 +1435,56 @@
 }
 .modal[data-dg-compact] .dottie small {
   line-height: 1.35;
+}
+/* On a short screen the index needs its own search and first action in
+   view, even before the user learns the list is scrollable. */
+@media (min-height: 501px) and (max-height: 620px) {
+  .dg-sheet:has(.dt-index) .dt-find {
+    margin-top: 6px;
+  }
+  .dg-sheet .dt-index {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 500px) {
+  .dg-sheet:has(.dt-index) .dg-welcome {
+    display: none;
+  }
+  .dg-sheet:has(.dt-index) .dt-find {
+    margin-top: 4px;
+  }
+  .dg-sheet .dt-index {
+    margin-top: 9px;
+  }
+}
+@media (min-width: 540px) and (min-height: 315px) and (max-height: 500px) {
+  .dg-sheet .dt-index {
+    margin-top: 6px;
+  }
+  .dt-index .dt-security h3 {
+    padding-block: 4px;
+  }
+  .dt-index .dt-security:has(> button:nth-of-type(5)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .dt-index .dt-security:has(> button:nth-of-type(5)) > button:nth-of-type(n) {
+    grid-column: span 2;
+    min-height: 42px;
+  }
+  .dt-index .dt-security:has(> button:nth-of-type(5)) > button:nth-last-of-type(-n + 2) {
+    grid-column: span 3;
+  }
+  .modal:not([data-dg-compact]) .dottie:has(.dt-index) {
+    position: relative;
+  }
+  .modal:not([data-dg-compact]) .dg-sheet:has(.dt-index) .dt-index-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 108px;
+    margin: 0;
+    flex-direction: column;
+    gap: 5px;
+  }
 }

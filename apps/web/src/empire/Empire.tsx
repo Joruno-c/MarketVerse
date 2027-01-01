@@ -92,6 +92,7 @@ const PortfolioCalendar = lazy(() => import('./PortfolioCalendar'))
 const AnnualReview = lazy(() => import('./AnnualReview'))
 
 type Props = {
+  behindGuide?: boolean
   performanceBar?: HTMLElement | null
   data: Quote[]
   real: boolean
@@ -183,6 +184,7 @@ function Library(props: Props) {
 }
 
 function PortfolioView({
+  behindGuide,
   performanceBar,
   p,
   list,
@@ -479,6 +481,7 @@ function PortfolioView({
         )}
       <City
         name={p.name}
+        animated={!behindGuide || !!dividend.flight}
         rememberView
         quotes={cityQuotes}
         onClearFocus={() => point('')}

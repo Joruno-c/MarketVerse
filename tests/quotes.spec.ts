@@ -29,11 +29,12 @@ async function open(
   replies: Partial<Record<FeedName, (route: Route) => Promise<void>>>,
   start: Market | '#portfolio' = 'US',
   fixedTime?: number,
+  moving = false,
 ) {
   const calls: string[] = []
   if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime))
   else await page.clock.install({ time: new Date(now) })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.emulateMedia({ reducedMotion: moving ? 'no-preference' : 'reduce' })
   await page.route('**/*', (route) => {
     const { hostname, pathname, search } = new URL(route.request().url())
     if (hostname !== '127.0.0.1') return route.abort()
@@ -59,6 +60,46 @@ async function open(
   }
   return { id, calls, dialog: page.getByRole('dialog') }
 }
+
+test('Dottie 前台问答暂停背景动画，继续接收同一只股票的新报价', async ({ page }) => {
+  let refreshed = false
+  let calls = 0
+  const { id, dialog } = await open(
+    page,
+    {
+      US: (route) => {
+        calls++
+        const item = {
+          ...apple,
+          source: 'Finnhub',
+          mode: 'live',
+          price: refreshed ? 213 : 202,
+          timestamp: new Date(now + (refreshed ? 1000 : 0)).toISOString(),
+        }
+        return route.fulfill({ json: { rows: [item], expected: 6 } })
+      },
+    },
+    'US',
+    now,
+    true,
+  )
+  const city = id('city')
+  const read = async () => Number(await city.getAttribute('data-clock'))
+  await expect(id('asset-symbol')).toHaveText('AAPL')
+  await expect(page.locator('.detail .price')).toContainText('$202.00')
+  await expect.poll(read).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Dottie', exact: true }).click()
+  await expect(id('dottie')).toBeVisible()
+  const at = await read()
+  const before = calls
+  refreshed = true
+  await expect(page.locator('.detail .price')).toContainText('$213.00')
+  expect(await read()).toBe(at)
+  expect(calls).toBeGreaterThan(before)
+  await expect(id('asset-symbol')).toHaveText('AAPL')
+  await dialog.getByTitle('关闭', { exact: true }).click()
+  await expect.poll(read).toBeGreaterThan(at)
+})
 
 test('从 Dottie 建筑预览定位到同一证券，保留真实模式与延迟标记', async ({ page }) => {
   const { id, calls } = await open(page, {

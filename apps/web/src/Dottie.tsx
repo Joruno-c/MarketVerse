@@ -1,5 +1,14 @@
 import { DottieMark } from './DottieMark'
-import { lazy, Suspense, useId, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { phoneBuild } from './phone/runtime'
 import {
   ArrowRight,
@@ -12,6 +21,8 @@ import {
   MapPinned,
   TableProperties,
   ChartCandlestick,
+  ChartNoAxesCombined,
+  Bell,
   Landmark,
   ChevronLeft,
 } from 'lucide-react'
@@ -21,7 +32,7 @@ import { PracticeBuilding } from './PracticeBuilding'
 import { CandleLesson } from './CandleLesson'
 import { practiceDay } from './candlePractice'
 import { offerDraft, sameView, type GuideDraft } from './guideDraft'
-import { guideMatches } from './guideIndex'
+import { operationMatches, type Operation } from './operationMatches'
 import type { AnalysisContext } from './DottieAI'
 import { cities, usePrefs } from './state'
 import type { Tower } from '@marketverse/city-engine'
@@ -42,11 +53,12 @@ import {
   openGuide,
   quoteRequest,
   type QuoteRequest,
+  type Listing,
   type GuideSearch,
 } from './guideQuote'
 import { useKeyboardViewport } from './useKeyboardViewport'
 import './dottie.css'
-import { landmarkGuide, type LandmarkGuide } from './landmarkGuide'
+import { indexedLandmark, landmarkGuide, type LandmarkGuide } from './landmarkGuide'
 
 const DottieAI = lazy(() => import('./DottieAI'))
 const MarketClocks = lazy(() => import('./MarketClocks'))
@@ -59,6 +71,7 @@ type Props = Context & {
   step: Progress
   progress: (step: Progress) => void
   tour: boolean
+  directIndex?: boolean
   rows: Quote[]
   navigate: (to: Destination, focus?: Quote) => void
   searchListing: (listing: GuideSearch) => void
@@ -68,8 +81,10 @@ type Props = Context & {
 export default function Dottie(props: Props) {
   const [mode, switchTo] = useState<'guide' | 'check' | 'model'>('guide')
   const [transferred, transfer] = useState<GuideDraft>()
+  const [showIndex, setShowIndex] = useState(!!props.directIndex)
   const choose = (next: typeof mode) => {
     transfer(undefined)
+    if (next !== 'guide') setShowIndex(false)
     switchTo(next)
   }
   const analysis = mode !== 'guide'
@@ -78,7 +93,6 @@ export default function Dottie(props: Props) {
   const [clockLead, orderClock] = useState<Market>()
   const [building, showBuilding] = useState<LandmarkGuide>()
   const [requested, request] = useState<QuoteRequest>()
-  const [showIndex, setShowIndex] = useState(false)
   return (
     <div className={'dottie' + (analysis ? ' ai-active' : '')} data-testid="dottie">
       <div className="dt-tabs" role="group" aria-label="Dottie 功能">
@@ -137,11 +151,12 @@ export default function Dottie(props: Props) {
             transfer(draft)
             switchTo(next)
           }}
-          initialIndex={!!initial && showIndex}
+          initialIndex={showIndex}
           initialRequest={initial ? requested : undefined}
           building={initial === 'landmarks' ? building : undefined}
           begin={() => {
             topic(undefined)
+            setShowIndex(false)
             walk(true)
           }}
         />
@@ -317,16 +332,34 @@ function Tour(props: Props & { end: () => void }) {
   )
 }
 
-type IndexChoice = { key: Topic; term: string }
+type IndexChoice = { key: Topic; term: string; id?: string }
+
+function ListingIcon({ action }: { action: Topic }) {
+  const Icon =
+    action === 'landmarks'
+      ? Landmark
+      : action === 'watch'
+        ? Bell
+        : action === 'chart'
+          ? ChartCandlestick
+          : action === 'intraday'
+            ? ChartNoAxesCombined
+            : TableProperties
+  return <Icon aria-hidden size={17} />
+}
 
 function OperationIndex({
+  real,
+  rows,
   previous,
   pick,
   compose,
   hasDraft,
 }: {
+  real: boolean
+  rows?: readonly Quote[]
   previous?: IndexChoice
-  pick: (key: Topic, query: string) => void
+  pick: (op: Operation, query: string) => void
   compose: (term: string) => void
   hasDraft: boolean
 }) {
@@ -335,19 +368,22 @@ function OperationIndex({
   const selected = useRef<HTMLButtonElement>(null)
   // The guide owns the last chosen topic for this tab only. Use the topic
   // itself as the anchor so changing screen orientation can't shift the row.
-  useLayoutEffect(() => {
+  // Wait for the parent dialog to open when the module is already loaded.
+  useEffect(() => {
     if (selected.current) {
       selected.current.focus({ preventScroll: true })
       selected.current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     } else search.current?.focus()
   }, [])
-  const results = guideMatches(term)
-  const keys = results.flatMap((group) => group.keys)
+  const results = operationMatches(term, real, rows)
+  const keys = results.flatMap((group) => group.rows)
+  const chosen = (op: Operation) =>
+    previous?.key === op.key && previous.id === op.listing?.id && previous.term === term
   const index = useRef<HTMLDivElement>(null)
   const resultsId = useId()
   // These stay real buttons, including for Tab, Space and screen readers.
   // A focus change must never pick an operation or update the current stock.
-  function move(event: React.KeyboardEvent, from?: Topic) {
+  function move(event: React.KeyboardEvent, from?: Operation) {
     if (
       event.defaultPrevented ||
       event.nativeEvent.isComposing ||
@@ -407,21 +443,26 @@ function OperationIndex({
               filter('')
             }
           }}
-          placeholder="搜功能，例如「自选」"
+          placeholder={rows ? '搜操作、公司名或代码' : '搜功能，例如「自选」'}
         />
         <span role="status" aria-live="polite">
           {keys.length} 项
         </span>
       </label>
       <div className="dt-index" key={term} id={resultsId} ref={index}>
-        {results.map(({ label, keys }) => (
-          <section key={label}>
+        {results.map(({ label, rows: items }) => (
+          <section
+            key={items[0].listing?.id ?? label}
+            aria-label={label}
+            className={items[0].listing ? 'dt-security' : undefined}
+          >
             <h3>{label}</h3>
-            {keys.map((k) => (
+            {items.map((k) => (
               <button
-                key={k}
-                aria-current={previous?.key === k && previous.term === term ? 'true' : undefined}
-                ref={previous?.key === k && previous.term === term ? selected : undefined}
+                key={k.key}
+                aria-label={k.listing ? k.label + ' · ' + label : undefined}
+                aria-current={chosen(k) ? 'true' : undefined}
+                ref={chosen(k) ? selected : undefined}
                 onKeyDown={(e) => {
                   move(e, k)
                   if (e.nativeEvent.isComposing || e.key !== 'Escape') return
@@ -432,8 +473,9 @@ function OperationIndex({
                 }}
                 onClick={() => pick(k, term)}
               >
-                {topics[k]}
-                <ArrowRight size={14} />
+                {k.listing && <ListingIcon action={k.key} />}
+                {k.label}
+                {!k.listing && <ArrowRight size={14} aria-hidden />}
               </button>
             ))}
           </section>
@@ -632,17 +674,26 @@ function Guide(
       block: answer.current?.querySelector('.dg-basket, .dg-clock, .dg-site') ? 'start' : 'nearest',
     })
   }, [request])
-  const pick = (key?: Topic, query = '') => {
+  const pick = (key?: Topic, query = '', listing?: Listing) => {
     // Keep the search box inert. Resolve a named listing only after the
     // user chooses a topic, without changing the current market or feed.
     const term = query.trim()
-    const question = key && term && matchTopic(term) === key ? term : ''
-    const match = question && key ? requestFor(question, key, props) : undefined
+    const question = !listing && key && term && matchTopic(term) === key ? term : ''
+    const match =
+      listing && key !== 'landmarks'
+        ? { choices: [listing], real: props.real }
+        : question && key
+          ? requestFor(question, key, props)
+          : undefined
     orderClock(key === 'hours' ? requestedClock(term) : undefined)
     setDraft(undefined)
     setVisit(
-      question && key === 'landmarks' && !props.empire
-        ? landmarkGuide(question, props.q)
+      key === 'landmarks' && !props.empire
+        ? listing
+          ? indexedLandmark(listing)
+          : question
+            ? landmarkGuide(question, props.q)
+            : undefined
         : undefined,
     )
     setTopic(key)
@@ -692,6 +743,7 @@ function Guide(
           </button>
           <button
             aria-expanded={index}
+            title="从城市按 Ctrl + / 或 ⌘ + / 打开操作索引"
             onClick={() => {
               setDraft(undefined)
               if (index) remember(undefined)
@@ -705,9 +757,11 @@ function Guide(
         {index ? (
           <OperationIndex
             previous={previous}
-            pick={(key, term) => {
-              remember({ key, term })
-              pick(key, term)
+            real={real}
+            rows={empire ? undefined : real ? props.rows : props.analysis.data}
+            pick={({ key, listing }, term) => {
+              remember({ key, term, id: listing?.id })
+              pick(key, term, listing)
             }}
             hasDraft={!!text.trim()}
             compose={(question) => {

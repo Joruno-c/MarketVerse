@@ -1,3 +1,4 @@
+import { slashMode } from './helpKeys'
 import { DottieMark } from './DottieMark'
 import {
   lazy,
@@ -187,11 +188,7 @@ export function SearchBox({
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (
-        e.key === '/' &&
-        !(e.target instanceof HTMLInputElement) &&
-        !document.querySelector('dialog[open]')
-      ) {
+      if (slashMode(e) === 'stock') {
         e.preventDefault()
         input.current?.focus()
       }
@@ -716,7 +713,9 @@ export function Modal({
   toolbar?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close while the native dialog is still connected. Removing it first
+  // loses the browser's return focus target on Escape and programmatic close.
+  useLayoutEffect(() => {
     const d = dialog.current!
     d.showModal()
     return () => d.close()

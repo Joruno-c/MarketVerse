@@ -494,7 +494,7 @@ export function City({
         labelLimit={props.labelLimit ?? labelLimit}
         weather={weather}
         adaptive={adaptive}
-        animated={!paused}
+        animated={!paused && props.animated !== false}
         photo={photo}
         hideMarks={active ? !marks : props.hideMarks}
         capture={capture}
