@@ -67,21 +67,22 @@ it('回到街区用筛选后的实际顺序，保留每个市场的公司或挂�
   expect(rankNeighborhood(all.slice(1), id, 25)).toBeUndefined()
 })
 
-// Load the same site geometry as stockShapes.test in the suite setup.
-// Importing that separate chunk can otherwise consume the test timeout
-// while other suites are compiling in parallel.
+// Loading the separate site geometry chunk is common setup. Keep that
+// first import out of the timed checks on both ranking modes.
 beforeAll(prepareStudyModels)
-
-it('按挂牌或公司进入三地前二十时，每栋实景楼都有专属表面细节和独立轮廓', () => {
+it.each([
+  [20, 62],
+  [50, 152],
+] as const)('三地两种排名的前 %i 名，%i 个挂牌各自保留专属表面和独立轮廓', (limit, count) => {
   const models = new Map<string, string>()
   const seen = new Set<string>()
   for (const market of ['US', 'CN', 'HK'] as const) {
     const group = all.filter((entry) => entry.market === market)
     for (const top of [
-      group.filter((entry) => entry.rank <= 20),
-      group.filter((entry) => entry.companyRank && entry.companyRank <= 20),
+      group.filter((entry) => entry.rank <= limit),
+      group.filter((entry) => entry.companyRank && entry.companyRank <= limit),
     ]) {
-      expect(top).toHaveLength(20)
+      expect(top).toHaveLength(limit)
       for (const entry of top) {
         if (seen.has(entry.id)) continue
         seen.add(entry.id)
@@ -119,7 +120,7 @@ it('按挂牌或公司进入三地前二十时，每栋实景楼都有专属表�
       }
     }
   }
-  expect(seen.size).toEqual(62)
+  expect(seen.size).toEqual(count)
 })
 
 it('三地前 500 名按公司、按挂牌都有实景图鉴，柜台身份不因造型而改变', () => {

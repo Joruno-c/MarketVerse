@@ -4,12 +4,17 @@ import { curtainMaterial, curtainWall } from './studyCurtain'
 import { factoryMaterial, factoryWall, factoryRoof } from './studyFactory'
 import { civicMaterial, civicWall } from './studyCivic'
 import { campusMaterial, campusWall } from './studyCampuses'
+import { usMaterial, usCurve, usRoof, usWall } from './studyUS'
+import { cnMaterial, cnCurve, cnRoof, cnWall } from './studyCN'
+import { hkMaterial, hkCurve, hkRoof, hkWall } from './studyHK'
 import type { Brush, TowerKey } from './studyFinish'
 
 // These are details on the existing parts of each real-site model. Do not
 // paint the same symbol's alternate street design, planters or flagpoles.
 export function facadeMaterial(t: TowerKey, p: Piece, skin: number) {
   if (t.kind !== 'stock') return
+  const detail = usMaterial(t, p, skin) ?? cnMaterial(t, p, skin) ?? hkMaterial(t, p, skin)
+  if (detail) return detail
   const civic = civicMaterial(t, p, skin)
   if (civic) return civic
   if (p.round) return
@@ -60,7 +65,29 @@ type Material = ReturnType<typeof import('./studyFinish').studyMaterial>
 
 // Draw a handful of panel groups, never one mesh per cell. The two factories
 // run long ways down the plot. MPK's wing has the opposite orientation.
+export function curvedFacade(m: Material) {
+  switch (m) {
+    case 'atlantaGlass':
+    case 'louisianaWalk':
+    case 'peeblesIntake':
+    case 'redwoodLakes':
+    case 'redwoodRim':
+    case 'baselMesh':
+    case 'baselGlass':
+    case 'baselBase':
+    case 'oaksForum':
+      return usCurve
+    case 'bundRotunda':
+    case 'bundCopper':
+    case 'yibinDrums':
+      return cnCurve
+    case 'qiandaoIntake':
+      return hkCurve
+  }
+}
+
 export function facadeRoof(b: Brush, material: Material, day: boolean) {
+  if (usRoof(b, material, day) || cnRoof(b, material, day) || hkRoof(b, material, day)) return true
   if (factoryRoof(b, material, day)) return true
   const { rect, line, at, fill } = b
   if (material === 'nevadaArray' || material === 'mpkArray' || material === 'cellRoof') {
@@ -336,6 +363,12 @@ export function facadeWall(b: Brush, m: Material, day: boolean, wide: number, he
     line(0, 0.012, 1, 0.012, trim, 3.4)
     return
   }
+  if (
+    usWall(b, m, day, wide, height) ||
+    cnWall(b, m, day, wide, height) ||
+    hkWall(b, m, day, wide, height)
+  )
+    return
   curtainWall(b, m, day, wide, height)
   factoryWall(b, m, day, wide, height)
   civicWall(b, m, day, wide, height)

@@ -2,7 +2,7 @@ import { curveFlag, surfaces, type Piece } from './architecture'
 import type { Tower } from './layout'
 import type { Point } from './liteProjection'
 import type { Prism } from './studyDepth'
-import { facadeMaterial, facadeRoof, facadeWall } from './studyFacades'
+import { curvedFacade, facadeMaterial, facadeRoof, facadeWall } from './studyFacades'
 import { hillside } from './studyCivic'
 import { bankRing, greenhouse, grove, siteMaterial, siteWall } from './studySites'
 
@@ -276,7 +276,9 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     }
     return
   }
+  const curve = piece.round ? curvedFacade(material) : undefined
   if (
+    curve ||
     material === 'hillsideCrown' ||
     material === 'hillsideCurve' ||
     material === 'sphere' ||
@@ -287,7 +289,8 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
       // Do not paint the back half through the opening of the circular court.
       if (Math.max(top[i].x - top[j].x, bottom[i].x - bottom[j].x) < 0.7) continue
       const brush = tools(ctx, [top[i], top[j], bottom[j], bottom[i]])
-      if (material === 'sphere') greenhouse(brush, day, i)
+      if (curve) curve(brush, material, day, i)
+      else if (material === 'sphere') greenhouse(brush, day, i)
       else if (material === 'drum') bankRing(brush, day, i, false)
       else hillside(brush, day, i, material === 'hillsideCrown')
     }
@@ -308,7 +311,7 @@ export function finishStudy(ctx: Pen, t: TowerKey, piece: Piece, shape: Prism, d
     pool(tools(ctx, cap), day)
     return
   }
-  if (material === 'garden' || material === 'miBase') {
+  if (material === 'garden' || material === 'miBase' || material === 'tianheBerm') {
     court(tools(ctx, cap), day)
     if (material === 'garden') return
   }
