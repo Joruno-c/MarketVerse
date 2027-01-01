@@ -14,6 +14,10 @@ final class CityApp: UIResponder, UIApplicationDelegate {
 final class CityScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? CityView)?.resumeOpening()
+    }
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let screen = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: screen)
@@ -33,12 +37,155 @@ private final class FileHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+// This view is native. The bundled page has its own recovery UI, but it
+// cannot show anything before WebKit loads the local document. Nothing in
+// this view reads page content or submits a network request.
+private final class CityOpening: UIView {
+    private let title = UILabel()
+    private let status = UILabel()
+    private let retry = UIButton(type: .system)
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var slow: DispatchWorkItem?
+    private var generation = 0
+    var reopen: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0.032, green: 0.062, blue: 0.118, alpha: 1)
+        isHidden = true
+        accessibilityViewIsModal = true
+        title.text = "MarketVerse"
+        title.textColor = .white
+        title.font = UIFont.preferredFont(forTextStyle: .title2)
+        title.accessibilityTraits = .header
+        status.font = UIFont.preferredFont(forTextStyle: .body)
+        status.textColor = UIColor(red: 0.79, green: 0.87, blue: 0.96, alpha: 1)
+        for label in [title, status] {
+            label.numberOfLines = 0
+            label.textAlignment = .center
+            label.adjustsFontForContentSizeCategory = true
+        }
+        let accent = UIColor(red: 0.57, green: 0.87, blue: 1, alpha: 1)
+        spinner.color = accent
+        spinner.isAccessibilityElement = false
+        retry.setTitle("重新打开", for: .normal)
+        retry.setTitleColor(accent, for: .normal)
+        retry.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        retry.titleLabel?.adjustsFontForContentSizeCategory = true
+        retry.addTarget(self, action: #selector(tryAgain), for: .touchUpInside)
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        addSubview(scroll)
+        let content = UIView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(content)
+        let stack = UIStackView(arrangedSubviews: [title, spinner, status, retry])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 12
+        content.addSubview(stack)
+        let frame = scroll.frameLayoutGuide
+        let guide = scroll.contentLayoutGuide
+        let fit = content.heightAnchor.constraint(equalTo: frame.heightAnchor)
+        fit.priority = .defaultLow
+        let buttonHeight = retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        buttonHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            content.topAnchor.constraint(equalTo: guide.topAnchor),
+            content.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            content.widthAnchor.constraint(equalTo: frame.widthAnchor),
+            content.heightAnchor.constraint(greaterThanOrEqualTo: frame.heightAnchor),
+            fit, buttonHeight,
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
+            stack.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 12)
+        ])
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    func begin() {
+        generation += 1
+        slow?.cancel()
+        let ticket = generation
+        retry.isHidden = true
+        status.text = "正在打开本机的金融城市…"
+        isHidden = false
+        if !UIAccessibility.isReduceMotionEnabled { spinner.startAnimating() }
+        let work = DispatchWorkItem { [weak self] in
+            self?.waited(ticket)
+        }
+        slow = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+
+    private func waited(_ ticket: Int) {
+        guard ticket == generation, !isHidden else { return }
+        message("启动时间较长。可以继续等待，也可以重新打开。已保存的城市会保留。")
+    }
+
+    #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+    // The fake stall is confined to a detached view in the simulator.
+    static func verify() -> Bool {
+        let guide = CityOpening(frame: CGRect(x: 0, y: 0, width: 320, height: 280))
+        var attempts = 0
+        guide.reopen = { attempts += 1 }
+        guide.begin()
+        let previous = guide.generation
+        guard !guide.isHidden && guide.retry.isHidden else { return false }
+        guide.waited(previous)
+        guide.retry.sendActions(for: .touchUpInside)
+        guard attempts == 1 && !guide.retry.isHidden else { return false }
+        guide.begin()
+        guide.waited(previous)
+        guard guide.retry.isHidden else { return false }
+        guide.finish()
+        guide.retry.sendActions(for: .touchUpInside)
+        return guide.isHidden && guide.slow == nil && attempts == 1
+    }
+    #endif
+
+    func message(_ text: String) {
+        generation += 1
+        slow?.cancel()
+        slow = nil
+        spinner.stopAnimating()
+        status.text = text
+        retry.isHidden = false
+        isHidden = false
+        UIAccessibility.post(notification: .layoutChanged, argument: status)
+    }
+
+    func finish() {
+        generation += 1
+        slow?.cancel()
+        slow = nil
+        spinner.stopAnimating()
+        isHidden = true
+    }
+
+    @objc private func tryAgain() {
+        if !isHidden && !retry.isHidden { reopen?() }
+    }
+}
+
 private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelegate, UIDocumentPickerDelegate {
     private let resources = Resources()
     private var web: WKWebView!
     private var exporting: URL?
     private var recoveredAt = Date.distantPast
     private var opened = false
+    private let opening = CityOpening(frame: .zero)
+    private var homeNavigation: WKNavigation?
     private var staging: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("MarketVerseExports", isDirectory: true)
     }
@@ -83,6 +230,15 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         let bottom = city.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         bottom.priority = .defaultHigh
         bottom.isActive = true
+        opening.translatesAutoresizingMaskIntoConstraints = false
+        opening.reopen = { [weak self] in self?.start() }
+        view.addSubview(opening)
+        NSLayoutConstraint.activate([
+            opening.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            opening.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            opening.topAnchor.constraint(equalTo: safe.topAnchor),
+            opening.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
+        ])
         if let old = try? FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil) {
             for item in old where item.lastPathComponent.hasPrefix("MarketVerse-") {
                 try? FileManager.default.removeItem(at: item)
@@ -103,6 +259,14 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         openIfReady()
     }
 
+    // A suspended scene may receive its first usable viewport only when
+    // becoming active. Never revisit a loaded city or a pending operation.
+    func resumeOpening() {
+        guard isViewLoaded, !opened else { return }
+        view.layoutIfNeeded()
+        openIfReady()
+    }
+
     private func openIfReady() {
         guard !opened, let city = web, city.window != nil,
               city.bounds.width.isFinite, city.bounds.height.isFinite,
@@ -115,7 +279,32 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
         #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
         checkpoint("navigation")
         #endif
-        web.load(URLRequest(url: Resources.home))
+        opening.begin()
+        homeNavigation = web.load(URLRequest(url: Resources.home))
+        if homeNavigation == nil {
+            opening.message("没有打开本机的城市资源。请重试。")
+        }
+    }
+
+    private func failed(_ navigation: WKNavigation?, error: Error, message: String) {
+        if let current = homeNavigation {
+            guard current === navigation else { return }
+            homeNavigation = nil
+            opening.message(message)
+        } else if (error as NSError).code != NSURLErrorCancelled {
+            show(message, retry: true)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let current = homeNavigation {
+            guard current === navigation else { return }
+            homeNavigation = nil
+            opening.finish()
+        }
+        #if MARKETVERSE_SIM_CHECK && targetEnvironment(simulator)
+        runOfflineChecks(in: webView)
+        #endif
     }
 
     private func show(_ text: String, retry: Bool = false) {
@@ -140,16 +329,17 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { show("城市资源暂时无法载入。", retry: true) }
+        failed(navigation, error: error, message: "城市资源暂时无法载入。请重试。")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { show("城市页面启动中断。", retry: true) }
+        failed(navigation, error: error, message: "城市页面启动中断。请重试。")
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if Date().timeIntervalSince(recoveredAt) < 30 {
-            show("请关闭其他应用后重试。已保存的城市不会被删除。", retry: true)
+            homeNavigation = nil
+            opening.message("请关闭其他应用后重试。已保存的城市不会被删除。")
         } else {
             recoveredAt = Date()
             start()
@@ -226,9 +416,13 @@ private final class CityView: UIViewController, WKNavigationDelegate, WKUIDelega
 
     // Compiled only in the disposable simulator harness. No script from a
     // URL, command-line argument or document can ever be evaluated.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    private func runOfflineChecks(in webView: WKWebView) {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("--city-check") else { return }
+        guard opening.isHidden, homeNavigation == nil, CityOpening.verify() else {
+            record("{\"ok\":false,\"phase\":\"opening\"}")
+            return
+        }
         checkpoint("loaded")
         let file = Bundle.main.bundleURL.appendingPathComponent("City/device-check.js")
         guard let check = try? String(contentsOf: file, encoding: .utf8) else { return }

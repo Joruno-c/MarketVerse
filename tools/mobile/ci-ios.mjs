@@ -103,6 +103,28 @@ const xcode = (kind, check = false) => {
   return app
 }
 let id
+// No test code, URL parameter or injected check in either production pass.
+// Use the same frame thresholds and six attempts for both installations.
+async function confirmProduction(first, production, checkFrame) {
+  log('iPhone 安装检查', first ? '正式构建直接安装' : '未注入测试脚本的正式构建')
+  sim('install', id, production)
+  const launched = Date.now()
+  sim('launch', id, identity)
+  let visible = false
+  let screenshotMs = 0
+  const attempts = 6
+  for (let i = 0; i < attempts && !visible; i++) {
+    await delay(i === 0 ? 7000 : 3000)
+    const photo = join(folder, (first ? 'clean-' : 'preview-') + i + '.png')
+    sim('io', id, 'screenshot', photo)
+    screenshotMs = Date.now() - launched
+    log(first ? '直接安装后截图' : '独立冷启动后截图', i + 1, screenshotMs, 'ms')
+    visible = checkFrame(readFileSync(photo), i + 1 === attempts)
+  }
+  if (!visible) throw Error('系统截图没有显示完整的城市街区')
+  log('IOS_PRODUCTION_BOOT', JSON.stringify({ first, screenshotMs, visible }))
+  sim('terminate', id, identity)
+}
 try {
   command('ditto', ['-x', '-k', projectZip, folder])
   log(command('xcodebuild', ['-version']))
@@ -139,6 +161,10 @@ try {
   sim('boot', id)
   sim('bootstatus', id, '-b')
   log('模拟器系统启动完成，尚未安装应用', Date.now() - booting, 'ms')
+  // Only the fresh dedicated simulator created above is in scope. Exercise
+  // the exported app before any instrumented copy has written local data.
+  await confirmProduction(true, production, checkFrame)
+  sim('uninstall', id, identity)
   for (const updated of [false, true]) {
     log('iPhone 安装检查', updated ? '保留本地数据覆盖安装' : '首次安装')
     sim('install', id, tests)
@@ -165,21 +191,7 @@ try {
     if (!info.ok || info.updated !== updated) throw Error('未通过离线、存储或四市场检查')
     sim('terminate', id, identity)
   }
-  log('iPhone 安装检查', '未注入测试脚本的正式构建')
-  sim('install', id, production)
-  const launched = Date.now()
-  sim('launch', id, identity)
-  let visible = false
-  const attempts = 6
-  for (let i = 0; i < attempts && !visible; i++) {
-    await delay(i === 0 ? 7000 : 3000)
-    const photo = join(folder, 'preview-' + i + '.png')
-    sim('io', id, 'screenshot', photo)
-    log('独立冷启动后截图', i + 1, Date.now() - launched, 'ms')
-    visible = checkFrame(readFileSync(photo), i + 1 === attempts)
-  }
-  if (!visible) throw Error('系统截图没有显示完整的城市街区')
-  sim('terminate', id, identity)
+  await confirmProduction(false, production, checkFrame)
 } finally {
   if (id && /^[A-F0-9-]{36}$/i.test(id)) {
     try {
