@@ -265,7 +265,12 @@ describe('手机公开行情', () => {
     expect(new Set(routes).size).toBe(routes.length)
     const regular = new Set(Array.from(phoneListings.values(), stockQueryCode))
     const extra = referenceSymbols.filter((symbol) => !regular.has('us' + symbol))
-    expect(routes.length).toBe(phoneListings.size + phonePairs.size + 2 + extra.length)
+    expect(routes.length).toBe(phoneListings.size + phonePairs.size + 5 + extra.length)
+    expect(routes.filter((r) => r.startsWith('catalog/'))).toEqual([
+      'catalog/CN',
+      'catalog/HK',
+      'catalog/US',
+    ])
     for (const symbol of referenceSymbols) {
       expect(routes).toContain('stock/us' + symbol)
       expect(phoneListings.has('NYSE:security:' + symbol + ':USD')).toBe(false)

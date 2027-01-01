@@ -2,6 +2,7 @@ import { StockNotice, stockProblem, type StockMessage } from './StockNotice'
 import type { GuideSearch } from '../guideQuote'
 import type { LandmarkPoint, TablePoint } from '../marketReturn'
 import { phoneBuild } from '../phone/runtime'
+import { DirectoryButton } from '../phone/DirectoryButton'
 import { QuoteRow, TableTrace } from '../phone/QuoteRow'
 import { useLayoutEffect, type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Star, Search, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
@@ -421,13 +422,16 @@ export default function StockTable({
             autoComplete="off"
             aria-label="搜索全部股票"
             value={query}
-            placeholder={phoneBuild ? '搜索股票代码或公司名称' : '代码、公司、行业或 ISIN'}
+            placeholder={phoneBuild ? '代码或公司名称' : '代码、公司、行业或 ISIN'}
             onChange={(e) => {
               setQuery(e.target.value)
               jump()
             }}
           />
         </label>
+        {phoneBuild && market !== 'CRYPTO' && (
+          <DirectoryButton key={market} market={market} initial={query} />
+        )}
         <div className="stk-tabs" role="group" aria-label="报价状态">
           {scopes.map((s) => (
             <button
@@ -797,7 +801,7 @@ export default function StockTable({
                           venue[market] +
                           '精选的 ' +
                           total +
-                          ' 只股票中未找到匹配项。请核对市场或代码，完整目录可在桌面版查看。'
+                          ' 只股票中未找到匹配项。点「扩大搜索」可查公开目录，也可以核对市场或代码。'
                         : fromTower && !book.directory.listings.has(fromTower)
                           ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
                           : '没有符合条件的股票'}
@@ -874,7 +878,7 @@ export default function StockTable({
         </p>
         {phoneBuild ? (
           <p>
-            仅统计本机精选股票中的有效记录。报价按交易日显示，未取得或已过期的数据不参与估值。全市场目录请用桌面版。
+            仅统计本机精选股票的有效报价。「扩大搜索」可查更多挂牌，单独显示日线参考，不计入本表或城市估值。
           </p>
         ) : (
           <p>

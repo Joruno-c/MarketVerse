@@ -21,6 +21,7 @@ import {
   type RealRow,
   type WorldBatch,
 } from '@marketverse/shared'
+import type { PhoneDirectories, DirectoryView } from './publicIndex'
 import { SharedReads } from './sharedReads'
 import { phoneListings, phonePairs } from './listings'
 import { limitDelay, nativeGet, publicRequest, StockBudget } from './requests'
@@ -184,6 +185,21 @@ export class PhoneQuotes {
     return packet
   }
 
+  private extra?: Promise<PhoneDirectories>
+  private directoryAccess() {
+    return (this.extra ??= import('./publicIndex')
+      .then(({ PhoneDirectories }) => new PhoneDirectories(this.requestStock.bind(this)))
+      .catch((error) => {
+        this.extra = undefined
+        throw error
+      }))
+  }
+  async browse(m: Venue, signal: AbortSignal) {
+    return (await this.directoryAccess()).open(m, signal)
+  }
+  async counter(view: DirectoryView, id: string, signal: AbortSignal) {
+    return (await this.directoryAccess()).quote(view, id, signal)
+  }
   private async requestStock(
     m: Venue,
     path: string,
@@ -374,4 +390,7 @@ export class PhoneQuotes {
   }
 }
 const current = new PhoneQuotes()
+export const phoneDirectory = (m: Venue, signal: AbortSignal) => current.browse(m, signal)
+export const phoneCounter = (view: DirectoryView, id: string, signal: AbortSignal) =>
+  current.counter(view, id, signal)
 export const phoneRequest = (path: string, signal: AbortSignal) => current.read(path, signal)

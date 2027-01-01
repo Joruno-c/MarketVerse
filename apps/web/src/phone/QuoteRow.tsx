@@ -8,7 +8,7 @@ import { compact, pct } from '../state'
 import './quoteRow.css'
 
 const day = (time: number) => new Date(time * 1000).toISOString().slice(0, 10)
-function Trend({
+export function Trend({
   points,
   quote,
   compact = false,

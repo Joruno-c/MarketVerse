@@ -52,6 +52,9 @@ export function mobileRoutes() {
       ...referenceSymbols.map((symbol) => 'stock/us' + symbol),
     ]),
     ...[...phonePairs.keys()].map((symbol) => 'ohlc/' + symbol),
+    'catalog/US',
+    'catalog/HK',
+    'catalog/CN',
     'ecb',
     'frankfurter',
   ].sort()

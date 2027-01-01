@@ -41,7 +41,7 @@ export function assertFile(folder, path) {
 }
 const publicFile = /^assets\/[A-Za-z0-9_-]+\.(js|css|woff2|webp)$/
 export const routePattern =
-  /^(?:stock\/(?:us[A-Z][A-Z0-9]{0,8}(?:\.[A-Z])?|hk\d{5}|(?:sh|sz|bj)\d{6})|ohlc\/[A-Z0-9]{1,14}|ecb|frankfurter)$/
+  /^(?:stock\/(?:us[A-Z][A-Z0-9]{0,8}(?:\.[A-Z])?|hk\d{5}|(?:sh|sz|bj)\d{6})|ohlc\/[A-Z0-9]{1,14}|ecb|frankfurter|catalog\/(?:US|HK|CN))$/
 export const policies = (ios = false) => {
   const local = ios ? "'self' marketverse:" : "'self'"
   return [

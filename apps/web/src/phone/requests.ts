@@ -20,7 +20,10 @@ export async function nativeGet(route: string, signal: AbortSignal) {
     cache: 'no-store',
     redirect: 'error',
     referrerPolicy: 'no-referrer',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(13500)]),
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(/^catalog\/(?:US|CN|HK)$/.test(route) ? 105000 : 13500),
+    ]),
   })
 }
 
