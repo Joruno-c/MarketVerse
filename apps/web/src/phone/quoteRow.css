@@ -5,9 +5,28 @@
   border-color: #213854;
   padding: 0;
   max-height: 100dvh;
+  scroll-padding-block: 57px 10px;
+  overscroll-behavior: contain;
 }
 .modal:has(.stock-table.phone-book) .modal-inner {
-  padding: 14px;
+  padding: 0 14px 14px;
+}
+.modal:has(.stock-table.phone-book) .modal-inner > .panel-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 52px;
+  padding-block: 4px;
+  margin-bottom: 12px;
+  background: #0a1323;
+}
+.modal:has(.stock-table.phone-book) .panel-top > .icon {
+  width: 44px;
+  height: 44px;
+  margin-inline-end: -7px;
+}
+.phone-book .stk-help > span {
+  text-wrap: balance;
 }
 .phone-book .stk-tools {
   flex-wrap: wrap;
@@ -51,9 +70,12 @@
   min-height: 32px;
 }
 .phone-book .stk-scroll {
-  max-height: max(146px, 100dvh - 440px);
+  /* Keep at least one quoted card, price, trend and refresh together.
+     At an edge touch scrolling continues to the surrounding dialog. */
+  max-height: max(218px, 100dvh - 436px);
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
+  scroll-padding-block: 4px;
   scrollbar-width: thin;
   scrollbar-color: #304b6c transparent;
 }
@@ -152,6 +174,7 @@
   flex: none;
   justify-content: center;
   min-width: 75px;
+  min-height: 44px;
   background: #203b58;
   color: #bcdeff;
   border-radius: 9px;
@@ -164,6 +187,9 @@
   color: #74c5df;
 }
 .phone-stock .phone-again {
+  flex: none;
+  white-space: nowrap;
+  min-height: 44px;
   color: #8dc5ff;
   gap: 6px;
   padding: 0 8px;
@@ -176,13 +202,31 @@
 }
 .phone-stock .phone-date {
   border-top: 1px solid #274361;
-  margin: 4px 0 -4px 12px;
+  margin: 4px 0 -4px 10px;
+  gap: 6px;
   justify-content: space-between;
   font-size: 12px;
 }
-.phone-stock .phone-date small {
-  display: inline;
-  margin-left: 6px;
+.phone-stock .phone-date > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  text-wrap: balance;
+}
+.phone-stock .phone-date small,
+.phone-stock .phone-trend small > span,
+.stk-trail small > span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.phone-stock .phone-trend small,
+.stk-trail small {
+  text-wrap: balance;
+}
+.phone-stock .phone-trend > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .stk-trail,
 .phone-stock .phone-trend {
@@ -220,9 +264,9 @@
   font-size: 12px;
 }
 .phone-stock .phone-trend svg {
-  width: min(27vw, 100px);
+  width: clamp(56px, 22vw, 134px);
   min-width: 54px;
-  max-width: 100px;
+  max-width: 40%;
   height: 34px;
   color: #66c5ef;
 }
@@ -245,6 +289,39 @@
   .phone-book .stk-tools .stk-tabs button {
     flex: 1;
     min-width: 52px;
+  }
+}
+@media (max-height: 620px) {
+  .modal:has(.stock-table.phone-book) .modal-inner > .panel-top {
+    margin-bottom: 7px;
+    min-height: 46px;
+    padding-block: 1px;
+  }
+  .phone-book .phone-banner {
+    padding-block: 6px;
+  }
+  .phone-book .stk-scroll {
+    margin-block: 6px;
+  }
+  .phone-book .phone-hint {
+    margin-top: 5px;
+    min-height: 30px;
+    line-height: 1.4;
+  }
+}
+@media (max-width: 365px) {
+  .phone-stock .phone-trend {
+    margin-inline: 9px 0;
+    gap: 6px;
+  }
+  .phone-stock .phone-again {
+    padding-inline: 5px;
+  }
+  .phone-stock .phone-date {
+    margin-left: 8px;
+  }
+  .phone-stock .phone-date small {
+    flex-basis: 100%;
   }
 }
 @media (max-width: 350px) {

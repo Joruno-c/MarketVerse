@@ -140,6 +140,7 @@ export default function StockTable({
   const page = Math.min(pages - 1, at)
   const visible = results.slice(page * pageSize, (page + 1) * pageSize)
   const total = book.items.length
+  const awaitingDirectory = !phoneBuild && !record.error && !total && loading
 
   const info = record.status
   const jump = (to = 0) => {
@@ -361,8 +362,12 @@ export default function StockTable({
         </button>
         {!phoneBuild && (
           <span className="stk-state">
-            {record.error ? '连接中断' : loading ? '正在同步' : phoneBuild ? '手机精选' : '已读取'}{' '}
-            · {total.toLocaleString('zh-CN')} 个股票柜台
+            {awaitingDirectory
+              ? '正在读取' + venue[market] + '目录'
+              : (record.error ? '连接中断' : loading ? '正在同步' : '已读取') +
+                ' · ' +
+                total.toLocaleString('zh-CN') +
+                ' 个股票柜台'}
           </span>
         )}
         {(!phoneBuild || !!record.error) && (
@@ -393,13 +398,13 @@ export default function StockTable({
             报价覆盖率
           </div>
           <span>
-            有报价 <b>{book.priced}</b>
+            有报价 <b>{awaitingDirectory ? '—' : book.priced}</b>
           </span>
           <span>
-            其中日线参考 <b>{book.daily}</b>
+            其中日线参考 <b>{awaitingDirectory ? '—' : book.daily}</b>
           </span>
           <span>
-            缺价 <b>{book.missing}</b>
+            缺价 <b>{awaitingDirectory ? '—' : book.missing}</b>
           </span>
           {groupAction}
           <div className="stk-progress">
@@ -613,7 +618,7 @@ export default function StockTable({
         {reference && (
           <div className="stk-help">
             <strong>{reference.symbol} · 只读挂牌</strong>
-            <span>可在建筑图鉴核对美元日线，不计入持仓或股票报价覆盖率。</span>
+            <span>可在图鉴按需查美元日线。只读挂牌不计入持仓和股票报价覆盖率。</span>
             <button type="button" onClick={() => landmarks(reference.id)}>
               在图鉴查看 {reference.symbol}
             </button>
@@ -763,25 +768,41 @@ export default function StockTable({
         )}
         {!visible.length && !reference && (
           <div className="stk-empty stk-help">
-            <span role="status">
-              {loading
-                ? '正在核对挂牌名单和报价…'
-                : !total
-                  ? phoneBuild
-                    ? '手机精选目录未载入，请重新读取目录。'
-                    : '未读到股票名单，请检查本机网关或重试。'
-                  : hiddenCount
-                    ? '当前筛选隐藏了 ' + hiddenCount + ' 只匹配的股票。'
-                    : phoneBuild
-                      ? '在' +
-                        venue[market] +
-                        '精选的 ' +
-                        total +
-                        ' 只股票中未找到匹配项。请核对市场或代码，完整目录可在桌面版查看。'
-                      : fromTower && !book.directory.listings.has(fromTower)
-                        ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
-                        : '没有符合条件的股票'}
-            </span>
+            {awaitingDirectory ? (
+              <span className="stk-loading" role="status">
+                <span aria-hidden="true" className="stk-loading-grid">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <strong>正在读取{venue[market]}挂牌目录</strong>
+                <span>
+                  {market === 'HK' ? '首次读取可能需要一两分钟。' : '正在核对挂牌名单和报价。'}
+                  可以先输入代码，目录到达后自动筛选。
+                </span>
+              </span>
+            ) : (
+              <span role="status">
+                {loading
+                  ? '正在核对挂牌名单和报价…'
+                  : !total
+                    ? phoneBuild
+                      ? '手机精选目录未载入，请重新读取目录。'
+                      : '未读到股票名单，请检查本机网关或重试。'
+                    : hiddenCount
+                      ? '当前筛选隐藏了 ' + hiddenCount + ' 只匹配的股票。'
+                      : phoneBuild
+                        ? '在' +
+                          venue[market] +
+                          '精选的 ' +
+                          total +
+                          ' 只股票中未找到匹配项。请核对市场或代码，完整目录可在桌面版查看。'
+                        : fromTower && !book.directory.listings.has(fromTower)
+                          ? '这份行情目录没有该挂牌，可能发生更名、转板或退市。请核对代码，未使用同名股票替代。'
+                          : '没有符合条件的股票'}
+              </span>
+            )}
             {!loading && hiddenCount > 0 && (
               <button
                 type="button"
@@ -823,20 +844,24 @@ export default function StockTable({
           </span>
         )}
         <div className="stk-pages">
-          <span>{results.length} 项</span>
-          <button aria-label="股票上一页" disabled={!page} onClick={() => jump(page - 1)}>
-            <ChevronLeft size={16} />
-          </button>
-          <span>
-            {page + 1} / {pages}
-          </span>
-          <button
-            aria-label="股票下一页"
-            disabled={page + 1 >= pages}
-            onClick={() => jump(page + 1)}
-          >
-            <ChevronRight size={16} />
-          </button>
+          <span>{reference && !results.length ? '图鉴 1 项' : results.length + ' 项'}</span>
+          {(!phoneBuild || pages > 1) && (
+            <>
+              <button aria-label="股票上一页" disabled={!page} onClick={() => jump(page - 1)}>
+                <ChevronLeft size={16} />
+              </button>
+              <span>
+                {page + 1} / {pages}
+              </span>
+              <button
+                aria-label="股票下一页"
+                disabled={page + 1 >= pages}
+                onClick={() => jump(page + 1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </>
+          )}
         </div>
       </div>
       <details>

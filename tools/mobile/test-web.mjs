@@ -1644,6 +1644,89 @@ async function manualGroup() {
   await page.close()
   log('手机手动多股询价、返回、两楼更新、单次请求验证通过')
 }
+async function phoneReceipt() {
+  for (const [w, h, symbol, index] of [
+    [320, 568, '600519.SH', 2],
+    [390, 844, '0700.HK', 1],
+    [568, 320, 'AAPL', 0],
+    [480, 320, 'AAPL', 0],
+    [780, 1024, 'AAPL', 0],
+  ]) {
+    const { page, table, venue, calls } = await open(w, h)
+    await page.getByTestId('live').tap()
+    await venue(index)
+    const search = table.getByLabel('搜索全部股票')
+    await search.fill(symbol)
+    const find = table.getByLabel('查询报价 ' + symbol)
+    await find.tap()
+    const card = table.locator('article.phone-stock').filter({ hasText: symbol }).first()
+    const close = page.getByRole('dialog').getByTitle('关闭', { exact: true })
+    await expect(card.getByTestId('table-trace')).toContainText('复权口径未列')
+    await expect(card).toBeInViewport({ ratio: 0.98 })
+    await expect(close).toBeInViewport({ ratio: 0.99 })
+    await expect(table.getByLabel('股票下一页')).toHaveCount(0)
+    const layout = await card.evaluate((c) => {
+      const header = c.closest('.modal').querySelector('.panel-top').getBoundingClientRect()
+      const area = c.closest('.stk-scroll').getBoundingClientRect()
+      const rect = c.getBoundingClientRect()
+      const retry = c.querySelector('.phone-again').getBoundingClientRect()
+      const united = [...c.querySelectorAll('.phone-trend small span,.phone-date span span')].every(
+        (e) => {
+          const style = window.getComputedStyle(e)
+          return e.getBoundingClientRect().height <= parseFloat(style.lineHeight) + 2
+        },
+      )
+      return {
+        united,
+        top: Math.floor(rect.top - Math.max(area.top, header.bottom)),
+        bottom: Math.floor(Math.min(window.innerHeight, area.bottom) - rect.bottom),
+        again: retry.height >= 40 && retry.width >= 44,
+        fits:
+          c.scrollWidth <= c.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= window.innerWidth + 1,
+      }
+    })
+    assert(
+      layout.united && layout.again && layout.top >= -1 && layout.bottom >= -1 && layout.fits,
+      '单股回执 ' + w + ' ' + JSON.stringify(layout),
+    )
+    await table.locator('summary').filter({ hasText: '数据范围与更新时间' }).tap()
+    await table.getByTestId('clock-HK').scrollIntoViewIfNeeded()
+    await expect(close).toBeInViewport({ ratio: 0.99 })
+    await close.tap()
+    await expect(table).toHaveCount(0)
+    assert.equal(calls.filter((c) => c.startsWith('stock')).length, 1)
+    await page.close()
+    log('单股报价、日期和再查按钮完整可见，收起入口不随内容滚出', w, h)
+  }
+  const { page, table, venue } = await open(568, 320)
+  await page.getByTestId('live').tap()
+  await venue(0)
+  const search = table.getByLabel('搜索全部股票')
+  await search.fill('AAPL')
+  let release
+  const barrier = new Promise((done) => {
+    release = done
+  })
+  await page.route('**/__feed/stock/usAAPL', async (route) => {
+    await barrier
+    await route.fallback()
+  })
+  await table.getByLabel('查询报价 AAPL').tap()
+  await expect(table).toContainText('正在查询 AAPL')
+  await search.tap()
+  await search.press('Home')
+  await search.evaluate((el) => {
+    el.closest('.modal').scrollTop = 0
+  })
+  release()
+  await expect(table.getByTestId('table-trace')).toContainText('+0.46%')
+  await expect(search).toBeFocused()
+  assert.equal(await search.evaluate((el) => el.closest('.modal').scrollTop), 0)
+  await page.close()
+  log('主动编辑时迟到的行情不会抢走焦点或滚动列表')
+}
+
 async function phoneSearchRecovery() {
   const { page, table, calls, venue } = await open(320, 568)
   await page.getByTestId('live').click()
@@ -1843,6 +1926,7 @@ try {
   await guidedGroup()
   await manualGroup()
   await phoneSearchRecovery()
+  await phoneReceipt()
   await watchSelection()
   await compare()
   await throttle()

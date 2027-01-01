@@ -160,6 +160,45 @@ test('手机股票表直接进入，三地切换与缺价过滤不跨市场', as
   await expect(page.getByTestId('asset-symbol')).toHaveText('600519.SH')
 })
 
+for (const [width, height] of [
+  [390, 844],
+  [1280, 780],
+]) {
+  test('港股首批目录等待期间可以先筛选，到达后沿用原输入 · ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const seen = await intercept(page)
+    let release!: () => void
+    const allow = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route('**/api/**', async (route) => {
+      if (new URL(route.request().url()).pathname.endsWith('/board')) await allow
+      await route.fallback()
+    })
+    try {
+      await page.goto('/?renderer=cpu#stocks-HK')
+      const table = page.getByTestId('stock-table')
+      const input = table.getByLabel('搜索全部股票')
+      const status = table.locator('.stk-loading')
+      await expect(status).toContainText('正在读取港股挂牌目录')
+      await expect(table.locator('.stk-summary')).not.toContainText(/\d/)
+      await input.fill('HK00700')
+      await expect(status).toContainText('自动筛选')
+      await expect(input).toBeFocused()
+      expect(await table.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+      release()
+      await expect(table.locator('tbody tr')).toHaveCount(1)
+      await expect(table.locator('tbody')).toContainText('0700.HK')
+      await expect(input).toHaveValue('HK00700')
+      await expect(input).toBeFocused()
+      await expect(status).toHaveCount(0)
+      expect(seen.some((u) => u.endsWith('/stock'))).toBe(false)
+    } finally {
+      release()
+    }
+  })
+}
+
 test('港股历史成交与个人核查分开，补价只影响原币同一柜台', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const seen: string[] = []

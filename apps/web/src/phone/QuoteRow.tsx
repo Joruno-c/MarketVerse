@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { tableTrace } from './closingTrace'
 import { ChevronRight, RefreshCw, Star } from 'lucide-react'
 import type { Quote, RealPoint, WorldItem } from '@marketverse/shared'
@@ -73,7 +73,10 @@ function Trend({
       <span aria-hidden>
         {title} <b>{move}</b>
         <small>
-          {range} · {compact && !gap ? '复权未列' : hint}
+          <span>{range}</span>
+          {' · '}
+          {gap && <span>日线有缺口 · </span>}
+          <span>{compact && !gap ? '复权未列' : '复权口径未列'}</span>
         </small>
       </span>
     </span>
@@ -113,10 +116,47 @@ export function QuoteRow({
   choose,
   format,
 }: Props) {
-  if (item.kind !== 'stock') return null
+  const card = useRef<HTMLElement>(null)
+  const reveal = useRef(false)
   const working = busy === item.id
+  const inquire = () => {
+    if (busy) return
+    reveal.current = !quote
+    refresh()
+  }
+  // A newly priced row grows below the pressed button. Keep the first
+  // answer in view unless the reader moved on while waiting. Never take
+  // focus away from the search box, assistive controls or another dialog.
+  useLayoutEffect(() => {
+    if (!reveal.current) return
+    if (!working) {
+      reveal.current = false
+      const el = card.current
+      if (
+        quote &&
+        el &&
+        document.visibilityState === 'visible' &&
+        (!document.activeElement ||
+          document.activeElement === document.body ||
+          el.contains(document.activeElement))
+      ) {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      }
+      return
+    }
+    const cancel = () => {
+      reveal.current = false
+    }
+    const events = ['pointerdown', 'touchmove', 'wheel', 'keydown', 'input', 'visibilitychange']
+    for (const name of events)
+      document.addEventListener(name, cancel, { capture: true, passive: true })
+    return () => {
+      for (const name of events) document.removeEventListener(name, cancel, true)
+    }
+  }, [working, quote])
+  if (item.kind !== 'stock') return null
   return (
-    <article className="phone-stock" data-selected={selected && !!quote}>
+    <article ref={card} className="phone-stock" data-selected={selected && !!quote}>
       <div>
         <button
           className="phone-fav"
@@ -131,7 +171,7 @@ export function QuoteRow({
           className="phone-company"
           disabled={!quote && !!busy}
           aria-label={(quote ? '查看街区 ' : '查询日线 ') + item.symbol + ' ' + item.name}
-          onClick={() => (quote ? choose(quote) : refresh())}
+          onClick={() => (quote ? choose(quote) : inquire())}
         >
           <BrandMark q={{ ...item, kind: 'stock' }} />
           <span>
@@ -156,7 +196,7 @@ export function QuoteRow({
             className="phone-query"
             aria-label={'查询报价 ' + item.symbol}
             disabled={!!busy}
-            onClick={refresh}
+            onClick={inquire}
           >
             {working ? '核验中' : '查报价'}
           </button>
@@ -167,8 +207,10 @@ export function QuoteRow({
           <TableTrace quote={quote} />
           <div className="phone-date">
             <span>
-              {quote.timestamp.slice(0, 10)} ·{' '}
-              {quote.source.includes('盘中') ? '盘中参考' : '日线参考'}
+              <span>
+                {quote.timestamp.slice(0, 10)} ·{' '}
+                {quote.source.includes('盘中') ? '盘中参考' : '日线参考'}
+              </span>
               {Number.isFinite(quote.volume) && <small>成交 {compact(quote.volume)} 股</small>}
             </span>
             <button
