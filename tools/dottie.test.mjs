@@ -57,6 +57,7 @@ import {
   intelBlocks,
   benchmarkInputs,
   intelReadBlocks,
+  intelWorkerBlocks,
   intelStudyReader,
 } from './ci-dottie.mjs'
 import {
@@ -324,6 +325,38 @@ test('行情并发对照只将基线切回流式读取，候选沿用打包策�
   )
   assert.equal(stats.length, 3)
 })
+test('Intel 工作线程读取对照覆盖所有次序，摘要包括不足一块的尾部，拒绝任意尺寸', async (t) => {
+  const sizes = [64, 256, 1024, 4096]
+  const transitions = new Set()
+  for (const [i, row] of intelWorkerBlocks.entries()) {
+    assert.deepEqual(
+      row.toSorted((a, b) => a - b),
+      sizes,
+    )
+    assert.deepEqual(
+      intelWorkerBlocks.map((order) => order[i]).sort((a, b) => a - b),
+      sizes,
+    )
+    for (const [j, size] of row.entries()) if (j) transitions.add(row[j - 1] + '/' + size)
+  }
+  assert.equal(transitions.size, 12)
+  const folder = mkdtempDisposableSync(join(tmpdir(), 'mv-worker-'))
+  t.after(() => folder.remove())
+  const file = join(folder.path, 'sample.gguf')
+  const signal = globalThis.AbortSignal.timeout(30000)
+  const data = Buffer.alloc(4096 * 1024 + 73, 31)
+  for (const size of sizes) {
+    data[data.length - 1]++
+    writeFileSync(file, data)
+    assert.equal(
+      await digestOnWorker(file, signal, size),
+      createHash('sha256').update(data).digest('hex'),
+    )
+  }
+  for (const invalid of [64.5, 0, null, '1024', 8192, Number.MAX_VALUE])
+    await assert.rejects(digestOnWorker(file, signal, invalid), /块大小无效/)
+})
+
 test('Intel 工作线程读取所有字节，拒绝符号链接、缺失文件及取消请求', async (t) => {
   const folder = mkdtempDisposableSync(join(tmpdir(), 'mv-io-'))
   t.after(() => folder.remove())

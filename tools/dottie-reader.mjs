@@ -1,6 +1,6 @@
 // This module is shipped beside the model installer. The gateway in dist/
 // and the source module in tools/ resolve the same fixed relative URL.
-// Worker data contains only the caller's already resolved local model path.
+// Only a fixed read size and the resolved local model path cross the boundary.
 // The parent verifies the complete digest and rechecks identity before use.
 import { URL } from 'node:url'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -8,13 +8,18 @@ import { openSync, closeSync, readSync, fstatSync, constants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 
-function readDigest(file) {
+// Only the isolated Intel comparison supplies an explicit size. The installed
+// gateway does not accept a size from a request, configuration or environment.
+const sizes = [64, 256, 1024, 4096]
+
+function readDigest(file, blockKiB) {
+  if (!sizes.includes(blockKiB)) throw Error('invalid')
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     const stat = fstatSync(fd)
     if (!stat.isFile() || stat.nlink !== 1) throw Error('invalid')
     const hash = createHash('sha256')
-    const buffer = Buffer.allocUnsafe(4 * 1024 * 1024)
+    const buffer = Buffer.allocUnsafe(blockKiB * 1024)
     for (;;) {
       const n = readSync(fd, buffer, 0, buffer.length, null)
       if (!n) break
@@ -28,17 +33,18 @@ function readDigest(file) {
 
 if (!isMainThread && workerData?.purpose === 'weights') {
   try {
-    parentPort.postMessage(readDigest(workerData.file))
+    parentPort.postMessage(readDigest(workerData.file, workerData.blockKiB))
   } catch {
     // Do not send the original error (which can include a path) to the gateway.
     parentPort.postMessage(null)
   }
 }
 
-export async function digestOnWorker(file, signal) {
+export async function digestOnWorker(file, signal, blockKiB = 4096) {
   signal.throwIfAborted()
+  if (!sizes.includes(blockKiB)) throw Error('模型读取块大小无效')
   const worker = new Worker(new URL('../tools/dottie-reader.mjs', import.meta.url), {
-    workerData: { purpose: 'weights', file },
+    workerData: { purpose: 'weights', file, blockKiB },
     env: {},
     execArgv: [],
     trackUnmanagedFds: true,

@@ -237,17 +237,26 @@ export function intelStudyReader(digest, mode) {
   return (file, signal) => digest(file, signal, ...readerOptions[mode])
 }
 
-// Repeat the same verified one-turn request eight times on one Intel Mac.
-// No data-dependent prompt, model, sampling or thread setting changes here.
-async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false) {
+// Each block size occupies each position once. Rotate full-file reads on the
+// same model, with the same replay and exactly one inference per fresh runtime.
+const workerKiB = [4096, 64, 256, 1024]
+export const intelWorkerBlocks = intelBlocks.map((order) =>
+  order.map((mode) => workerKiB[intelBlocks[0].indexOf(mode)]),
+)
+
+async function inspectWorkerReads(Runtime, policy, prompt, check, study = 'timing') {
+  const sweep = study === 'buffers'
+  const replay = sweep || study === 'market'
+  const { digestOnWorker } = await import('./dottie-reader.mjs')
   const lab = replay ? await import('./ci-dottie-market.mjs') : undefined
   const source = lab ? await lab.replaySource() : undefined
   const { instrumentReaders, measuredCheck } = await import('./ci-dottie-reader.mjs')
   const readers = instrumentReaders(policy)
   const times = { baseline: [], candidate: [] }
   let first
-  for (const [i, profile] of trials.entries()) {
-    const hash = readers[profile]
+  const schedule = sweep ? intelWorkerBlocks.flat() : trials
+  for (const [i, profile] of schedule.entries()) {
+    const hash = sweep ? (file, signal) => digestOnWorker(file, signal, profile) : readers[profile]
     let reads = 0,
       loop
     const run = async (measure) => {
@@ -281,6 +290,20 @@ async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false
     const { result: sample, market } = lab
       ? await lab.quoteLoad(source, run)
       : { result: await run((hash, file, signal) => hash(file, signal)) }
+    if (sweep) {
+      log(
+        'DOTTIE_INTEL_BUFFER',
+        JSON.stringify({
+          block: Math.floor(i / workerKiB.length) + 1,
+          slot: (i % workerKiB.length) + 1,
+          kib: profile,
+          reads,
+          ...sample,
+          market,
+        }),
+      )
+      continue
+    }
     times[profile].push(sample)
     log(
       replay ? 'DOTTIE_INTEL_MARKET' : 'DOTTIE_INTEL_READER',
@@ -293,6 +316,7 @@ async function inspectWorkerReads(Runtime, policy, prompt, check, replay = false
       }),
     )
   }
+  if (sweep) return
   for (const key of ['verifyMs', 'remainingMs', 'totalMs', 'p95Us', 'maxUs']) {
     const values = (name) => times[name].map((x) => x[key])
     log(
@@ -1294,7 +1318,8 @@ async function compareNative() {
   }
   if (studyMode === 'market') {
     assert(intel, '并发行情实验需要 Intel Mac')
-    await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead, true)
+    await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead, 'market')
+    await inspectWorkerReads(LocalRuntime, modelStartup, prompt, checkRead, 'buffers')
   } else if (studyMode === 'standby') {
     assert(intel, '预载实验需要 Intel Mac')
     // The standby study requires the legacy prompt to be supplied after launch.
