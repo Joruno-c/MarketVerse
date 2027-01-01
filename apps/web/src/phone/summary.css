@@ -322,6 +322,24 @@
     font-size: 13px;
   }
 }
+/* A missing preferred ticker adds a separate disclosure below the price.
+   Keep it and the K-line shortcut in the card at the same time. */
+@media (max-width: 800px) and (min-height: 511px), (max-width: 479px) {
+  .app[data-compact-desk] .stage:has(> #market-asset-panel .phone-snapshot > strong) {
+    --summary: 202px;
+  }
+}
+@media (max-width: 800px) and (min-height: 511px) and (max-height: 690px),
+  (max-width: 479px) and (max-height: 510px) {
+  .app[data-compact-desk] .stage:has(> #market-asset-panel .phone-snapshot > strong) {
+    --summary: 174px;
+  }
+}
+.phone-snapshot > strong {
+  display: block;
+  line-height: 16px;
+  margin-top: 2px;
+}
 /* A 568 × 320 phone cannot stack the 151px quote card, a row of
    controls and a view of the street. Leave a real viewport on the left. */
 @media (min-width: 480px) and (max-width: 800px) and (max-height: 510px) {

@@ -369,6 +369,13 @@ export function AssetPanel({
     <aside
       ref={panel}
       id="market-asset-panel"
+      data-reading={
+        !expanded && !compactCard && !frozen && tools && sheet !== '建筑'
+          ? unavailable
+            ? 'fallback'
+            : 'current'
+          : undefined
+      }
       aria-label={q.symbol + ' 行情详情'}
       className={'glass detail' + (expanded ? ' quote-expanded' : '')}
       onKeyDown={(e) => {

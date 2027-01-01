@@ -496,7 +496,22 @@ function Markets() {
   useEffect(() => {
     if (heightRequest && !heightArrival) endArrival()
   }, [heightRequest, heightArrival, endArrival])
-  const singleLot = phoneBuild && equities && focused && towers.length === 1
+  // An isolated live counter can arrive after the market opens with an
+  // empty result. Treat its first reset as a portrait, never a user focus
+  // or a valuation change. Price-only updates keep the same camera action.
+  const singleLot =
+    real &&
+    towers.length === 1 &&
+    panelShown &&
+    !roam &&
+    !benchmark &&
+    !empire &&
+    (phoneBuild ? equities && focused : local.length === 1)
+  const portraitId = singleLot && !phoneBuild ? currentId : undefined
+  const cityAction = useMemo(
+    () => (portraitId && action?.action === 'reset' ? { action: 'focus' as const } : action),
+    [action, portraitId],
+  )
   const { stage, area } = usePortraitArea(
     (singleLot || shortScreen) && panelShown && !roam && !benchmark && !empire,
     currentId,
@@ -985,7 +1000,7 @@ function Markets() {
                 reduced={reduced}
                 labels={labels && !benchmark && !expanded}
                 panel={panelShown}
-                cameraAction={action}
+                cameraAction={cityAction}
                 benchmark={benchmark}
               />
               {!full && (

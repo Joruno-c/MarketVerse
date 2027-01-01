@@ -89,7 +89,9 @@ export function arrange(
   const current = new Set<HTMLElement>()
   // Protect the full selected silhouette, including when its rooftop label
   // itself was clipped out of view. Both cameras use the same label offset.
-  const focus = props.focusSelected ? frame.byId.get(selected) : undefined
+  // Give an automatically framed single quote the same label clearance,
+  // without fading the street or pretending the user selected a tower.
+  const focus = props.focusSelected || props.soloPortrait ? frame.byId.get(selected) : undefined
   const roof = focus && project(focus, focus.height)
   const base = focus && project(focus, -1.52)
   if (root.dataset) {
