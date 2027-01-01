@@ -32,7 +32,8 @@ async function orbit(node, { x, y }) {
     first,
     begin,
     travel = 0
-  const gaps = [],
+  const entry = [],
+    gaps = [],
     sizes = new Set()
   const angle = (value) => Number(value.split(',')[0])
   while ((now - start < 8000 || gaps.length < 20) && now - start < 30000) {
@@ -54,6 +55,9 @@ async function orbit(node, { x, y }) {
       throw Error('旋转时街区丢失或数量改变')
     if (camera !== node.dataset.camera && frames !== node.dataset.frames) {
       first ??= now - start
+      // Include the frame crossing two seconds, or a single long frame
+      // can be lost between startup and sustained movement.
+      if (begin === undefined) entry.push(now - previous)
       if (now - start >= 2000) {
         if (begin === undefined) begin = now
         else {
@@ -73,6 +77,12 @@ async function orbit(node, { x, y }) {
   const elapsed = previous - begin
   return {
     firstMs: Math.round(first),
+    entry: {
+      elapsedMs: Math.round(begin - start),
+      frames: entry.length,
+      maxMs: Math.round(Math.max(...entry)),
+      over100ms: entry.filter((x) => x > 100).length,
+    },
     elapsedMs: Math.round(elapsed),
     frames: gaps.length,
     travelDegrees: Math.round((travel * 180) / Math.PI),
@@ -137,7 +147,10 @@ export async function inspectDistricts(browser, address) {
       assert.equal(requests, 0, '离线街区不能请求报价或站外服务')
       assert.deepEqual(errors, [])
       assert(
-        result.frames >= 20 &&
+        result.entry.elapsedMs >= 2000 &&
+          result.entry.frames >= 1 &&
+          result.entry.maxMs >= result.firstMs &&
+          result.frames >= 20 &&
           result.elapsedMs > 0 &&
           Number.isFinite(result.fps) &&
           result.fps > 0 &&
