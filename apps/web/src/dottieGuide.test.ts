@@ -18,6 +18,32 @@ const context: Context = {
   stars: 0,
 }
 
+test('Dottie 区分看更多股票、隐私和财务分析，回答本身不启动联网', () => {
+  for (const q of [
+    '在手机上怎么查精选以外的股票？',
+    '怎么查公开目录？',
+    '搜不到股票代码怎么办？',
+    '如何扩大搜索？',
+    '股票不在精选怎么办？',
+  ]) {
+    expect(matchTopic(q), q).toBe('directory')
+    expect(operationTopic(q), q).toBe('directory')
+  }
+  expect(matchTopic('查公开目录会上传我的搜索词吗')).toBe('privacy')
+  expect(matchTopic('精选以外的股票买哪一只')).toBe('safety')
+  expect(operationTopic('分析精选以外的股票为什么跌了')).toBeUndefined()
+  expect(operationTopic('不要扩大搜索')).toBeUndefined()
+  for (const c of [
+    context,
+    { ...context, real: true, market: 'CRYPTO' as const },
+    { ...context, real: true, empire: true },
+  ]) {
+    expect(explain('directory', c).link).toBeUndefined()
+  }
+  const reply = explain('directory', { ...context, real: true })
+  expect(reply.link?.[0]).toBe('table')
+  expect(reply.text).toContain('清除筛选')
+})
 test('每条推荐问题都可输入并得到对应指南', () => {
   for (const id of Object.keys(topics) as Topic[]) {
     expect(matchTopic(topics[id]), topics[id]).toBe(id)

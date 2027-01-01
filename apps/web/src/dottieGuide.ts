@@ -37,7 +37,11 @@ const intents = [
     'safety',
     /选股吗|买哪|买入建议|卖出建议|推荐.*股|能买|该买|该卖|值得买|买不买|涨停预测|会涨|预测|选股建议|荐股|下单|炒股|买点|卖点|抄底|做空|几倍杠杆/,
   ],
-  ['privacy', /隐私|上传|公开|密码|安全(?!玻璃|舱)|分享|发布|密钥|个人信息/],
+  ['privacy', /隐私|上传|公开(?!(?:股票)?目录)|密码|安全(?!玻璃|舱)|分享|发布|密钥|个人信息/],
+  [
+    'directory',
+    /扩大搜索|扩展(?:股票)?(?:目录|搜索)|公开(?:股票)?目录|精选(?:股|股票|名单|目录)?(?:里|中|之)?(?:以?外|没有|找不到|搜不到|查不到|不包含)|(?:找|查|搜)不到.{0,10}(?:股票|挂牌|公司)|(?:股票|股票代码|公司名).{0,7}(?:不在精选|找不到|搜不到|查不到)|(?:找|搜|查).{0,6}(?:精选以外|更多股票|全市场股票)/,
+  ],
   [
     'street',
     /街区优先实景|实景优先|(?:关掉|关闭|取消|停用|打开|启用|应用|不想用|不要|不用).{0,6}实景(?:楼|建筑|取材|模式)|(?:切回|还原|恢复|换回|改回|用回).{0,5}(?:业务意象|原来.{0,2}造型)|(?:实景|总部|图鉴).{0,12}(?:用到|带到|换到|应用|放到|带回).{0,5}(?:街区|城市|帝国)|(?:城市|街区|帝国).{0,10}(?:换成|改成|打开|优先|显示).{0,5}实景/,
@@ -121,6 +125,7 @@ export const topics: Record<Topic, string> = {
   firstAnswer: 'Dottie 首次回答慢怎么办？',
   plotControls: '横屏怎么逐根看图？',
   table: '怎么找一只股票？',
+  directory: '怎么查精选以外的股票？',
   groupQuote: '怎么一次查几只股票？',
   chart: '怎么看 K 线？',
   intraday: '分时为什么没线？',
@@ -177,6 +182,11 @@ export function operationTopic(input: string) {
     return
   const help = matchTopic(question)
   if (help === 'landmarks' && buildingQuestion(question)) return help
+  if (
+    help === 'directory' &&
+    /怎么|怎样|如何|在哪|去哪|找不到|搜不到|查不到|哪里|怎么办/.test(question)
+  )
+    return help
   if (
     (help === 'firstAnswer' || help === 'plotControls') &&
     !/价格|涨跌|持仓|成交量|比较|复盘|收益|市值/.test(question) &&
@@ -322,6 +332,19 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
         link: ['heat', '从热力图出发'],
         related: ['chart', 'watch', 'portfolio'],
       }
+    case 'directory': {
+      const ready = c.real && !c.empire && c.market !== 'CRYPTO'
+      const start = ready ? '' : '回到市场，选美股、港股或 A 股，再点「真实行情」。'
+      return {
+        text:
+          start +
+          (phoneBuild
+            ? '先核对市场和代码。精选里找不到时，点「扩大搜索」，看清来源再读取目录。搜索词留在手机上。点「查日线」才把这只股票的代码发给 AShareAPI。价格按交易日期显示，不能当成实时成交。拖动日 K 下方的滑块可核对已收盘的行情。'
+            : '在行情表里清除筛选，输入交易所代码。找到挂牌后再查报价。若未找到，核对交易所、股份类别和是否更名。手机安装版的精选列表还能点「扩大搜索」，按需读取公开目录。'),
+        link: ready ? ['table', phoneBuild ? '打开手机选股' : '打开行情表'] : undefined,
+        related: ['table', 'feed', 'privacy'],
+      }
+    }
     case 'groupQuote': {
       const ready = c.real && !c.empire && c.market !== 'CRYPTO'
       return {
@@ -337,10 +360,10 @@ export function explain(topic: Topic | undefined, c: Context): Answer {
     case 'table':
       return {
         text: phoneBuild
-          ? '点顶部的放大镜，输入公司名称或代码。联网后在「手机选股」点查报价。核验通过后，点股票代码回到那栋楼。'
+          ? '点顶部的放大镜，输入公司名称或代码。联网后在行情表点「查报价」，核验通过可回到那栋楼。找不到时先核对市场，再点「扩大搜索」看更多股票。'
           : '在首页按 /，输入代码或公司名。也可以在行情表里点击列名排序，点一行就能定位到那栋楼。表格沿用首页行业筛选，想看更多标的可打开全市场版图。',
         link: ['table', '打开行情表'],
-        related: ['groupQuote', 'compare', 'watch'],
+        related: ['groupQuote', 'directory', 'watch'],
       }
     case 'chart':
       return missing

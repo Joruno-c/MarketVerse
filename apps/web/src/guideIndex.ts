@@ -3,7 +3,18 @@ import { matchTopic, topics, type Topic } from './dottieGuide'
 const sections = [
   [
     '市场与数据',
-    ['start', 'table', 'groupQuote', 'feed', 'hours', 'hkStream', 'heat', 'flow', 'compare'],
+    [
+      'start',
+      'table',
+      'directory',
+      'groupQuote',
+      'feed',
+      'hours',
+      'hkStream',
+      'heat',
+      'flow',
+      'compare',
+    ],
   ],
   ['个股与提醒', ['chart', 'intraday', 'plotControls', 'watch', 'assistant']],
   ['城市与视角', ['landmarks', 'closeup', 'street', 'building', 'focus', 'camera', 'settings']],
@@ -16,6 +27,8 @@ const sections = [
 const hints: Record<Topic, string> = {
   start: '入门 新手 初次 第一次 帮助 上手 教程',
   table: '行情表 查股 查价 查询 公司 搜索 排序 代码 选股 手机选股',
+  directory:
+    '扩大搜索 扩展搜索 股票目录 公开目录 精选以外 精选之外 搜不到 查不到 找不到 更多股票 未收录',
   groupQuote:
     '多股查价 批量取价 粘贴股票代码 表格 多行 多个代码 逗号 一次查几只股票 一起查 同时查 AShareAPI',
   feed: '数据源 延迟 缺价 行情源 联网 停牌 断线 网络 报价 刷新 更新 汇率 外汇 美股 加密货币 A股',

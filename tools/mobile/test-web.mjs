@@ -1644,6 +1644,230 @@ async function manualGroup() {
   await page.close()
   log('手机手动多股询价、返回、两楼更新、单次请求验证通过')
 }
+async function guideDirectory() {
+  const { page, table, calls, button, back, loadedCode } = await open(320, 568)
+  const ask = async (question) => {
+    await button('Dottie').first().tap()
+    const field = page.getByLabel('向 Dottie 提问', { exact: true })
+    await field.fill(question)
+    await field.press('Enter')
+    const guide = page.getByTestId('dottie')
+    await expect(guide).toContainText('搜索词留在手机上')
+    await expect(guide).toContainText('扩大搜索')
+    await expect(guide).toContainText('查日线')
+  }
+  await ask('搜不到股票代码怎么办？')
+  await expect(
+    page.getByTestId('dottie').getByRole('button', { name: '打开手机选股', exact: true }),
+  ).toHaveCount(0)
+  assert.deepEqual(calls, [])
+  await back()
+  await page.getByTestId('live').tap()
+  await expect(table).toBeVisible()
+  await back()
+  await ask('如何查精选以外的股票？')
+  await page.getByTestId('dottie').getByRole('button', { name: '打开手机选股', exact: true }).tap()
+  await expect(table).toBeVisible()
+  assert(![...loadedCode].some((name) => name.includes('DirectorySheet')))
+  const expand = table.getByLabel('扩大搜索，查看公开目录')
+  await expand.tap()
+  const sheet = page.locator('dialog.outside-sheet')
+  await expect(sheet).toContainText('查找精选以外的股票')
+  assert(calls.every((r) => r === 'ecb'))
+  let resume
+  const release = new Promise((resolve) => {
+    resume = resolve
+  })
+  let count = 0
+  await page.route('**/__feed/catalog/US', async (r) => {
+    const url = new URL(r.request().url())
+    assert.equal(url.origin, origin)
+    assert.equal(url.search, '')
+    count++
+    if (count === 1) await release
+    await r.fulfill({ status: 429, headers: { 'Retry-After': '45' }, body: '' })
+  })
+  const load = sheet.getByRole('button', { name: '读取美股目录' })
+  await load.tap()
+  await expect.poll(() => count).toBe(1)
+  await sheet.getByText('取消读取').tap()
+  await expect(load).toBeVisible()
+  await load.tap()
+  await expect(sheet).toContainText('45 秒后重试')
+  resume()
+  await load.tap()
+  await expect(sheet).toContainText('45 秒后重试')
+  assert.equal(count, 2)
+  await sheet.getByTitle('关闭', { exact: true }).tap()
+  await expect(expand).toBeFocused()
+  await back()
+  await page.unrouteAll({ behavior: 'wait' })
+  await page.close()
+  log('Dottie 引导到扩展目录，取消读取和限流后不额外发起请求')
+}
+
+async function phoneExpansion() {
+  const head =
+    'Nasdaq Traded|Symbol|Security Name|Listing Exchange|Market Category|ETF|Round Lot Size|Test Issue|Financial Status|CQS Symbol|NASDAQ Symbol|NextShares'
+  const files = {
+    US: [
+      head,
+      ...Array.from(
+        { length: 2100 },
+        (_, i) =>
+          'Y|XV' +
+          i +
+          '|North Gate Technology & Manufacturing Company ' +
+          i +
+          ' Common Stock|Q|Q|N|100|N|N||XV' +
+          i +
+          '|N',
+      ),
+      'File Creation Time: 1218202616:00|||||||||||',
+    ].join('\r\n'),
+    HK: [
+      'symbol,name,summary,currency,sector,industry_group,industry,exchange,mic,market,country,state,city,zipcode,website,market_cap,isin,cusip,figi,composite_figi,shareclass_figi,cik,lei,delisted',
+      ...Array.from({ length: 580 }, (_, i) => {
+        const row = Array(24).fill('')
+        Object.assign(row, {
+          0: String(11500 + i) + '.HK',
+          1: 'Harbour Holdings ' + i + ' Limited',
+          3: 'HKD',
+          7: 'HKG',
+          8: 'XHKG',
+          23: 'False',
+        })
+        return row.join(',')
+      }),
+    ].join('\n'),
+    CN: JSON.stringify({
+      stockList: Array.from({ length: 2700 }, (_, i) => ({
+        code: String(925000 + i),
+        zwjc: '青山示例' + i,
+        category: 'A股',
+      })),
+    }),
+  }
+  for (const [w, h, m, word, symbol, key, unit] of [
+    [320, 568, 'CN', '青山示例2', '925002.BJ', 'bj925002', 'CNY'],
+    [390, 844, 'HK', 'HK11502', '11502.HK', 'hk11502', 'HKD'],
+    [568, 320, 'US', 'xv2', 'XV2', 'usXV2', 'USD'],
+    [480, 320, 'HK', '11502', '11502.HK', 'hk11502', 'HKD'],
+    [780, 1024, 'US', 'xv2', 'XV2', 'usXV2', 'USD'],
+  ]) {
+    const { page, table, venue, calls, loadedCode } = await open(w, h)
+    const paths = []
+    let invalid = w === 320
+    await page.route('**/__feed/**', async (route) => {
+      const req = route.request(),
+        u = new URL(req.url())
+      const path = u.pathname.slice('/__feed/'.length)
+      if (!['catalog/' + m, 'counter/' + key].includes(path)) return route.fallback()
+      assert.equal(u.origin, origin)
+      assert.equal(req.method(), 'GET')
+      assert(!u.search && !req.postData())
+      assert(!['authorization', 'cookie', 'referer'].some((k) => req.headers()[k]))
+      paths.push(path)
+      if (path === 'catalog/' + m) {
+        assert(routes.has(path))
+        if (invalid) {
+          invalid = false
+          return route.fulfill({ status: 502, body: '' })
+        }
+        return route.fulfill({ contentType: 'text/plain; charset=utf-8', body: files[m] })
+      }
+      return route.fulfill({
+        json: { ok: true, endpoint: 'quote', symbol: key, data: days('stock/' + key) },
+      })
+    })
+    await page.getByTestId('live').tap()
+    await venue(['US', 'HK', 'CN'].indexOf(m))
+    const search = table.getByLabel('搜索全部股票')
+    const expand = table.getByLabel('扩大搜索，查看公开目录')
+    await search.fill(word)
+    await expect(expand).toBeVisible()
+    assert(![...loadedCode].some((name) => name.includes('DirectorySheet')))
+    await expand.tap()
+    const sheet = page.locator('dialog.outside-sheet')
+    const close = sheet.getByTitle('关闭', { exact: true })
+    const load = sheet.getByRole('button', { name: /^读取/ })
+    await expect(sheet).toContainText('仅保存本次会话')
+    await expect(close).toBeInViewport({ ratio: 0.98 })
+    assert.deepEqual(paths, [])
+    if (invalid) {
+      await load.tap()
+      await expect(sheet).toContainText('无法核实完整目录')
+    }
+    await load.tap()
+    const filter = sheet.getByLabel('搜索扩展目录')
+    await expect(filter).toHaveValue(word)
+    const list = sheet.getByTestId('extra-rows')
+    await expect(list.locator('strong').first()).toHaveText(symbol)
+    await filter.fill('不存在的公司')
+    await expect(list).toContainText('没有找到匹配项')
+    await list.getByText('清除搜索').tap()
+    const next = sheet.getByRole('button', { name: '下一页', exact: true })
+    await next.tap()
+    await expect(sheet.locator('.outside-pages span')).toHaveText(/^2 \/ /)
+    await filter.fill(word)
+    const ask = list.getByRole('button', { name: '查日线 ' + symbol, exact: true })
+    await expect(ask).toBeInViewport({ ratio: 0.98 })
+    await expect(close).toBeInViewport({ ratio: 0.98 })
+    assert(paths.every((p) => p === 'catalog/' + m))
+    await ask.tap()
+    const receipt = sheet.getByTestId('extra-receipt')
+    await expect(receipt).toContainText('108.62')
+    await expect(receipt).toContainText(unit)
+    await expect(receipt).toContainText('2026-12-18')
+    await expect(receipt).toContainText('参考价')
+    await expect(receipt.getByTestId('table-trace')).toContainText('复权口径未列')
+    await expect(receipt.getByTestId('table-trace')).toBeInViewport({ ratio: 0.98 })
+    const bars = receipt.getByRole('region', { name: '已收盘日线' })
+    await expect(bars).toContainText('14 个收盘日')
+    await expect(bars.locator('dd')).toHaveText(['105.00', '113.00', '95.00', '108.62'])
+    await expect(bars.getByLabel('后一收盘日')).toBeDisabled()
+    await bars.getByLabel('前一收盘日').tap()
+    await expect(bars).toContainText('2026-12-17')
+    await expect(bars.locator('dd').last()).toHaveText('108.12')
+    await expect(bars.getByRole('slider')).toHaveAttribute('aria-valuetext', '2026-12-17')
+    await bars.getByLabel('后一收盘日').tap()
+    await expect(bars.locator('dd').last()).toHaveText('108.62')
+    await bars.getByRole('slider').press('Home')
+    await expect(bars.getByRole('slider')).toHaveAttribute('aria-valuetext', '2026-12-01')
+    await expect(bars.getByLabel('前一收盘日')).toBeDisabled()
+    await expect(bars.locator('dd').last()).toHaveText('102.12')
+    await bars.getByRole('slider').press('End')
+    await expect(bars.locator('dd').last()).toHaveText('108.62')
+    assert.equal(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+    assert.equal(paths.at(-1), 'counter/' + key)
+    await sheet.getByText('返回查询结果').tap()
+    await expect(ask).toBeFocused()
+    await expect(filter).toHaveValue(word)
+    await ask.tap()
+    await expect(receipt).toBeVisible()
+    assert.equal(paths.filter((p) => p.startsWith('counter/')).length, 1)
+    if (w === 390) {
+      await page.clock.setFixedTime(new Date(start + 60001))
+      await expect(sheet).toContainText('价格已收起')
+      await expect(receipt).toHaveCount(0)
+      await sheet.getByText('返回查询结果').tap()
+      await page.clock.setFixedTime(new Date(start + 900001))
+      await expect(sheet).toContainText('目录已过期')
+      await expect(ask).toHaveCount(0)
+      await load.tap()
+      await expect(ask).toBeVisible()
+    }
+    assert.equal(await page.evaluate(() => window.marketVerseBack()), true)
+    await expect(sheet).toHaveCount(0)
+    await expect(expand).toBeFocused()
+    await expect(search).toHaveValue(word)
+    await expect(table).toBeVisible()
+    assert(calls.every((path) => path === 'ecb'))
+    await page.close()
+  }
+  log('扩展股票目录通过会话、回退、过期和单股查询校验')
+}
+
 async function phoneReceipt() {
   for (const [w, h, symbol, index] of [
     [320, 568, '600519.SH', 2],
@@ -1927,6 +2151,8 @@ try {
   await manualGroup()
   await phoneSearchRecovery()
   await phoneReceipt()
+  await phoneExpansion()
+  await guideDirectory()
   await watchSelection()
   await compare()
   await throttle()
