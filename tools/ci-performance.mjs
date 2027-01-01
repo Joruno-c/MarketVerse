@@ -8,6 +8,7 @@ import process from 'node:process'
 import { clearTimeout, setTimeout } from 'node:timers'
 import { URL } from 'node:url'
 import { chromium } from '@playwright/test'
+import { inspectDistricts } from './ci-districts.mjs'
 import { smoke } from './ci-smoke.mjs'
 
 function browserOptions(cpu) {
@@ -212,6 +213,7 @@ export async function inspectCity(address) {
       focusMs,
       viewport,
       ...sample,
+      ...(cpu ? { districts: await inspectDistricts(browser, address) } : {}),
     }
   } finally {
     clearTimeout(deadline)
@@ -259,6 +261,24 @@ if (import.meta.main) {
         '模式 | 本机服务 | 首页就绪 | 选楼 | 帧数 | 采样用时 | 帧/秒 | 帧间隔 P95',
         '--- | ---: | ---: | ---: | ---: | ---: | ---: | ---:',
         ...rows,
+        '',
+        '以下为三个市场各自按公司排名的 500 栋楼。轻量模式用 Shift 和拖动连续旋转，独立记录起步和松手后恢复细节的时间。单位为毫秒。',
+        '',
+        '市场 | 首次转动 | 计入帧数 | 转角（度） | 帧/秒 | P95 | 最大间隔 | 超过 100 毫秒 | 恢复细节',
+        '--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---:',
+        ...reports[1].districts.map((d) =>
+          [
+            d.market,
+            d.firstMs,
+            d.frames,
+            d.travelDegrees,
+            d.fps,
+            d.p95Ms,
+            d.maxMs,
+            d.over100ms,
+            d.settleMs,
+          ].join(' | '),
+        ),
         '',
       ].join('\n'),
     )
