@@ -468,6 +468,23 @@
   border-radius: 0;
   padding-inline: 8px;
 }
+.dt-index-empty {
+  display: grid;
+  gap: 8px;
+  padding: 5px 2px 10px;
+}
+.modal .dt-index-empty p {
+  margin: 0;
+  line-height: 1.6;
+}
+.dt-index .dt-index-empty button {
+  padding: 8px 12px;
+  min-height: 42px;
+  border: 1px solid #376782;
+  border-radius: 9px;
+  background: #183954;
+  color: #dcefff;
+}
 .dt-index button[aria-current='true'] {
   background: #143448;
   border-inline-start: 3px solid #84dfd4;
@@ -689,6 +706,138 @@
   }
   .dt-tabs:has(+ .dt-tour) button {
     font-size: 13px;
+  }
+}
+
+.dt-tour-intro .dottie-mark {
+  flex: none;
+}
+.dt-tour-map button[aria-current='step'] {
+  color: #f2fcff;
+  border-color: #68b2c9;
+  background: linear-gradient(130deg, #204861, #183652);
+}
+.dt-tour-map button[aria-current='step'] span {
+  color: #8ff2df;
+}
+.dt-sample,
+.dt-sample-name b {
+  display: none;
+}
+@media (max-height: 679px) {
+  .dt-tour-intro .dottie-mark {
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (min-width: 360px) and (min-height: 680px) {
+  .dt-tour:has(.dt-practice) .dt-tour-map {
+    margin-top: 11px;
+  }
+  .modal .dt-tour-stop:has(.dt-practice) {
+    padding: 14px;
+    background: radial-gradient(105% 94% at 7% 0, #23385b, transparent 93%), #12253e;
+  }
+  .dt-practice [role='group'] {
+    gap: 8px;
+  }
+  .dt-practice button {
+    display: grid;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 9px 10px 10px;
+    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-areas: 'mark region' 'name name' 'code code';
+    grid-template-rows: 18px auto auto;
+    gap: 2px 5px;
+    background: #0d2037;
+    border-radius: 11px;
+    align-items: center;
+    text-shadow: 0 1px 3px #081522;
+  }
+  .dt-practice button:hover,
+  .dt-practice button:focus-visible {
+    background: #15304b;
+    border-color: #7be4d2;
+  }
+  .dt-practice .brand-mark {
+    grid-area: mark;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+  }
+  .dt-sample-name {
+    display: contents;
+  }
+  .dt-practice button small {
+    grid-area: region;
+    color: #c2d8f1;
+    font-size: 11px;
+  }
+  .dt-sample-name strong {
+    grid-area: name;
+    margin-top: 3px;
+    font-weight: 650;
+    color: white;
+  }
+  .dt-sample-name b {
+    grid-area: code;
+    display: block;
+    color: #a4cfec;
+    font-size: 11px;
+    line-height: 1.24;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .dt-sample {
+    position: absolute;
+    display: block;
+    z-index: -1;
+    width: 96px;
+    height: 96px;
+    right: -10px;
+    bottom: -6px;
+    opacity: 0;
+    pointer-events: none;
+    mask-image: linear-gradient(to right, transparent 6%, #000 37%);
+  }
+  .dt-sample[data-sample] {
+    opacity: 1;
+  }
+  .dt-practice button:focus-visible {
+    outline: 2px solid #baf0e7;
+    outline-offset: 1px;
+  }
+}
+@media (min-width: 360px) and (max-width: 404px) and (min-height: 680px) {
+  .modal .dt-tour-stop:has(.dt-practice) {
+    padding: 11px;
+  }
+  .dt-practice button {
+    padding-inline: 8px;
+  }
+  .dt-sample {
+    width: 84px;
+    height: 84px;
+    bottom: 0;
+    right: -12px;
+  }
+}
+@media (min-width: 440px) and (min-height: 740px) {
+  .dt-practice button {
+    padding-block: 12px;
+  }
+  .dt-sample {
+    width: 108px;
+    height: 108px;
+    right: -6px;
+    bottom: -8px;
+  }
+}
+@media (max-height: 740px) {
+  .dt-tour:has(.dt-practice) .dt-tour-nav {
+    margin-top: 6px;
   }
 }
 

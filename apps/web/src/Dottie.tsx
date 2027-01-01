@@ -1,8 +1,8 @@
+import { DottieMark } from './DottieMark'
 import { lazy, Suspense, useId, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { phoneBuild } from './phone/runtime'
 import {
   ArrowRight,
-  Bot,
   SendHorizontal,
   Search,
   Sparkles,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { steps, practiceRows, type Progress } from './firstSteps'
 import { BrandMark } from './Controls'
+import { PracticeBuilding } from './PracticeBuilding'
 import { CandleLesson } from './CandleLesson'
 import { practiceDay } from './candlePractice'
 import { offerDraft, sameView, type GuideDraft } from './guideDraft'
@@ -196,7 +197,14 @@ function Tour(props: Props & { end: () => void }) {
   return (
     <section className="dt-tour" aria-label="三步上手">
       <div className="dt-tour-intro">
-        <Bot size={21} /> 我是 Dottie，陪你看第一座城市。
+        <DottieMark size={33} />
+        <span>
+          {lesson
+            ? '点一下价格，我来标出它在 K 线上的位置。'
+            : tower && (design?.bespoke || asset)
+              ? '想看屋顶或入口？点模型就能放大。'
+              : '我是 Dottie，陪你看第一座城市。'}
+        </span>
       </div>
       <div className="dt-tour-map" role="group" aria-label="选择上手步骤">
         {route.map((item, i) => (
@@ -216,9 +224,9 @@ function Tour(props: Props & { end: () => void }) {
             <h3>
               选一栋楼试试<span>离线模拟</span>
             </h3>
-            <p>点选示例，或去行情表搜名称和代码。</p>
+            <p>选好后点「继续」读 K 线。</p>
             <div role="group" aria-label="四个市场的练习示例">
-              {practice.map((q) => (
+              {practice.map((q, index) => (
                 <button
                   type="button"
                   key={q.id}
@@ -226,10 +234,12 @@ function Tour(props: Props & { end: () => void }) {
                   onClick={() => props.practice?.(q)}
                 >
                   <BrandMark q={q} />
-                  <span>
+                  <span className="dt-sample-name">
                     <strong>{q.name}</strong>
                     <small>{cities[q.market][0]}</small>
+                    <b>{q.symbol}</b>
                   </span>
+                  <PracticeBuilding q={q} order={index} />
                 </button>
               ))}
             </div>
@@ -293,7 +303,7 @@ function Tour(props: Props & { end: () => void }) {
       <small>
         {props.real || props.empire
           ? '再打开 Dottie，点「继续上手」回到这里。'
-          : '关掉面板后点「继续」。有疑问随时问 Dottie。'}
+          : '随时点 Dottie 提问，或从「操作索引」找答案。'}
       </small>
       <div className="dt-tour-nav">
         <button onClick={close}>跳过引导</button>
@@ -333,6 +343,40 @@ function OperationIndex({
   }, [])
   const results = guideMatches(term)
   const keys = results.flatMap((group) => group.keys)
+  const index = useRef<HTMLDivElement>(null)
+  const resultsId = useId()
+  // These stay real buttons, including for Tab, Space and screen readers.
+  // A focus change must never pick an operation or update the current stock.
+  function move(event: React.KeyboardEvent, from?: Topic) {
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !keys.length
+    )
+      return
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    const edge = from && (event.key === 'Home' || event.key === 'End')
+    if (!step && !edge) return
+    event.preventDefault()
+    event.stopPropagation()
+    const position =
+      from === undefined || edge
+        ? event.key === 'End' || step < 0
+          ? keys.length - 1
+          : 0
+        : keys.indexOf(from) + step
+    const button = index.current?.querySelectorAll<HTMLButtonElement>('section button')[position]
+    if (!button) {
+      search.current?.focus()
+      return
+    }
+    button.focus({ preventScroll: true })
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   return (
     <div aria-label="操作索引" role="region">
       <label className="dt-find">
@@ -341,12 +385,15 @@ function OperationIndex({
           type="search"
           ref={search}
           aria-label="筛选操作索引"
+          aria-controls={resultsId}
+          aria-keyshortcuts="ArrowDown ArrowUp"
           autoComplete="off"
           value={term}
           maxLength={60}
           onChange={(e) => filter(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return
+            move(e)
             if (e.key === 'Enter' && keys.length === 1) {
               e.preventDefault()
               pick(keys[0], term)
@@ -366,7 +413,7 @@ function OperationIndex({
           {keys.length} 项
         </span>
       </label>
-      <div className="dt-index" key={term}>
+      <div className="dt-index" key={term} id={resultsId} ref={index}>
         {results.map(({ label, keys }) => (
           <section key={label}>
             <h3>{label}</h3>
@@ -376,6 +423,7 @@ function OperationIndex({
                 aria-current={previous?.key === k && previous.term === term ? 'true' : undefined}
                 ref={previous?.key === k && previous.term === term ? selected : undefined}
                 onKeyDown={(e) => {
+                  move(e, k)
                   if (e.nativeEvent.isComposing || e.key !== 'Escape') return
                   e.preventDefault()
                   e.stopPropagation()
@@ -391,12 +439,18 @@ function OperationIndex({
           </section>
         ))}
         {!keys.length && (
-          <p>
-            没有找到这项操作。
-            {hasDraft
-              ? '按回车回到未发出的提问。'
-              : '可换个关键词，或按回车把这句话填到下方，确认后再提问。'}
-          </p>
+          <div className="dt-index-empty">
+            <p>
+              没有找到这项操作。
+              {hasDraft
+                ? '按回车回到未发出的提问。'
+                : '可以换个说法，或把原话填到下方，确认后再提问。'}
+            </p>
+            <button type="button" onClick={() => compose(term)}>
+              {hasDraft ? '回到草稿' : '填入提问框'}
+              <ArrowRight aria-hidden size={15} />
+            </button>
+          </div>
         )}
       </div>
     </div>
@@ -620,7 +674,7 @@ function Guide(
       <div ref={sheet} className="dg-sheet" role="region" aria-label="向导内容" tabIndex={0}>
         <div className={requested ? 'dg-welcome dg-origin' : 'dg-welcome'}>
           <i>
-            <Bot size={27} />
+            <DottieMark size={35} />
           </i>
           <div>
             <strong>你好，我是 Dottie。</strong>
