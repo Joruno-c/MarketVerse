@@ -92,6 +92,24 @@ export function mount(
   // Render the neighbourhood into one temporary layer. Per-piece alpha
   // would stack at every mullion and make the front towers opaque again.
   let neighbourhood: ImageLayer | undefined, refining: ImageLayer | undefined
+  let brush: typeof import('./lotFinish').streetBrush | undefined
+  let requested = false
+  function loadBrush() {
+    if (requested) return
+    requested = true
+    void import('./lotFinish')
+      .then(({ streetBrush }) => {
+        if (disposed) return
+        brush = streetBrush
+        if (p.capView && p.towers.length === 1) {
+          frontKey = ''
+          redraw()
+        }
+      })
+      .catch(() => {
+        // Leave the original drawing interactive if this optional module is absent.
+      })
+  }
   const paintTowers = (
     dest: CanvasRenderingContext2D,
     f: Aerial,
@@ -104,9 +122,24 @@ export function mount(
       // Only the single company shown after a market-cap search needs the
       // same depth pass as its model viewer. Do not add it to camera motion.
       const solo = f.p.capView && f.p.towers.length === 1 && !f.quick && !f.orbiting
-      facades.draw(dest, f, rows, solo ? studySilhouettes(dest.canvas) : undefined)
+      const tower =
+        solo && rows.length === 1 && rows[0].t.id === f.p.selected ? rows[0].t : undefined
+      const single = tower?.kind === 'stock' ? tower : undefined
+      if (single && !brush) loadBrush()
+      facades.draw(
+        dest,
+        f,
+        rows,
+        solo ? studySilhouettes(dest.canvas) : undefined,
+        single && brush ? brush(dest, single, f.p.day, f.p.reverse) : undefined,
+      )
+      if (process.env.NODE_ENV !== 'production') {
+        if (single && brush) root.dataset.exterior = single.id
+        else if (root.dataset.exterior) delete root.dataset.exterior
+      }
       return
     }
+    if (process.env.NODE_ENV !== 'production' && root.dataset.exterior) delete root.dataset.exterior
     const { width, height } = dest.canvas
     const faded = all ? (refining ??= surface()) : (neighbourhood ??= surface())
     if (first) prepare(faded, width, height)
@@ -841,6 +874,7 @@ export function mount(
     dispose() {
       if (process.env.NODE_ENV !== 'production') root.removeEventListener('city-census', census)
       disposed = true
+      if (process.env.NODE_ENV !== 'production') delete root.dataset.exterior
       resumeBacking()
       for (const layer of layers) {
         layer.removeEventListener('contextlost', unavailable)

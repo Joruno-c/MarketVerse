@@ -297,6 +297,13 @@ function badgeY({ view, half, roof }: Visible) {
   return roof.y + Math.min(half * 0.52, view.scale * 0.66)
 }
 
+// Tall single-stock portraits on short phone displays can fall below
+// 12 pixels per world unit even though the tower fills most of the street.
+// Keep the same shell for drawing and hit testing at that scale.
+function detailedView(f: Aerial) {
+  return !f.quick && (f.scale > 12 || (!!f.p.capView && f.p.towers.length === 1 && !f.orbiting))
+}
+
 export function facadeHit(row: Visible, x: number, y: number) {
   const { t, base, roof, half, view: f } = row
   if (Math.abs(x - base.x) > half + 1 || y < roof.y - half - f.scale * 0.56 || y > base.y + half)
@@ -305,7 +312,7 @@ export function facadeHit(row: Visible, x: number, y: number) {
   if (size >= 8 && Math.abs(x - roof.x) <= size * 0.5 && Math.abs(y - badgeY(row)) <= size * 0.5)
     return true
   const chosen = t.id === f.p.selected
-  const detail = !f.quick && f.scale > 12 && (chosen || f.p.high || half > 28)
+  const detail = detailedView(f) && (chosen || f.p.high || half > 28)
   const parts = row.parts ?? projectedShell(t, chosen, f.p.reverse, detail, growthProgress(t))
   for (const piece of parts) {
     const {
@@ -958,10 +965,10 @@ export class Facades {
     f: Aerial,
     rows: Visible[],
     silhouettes?: Silhouettes,
-    finish?: (piece: Piece, shape: Prism) => void,
+    finish?: (piece: Piece, shape: Prism, source: Piece[]) => void,
   ) {
     const { p, scale } = f,
-      rich = !f.quick && scale > 12
+      rich = detailedView(f)
     this.miniatures.district(p.towers.length > 96)
     // For a small neighbourhood a changing orientation can invalidate one
     // offscreen tile per plot. Drawing the real prisms once is cheaper.
@@ -1078,7 +1085,7 @@ export class Facades {
           try {
             ctx.clip(path)
             this.piece(ctx, f, t, piece, seed, detail, true)
-            if (faces?.[i]) finish?.(piece, faces[i])
+            if (faces?.[i]) finish?.(piece, faces[i], parts)
           } finally {
             ctx.restore()
           }
