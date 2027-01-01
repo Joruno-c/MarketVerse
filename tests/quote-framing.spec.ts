@@ -156,6 +156,37 @@ test('窄屏加密行情先更新价格，走势图出现才加载一次，折�
   expect(errors).toEqual([])
 })
 
+for (const [width, height] of [
+  [390, 844],
+  [844, 390],
+]) {
+  test('只露出周期切换栏时保持报价更新，不自动拉取屏幕外的历史 · ' + width, async ({ page }) => {
+    const { errors, reads, refresh } = await start(page, 'cpu')
+    await page.setViewportSize({ width, height })
+    const panel = page.locator('#market-asset-panel')
+    const ranges = panel.getByRole('group', { name: '图表区间' })
+    const graph = panel.locator('.chart .graph')
+    const requests = () => reads.filter((path) => path.startsWith('/api/history/'))
+    await page.getByTestId('market-CRYPTO').click()
+    await expect(panel.locator('.price')).toContainText('65,000')
+    // Simulate a partial row left by cross-platform font metrics. The
+    // button group can be touched, but not one pixel of the actual plot.
+    await ranges.evaluate((row) => {
+      const card = row.closest<HTMLElement>('#market-asset-panel')!
+      card.scrollTop += row.getBoundingClientRect().top - card.getBoundingClientRect().bottom + 19
+    })
+    await expect(ranges).toBeInViewport({ ratio: 0.45 })
+    await expect(graph).not.toBeInViewport()
+    refresh()
+    await expect(panel.locator('.price')).toContainText('65,025')
+    expect(requests()).toEqual([])
+    await graph.scrollIntoViewIfNeeded()
+    await expect(panel.getByRole('img', { name: /1D 价格走势/ })).toBeInViewport()
+    expect(requests()).toEqual(['/api/history/CRYPTO/BTC/1D'])
+    expect(errors).toEqual([])
+  })
+}
+
 test('收起报价后跨过下一轮历史刷新，回到图表才继续，切换证券后旧图不再请求', async ({ page }) => {
   const { errors, reads } = await start(page, 'cpu', true)
   const panel = page.locator('#market-asset-panel')
