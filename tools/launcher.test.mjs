@@ -188,6 +188,7 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
     '启动轻量版.cmd': '\uFEFF@echo off\nchcp 65001 >nul\n',
     'tools/launcher.mjs': '',
     'tools/dottie.mjs': '/* 本机模型配置工具 */',
+    'tools/dottie-reader.mjs': '/* 模型校验线程 */',
     'docs/START.md': '说明',
     'docs/CHARTS.md': '专业图表',
     'docs/COMPARE.md': '多股对比',
@@ -260,9 +261,16 @@ test('仅打包指定文件和页面实际引用的资源，保留中文文件�
   })) {
     const file = join(root, path)
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, path.endsWith('.png') ? readFileSync(path) : content)
+    if (path !== 'tools/dottie-reader.mjs')
+      writeFileSync(file, path.endsWith('.png') ? readFileSync(path) : content)
   }
+  assert.throws(() => currentBundle(root), /dottie-reader\.mjs/)
+  writeFileSync(join(root, 'tools/dottie-reader.mjs'), entries['tools/dottie-reader.mjs'])
   const zip = unzipSync(zipSync(currentBundle(root)))
+  assert.equal(
+    Buffer.from(zip['MarketVerse/tools/dottie-reader.mjs']).toString('utf8'),
+    entries['tools/dottie-reader.mjs'],
+  )
   assert.equal(
     Buffer.from(zip['MarketVerse/启动轻量版.cmd']).toString('utf8'),
     '@echo off\r\nchcp 65001 >nul\r\n',
