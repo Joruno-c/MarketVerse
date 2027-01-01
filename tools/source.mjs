@@ -149,6 +149,7 @@ const fixed = new Set([
     'build',
     'ci-smoke',
     'ci-performance',
+    'ci-districts',
     'ci-dottie',
     'ci-dottie-startup',
     'ci-dottie-reader',
