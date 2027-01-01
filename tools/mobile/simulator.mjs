@@ -1,3 +1,21 @@
+// Work from the return of simctl launch. The first three opportunities are
+// unchanged. Spread only the late probes, subtracting the time already spent
+// capturing and decoding, rather than issuing back-to-back IO while the
+// simulator is migrating data. Never take more than six system screenshots.
+const afterLaunch = [7000, 10000, 13000, 24000, 48000, 96000]
+export const frameCount = afterLaunch.length
+export function nextFrameDelay(index, elapsedMs) {
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= frameCount ||
+    !Number.isFinite(elapsedMs) ||
+    elapsedMs < 0
+  )
+    throw Error('iPhone 截图计时无效')
+  return Math.max(index === 0 ? 7000 : 3000, afterLaunch[index] - elapsedMs)
+}
+
 // Use the SDK selected by xcrun, never the order of the hosted image's runtimes.
 // A device is a *profile* for a fresh simulator. No existing device is targeted.
 export function simulatorFor(devices, sdk, compact = false) {

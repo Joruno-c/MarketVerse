@@ -2,13 +2,14 @@ import { spawnSync } from 'node:child_process'
 import { log } from 'node:console'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { env, platform, arch } from 'node:process'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { projectName, projectZip } from './ios.mjs'
 import { identity, root } from './web.mjs'
-import { prepareFrameCheck } from './ci-frame.mjs'
-import { simulatorFor } from './simulator.mjs'
+import { checkInstalledCity, prepareFrameCheck } from './ci-frame.mjs'
+import { frameCount, nextFrameDelay, simulatorFor } from './simulator.mjs'
 
 if (platform !== 'darwin' || env.GITHUB_ACTIONS !== 'true')
   throw Error('本脚本只在 GitHub 的一次性 Mac 上创建模拟器。')
@@ -108,22 +109,36 @@ let id
 async function confirmProduction(first, production, checkFrame) {
   log('iPhone 安装检查', first ? '正式构建直接安装' : '未注入测试脚本的正式构建')
   sim('install', id, production)
-  const launched = Date.now()
+  const launched = performance.now()
   sim('launch', id, identity)
+  const returned = performance.now()
   let visible = false
   let screenshotMs = 0
-  const attempts = 6
-  for (let i = 0; i < attempts && !visible; i++) {
-    await delay(i === 0 ? 7000 : 3000)
+  for (let i = 0; i < frameCount && !visible; i++) {
+    const pause = nextFrameDelay(i, performance.now() - returned)
+    await delay(pause)
     const photo = join(folder, (first ? 'clean-' : 'preview-') + i + '.png')
     sim('io', id, 'screenshot', photo)
-    screenshotMs = Date.now() - launched
+    const shot = performance.now()
+    screenshotMs = Math.round(shot - launched)
+    log(
+      'IOS_FRAME_TIMING',
+      JSON.stringify({
+        first,
+        number: i + 1,
+        waitMs: Math.round(pause),
+        launchMs: Math.round(returned - launched),
+        returnedMs: Math.round(shot - returned),
+      }),
+    )
     log(first ? '直接安装后截图' : '独立冷启动后截图', i + 1, screenshotMs, 'ms')
-    visible = checkFrame(readFileSync(photo), i + 1 === attempts)
+    visible = checkFrame(readFileSync(photo), i + 1 === frameCount)
   }
   if (!visible) throw Error('系统截图没有显示完整的城市街区')
   log('IOS_PRODUCTION_BOOT', JSON.stringify({ first, screenshotMs, visible }))
   sim('terminate', id, identity)
+  const installed = sim('get_app_container', id, identity, 'app')
+  log('IOS_INSTALLED_CITY', JSON.stringify({ first, ...checkInstalledCity(production, installed) }))
 }
 try {
   command('ditto', ['-x', '-k', projectZip, folder])

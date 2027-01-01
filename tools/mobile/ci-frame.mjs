@@ -1,10 +1,42 @@
+import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { log } from 'node:console'
 import process from 'node:process'
-import { root, sha256 } from './web.mjs'
+import { assertFile, root, sha256 } from './web.mjs'
+
+// Compare the clean bundle with the actual installation AFTER the screenshot.
+// A pre-launch read would preload the entire web app into the file cache.
+export function checkInstalledCity(compiled, installed) {
+  if (!compiled || !installed || realpathSync(compiled) === realpathSync(installed))
+    throw Error('未定位独立的模拟器应用')
+  for (const dir of [compiled, installed])
+    if (existsSync(join(dir, 'City', 'device-check.js'))) throw Error('正式应用含测试脚本')
+  function compare(path) {
+    const bytes = readFileSync(assertFile(compiled, 'City/' + path))
+    if (!bytes.length || !readFileSync(assertFile(installed, 'City/' + path)).equals(bytes))
+      throw Error('iPhone 安装资源与编译结果不一致')
+    return bytes
+  }
+  const list = compare('assets.txt').toString('utf8').split('\n')
+  if (
+    list.pop() !== '' ||
+    new Set(list).size !== list.length ||
+    !['boot.js', 'index.html', 'mark.svg', 'notices.txt'].every((name) => list.includes(name)) ||
+    !list.some((name) => /^assets\/LiteCity-[\w-]+\.js$/.test(name)) ||
+    !list.every((name) =>
+      /^(?:boot\.js|index\.html|mark\.svg|notices\.txt|assets\/[\w-]+\.(?:js|css|woff2|webp))$/.test(
+        name,
+      ),
+    )
+  )
+    throw Error('正式应用资源清单不完整')
+  compare('routes.txt')
+  const digest = list.map((name) => name + ' ' + sha256(compare('web/' + name))).join('\n')
+  return { files: list.length, sha256: sha256(Buffer.from(digest, 'utf8')) }
+}
 
 // Retry only a launcher timeout, once, using the identical PNG in memory.
 // The simulator can be slow to start a JVM. A negative visibility check,

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Buffer } from 'node:buffer'
-import { checkCapturedCity, parseCapturedFrame } from './ci-frame.mjs'
-import { simulatorFor } from './simulator.mjs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { checkCapturedCity, checkInstalledCity, parseCapturedFrame } from './ci-frame.mjs'
+import { frameCount, nextFrameDelay, simulatorFor } from './simulator.mjs'
 
 const runtime = (v) => 'com.apple.CoreSimulator.SimRuntime.iOS-' + v
 const phone = {
@@ -121,6 +124,65 @@ test('截图分析器只有进程超时才重读同一图片一次，错误与�
   const slow = calls(timeout, timeout, parsed(values))
   assert.throws(slow.result, /timeout/)
   assert.equal(slow.count(), 2)
+})
+
+test('前 3 次沿用原间隔，慢启动后才拉开取样，已经花在截图上的时间不再多等', () => {
+  assert.equal(frameCount, 6)
+  assert.deepEqual(
+    [0, 7000, 10000, 13000, 24000, 48000].map((ms, i) => nextFrameDelay(i, ms)),
+    [7000, 3000, 3000, 11000, 24000, 48000],
+  )
+  assert.equal(nextFrameDelay(5, 59500), 36500)
+  for (let i = 1; i < frameCount; i++) assert.equal(nextFrameDelay(i, 200000), 3000)
+  assert.throws(() => nextFrameDelay(6, 100000))
+  assert.throws(() => nextFrameDelay(2.5, 30000))
+  assert.throws(() => nextFrameDelay(1, -1))
+  assert.throws(() => nextFrameDelay(0, NaN))
+})
+
+test('新装和覆盖重启都核对完整的实际安装目录，漏包、旧资源和测试脚本不通过', (t) => {
+  const staging = mkdtempSync(join(realpathSync(tmpdir()), 'mv-ios-files-'))
+  t.after(() => rmSync(staging, { recursive: true, force: true }))
+  const [build, app] = ['build', 'app'].map((n) => join(staging, n))
+  const files = [
+    'boot.js',
+    'index.html',
+    'mark.svg',
+    'notices.txt',
+    'assets/LiteCity-b89_w.js',
+    'assets/index-x.css',
+  ]
+  const list = files.join('\n') + '\n'
+  for (const folder of [build, app]) {
+    mkdirSync(join(folder, 'City/web/assets'), { recursive: true })
+    writeFileSync(join(folder, 'City/assets.txt'), list)
+    writeFileSync(join(folder, 'City/routes.txt'), 'ecb\n')
+    for (const name of files) writeFileSync(join(folder, 'City/web', name), name)
+  }
+  const info = checkInstalledCity(build, app)
+  assert.equal(info.files, files.length)
+  assert.match(info.sha256, /^[a-f0-9]{64}$/)
+  assert.throws(() => checkInstalledCity(build, build), /独立/)
+  const script = join(app, 'City/web', files[4])
+  writeFileSync(script, 'older')
+  assert.throws(() => checkInstalledCity(build, app), /不一致/)
+  unlinkSync(script)
+  assert.throws(() => checkInstalledCity(build, app))
+  writeFileSync(script, files[4])
+  const check = join(app, 'City/device-check.js')
+  writeFileSync(check, '')
+  assert.throws(() => checkInstalledCity(build, app), /测试脚本/)
+  unlinkSync(check)
+  const routes = join(app, 'City/routes.txt')
+  writeFileSync(routes, 'frankfurter\n')
+  assert.throws(() => checkInstalledCity(build, app), /不一致/)
+  writeFileSync(routes, 'ecb\n')
+  assert.deepEqual(info, checkInstalledCity(build, app))
+  for (const bad of ['../routes.txt', 'assets/../boot.js', 'index.html', 'assets/unused.js?key']) {
+    for (const folder of [build, app])
+      writeFileSync(join(folder, 'City/assets.txt'), list + bad + '\n')
+    assert.throws(() => checkInstalledCity(build, app), /清单/)
+  }
 })
 
 test('独立启动保留六次截图的文件与像素门槛，小图末次诊断不能放行', () => {
