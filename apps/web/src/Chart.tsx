@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AreaSeries,
   ColorType,
@@ -132,7 +132,13 @@ export function Graph({ points, range }: { points: RealPoint[]; range: HistoryRa
 
 type ChartProps = { q: Quote; range: HistoryRange; onHistory?: () => void }
 
-function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string }) {
+function RemoteGraph({
+  q,
+  range,
+  path,
+  onHistory,
+  container,
+}: ChartProps & { path: string; container: RefObject<HTMLElement | null> }) {
   const crypto = q.market === 'CRYPTO'
   const vendor = hkVendorFor(q)
   const [points, setPoints] = useState(() => cachedHistory(path, vendor))
@@ -141,17 +147,31 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
   useEffect(() => {
     if (!attempt) return
     let active = true
-    let loaded = false
+    // A collapsed phone card can mount the chart completely below its
+    // scroll edge. Keep the live quote running but don't spend a history
+    // request until the chart is visible. Equity history is always opt-in.
+    const element = container.current
+    const watching = crypto && !!element && typeof IntersectionObserver !== 'undefined'
+    let shown = !watching
+    let waiting = true
     let timeout: number | undefined
-    const update = async () => {
-      if (loaded && crypto && document.hidden) {
-        timeout = window.setTimeout(update, 5000)
+    function resume() {
+      if (!active || !waiting || !shown || (crypto && document.hidden)) return
+      waiting = false
+      const delay = historyDelay(path)
+      if (delay) timeout = window.setTimeout(update, delay)
+      else void update()
+    }
+    async function update() {
+      if (!active) return
+      if (!shown || (crypto && document.hidden)) {
+        waiting = true
         return
       }
       try {
         const next = await loadHistory(path, vendor)
         if (!active) return
-        loaded = true
+        setError('')
         setPoints(next)
         onHistory?.()
         if (crypto) timeout = window.setTimeout(update, 61_000)
@@ -159,14 +179,27 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
         if (active) setError(e instanceof Error ? e.message : '历史行情暂不可用')
       }
     }
-    const delay = historyDelay(path)
-    if (delay) timeout = window.setTimeout(update, delay)
-    else void update()
+    let observer: IntersectionObserver | undefined
+    if (watching) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const last = entries[entries.length - 1]
+          shown = last.isIntersecting && last.intersectionRatio >= 0.02
+          resume()
+        },
+        { threshold: 0.02 },
+      )
+      observer.observe(element)
+    }
+    if (crypto) document.addEventListener('visibilitychange', resume)
+    resume()
     return () => {
       active = false
+      observer?.disconnect()
+      if (crypto) document.removeEventListener('visibilitychange', resume)
       window.clearTimeout(timeout)
     }
-  }, [attempt, path, crypto, vendor, onHistory])
+  }, [attempt, path, crypto, vendor, onHistory, container])
   const visible = useMemo(() => (points ? visiblePoints(points, q, range) : []), [points, q, range])
   const historyStatus = stockHistoryStatus(q.market, q, points)
   const label = crypto
@@ -229,12 +262,13 @@ function RemoteGraph({ q, range, path, onHistory }: ChartProps & { path: string 
 }
 
 function ChartPanel({ q, onHistory }: Omit<ChartProps, 'range'>) {
+  const container = useRef<HTMLElement>(null)
   const daily = q.mode !== 'demo' && q.market !== 'CRYPTO'
   const [range, change] = useState<HistoryRange>(daily ? '1Y' : '1D')
   const simulated = useMemo(() => (q.mode === 'demo' ? demoPoints(q, range) : null), [q, range])
   const path = q.mode === 'demo' ? '' : historyPath(q, range)
   return (
-    <section className="chart">
+    <section className="chart" ref={container}>
       <div className="ranges" role="group" aria-label="图表区间">
         {(['1D', '1W', '1M', '3M', '1Y'] as const)
           .filter((r) => !daily || r !== '1D')
@@ -249,6 +283,7 @@ function ChartPanel({ q, onHistory }: Omit<ChartProps, 'range'>) {
       ) : (
         <RemoteGraph
           key={path + '/' + q.source}
+          container={container}
           q={q}
           range={range}
           path={path}
